@@ -4,6 +4,7 @@ import { IntegerMoney } from '../../domain/models/types';
 import { formatAdaptiveCardCurrency } from '../../domain/engine/moneyUtils';
 import { CardShell } from '../../components/ui/CardShell';
 import { CardHeader } from '../../components/ui/CardHeader';
+import { cn } from '../../lib/utils';
 
 interface SavingsRateRingProps {
   totalIncome: IntegerMoney;
@@ -52,6 +53,17 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
   const savingsRate = Math.round(rawRate);
   const ringRate = Math.max(0, Math.min(100, savingsRate));
 
+  // Percentage String and Dynamic Font Sizing
+  const percentageStr = `${savingsRate}%`;
+  const getFontSizeClass = (str: string) => {
+    const len = str.length;
+    if (len <= 3) return 'text-xl sm:text-2xl font-bold tracking-tight';
+    if (len === 4) return 'text-lg sm:text-xl font-bold tracking-tight';
+    if (len === 5) return 'text-base sm:text-lg font-bold tracking-tight';
+    if (len === 6) return 'text-xs sm:text-sm font-bold tracking-tight';
+    return 'text-[11px] sm:text-xs font-bold tracking-tighter';
+  };
+
   // Ring Geometry (SVG)
   const size = 110;
   const strokeWidth = 9;
@@ -86,7 +98,9 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
   return (
     <CardShell padding="p-5" className={className}>
       <CardHeader
-        title="Savings Rate & Retention"
+        title="Savings Rate"
+        variant="hero"
+        icon={TrendingUp}
         className="mb-0 select-none"
         action={
           savingsTargetPercent ? (
@@ -139,12 +153,12 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
           )}
 
           {/* Center Monospace Percentage */}
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-            <span className="font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white leading-none">
-              {savingsRate}%
+          <div className="absolute inset-x-2 inset-y-0 flex flex-col items-center justify-center text-center overflow-hidden px-1 pointer-events-none">
+            <span className={cn('font-mono text-slate-900 dark:text-white leading-none truncate max-w-full', getFontSizeClass(percentageStr))}>
+              {percentageStr}
             </span>
-            <span className="text-[10px] text-theme-muted font-medium mt-0.5">
-              retained
+            <span className="text-[10px] text-theme-muted font-medium mt-0.5 truncate max-w-full">
+              {isNetNegative ? 'deficit' : 'retained'}
             </span>
           </div>
         </div>

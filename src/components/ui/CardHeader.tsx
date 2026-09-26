@@ -4,6 +4,7 @@ import { cn } from '../../lib/utils';
 
 export interface CardHeaderProps {
   title: string | React.ReactNode;
+  variant?: 'hero' | 'standard';
   titleSize?: string;
   subtitle?: string | React.ReactNode;
   icon?: LucideIcon;
@@ -16,7 +17,8 @@ export interface CardHeaderProps {
 
 export const CardHeader: React.FC<CardHeaderProps> = ({
   title,
-  titleSize = 'text-xs sm:text-sm font-semibold text-theme-primary',
+  variant = 'standard',
+  titleSize,
   subtitle,
   icon: Icon,
   iconColor = 'text-violet-500',
@@ -25,13 +27,20 @@ export const CardHeader: React.FC<CardHeaderProps> = ({
   className,
   noTruncate = false,
 }) => {
+  const isHero = variant === 'hero';
+  const effectiveTitleSize = titleSize || (isHero
+    ? 'text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white'
+    : 'text-sm sm:text-base font-semibold tracking-tight text-theme-primary');
+
+  const iconSizeClass = isHero ? 'size-4.5' : 'size-4';
+
   return (
-    <div className={cn('flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-1 min-w-0', className)}>
-      <div className="flex items-center gap-2 min-w-0 shrink-0">
-        {Icon && <Icon className={cn('size-4 shrink-0', iconColor)} />}
-        <div className="min-w-0">
+    <div className={cn('flex flex-nowrap items-center justify-between gap-2 min-w-0', className)}>
+      <div className="flex items-center gap-2 min-w-0 flex-1">
+        {Icon && <Icon className={cn('shrink-0', iconSizeClass, iconColor)} />}
+        <div className="min-w-0 flex-1">
           {typeof title === 'string' ? (
-            <h3 className={cn(noTruncate ? 'whitespace-nowrap' : 'truncate', titleSize)}>
+            <h3 className={cn(noTruncate ? 'whitespace-nowrap' : 'truncate', effectiveTitleSize)}>
               {title}
             </h3>
           ) : (

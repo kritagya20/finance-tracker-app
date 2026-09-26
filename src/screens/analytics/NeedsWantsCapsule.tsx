@@ -1,4 +1,5 @@
 import React from 'react';
+import { PieChart } from 'lucide-react';
 import { IntegerMoney } from '../../domain/models/types';
 import { formatAdaptiveCardCurrency } from '../../domain/engine/moneyUtils';
 import { CardShell } from '../../components/ui/CardShell';
@@ -80,7 +81,7 @@ export const NeedsWantsCapsule: React.FC<NeedsWantsCapsuleProps> = ({
   return (
     <CardShell className={className}>
       {/* Header Primitive */}
-      <CardHeader title="Needs, Wants & Savings Breakdown" />
+      <CardHeader title="Needs, Wants & Savings Breakdown" icon={PieChart} />
 
       {/* Segmented Horizontal Pill Bar */}
       <div className="relative mt-3 h-3 w-full rounded-full bg-slate-100 dark:bg-white/[0.06] overflow-hidden flex">

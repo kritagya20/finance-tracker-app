@@ -85,8 +85,8 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
     <CardShell padding="p-4 sm:p-5" className="select-none overflow-hidden">
       {/* Top Meta Line: Title + Status Pill */}
       <CardHeader
-        title={isLastDay ? 'Left for Today' : 'Safe to Spend'}
-        titleSize="text-xs font-medium text-theme-secondary"
+        title={isLastDay ? 'Left for Today' : 'Daily Safe to Spend'}
+        variant="hero"
         className="mb-0"
         action={
           <>

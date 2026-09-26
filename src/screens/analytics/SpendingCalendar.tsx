@@ -4,6 +4,7 @@ import { IntegerMoney } from '../../domain/models/types';
 import { formatCurrency, formatAdaptiveCardCurrency } from '../../domain/engine/moneyUtils';
 import { formatDateDDMMYYYY } from '../../domain/engine/dateUtils';
 import { CardShell } from '../../components/ui/CardShell';
+import { CardHeader } from '../../components/ui/CardHeader';
 import { cn } from '../../lib/utils';
 
 interface SpendingCalendarProps {
@@ -229,50 +230,48 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      {/* Header Bar: Ultra-sleek title + Integrated Month Navigator Pill */}
-      <div className="flex items-center justify-between gap-2 mb-3 min-w-0">
-        <div className="flex items-center gap-2 shrink-0">
-          <CalendarIcon className="size-4 text-violet-500 shrink-0" />
-          <h3 className="text-xs sm:text-sm font-semibold text-theme-primary whitespace-nowrap">
-            Spending Calendar
-          </h3>
-        </div>
-
-        {/* Integrated Month Navigator Pill (Guarantees zero right-edge overflow) */}
-        <div className="flex items-center gap-1 bg-slate-100 dark:bg-white/[0.06] border border-slate-200/50 dark:border-white/[0.08] rounded-full px-1.5 py-0.5 text-[11px] font-mono font-medium text-theme-secondary shrink-0 ml-auto">
-          {onPrevMonth && (
-            <button
-              type="button"
-              disabled={isMinMonth}
-              onClick={onPrevMonth}
-              aria-label="Previous month"
-              className={cn(
-                'p-0.5 rounded-full hover:bg-slate-200 dark:hover:bg-white/10 text-theme-muted hover:text-theme-primary transition-colors',
-                isMinMonth && 'opacity-30 pointer-events-none cursor-not-allowed'
-              )}
-            >
-              <ChevronLeft className="size-3.5" />
-            </button>
-          )}
-          <span className="px-1.5 font-semibold text-theme-primary whitespace-nowrap">
-            {monthNameYear}
-          </span>
-          {onNextMonth && (
-            <button
-              type="button"
-              disabled={isMaxMonth}
-              onClick={onNextMonth}
-              aria-label="Next month"
-              className={cn(
-                'p-0.5 rounded-full hover:bg-slate-200 dark:hover:bg-white/10 text-theme-muted hover:text-theme-primary transition-colors',
-                isMaxMonth && 'opacity-30 pointer-events-none cursor-not-allowed'
-              )}
-            >
-              <ChevronRight className="size-3.5" />
-            </button>
-          )}
-        </div>
-      </div>
+      {/* Standardized Card Header Primitive */}
+      <CardHeader
+        title="Spending Calendar"
+        variant="hero"
+        icon={CalendarIcon}
+        className="mb-3"
+        action={
+          <div className="flex items-center gap-1 bg-slate-100 dark:bg-white/[0.06] border border-slate-200/50 dark:border-white/[0.08] rounded-full px-1.5 py-0.5 text-[11px] font-mono font-medium text-theme-secondary shrink-0">
+            {onPrevMonth && (
+              <button
+                type="button"
+                disabled={isMinMonth}
+                onClick={onPrevMonth}
+                aria-label="Previous month"
+                className={cn(
+                  'p-0.5 rounded-full hover:bg-slate-200 dark:hover:bg-white/10 text-theme-muted hover:text-theme-primary transition-colors',
+                  isMinMonth && 'opacity-30 pointer-events-none cursor-not-allowed'
+                )}
+              >
+                <ChevronLeft className="size-3.5" />
+              </button>
+            )}
+            <span className="px-1.5 font-semibold text-theme-primary whitespace-nowrap">
+              {monthNameYear}
+            </span>
+            {onNextMonth && (
+              <button
+                type="button"
+                disabled={isMaxMonth}
+                onClick={onNextMonth}
+                aria-label="Next month"
+                className={cn(
+                  'p-0.5 rounded-full hover:bg-slate-200 dark:hover:bg-white/10 text-theme-muted hover:text-theme-primary transition-colors',
+                  isMaxMonth && 'opacity-30 pointer-events-none cursor-not-allowed'
+                )}
+              >
+                <ChevronRight className="size-3.5" />
+              </button>
+            )}
+          </div>
+        }
+      />
 
       {/* Weekday Abbreviations Bar */}
       <div className="mt-3.5 grid grid-cols-7 gap-1 text-center">
@@ -354,7 +353,7 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
       </div>
 
       {/* Selected Day Toast or Vertical Carousel Metrics Footer */}
-      <div className="mt-3.5 pt-3 border-t border-theme-border/50 flex items-center justify-between text-xs">
+      <div className="mt-3.5 pt-3 border-t border-theme-border/50 flex items-center justify-between gap-2 text-xs">
         {selectedDateStr ? (
           <div
             onClick={() => onLongPressDate?.(selectedDateStr)}
@@ -406,7 +405,7 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
                 onClick={handleCarouselClick}
                 title="Click or hover to pause carousel"
               >
-                <div className="relative h-6 overflow-hidden min-w-[160px] sm:min-w-[180px] flex items-center justify-end">
+                <div className="relative h-6 overflow-hidden min-w-0 sm:min-w-[170px] flex items-center justify-end">
                   <div
                     className={cn(
                       'absolute top-0 right-0 w-full flex flex-col',

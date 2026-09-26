@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Activity } from 'lucide-react';
 import { formatAdaptiveCardCurrency } from '../../domain/engine/moneyUtils';
 import { formatDateDDMMYYYY } from '../../domain/engine/dateUtils';
 import { Transaction } from '../../domain/models/types';
@@ -113,11 +113,11 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
   }, [transactions, periodStart, periodEnd, totalDays, totalExpense]);
 
   // 4. SVG Coordinates Mapping
-  const chartWidth = 320;
+  const chartWidth = 330;
   const chartHeight = 150;
-  const paddingLeft = 36;
-  const paddingRight = 10;
-  const paddingTop = 14;
+  const paddingLeft = 52;
+  const paddingRight = 12;
+  const paddingTop = 16;
   const paddingBottom = 22;
 
   const plotWidth = chartWidth - paddingLeft - paddingRight;
@@ -348,7 +348,8 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
       {/* 1. Card Header: Clean title with view all chevron button */}
       <CardHeader
         title="Spending Velocity"
-        titleSize="text-base font-semibold tracking-tight text-slate-900 dark:text-white"
+        variant="hero"
+        icon={Activity}
         className="mb-0"
         action={
           <button
@@ -358,7 +359,7 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
               setIsDrawerOpen(true);
             }}
             aria-label="View all spending velocity details"
-            className="flex size-12 items-center justify-center rounded-full text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-all active:scale-90 min-w-[48px] min-h-[48px]"
+            className="flex size-10 items-center justify-center rounded-full text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-all active:scale-90"
           >
             <ChevronRight className="size-5" />
           </button>
@@ -366,17 +367,24 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
       />
 
       {/* 2. Hero Spend vs Budget Metric */}
-      <div className="mt-3 flex items-baseline">
-        <span className="text-3xl sm:text-[34px] font-bold font-mono tracking-tight text-slate-900 dark:text-white leading-none">
+      <div className="mt-2.5 flex flex-col">
+        <div className="text-2xl sm:text-3xl font-bold font-mono tracking-tight text-slate-900 dark:text-white leading-none">
           {hideBalances
             ? '••••••'
             : formatAdaptiveCardCurrency(activePoint ? activePoint.cumulative : totalExpense, true, undefined, true)}
-        </span>
-        <span className="ml-2.5 text-sm font-sans text-slate-500 dark:text-slate-400 font-normal truncate">
-          {activePoint
-            ? `on ${activePoint.dateStr}`
-            : `of ${formatAdaptiveCardCurrency(totalBudget, true, undefined, true)} budget`}
-        </span>
+        </div>
+        <div className="mt-1.5 flex items-center gap-1.5 text-xs font-mono text-slate-500 dark:text-slate-400">
+          {activePoint ? (
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-violet-500/10 dark:bg-violet-500/15 px-2 py-0.5 text-xs font-mono font-medium text-violet-600 dark:text-violet-400">
+              <span className="text-slate-400 dark:text-slate-500 font-sans">on</span>
+              <span className="font-semibold">{activePoint.dateStr}</span>
+            </span>
+          ) : (
+            <span>
+              of <span className="font-semibold text-slate-700 dark:text-slate-300 font-mono">{formatAdaptiveCardCurrency(totalBudget, true, undefined, true)}</span> budget
+            </span>
+          )}
+        </div>
       </div>
 
       {/* 3. The Velocity SVG Spline Canvas */}
@@ -484,32 +492,32 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
                 className="drop-shadow-md"
               />
 
-              {/* Floating micro-pill badge above/below scrubber point */}
+              {/* Floating micro-pill badge cleanly positioned ABOVE/BELOW scrubber point */}
               {(() => {
                 const ptX = getX(activePoint.day);
                 const ptY = getY(activePoint.cumulative);
-                const isNearTop = ptY < paddingTop + 24;
-                const badgeY = isNearTop ? ptY + 16 : ptY - 14;
+                const isNearTop = ptY < paddingTop + 28;
+                const badgeY = isNearTop ? ptY + 22 : ptY - 22;
                 const badgeText = formatAdaptiveCardCurrency(activePoint.cumulative, true, undefined, true);
-                const badgeW = Math.max(50, badgeText.length * 7 + 12);
+                const badgeW = Math.max(54, badgeText.length * 7 + 14);
                 const clampedBadgeX = Math.max(paddingLeft + badgeW / 2, Math.min(paddingLeft + plotWidth - badgeW / 2, ptX));
 
                 return (
                   <g>
                     <rect
                       x={clampedBadgeX - badgeW / 2}
-                      y={badgeY - 8}
+                      y={badgeY - 9}
                       width={badgeW}
-                      height="16"
-                      rx="4"
-                      className="fill-slate-900 dark:fill-[#1e1f29] stroke-violet-500/40"
+                      height="18"
+                      rx="5"
+                      className="fill-slate-900 dark:fill-[#181926] stroke-violet-500/50 shadow-md"
                       strokeWidth="1"
                     />
                     <text
                       x={clampedBadgeX}
                       y={badgeY + 3.5}
                       textAnchor="middle"
-                      className="fill-white text-[9px] font-mono font-semibold select-none"
+                      className="fill-white text-[9.5px] font-mono font-semibold select-none tracking-tight"
                     >
                       {badgeText}
                     </text>
