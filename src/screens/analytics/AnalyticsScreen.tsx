@@ -698,6 +698,15 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
                 hideBalances={hideBalances}
                 categoryDeltas={categoryDeltas}
               />
+
+              {/* Top Spending Destinations Ranking */}
+              <TopMerchantsCard
+                merchants={topMerchants}
+                hideBalances={hideBalances}
+                onSelectMerchant={(_merchantName) => {
+                  onNavigate?.('activity');
+                }}
+              />
             </>
           )}
         </div>
@@ -731,15 +740,6 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
                 data={cashFlowData}
                 hideBalances={hideBalances}
                 timeframeLabel={timeframe === 'WEEK' ? 'Weekly Cash Flow' : 'Monthly Cash Flow'}
-              />
-
-              {/* Top Spending Destinations Ranking */}
-              <TopMerchantsCard
-                merchants={topMerchants}
-                hideBalances={hideBalances}
-                onSelectMerchant={(_merchantName) => {
-                  onNavigate?.('activity');
-                }}
               />
             </>
           )}
