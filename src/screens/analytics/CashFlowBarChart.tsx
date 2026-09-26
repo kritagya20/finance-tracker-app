@@ -158,10 +158,10 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
                 )}
               >
                 {!hasData ? (
-                  /* Zero Data State: Subtle muted dot instead of colored rectangles */
+                  // Zero Data State: Subtle muted dot instead of colored rectangles
                   <div className="size-1 rounded-full bg-theme-border/60 mb-1" />
                 ) : viewMode === 'SPLIT' ? (
-                  /* Split View: Dual Bars Pair */
+                  // Split View: Dual Bars Pair
                   <div className="flex items-end gap-1 w-full max-w-[28px] justify-center pb-0.5">
                     {/* Income Bar (Emerald) */}
                     <div

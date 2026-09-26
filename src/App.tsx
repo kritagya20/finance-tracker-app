@@ -125,7 +125,7 @@ export function App() {
       {/* Mobile Frame Container */}
       <main className="mx-auto flex min-h-dvh max-w-[390px] flex-col px-4 pb-28 pt-4">
         {!isAuthenticated ? (
-          /* Authentication & Onboarding Screen Flows */
+          // Authentication & Onboarding Screen Flows
           <>
             {authView === 'login' && (
               <LoginScreen
@@ -165,7 +165,7 @@ export function App() {
             )}
           </>
         ) : isViewingNotifications ? (
-          /* Full Notification Screen View */
+          // Full Notification Screen View
           <NotificationScreen
             notifications={notifications}
             unreadCount={unreadCount}
@@ -190,7 +190,7 @@ export function App() {
             }}
           />
         ) : subView === 'categories' ? (
-          /* Manage & Add Categories Screen */
+          // Manage & Add Categories Screen
           <CategoryListScreen
             categories={categories}
             budgets={budgets}
@@ -214,7 +214,7 @@ export function App() {
             }}
           />
         ) : subView === 'accounts' ? (
-          /* Manage & Add Payment Accounts Screen */
+          // Manage & Add Payment Accounts Screen
           <PaymentAccountsScreen
             accounts={accounts}
             onBack={() => setSubView('none')}
@@ -226,7 +226,7 @@ export function App() {
             }}
           />
         ) : subView === 'setup' ? (
-          /* Full Profile Settings Editor */
+          // Full Profile Settings Editor
           <ProfileSetupScreen
             initialName={profile?.name || userName}
             onComplete={async (profileData) => {
@@ -240,12 +240,12 @@ export function App() {
             onSkip={() => setSubView('none')}
           />
         ) : subView === 'currency' ? (
-          /* Currency & Numbering Settings Screen */
+          // Currency & Numbering Settings Screen
           <CurrencySettingsScreen
             onBack={() => setSubView('none')}
           />
         ) : subView === 'backup' ? (
-          /* Cloud Backup & Zero-Knowledge Vault Screen */
+          // Cloud Backup & Zero-Knowledge Vault Screen
           <BackupScreen
             onBack={() => setSubView('none')}
             transactions={transactions}
@@ -254,7 +254,7 @@ export function App() {
             profile={profile}
           />
         ) : (
-          /* Authenticated Application Views */
+          // Authenticated Application Views
           <div className="flex flex-col gap-5">
             {/* Dynamic Screen Views (Screen-specific headers) */}
             {activeTab === 'home' && (

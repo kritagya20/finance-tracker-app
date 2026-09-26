@@ -181,7 +181,7 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({
         {/* Form Body / Success Confirmation */}
         <div className="flex-1 overflow-y-auto no-scrollbar min-h-0 px-5 py-4">
           {submittedReportId ? (
-            /* Success State */
+            // Success State
             <div className="flex flex-col items-center text-center py-6 space-y-4 animate-in fade-in duration-300">
               <div className="flex size-14 items-center justify-center rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
                 <CheckCircle2 className="size-8" />
@@ -212,7 +212,7 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({
               </button>
             </div>
           ) : (
-            /* Submission Form */
+            // Submission Form
             <form onSubmit={handleSubmit} className="space-y-4 pb-6">
               {/* Feature / Screen Field */}
               <div className="space-y-1.5">

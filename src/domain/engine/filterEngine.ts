@@ -7,9 +7,7 @@ export const INITIAL_FILTER_STATE: ActivityFilterState = {
   source: 'ALL',
 };
 
-/**
- * Pure function to filter transactions based on search query and structured filter criteria.
- */
+ // Pure function to filter transactions based on search query and structured filter criteria.
 export function filterTransactions(
   transactions: Transaction[],
   filter: ActivityFilterState,
@@ -111,9 +109,7 @@ export function filterTransactions(
   });
 }
 
-/**
- * Computes human-readable summary of active filters count
- */
+ // Computes human-readable summary of active filters count
 export function getActiveFilterCount(filter: ActivityFilterState): number {
   let count = 0;
   if (filter.type !== 'ALL') count++;

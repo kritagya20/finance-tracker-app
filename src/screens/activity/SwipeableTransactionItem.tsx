@@ -12,9 +12,7 @@ export interface SwipeableTransactionItemProps {
   onEdit?: (tx: Transaction) => void;
 }
 
-/**
- * Backwards-compatible wrapper delegating directly to the unified TransactionItem component
- */
+ // Backwards-compatible wrapper delegating directly to the unified TransactionItem component
 export const SwipeableTransactionItem: React.FC<SwipeableTransactionItemProps> = ({
   tx,
   category,

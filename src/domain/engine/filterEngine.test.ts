@@ -1,9 +1,7 @@
 import { filterTransactions, INITIAL_FILTER_STATE } from './filterEngine';
 import { Transaction } from '../models/types';
 
-/**
- * Unit Test Suite for Filter Engine Timeframe Operations
- */
+ // Unit Test Suite for Filter Engine Timeframe Operations
 export function runFilterEngineTests(): { passed: number; failed: number } {
   let passed = 0;
   let failed = 0;

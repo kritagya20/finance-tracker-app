@@ -1,6 +1,4 @@
-/**
- * Authentication validation utilities for Email, Mobile Number (starting with 9, 8, 7, 6), and 6-Digit MPIN.
- */
+ // Authentication validation utilities for Email, Mobile Number (starting with 9, 8, 7, 6), and 6-Digit MPIN.
 
 // RFC 5322 compliant email regex
 export const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
@@ -16,16 +14,12 @@ export interface ValidationResult {
   errorMessage?: string;
 }
 
-/**
- * Checks if a string conforms to a valid email format.
- */
+ // Checks if a string conforms to a valid email format.
 export function isValidEmail(value: string): boolean {
   return EMAIL_REGEX.test(value.trim());
 }
 
-/**
- * Normalizes a mobile input to its core 10 digits, stripping +91 or leading 0.
- */
+ // Normalizes a mobile input to its core 10 digits, stripping +91 or leading 0.
 export function extract10DigitMobile(value: string): string {
   let digits = value.replace(/\D/g, '');
   // If starts with country code 91 and has 12 digits (e.g. +91 98765 43210)
@@ -39,9 +33,7 @@ export function extract10DigitMobile(value: string): string {
   return digits;
 }
 
-/**
- * Checks if a string conforms to a valid 10-digit mobile number starting with 6, 7, 8, or 9.
- */
+ // Checks if a string conforms to a valid 10-digit mobile number starting with 6, 7, 8, or 9.
 export function isValidPhoneNumber(value: string): boolean {
   const digits = extract10DigitMobile(value);
   if (digits.length !== 10) {
@@ -50,9 +42,7 @@ export function isValidPhoneNumber(value: string): boolean {
   return /^[6-9]/.test(digits);
 }
 
-/**
- * Validates a mobile number and returns targeted error messages.
- */
+ // Validates a mobile number and returns targeted error messages.
 export function validatePhoneNumber(value: string): { isValid: boolean; errorMessage?: string } {
   const trimmed = value.trim();
   if (!trimmed) {
@@ -161,9 +151,7 @@ export function validateMpin(
   return { isValid: true };
 }
 
-/**
- * Detects if the user is typing an email, phone number, or undetermined string.
- */
+ // Detects if the user is typing an email, phone number, or undetermined string.
 export function detectIdentifierType(value: string): IdentifierType {
   const trimmed = value.trim();
   if (!trimmed) return 'unknown';
@@ -181,9 +169,7 @@ export function detectIdentifierType(value: string): IdentifierType {
   return 'unknown';
 }
 
-/**
- * Validates a login identifier (either email or 10-digit mobile number starting with 6-9).
- */
+ // Validates a login identifier (either email or 10-digit mobile number starting with 6-9).
 export function validateLoginIdentifier(value: string): ValidationResult {
   const trimmed = value.trim();
 
@@ -227,9 +213,7 @@ export function validateLoginIdentifier(value: string): ValidationResult {
   };
 }
 
-/**
- * Formats display name from an email or phone identifier.
- */
+ // Formats display name from an email or phone identifier.
 export function deriveDisplayName(identifier: string): string {
   const trimmed = identifier.trim();
   if (isValidEmail(trimmed)) {

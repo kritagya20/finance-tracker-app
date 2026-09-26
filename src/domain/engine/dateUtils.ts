@@ -8,17 +8,13 @@
 export const APP_START_YEAR = 2026;
 export const APP_MIN_DATE_STR = '2026-01-01';
 
-/**
- * Check if a date string 'YYYY-MM-DD' or ISO timestamp is prior to system start date (2026-01-01)
- */
+ // Check if a date string 'YYYY-MM-DD' or ISO timestamp is prior to system start date (2026-01-01)
 export function isDateBeforeSystemMin(value: string | Date): boolean {
   const ymd = value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);
   return ymd < APP_MIN_DATE_STR;
 }
 
-/**
- * Check if a date string 'YYYY-MM-DD' or ISO timestamp is in the future (after today)
- */
+ // Check if a date string 'YYYY-MM-DD' or ISO timestamp is in the future (after today)
 export function isDateInFuture(value: string | Date): boolean {
   const ymd = value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);
   const todayYMD = new Date().toISOString().slice(0, 10);
@@ -56,9 +52,7 @@ export function formatDateDDMMYYYY(value: Date | string | number | null | undefi
   return `${day}-${month}-${year}`;
 }
 
-/**
- * Format a Date to strict DD-MM-YYYY, hh:mm A format (e.g. 23-09-2026, 10:24 PM).
- */
+ // Format a Date to strict DD-MM-YYYY, hh:mm A format (e.g. 23-09-2026, 10:24 PM).
 export function formatDateTimeDDMMYYYY(value: Date | string | number | null | undefined): string {
   if (!value) return '—';
 
@@ -75,9 +69,7 @@ export function formatDateTimeDDMMYYYY(value: Date | string | number | null | un
   return `${datePart}, ${timePart}`;
 }
 
-/**
- * Format a date range in strict DD-MM-YYYY – DD-MM-YYYY format.
- */
+ // Format a date range in strict DD-MM-YYYY – DD-MM-YYYY format.
 export function formatDateRangeDDMMYYYY(
   start: Date | string | number,
   end: Date | string | number

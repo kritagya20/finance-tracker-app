@@ -61,9 +61,7 @@ export interface TransactionItemProps {
   className?: string;
 }
 
-/**
- * Format timestamp conditionally based on mode and screen variant
- */
+ // Format timestamp conditionally based on mode and screen variant
 function formatTimestamp(
   dateStr: string,
   mode: 'time' | 'date' | 'both' | 'auto',

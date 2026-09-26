@@ -5,9 +5,7 @@ import {
   formatContextualDateDDMMYYYY,
 } from './dateUtils';
 
-/**
- * Unit Test Suite for Date Invariants (Strict DD-MM-YYYY Display Format)
- */
+ // Unit Test Suite for Date Invariants (Strict DD-MM-YYYY Display Format)
 export function runDateUtilsTests(): { passed: number; failed: number } {
   let passed = 0;
   let failed = 0;

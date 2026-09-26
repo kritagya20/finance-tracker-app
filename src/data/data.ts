@@ -9,9 +9,7 @@ import {
 } from '../domain/models/types';
 import { DEFAULT_CATEGORIES } from '../domain/engine/categories';
 
-/**
- * Standard REST API Envelope matching future backend endpoints
- */
+ // Standard REST API Envelope matching future backend endpoints
 export interface ApiResponse<T> {
   success: boolean;
   statusCode: number;
@@ -433,9 +431,7 @@ export const SEED_DATA: MockDatabaseState = seedData as MockDatabaseState;
 
 const STORAGE_KEY = 'finance_tracker_mock_db_v1';
 
-/**
- * Load database state from localStorage or initialize with seed defaults from seedData.json
- */
+ // Load database state from localStorage or initialize with seed defaults from seedData.json
 export function getMockDatabase(): MockDatabaseState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -498,9 +494,7 @@ export function getMockDatabase(): MockDatabaseState {
   return defaultState;
 }
 
-/**
- * Persist database state to localStorage
- */
+ // Persist database state to localStorage
 export function saveMockDatabase(state: MockDatabaseState): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -509,9 +503,7 @@ export function saveMockDatabase(state: MockDatabaseState): void {
   }
 }
 
-/**
- * Reset database state to pristine initial seed data from seedData.json
- */
+ // Reset database state to pristine initial seed data from seedData.json
 export function resetMockDatabase(): MockDatabaseState {
   const defaultState: MockDatabaseState = {
     profile: { ...SEED_DATA.profile },

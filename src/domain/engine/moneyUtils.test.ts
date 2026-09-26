@@ -1,8 +1,6 @@
 import { formatAdaptiveCardCurrency, rupeesToPaise, paiseToRupees, parseKeypadToPaise, formatCurrency } from './moneyUtils';
 
-/**
- * Unit Test Suite for Financial Precision Engine (IntegerMoney Paise Calculations)
- */
+ // Unit Test Suite for Financial Precision Engine (IntegerMoney Paise Calculations)
 export function runMoneyUtilsTests(): { passed: number; failed: number } {
   let passed = 0;
   let failed = 0;

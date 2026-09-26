@@ -32,9 +32,7 @@ export function normalizeCurrencyCode(currency?: string): string {
   return getActiveCurrencyCode();
 }
 
-/**
- * Returns the currently active currency ISO code (defaults to 'INR')
- */
+ // Returns the currently active currency ISO code (defaults to 'INR')
 export function getActiveCurrencyCode(): string {
   try {
     return localStorage.getItem('app_currency_code') || 'INR';
@@ -43,9 +41,7 @@ export function getActiveCurrencyCode(): string {
   }
 }
 
-/**
- * Returns the currently active currency symbol (defaults to '₹')
- */
+ // Returns the currently active currency symbol (defaults to '₹')
 export function getActiveCurrencySymbol(): string {
   const code = getActiveCurrencyCode();
   return CURRENCY_SYMBOLS[code] || '₹';

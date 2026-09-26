@@ -12,9 +12,7 @@ export interface BugReportResult {
   reportId: string;
 }
 
-/**
- * Submits a bug report to the support relay / SMTP endpoint with client-side fallback.
- */
+ // Submits a bug report to the support relay / SMTP endpoint with client-side fallback.
 export async function submitBugReport(payload: BugReportPayload): Promise<BugReportResult> {
   const reportId = `BUG-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
   const timestamp = new Date().toISOString();
