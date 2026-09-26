@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, PieChart } from 'lucide-react';
 import { Transaction } from '../../domain/models/types';
 import { formatAdaptiveCardCurrency } from '../../domain/engine/moneyUtils';
 import { cn } from '../../lib/utils';
@@ -270,7 +270,8 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
       {/* 1. Card Header matching reference */}
       <CardHeader
         title="Category Breakdown"
-        titleSize="text-base font-semibold tracking-tight text-slate-900 dark:text-white"
+        variant="hero"
+        icon={PieChart}
         className="mb-0"
       />
 

@@ -140,13 +140,13 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
     >
       <div className="space-y-4">
         {/* Summary Hero Card */}
-        <div className="rounded-2xl border border-theme-border/60 bg-theme-card p-4 shadow-sm">
-          <div className="flex items-center justify-between">
+        <div className="rounded-2xl border border-theme-border/60 bg-theme-card p-4 sm:p-5 shadow-sm select-none">
+          <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-medium text-theme-muted uppercase tracking-wider">
-                {dayPoint ? `Spent on ${dayPoint.dateStr}` : 'Total Velocity Expense'}
-              </p>
-              <p className="text-2xl font-bold font-mono text-theme-primary mt-0.5">
+              <div className="text-[10px] font-medium text-theme-muted uppercase tracking-wider">
+                {dayPoint ? `Outflow on ${dayPoint.dateStr}` : 'Total Velocity Outflow'}
+              </div>
+              <div className="text-2xl sm:text-3xl font-bold font-mono text-theme-primary tracking-tight mt-1">
                 {hideBalances
                   ? '••••••'
                   : formatAdaptiveCardCurrency(
@@ -155,28 +155,30 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
                       undefined,
                       true
                     )}
-              </p>
-            </div>
-            {dayPoint && (
-              <div className="text-right">
-                <p className="text-xs font-medium text-theme-muted uppercase tracking-wider">
-                  Cumulative
-                </p>
-                <p className="text-lg font-bold font-mono text-theme-secondary mt-0.5">
-                  {hideBalances ? '••••••' : formatAdaptiveCardCurrency(dayPoint.cumulative, true, undefined, true)}
-                </p>
               </div>
-            )}
+            </div>
+
+            {/* Total Transaction Count Badge */}
+            <div className="flex flex-col items-end px-3 py-2 rounded-xl border border-theme-border/60 bg-theme-card-subtle/80 text-right shrink-0">
+              <div className="text-xs font-mono font-bold text-theme-primary">
+                {allItems.length} {allItems.length === 1 ? 'tx' : 'txs'}
+              </div>
+              <div className="text-[10px] font-mono text-theme-muted mt-0.5">
+                {dayPoint ? `Day ${dayPoint.day}` : 'Active Period'}
+              </div>
+            </div>
           </div>
 
-          <div className="mt-3 pt-3 border-t border-theme-border/40 flex items-center justify-between text-xs text-theme-muted">
-            <span>
-              {allItems.length} {allItems.length === 1 ? 'transaction' : 'transactions'}
-            </span>
-            <span className="font-mono">
-              {dayPoint ? `Day ${dayPoint.day}` : 'Active Period'}
-            </span>
-          </div>
+          {dayPoint && (
+            <div className="mt-4 pt-3.5 border-t border-theme-border/40 flex items-center justify-between text-xs">
+              <span className="text-[10px] font-medium text-theme-muted uppercase tracking-wider">
+                Cumulative Outflow
+              </span>
+              <span className="font-mono font-semibold text-theme-primary">
+                {hideBalances ? '••••••' : formatAdaptiveCardCurrency(dayPoint.cumulative, true, undefined, true)}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Search & Sort Controls */}

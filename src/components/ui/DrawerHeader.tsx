@@ -40,7 +40,7 @@ export const DrawerHeader: React.FC<DrawerHeaderProps> = ({
         if (onDragStart && e.touches.length > 0) onDragStart(e.touches[0].clientY);
       }}
       className={cn(
-        'flex items-center justify-between px-4 pb-3 border-b border-theme-border/40 shrink-0 select-none touch-none',
+        'relative flex items-center justify-between px-4 pb-3 border-b border-theme-border/40 shrink-0 select-none touch-none min-h-[52px]',
         onDragStart && 'cursor-grab active:cursor-grabbing',
         className
       )}
@@ -55,23 +55,23 @@ export const DrawerHeader: React.FC<DrawerHeaderProps> = ({
         onPointerDown={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
         aria-label={backLabel}
-        className="flex size-10 items-center justify-center rounded-xl text-theme-secondary hover:text-theme-primary hover:bg-theme-card-subtle active:scale-95 transition-all"
+        className="flex size-10 items-center justify-center rounded-xl text-theme-secondary hover:text-theme-primary hover:bg-theme-card-subtle active:scale-95 transition-all z-10"
       >
         <ArrowLeft className="size-5" />
       </button>
 
-      {/* 2. Clean Center Title (Cleanliness Invariant: No decorative icons) */}
-      <div className="flex items-center pointer-events-none">
+      {/* 2. Perfectly Centered Title */}
+      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center max-w-[calc(100%-100px)] pointer-events-none">
         <h2
           id={titleId}
-          className="text-sm font-bold text-theme-primary uppercase tracking-wider"
+          className="text-sm font-bold text-theme-primary uppercase tracking-wider truncate text-center"
         >
           {title}
         </h2>
       </div>
 
       {/* 3. Right Action Zone */}
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 min-w-[40px] justify-end z-10">
         {rightElement}
 
         {onSnapToggle && (

@@ -1,7 +1,5 @@
 import React, { useState, useMemo } from 'react';
 import {
-  Check,
-  Copy,
   CreditCard,
   Pencil,
   Split,
@@ -44,7 +42,6 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
   onClose,
 }) => {
   const [snap, setSnap] = useState<SnapState>('full');
-  const [copied, setCopied] = useState(false);
 
   // Derive associated category & account details
   const category = useMemo(() => {
@@ -64,18 +61,6 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
       category: categories.find((c) => c.id === s.categoryId),
     }));
   }, [tx, categories]);
-
-  const handleCopySummary = async () => {
-    if (!tx) return;
-    try {
-      const formatted = `${tx.merchantName} • ${formatCurrency(tx.amount, undefined, false)} on ${formatDateDDMMYYYY(tx.date)}`;
-      await navigator.clipboard.writeText(formatted);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Ignore clipboard fallback
-    }
-  };
 
   if (!isOpen || !tx) return null;
 
@@ -110,24 +95,6 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
           onBack={onClose}
           rightElement={
             <div className="flex items-center gap-1">
-              {/* Share / Copy Summary Button */}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleCopySummary();
-                }}
-                aria-label="Copy summary"
-                className="flex size-9 items-center justify-center rounded-xl text-theme-secondary hover:text-theme-primary hover:bg-theme-card-subtle transition-colors"
-                title={copied ? 'Copied!' : 'Copy summary'}
-              >
-                {copied ? (
-                  <Check className="size-4 text-emerald-400" />
-                ) : (
-                  <Copy className="size-4" />
-                )}
-              </button>
-
               {/* Snap Toggle Button */}
               <button
                 type="button"

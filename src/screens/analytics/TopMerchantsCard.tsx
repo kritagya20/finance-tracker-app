@@ -1,5 +1,5 @@
 import React from 'react';
-import { Store, ChevronRight } from 'lucide-react';
+import { Store, Wallet, ChevronRight, LucideIcon } from 'lucide-react';
 import { IntegerMoney } from '../../domain/models/types';
 import { formatAdaptiveCardCurrency } from '../../domain/engine/moneyUtils';
 import { CardShell } from '../../components/ui/CardShell';
@@ -13,6 +13,9 @@ export interface MerchantSpendItem {
 }
 
 interface TopMerchantsCardProps {
+  title?: string;
+  icon?: LucideIcon;
+  isIncome?: boolean;
   merchants: MerchantSpendItem[];
   hideBalances: boolean;
   onSelectMerchant?: (name: string) => void;
@@ -21,27 +24,39 @@ interface TopMerchantsCardProps {
 
 /**
  * Standardized TopMerchantsCard component.
- * Replaced clipping background fills with clean full-row container cards
- * featuring a full-width flush bottom progress rail (matching Budget Envelopes design pattern).
+ * Supports both Top Spending Destinations (expense) and Top Income Sources (income).
  */
 export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
+  title = 'Top Spending',
+  icon: HeaderIcon = Store,
+  isIncome = false,
   merchants,
   hideBalances,
   onSelectMerchant,
   className,
 }) => {
-  // Edge case: No merchant data
+  const defaultIcon = isIncome ? Wallet : Store;
+  const EffectiveIcon = HeaderIcon || defaultIcon;
+
+  // Edge case: No data
   if (!merchants || merchants.length === 0) {
     return (
       <CardShell className={className}>
         <div className="flex items-center gap-3">
-          <div className="size-10 rounded-2xl bg-violet-500/10 text-violet-500 flex items-center justify-center shrink-0">
-            <Store className="size-5" />
+          <div
+            className={cn(
+              'size-10 rounded-2xl flex items-center justify-center shrink-0',
+              isIncome ? 'bg-emerald-500/10 text-emerald-500' : 'bg-violet-500/10 text-violet-500'
+            )}
+          >
+            <EffectiveIcon className="size-5" />
           </div>
           <div>
-            <h3 className="text-sm font-semibold text-theme-primary">Top Spending Destinations</h3>
+            <h3 className="text-sm font-semibold text-theme-primary">{title}</h3>
             <p className="text-xs text-theme-muted mt-0.5 leading-relaxed">
-              Log merchant names on your transactions to discover your top spending destinations.
+              {isIncome
+                ? 'Log income transactions with payees to discover your top income sources.'
+                : 'Log merchant names on your transactions to discover your top spending destinations.'}
             </p>
           </div>
         </div>
@@ -49,26 +64,26 @@ export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
     );
   }
 
-  // Calculate highest spend for relative scale bar fill
+  // Calculate highest amount for relative scale bar fill
   const maxAmount = Math.max(...merchants.map((m) => m.amount), 1);
 
   return (
     <CardShell className={className}>
       {/* Card Header Primitive */}
       <CardHeader
-        title="Top Spending Destinations"
-        icon={Store}
+        title={title}
+        icon={EffectiveIcon}
         badge={`Top ${merchants.length}`}
       />
 
-      {/* Structured Merchant List */}
+      {/* Structured Merchant / Source List */}
       <div className="mt-3.5 space-y-2">
         {merchants.map((merchant, idx) => {
           const rank = idx + 1;
           const relativeWidthPercent = Math.min(100, Math.max(4, Math.round((merchant.amount / maxAmount) * 100)));
           const formattedAmount = hideBalances
             ? '••••••'
-            : formatAdaptiveCardCurrency(merchant.amount, true, undefined, true);
+            : (isIncome ? '+ ' : '') + formatAdaptiveCardCurrency(merchant.amount, true, undefined, true);
 
           return (
             <div
@@ -83,16 +98,22 @@ export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
             >
               {/* Content Tier */}
               <div className="p-3 flex items-center justify-between gap-2.5 min-w-0">
-                {/* Left: Distinct Rank Badge & Merchant Name */}
+                {/* Left: Distinct Rank Badge & Name */}
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
                   <span
                     className={cn(
                       'text-xs font-mono font-bold size-6 rounded-lg flex items-center justify-center shrink-0 transition-colors',
-                      rank === 1
-                        ? 'bg-violet-500/15 text-violet-600 dark:text-violet-400 border border-violet-500/30'
+                      isIncome
+                        ? rank === 1
+                          ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/35 shadow-sm'
+                          : rank === 2
+                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25'
+                          : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400/90 border border-emerald-500/20'
+                        : rank === 1
+                        ? 'bg-violet-500/20 text-violet-600 dark:text-violet-400 border border-violet-500/35 shadow-sm'
                         : rank === 2
-                        ? 'bg-violet-500/10 text-violet-500 border border-violet-500/20'
-                        : 'bg-slate-100 dark:bg-white/[0.06] text-theme-muted border border-transparent'
+                        ? 'bg-violet-500/15 text-violet-600 dark:text-violet-400 border border-violet-500/25'
+                        : 'bg-violet-500/10 text-violet-600 dark:text-violet-400/90 border border-violet-500/20'
                     )}
                   >
                     {rank}
@@ -104,7 +125,12 @@ export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
 
                 {/* Right: Amount & Navigation Chevron */}
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="font-mono text-xs sm:text-sm font-bold text-theme-primary">
+                  <span
+                    className={cn(
+                      'font-mono text-xs sm:text-sm font-bold',
+                      isIncome ? 'text-emerald-600 dark:text-emerald-400' : 'text-theme-primary'
+                    )}
+                  >
                     {formattedAmount}
                   </span>
                   {onSelectMerchant && (
@@ -113,13 +139,17 @@ export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
                 </div>
               </div>
 
-              {/* Full-Width Flush Bottom Rail (Matching Budget Envelopes Pattern) */}
-              <div className="h-1 w-full bg-slate-100 dark:bg-slate-800/80">
+              {/* Full-Width Flush Bottom Rail */}
+              <div className="h-1 w-full bg-theme-card-hover">
                 <div
                   style={{ width: `${relativeWidthPercent}%` }}
                   className={cn(
                     'h-full transition-all duration-500 ease-out',
-                    rank === 1
+                    isIncome
+                      ? rank === 1
+                        ? 'bg-gradient-to-r from-emerald-600 to-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.5)]'
+                        : 'bg-emerald-500/60 dark:bg-emerald-400/50 shadow-[0_0_6px_rgba(16,185,129,0.3)]'
+                      : rank === 1
                       ? 'bg-gradient-to-r from-violet-600 to-violet-400 shadow-[0_0_8px_rgba(139,92,246,0.5)]'
                       : 'bg-violet-500/60 dark:bg-violet-400/50 shadow-[0_0_6px_rgba(139,92,246,0.3)]'
                   )}

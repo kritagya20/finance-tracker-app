@@ -104,31 +104,32 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
     >
       <div className="space-y-4">
         {/* Date Hero Summary Card */}
-        <div className="rounded-2xl border border-theme-border/60 bg-theme-card p-4 shadow-sm relative overflow-hidden">
-          <div className="flex items-start justify-between gap-3">
+        <div className="rounded-2xl border border-theme-border/60 bg-theme-card p-4 sm:p-5 shadow-sm relative overflow-hidden select-none">
+          <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-medium text-theme-muted uppercase tracking-wider">
+              <div className="text-[10px] font-medium text-theme-muted uppercase tracking-wider">
                 Total Outflow
-              </p>
-              <p className="text-2xl sm:text-3xl font-bold font-mono text-theme-primary tracking-tight mt-0.5">
+              </div>
+              <div className="text-2xl sm:text-3xl font-bold font-mono text-theme-primary tracking-tight mt-1">
                 {hideBalances
                   ? '••••••'
                   : formatAdaptiveCardCurrency(totalExpense, true, undefined, true)}
-              </p>
+              </div>
               {totalIncome > 0 && (
-                <p className="text-xs font-mono font-medium text-emerald-500 dark:text-emerald-400 mt-1">
+                <div className="text-xs font-mono font-medium text-emerald-500 dark:text-emerald-400 mt-1">
                   + {hideBalances ? '••••••' : formatAdaptiveCardCurrency(totalIncome, true, undefined, true)} Inflow
-                </p>
+                </div>
               )}
             </div>
 
-            <div className="text-right">
-              <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20">
+            {/* Total Transaction Count Badge */}
+            <div className="flex flex-col items-end px-3 py-2 rounded-xl border border-theme-border/60 bg-theme-card-subtle/80 text-right shrink-0">
+              <div className="text-xs font-mono font-bold text-theme-primary">
+                {dayTransactions.length} {dayTransactions.length === 1 ? 'tx' : 'txs'}
+              </div>
+              <div className="text-[10px] font-mono text-theme-muted mt-0.5">
                 {formattedDate}
-              </span>
-              <p className="text-[11px] text-theme-muted mt-1.5 font-mono">
-                {dayTransactions.length} {dayTransactions.length === 1 ? 'transaction' : 'transactions'}
-              </p>
+              </div>
             </div>
           </div>
         </div>

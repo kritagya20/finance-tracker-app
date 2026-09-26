@@ -159,40 +159,41 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
     >
       <div className="space-y-4">
         {/* Category Hero Summary Card */}
-        <div className="rounded-2xl border border-theme-border/60 bg-theme-card p-4 shadow-sm relative overflow-hidden">
+        <div className="rounded-2xl border border-theme-border/60 bg-theme-card p-4 sm:p-5 shadow-sm relative overflow-hidden select-none">
           <div
             className="absolute -top-10 -right-10 size-32 rounded-full blur-2xl opacity-10 pointer-events-none"
             style={{ backgroundColor: categoryColor }}
           />
 
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-medium text-theme-muted uppercase tracking-wider">
+              <div className="text-[10px] font-medium text-theme-muted uppercase tracking-wider">
                 Total Category Outflow
-              </p>
-              <p className="text-2xl sm:text-3xl font-bold font-mono text-theme-primary tracking-tight mt-0.5">
+              </div>
+              <div className="text-2xl sm:text-3xl font-bold font-mono text-theme-primary tracking-tight mt-1">
                 {hideBalances ? '••••••' : formatAdaptiveCardCurrency(computedTotal, true, undefined, true)}
-              </p>
+              </div>
             </div>
 
-            <div className="text-right">
-              <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded-full bg-theme-card-subtle text-theme-secondary border border-theme-border/60">
-                {allItems.length} {allItems.length === 1 ? 'item' : 'items'}
-              </span>
-              <p className="text-[11px] text-theme-muted mt-1">
-                {allItems.length} {allItems.length === 1 ? 'transaction' : 'transactions'}
-              </p>
+            {/* Total Transaction Count Badge */}
+            <div className="flex flex-col items-end px-3 py-2 rounded-xl border border-theme-border/60 bg-theme-card-subtle/80 text-right shrink-0">
+              <div className="text-xs font-mono font-bold text-theme-primary">
+                {allItems.length} {allItems.length === 1 ? 'tx' : 'txs'}
+              </div>
+              <div className="text-[10px] font-mono text-theme-muted mt-0.5">
+                {periodLabel || 'This Period'}
+              </div>
             </div>
           </div>
 
           {/* Budget Pacing Bar (if budget exists) */}
           {budgetLimit && budgetLimit > 0 && budgetUsagePercent !== null && (
-            <div className="mt-3.5 pt-3 border-t border-theme-border/40 space-y-1.5">
+            <div className="mt-4 pt-3.5 border-t border-theme-border/40 space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-theme-muted font-medium">Budget Pacing</span>
+                <span className="text-[10px] font-medium text-theme-muted uppercase tracking-wider">Budget Pacing</span>
                 <span
                   className={cn(
-                    'font-mono font-semibold',
+                    'font-mono font-semibold text-xs',
                     isOverBudget
                       ? 'text-rose-500 dark:text-rose-400'
                       : isNearLimit
