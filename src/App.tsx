@@ -270,6 +270,7 @@ export function App() {
                 <DashboardScreen
                   summary={summary}
                   transactions={transactions}
+                  budgets={budgets}
                   hideBalances={hideBalances}
                   onOpenAddModal={() => setIsAddDrawerOpen(true)}
                   onNavigate={setActiveTab}

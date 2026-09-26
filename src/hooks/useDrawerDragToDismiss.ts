@@ -19,6 +19,10 @@ export function useDrawerDragToDismiss({
   const handleTouchStart = useCallback(
     (e: React.TouchEvent) => {
       if (!enabled) return;
+      const target = e.target as HTMLElement;
+      if (target.closest('button, input, textarea, select, [role="button"], a')) {
+        return; // Allow button clicks without initiating drag
+      }
       startYRef.current = e.touches[0].clientY;
       setIsDragging(true);
     },
@@ -59,6 +63,10 @@ export function useDrawerDragToDismiss({
   const handlePointerDown = useCallback(
     (e: React.PointerEvent) => {
       if (!enabled || e.button !== 0) return;
+      const target = e.target as HTMLElement;
+      if (target.closest('button, input, textarea, select, [role="button"], a')) {
+        return; // Allow button clicks without capturing pointer
+      }
       startYRef.current = e.clientY;
       setIsDragging(true);
       try {

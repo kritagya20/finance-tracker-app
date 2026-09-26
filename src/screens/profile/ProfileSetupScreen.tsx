@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Sparkles,
   TrendingUp,
   ShieldCheck,
   Compass,
   Zap,
   User,
   ArrowRight,
+  ArrowLeft,
   Check,
   Calendar,
   ChevronDown,
@@ -129,11 +129,18 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({
     <div className="flex flex-col gap-4 pb-8">
       {/* Screen-Specific Header */}
       <header className="flex h-14 items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-violet-500/15 text-violet-600 dark:text-violet-400 border border-violet-500/20">
-            <Sparkles className="size-5" />
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-theme-primary">Profile Setup</h1>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onSkip}
+            aria-label="Back to Profile"
+            className="flex size-10 items-center justify-center rounded-full border border-theme-border bg-theme-card text-theme-secondary hover:text-theme-primary hover:bg-theme-card-hover active:scale-[0.92] transition-all shadow-xs shrink-0"
+          >
+            <ArrowLeft className="size-5" />
+          </button>
+          <h1 className="text-2xl font-bold tracking-tight text-theme-primary truncate">
+            Profile Setup
+          </h1>
         </div>
         <button
           type="button"

@@ -97,30 +97,27 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
         style={sheetStyle}
         className="fixed inset-x-0 bottom-0 z-50 mx-auto max-w-[390px] rounded-t-3xl bg-theme-elevated border-t border-theme-border shadow-2xl max-h-[92vh] flex flex-col overflow-hidden select-none animate-in slide-in-from-bottom duration-300"
       >
-        {/* Drag Area (Pull Handle & Navigation Bar) */}
-        <div {...dragHandleProps} className="touch-none select-none cursor-grab active:cursor-grabbing shrink-0">
-          {/* Pull handle */}
-          <div className="w-full pt-2.5 pb-1 flex items-center justify-center">
-            <div className="w-9 h-1 rounded-full bg-slate-600/40 shrink-0" />
-          </div>
+        {/* Drag Area (Pull Handle) */}
+        <div {...dragHandleProps} className="w-full pt-2.5 pb-1 flex items-center justify-center touch-none select-none cursor-grab active:cursor-grabbing shrink-0">
+          <div className="w-9 h-1 rounded-full bg-slate-600/40 shrink-0" />
+        </div>
 
-          {/* Top Header with Single ArrowLeft (Navigation Invariant) */}
-          <div className="flex items-center justify-between px-5 pb-3 border-b border-theme-border/40">
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Back"
-              className="flex size-9 items-center justify-center rounded-full text-theme-secondary hover:text-theme-primary hover:bg-theme-card-subtle transition-colors"
-            >
-              <ArrowLeft className="size-5" />
-            </button>
+        {/* Top Header with Single ArrowLeft (Navigation Invariant) */}
+        <div className="flex items-center justify-between px-5 pb-3 border-b border-theme-border/40 shrink-0 select-none">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Back"
+            className="flex size-9 items-center justify-center rounded-full text-theme-secondary hover:text-theme-primary hover:bg-theme-card-subtle transition-colors"
+          >
+            <ArrowLeft className="size-5" />
+          </button>
 
-            <span id="edit-account-title" className="text-sm font-bold text-theme-primary pointer-events-none">
-              Edit Account Details
-            </span>
+          <span id="edit-account-title" className="text-sm font-bold text-theme-primary pointer-events-none">
+            Edit Account Details
+          </span>
 
-            <div className="size-9 pointer-events-none" />
-          </div>
+          <div className="size-9 pointer-events-none" />
         </div>
 
         {/* Form Body (Scrollable) */}
