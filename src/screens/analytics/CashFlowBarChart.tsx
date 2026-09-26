@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { BarChart3, Calendar } from 'lucide-react';
 import { IntegerMoney } from '../../domain/models/types';
 import { formatAdaptiveCardCurrency } from '../../domain/engine/moneyUtils';
 import { cn } from '../../lib/utils';
@@ -16,6 +17,7 @@ interface CashFlowBarChartProps {
   data: MonthlyCashFlowPoint[];
   hideBalances: boolean;
   timeframeLabel?: string;
+  subtitle?: string;
   className?: string;
 }
 
@@ -23,159 +25,194 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
   data,
   hideBalances,
   timeframeLabel = 'Monthly Cash Flow',
+  subtitle = 'Inflow & Outflow Analysis',
   className,
 }) => {
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
+  const [viewMode, setViewMode] = useState<'SPLIT' | 'NET'>('SPLIT');
 
   if (!data || data.length === 0) {
     return null;
   }
 
-  // Find max value across all income and expense points to calibrate Y-axis
-  const maxValue = Math.max(
+  // Calculate max values to calibrate Y-axis
+  const maxBarValue = Math.max(
     ...data.map((d) => Math.max(d.income, d.expense)),
-    100000 // minimum 1,000 INR
+    10000 // minimum threshold
   );
 
-  const plotHeight = 100;
+  const maxNetValue = Math.max(
+    ...data.map((d) => Math.abs(d.income - d.expense)),
+    10000
+  );
+
+  const plotHeight = 90;
+
+  // Always find a valid active item so card height never shifts or collapses
+  const defaultIdx = data.findIndex((d) => d.income > 0 || d.expense > 0);
+  const currentIdx = activeIdx !== null 
+    ? activeIdx 
+    : (defaultIdx !== -1 ? defaultIdx : data.length - 1);
+  
+  const activeItem = data[currentIdx] || data[0];
+  const activeNet = activeItem.income - activeItem.expense;
+  const isNetPositive = activeNet >= 0;
+  const retentionRate = activeItem.income > 0
+    ? Math.max(0, Math.round((activeNet / activeItem.income) * 100))
+    : 0;
 
   return (
     <CardShell padding="p-4 sm:p-5" className={cn('select-none', className)}>
-      {/* Header with legend action */}
+      {/* Header with View Mode Switcher */}
       <CardHeader
         title={timeframeLabel}
-        subtitle="Income vs Expense side-by-side comparison"
+        icon={BarChart3}
+        subtitle={subtitle}
         action={
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-emerald-500 shrink-0" />
-              <span className="text-[11px] font-medium text-theme-secondary">In</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-rose-400 shrink-0" />
-              <span className="text-[11px] font-medium text-theme-secondary">Out</span>
-            </div>
+          <div className="flex items-center gap-1 bg-theme-elevated p-0.5 rounded-lg border border-theme-border/60">
+            <button
+              type="button"
+              onClick={() => setViewMode('SPLIT')}
+              className={cn(
+                'px-2.5 py-1 rounded-md text-[11px] font-medium transition-all',
+                viewMode === 'SPLIT'
+                  ? 'bg-violet-600 text-white shadow-xs font-semibold'
+                  : 'text-theme-secondary hover:text-theme-primary'
+              )}
+            >
+              Split
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('NET')}
+              className={cn(
+                'px-2.5 py-1 rounded-md text-[11px] font-medium transition-all',
+                viewMode === 'NET'
+                  ? 'bg-violet-600 text-white shadow-xs font-semibold'
+                  : 'text-theme-secondary hover:text-theme-primary'
+              )}
+            >
+              Net
+            </button>
           </div>
         }
       />
 
-      {/* Interactive Bar Chart Canvas */}
-      <div className="relative mt-4 w-full">
-        {/* Active Inspection Popover / Metric Readout */}
-        <div className="h-6 flex items-center justify-between text-xs font-mono px-1">
-          {activeIdx !== null && data[activeIdx] ? (
-            (() => {
-              const item = data[activeIdx];
-              const net = item.income - item.expense;
-              const isPositive = net >= 0;
-              return (
-                <>
-                  <span className="text-theme-secondary font-semibold">
-                    {item.fullLabel || item.label}:
-                  </span>
-                  <div className="flex items-center gap-3 text-[11px]">
-                    <span className="text-emerald-500 font-semibold">
-                      +{hideBalances ? '••••' : formatAdaptiveCardCurrency(item.income, true, undefined, true)}
-                    </span>
-                    <span className="text-rose-400 font-semibold">
-                      -{hideBalances ? '••••' : formatAdaptiveCardCurrency(item.expense, true, undefined, true)}
-                    </span>
-                    <span
-                      className={cn(
-                        'px-1.5 py-0.2 rounded font-bold',
-                        isPositive
-                          ? 'bg-emerald-500/10 text-emerald-500'
-                          : 'bg-amber-500/10 text-amber-500'
-                      )}
-                    >
-                      {isPositive ? '+' : ''}
-                      {hideBalances ? '••••' : formatAdaptiveCardCurrency(net, true, undefined, true)}
-                    </span>
-                  </div>
-                </>
-              );
-            })()
-          ) : (
-            <span className="text-[11px] text-theme-muted font-sans">
-              Tap any column to inspect net flow
-            </span>
-          )}
-        </div>
+      {/* Sub-Header Legend */}
+      <div className="mt-3 flex items-center justify-between text-[11px] text-theme-secondary font-mono border-b border-theme-border/40 pb-2">
+        {viewMode === 'SPLIT' ? (
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1.5">
+              <span className="size-2 rounded-full bg-emerald-500 shrink-0" />
+              <span>Inflow</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="size-2 rounded-full bg-rose-400 shrink-0" />
+              <span>Outflow</span>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1.5">
+              <span className="size-2 rounded-full bg-emerald-500 shrink-0" />
+              <span>Surplus (+Net)</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="size-2 rounded-full bg-amber-500 shrink-0" />
+              <span>Deficit (-Net)</span>
+            </div>
+          </div>
+        )}
+      </div>
 
+      {/* Interactive Bar Chart Canvas */}
+      <div className="relative mt-3 w-full">
         {/* CSS Flexbox Bar Grid */}
-        <div className="mt-2 flex items-end justify-between gap-2 h-[115px] pt-4 pb-1 border-b border-theme-border/60 relative">
+        <div className="flex items-end justify-between gap-1.5 sm:gap-2 h-[115px] pt-4 pb-1 border-b border-theme-border/60 relative">
           {/* Baseline zero guideline */}
-          <div className="absolute left-0 right-0 bottom-0 h-px bg-theme-border/40 pointer-events-none" />
+          <div className="absolute left-0 right-0 bottom-0 h-px bg-theme-border/50 pointer-events-none" />
 
           {data.map((item, idx) => {
-            const isHovered = activeIdx === idx;
-            // Heights clamped to plotHeight
-            const incomeHeight = Math.max(4, Math.round((item.income / maxValue) * plotHeight));
-            const expenseHeight = Math.max(4, Math.round((item.expense / maxValue) * plotHeight));
+            const isHovered = currentIdx === idx;
+            const hasData = item.income > 0 || item.expense > 0;
             const net = item.income - item.expense;
+
+            // Heights calculated cleanly without forcing ghost 4px bars on 0-data months
+            const incomeHeight = item.income > 0
+              ? Math.max(6, Math.round((item.income / maxBarValue) * plotHeight))
+              : 0;
+            const expenseHeight = item.expense > 0
+              ? Math.max(6, Math.round((item.expense / maxBarValue) * plotHeight))
+              : 0;
+            const netHeight = Math.abs(net) > 0
+              ? Math.max(6, Math.round((Math.abs(net) / maxNetValue) * plotHeight))
+              : 0;
 
             return (
               <div
                 key={item.label + idx}
-                onClick={() => setActiveIdx((prev) => (prev === idx ? null : idx))}
+                onClick={() => setActiveIdx(idx)}
                 className={cn(
-                  'flex-1 flex flex-col items-center justify-end h-full cursor-pointer transition-all duration-200 group relative',
-                  activeIdx !== null && !isHovered && 'opacity-40'
+                  'flex-1 flex flex-col items-center justify-end h-full cursor-pointer transition-all duration-200 group relative rounded-lg px-0.5',
+                  isHovered ? 'bg-violet-500/[0.08]' : 'opacity-60 hover:opacity-90'
                 )}
               >
-                {/* Net indicator dot above bar group */}
-                {isHovered && (
-                  <div
-                    className={cn(
-                      'absolute -top-2.5 size-1.5 rounded-full ring-2',
-                      net >= 0
-                        ? 'bg-emerald-500 ring-emerald-500/30'
-                        : 'bg-amber-500 ring-amber-500/30'
-                    )}
-                  />
+                {!hasData ? (
+                  /* Zero Data State: Subtle muted dot instead of colored rectangles */
+                  <div className="size-1 rounded-full bg-theme-border/60 mb-1" />
+                ) : viewMode === 'SPLIT' ? (
+                  /* Split View: Dual Bars Pair */
+                  <div className="flex items-end gap-1 w-full max-w-[28px] justify-center pb-0.5">
+                    {/* Income Bar (Emerald) */}
+                    <div
+                      style={{ height: incomeHeight > 0 ? `${incomeHeight}px` : '0px' }}
+                      className={cn(
+                        'flex-1 min-w-[5px] max-w-[12px] rounded-t-xs bg-emerald-500 transition-all duration-300',
+                        isHovered && 'brightness-110 shadow-xs'
+                      )}
+                    />
+                    {/* Expense Bar (Rose) */}
+                    <div
+                      style={{ height: expenseHeight > 0 ? `${expenseHeight}px` : '0px' }}
+                      className={cn(
+                        'flex-1 min-w-[5px] max-w-[12px] rounded-t-xs bg-rose-400 transition-all duration-300',
+                        isHovered && 'brightness-110 shadow-xs'
+                      )}
+                    />
+                  </div>
+                ) : (
+                  /* Net View: Single Net Surplus/Deficit Bar */
+                  <div className="w-full max-w-[20px] flex justify-center pb-0.5">
+                    <div
+                      style={{ height: `${netHeight}px` }}
+                      className={cn(
+                        'w-full max-w-[14px] rounded-t-xs transition-all duration-300',
+                        net >= 0 ? 'bg-emerald-500' : 'bg-amber-500',
+                        isHovered && 'brightness-110 shadow-xs'
+                      )}
+                    />
+                  </div>
                 )}
-
-                {/* Bars Pair Container */}
-                <div className="flex items-end gap-1 w-full max-w-[28px] justify-center">
-                  {/* Income Bar (Emerald) */}
-                  <div
-                    style={{ height: `${incomeHeight}px` }}
-                    className={cn(
-                      'flex-1 min-w-[6px] max-w-[12px] rounded-t-sm bg-emerald-500 transition-all duration-300',
-                      isHovered && 'brightness-110 shadow-xs'
-                    )}
-                    title={`Income: ${item.income}`}
-                  />
-                  {/* Expense Bar (Rose) */}
-                  <div
-                    style={{ height: `${expenseHeight}px` }}
-                    className={cn(
-                      'flex-1 min-w-[6px] max-w-[12px] rounded-t-sm bg-rose-400 transition-all duration-300',
-                      isHovered && 'brightness-110 shadow-xs'
-                    )}
-                    title={`Expense: ${item.expense}`}
-                  />
-                </div>
               </div>
             );
           })}
         </div>
 
-        {/* Separate X-Axis Label Strip (No overlap with bars) */}
-        <div className="mt-2 flex items-center justify-between gap-2">
+        {/* X-Axis Month Labels */}
+        <div className="mt-2 flex items-center justify-between gap-1.5 sm:gap-2">
           {data.map((item, idx) => {
-            const isHovered = activeIdx === idx;
+            const isHovered = currentIdx === idx;
             return (
               <div
                 key={item.label + idx + '-lbl'}
-                onClick={() => setActiveIdx((prev) => (prev === idx ? null : idx))}
-                className="flex-1 text-center cursor-pointer"
+                onClick={() => setActiveIdx(idx)}
+                className="flex-1 text-center cursor-pointer py-0.5"
               >
                 <span
                   className={cn(
-                    'text-[10px] font-mono whitespace-nowrap transition-colors block truncate',
+                    'text-[10px] font-mono whitespace-nowrap transition-all block truncate',
                     isHovered
-                      ? 'text-theme-primary font-bold'
+                      ? 'text-violet-400 font-bold'
                       : 'text-theme-muted'
                   )}
                 >
@@ -186,6 +223,59 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
           })}
         </div>
       </div>
+
+      {/* Permanently Rendered Inspection Card (Guarantees Stable Height & Structured Layout) */}
+      <div className="mt-3.5 p-3.5 rounded-2xl border border-theme-border/80 bg-theme-card-subtle/80 shadow-xs select-none">
+        {/* Row 1 (Top Line): Period Title & Net Surplus / Deficit Status Badge */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-theme-primary">
+            <Calendar className="size-3.5 text-theme-secondary shrink-0" />
+            <span>{activeItem.fullLabel || activeItem.label}</span>
+          </div>
+
+          <span
+            className={cn(
+              'px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border shrink-0',
+              isNetPositive
+                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25'
+                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25'
+            )}
+          >
+            Net {isNetPositive ? 'Surplus' : 'Deficit'}: {isNetPositive ? '+' : ''}
+            {hideBalances ? '••••••' : formatAdaptiveCardCurrency(activeNet, true, undefined, true)}
+          </span>
+        </div>
+
+        {/* Row 2 (Second Line): Inflow, Outflow & Net Retention Breakdown Grid */}
+        <div className="mt-3 pt-2.5 border-t border-theme-border/50 grid grid-cols-3 gap-2 text-xs font-mono">
+          <div>
+            <span className="text-[10px] text-theme-muted uppercase tracking-wider font-sans block">Inflow</span>
+            <span className="text-emerald-600 dark:text-emerald-400 font-bold mt-0.5 block truncate">
+              +{hideBalances ? '••••••' : formatAdaptiveCardCurrency(activeItem.income, true, undefined, true)}
+            </span>
+          </div>
+          <div>
+            <span className="text-[10px] text-theme-muted uppercase tracking-wider font-sans block">Outflow</span>
+            <span className="text-rose-600 dark:text-rose-400 font-bold mt-0.5 block truncate">
+              -{hideBalances ? '••••••' : formatAdaptiveCardCurrency(activeItem.expense, true, undefined, true)}
+            </span>
+          </div>
+          <div>
+            <span className="text-[10px] text-theme-muted uppercase tracking-wider font-sans block">Retained</span>
+            <span className="text-theme-primary font-bold mt-0.5 block truncate">
+              {hideBalances ? '••%' : `${retentionRate}%`}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Non-Intrusive Bottom Inspection Hint */}
+      <p className="mt-2 text-center text-[10px] text-theme-muted font-sans tracking-wide">
+        Tap any month column to inspect breakdown
+      </p>
     </CardShell>
   );
 };
+
+
+

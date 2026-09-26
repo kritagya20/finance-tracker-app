@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { ChevronDown, BarChart3, TrendingUp, Calendar, Wallet } from 'lucide-react';
+import { ChevronDown, BarChart3, TrendingUp, Calendar, Wallet, PieChart, Activity } from 'lucide-react';
 import { FinanceSummary, Transaction, Category, Budget, IntegerMoney, Account } from '../../domain/models/types';
 import { DEFAULT_CATEGORIES } from '../../domain/engine/categories';
 import { CalendarPicker, DateRange } from '../../components/common/CalendarPicker';
@@ -15,10 +15,11 @@ import { CashFlowBarChart, MonthlyCashFlowPoint } from './CashFlowBarChart';
 import { TopMerchantsCard, MerchantSpendItem } from './TopMerchantsCard';
 import { SpendingCalendar } from './SpendingCalendar';
 import { DateSpendDrawer } from './DateSpendDrawer';
+import { TopMerchantsDrawer } from './TopMerchantsDrawer';
 import { TransactionDetailDrawer } from '../activity/TransactionDetailDrawer';
 import { EditTransactionDrawer } from '../activity/EditTransactionDrawer';
-import { formatDateRangeDDMMYYYY } from '../../domain/engine/dateUtils';
 import { CardShell } from '../../components/ui/CardShell';
+import { formatDateDDMMYYYY, formatDateRangeDDMMYYYY } from '../../domain/engine/dateUtils';
 import { cn } from '../../lib/utils';
 
 interface AnalyticsScreenProps {
@@ -36,7 +37,7 @@ interface AnalyticsScreenProps {
 }
 
 export type AnalyticsTimeframe = 'WEEK' | 'MONTH' | 'YEAR';
-export type DomainTab = 'spending' | 'income' | 'habits';
+export type DomainTab = 'spending' | 'income' | 'trends' | 'habits';
 
 interface PeriodDetails {
   start: Date;
@@ -126,7 +127,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
   hideBalances,
   onOpenAddModal,
   onNavigate,
-  onSelectTransaction,
+  onSelectTransaction: _onSelectTransaction,
   onDeleteTransaction,
   onUpdateTransaction,
 }) => {
@@ -138,9 +139,19 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
   const [selectedCalendarDate, setSelectedCalendarDate] = useState<string | null>(null);
   const [isDateDrawerOpen, setIsDateDrawerOpen] = useState(false);
 
+  // Top Merchants / Sources Detail Drawer State
+  const [selectedMerchantName, setSelectedMerchantName] = useState<string | null>(null);
+  const [selectedMerchantIsIncome, setSelectedMerchantIsIncome] = useState(false);
+  const [isMerchantDrawerOpen, setIsMerchantDrawerOpen] = useState(false);
+
   // Nested Drawer Stack States: Inspecting and Editing a transaction directly within Analytics drawers
   const [inspectingTx, setInspectingTx] = useState<Transaction | null>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+
+  const handleInspectTx = (tx: Transaction) => {
+    setInspectingTx(tx);
+    _onSelectTransaction?.(tx);
+  };
 
   // Period details (start, end, label, and previous period bounds)
   const period = useMemo(
@@ -235,13 +246,18 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
     return categoryTotal;
   }, [budgets]);
 
-  // Days Calculation for Daily Pace Card
-  const now = new Date();
-  const isPeriodCurrent = now >= period.start && now <= period.end;
-  const totalDaysInPeriod = Math.max(1, Math.round((period.end.getTime() - period.start.getTime()) / (1000 * 60 * 60 * 24)));
-  const remainingDays = isPeriodCurrent
-    ? Math.max(1, Math.round((period.end.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)))
-    : totalDaysInPeriod;
+  const totalDaysInPeriod = useMemo(() => {
+    const diffTime = Math.abs(period.end.getTime() - period.start.getTime());
+    return Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
+  }, [period.start, period.end]);
+
+  const remainingDays = useMemo(() => {
+    const today = new Date();
+    if (today > period.end) return 1;
+    if (today < period.start) return totalDaysInPeriod;
+    const diffTime = Math.abs(period.end.getTime() - today.getTime());
+    return Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
+  }, [period.start, period.end, totalDaysInPeriod]);
 
   // Category breakdown for active period (handles multi-category bill splits)
   const categorySpending = useMemo(() => {
@@ -401,19 +417,53 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
       .slice(0, 5);
   }, [periodTransactions]);
 
-  // Historical Cash Flow Points (6 months trailing or 6 weeks depending on timeframe)
+  // Top Income Sources Calculation (Inflow Payees)
+  const topIncomeSources = useMemo<MerchantSpendItem[]>(() => {
+    const sourceMap = new Map<string, { amount: IntegerMoney; count: number }>();
+
+    for (const t of periodTransactions) {
+      if (t.type !== 'INCOME') continue;
+      const rawName = (t.merchantName || 'Unnamed Income Source').trim();
+      const current = sourceMap.get(rawName) || { amount: 0, count: 0 };
+      current.amount += t.amount;
+      current.count += 1;
+      sourceMap.set(rawName, current);
+    }
+
+    return Array.from(sourceMap.entries())
+      .map(([name, data]) => ({
+        name,
+        amount: data.amount,
+        transactionCount: data.count,
+      }))
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 5);
+  }, [periodTransactions]);
+
+  // Historical Cash Flow Points (Week-wise for Month, Month-wise for Year, Day-wise for Week)
   const cashFlowData = useMemo<MonthlyCashFlowPoint[]>(() => {
     const points: MonthlyCashFlowPoint[] = [];
 
-    if (timeframe === 'WEEK') {
-      // Last 6 weeks with DD-MM – DD-MM date ranges
-      const ref = new Date(period.start);
-      for (let i = 5; i >= 0; i--) {
-        const wStart = new Date(ref);
-        wStart.setDate(ref.getDate() - i * 7);
-        const wEnd = new Date(wStart);
-        wEnd.setDate(wStart.getDate() + 6);
-        wEnd.setHours(23, 59, 59, 999);
+    if (timeframe === 'MONTH') {
+      // Divide the active month into calendar weeks (W1..W5)
+      const year = period.start.getFullYear();
+      const month = period.start.getMonth();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+      const weekRanges = [
+        { startDay: 1, endDay: Math.min(7, daysInMonth), label: 'W1' },
+        { startDay: 8, endDay: Math.min(14, daysInMonth), label: 'W2' },
+        { startDay: 15, endDay: Math.min(21, daysInMonth), label: 'W3' },
+        { startDay: 22, endDay: Math.min(28, daysInMonth), label: 'W4' },
+      ];
+
+      if (daysInMonth > 28) {
+        weekRanges.push({ startDay: 29, endDay: daysInMonth, label: 'W5' });
+      }
+
+      for (const range of weekRanges) {
+        const wStart = new Date(year, month, range.startDay, 0, 0, 0, 0);
+        const wEnd = new Date(year, month, range.endDay, 23, 59, 59, 999);
 
         let income = 0;
         let expense = 0;
@@ -424,13 +474,10 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
             if (t.type === 'EXPENSE') expense += t.amount;
           }
         }
-        const sDay = String(wStart.getDate()).padStart(2, '0');
-        const sMonth = String(wStart.getMonth() + 1).padStart(2, '0');
-        const eDay = String(wEnd.getDate()).padStart(2, '0');
-        const eMonth = String(wEnd.getMonth() + 1).padStart(2, '0');
+
         points.push({
-          label: `${sDay}/${sMonth}`,
-          fullLabel: `${sDay}/${sMonth}–${eDay}/${eMonth}`,
+          label: range.label,
+          fullLabel: formatDateRangeDDMMYYYY(wStart, wEnd),
           income,
           expense,
         });
@@ -438,6 +485,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
     } else if (timeframe === 'YEAR') {
       // 12 months of the selected year
       const yearNum = period.start.getFullYear();
+      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
       for (let m = 0; m < 12; m++) {
         const mStart = new Date(yearNum, m, 1, 0, 0, 0);
         const mEnd = new Date(yearNum, m + 1, 0, 23, 59, 59);
@@ -452,15 +500,41 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
           }
         }
         points.push({
-          label: mStart.toLocaleDateString('en-US', { month: 'short' }),
+          label: monthNames[m],
           fullLabel: formatDateRangeDDMMYYYY(mStart, mEnd),
           income,
           expense,
         });
       }
-    } else {
-      // Last 6 months
+    } else if (timeframe === 'WEEK') {
+      // 7 daily points for the active week
       const ref = new Date(period.start);
+      const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      for (let i = 0; i < 7; i++) {
+        const dStart = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + i, 0, 0, 0, 0);
+        const dEnd = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + i, 23, 59, 59, 999);
+
+        let income = 0;
+        let expense = 0;
+        for (const t of transactions) {
+          const d = new Date(t.date);
+          if (d >= dStart && d <= dEnd) {
+            if (t.type === 'INCOME') income += t.amount;
+            if (t.type === 'EXPENSE') expense += t.amount;
+          }
+        }
+
+        points.push({
+          label: dayNames[dStart.getDay()],
+          fullLabel: formatDateDDMMYYYY(dStart),
+          income,
+          expense,
+        });
+      }
+    } else {
+      // Default: 6 trailing months
+      const ref = new Date(period.start);
+      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
       for (let i = 5; i >= 0; i--) {
         const mDate = new Date(ref.getFullYear(), ref.getMonth() - i, 1);
         const mStart = new Date(mDate.getFullYear(), mDate.getMonth(), 1, 0, 0, 0);
@@ -476,7 +550,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
           }
         }
         points.push({
-          label: mStart.toLocaleDateString('en-US', { month: 'short' }),
+          label: monthNames[mStart.getMonth()],
           fullLabel: formatDateRangeDDMMYYYY(mStart, mEnd),
           income,
           expense,
@@ -509,108 +583,102 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
   return (
     <div className="flex flex-col gap-4 pb-12 animate-in fade-in duration-200 select-none">
       {/* 1. Screen-Specific Header (Level 1 Navigation Invariant: No Top Back Button) */}
-      <header className="flex h-14 items-center justify-between relative">
-        <h1 className="text-2xl font-bold tracking-tight text-theme-primary">
+      <header className="flex h-14 items-center justify-between gap-2 flex-nowrap min-w-0 relative">
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-theme-primary truncate min-w-0">
           Analytics
         </h1>
 
-        {activeTab !== 'habits' ? (
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setIsDatePickerOpen((prev) => !prev)}
-              aria-label="Select date range"
-              className="flex h-10 items-center gap-1.5 rounded-2xl border border-theme-border bg-theme-card px-3.5 text-xs font-medium text-theme-secondary hover:bg-theme-card-hover transition-colors shadow-sm"
-            >
-              <span>{period.label}</span>
-              <ChevronDown
-                className={cn(
-                  'size-3.5 transition-transform duration-200 text-theme-muted',
-                  isDatePickerOpen && 'rotate-180'
-                )}
-              />
-            </button>
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsDatePickerOpen((prev) => !prev)}
+            aria-label="Select date range"
+            className="flex h-10 items-center gap-1.5 rounded-2xl border border-theme-border bg-theme-card px-3 sm:px-3.5 text-xs font-medium text-theme-secondary hover:bg-theme-card-hover transition-colors shadow-sm whitespace-nowrap shrink-0"
+          >
+            <span className="whitespace-nowrap">{period.label}</span>
+            <ChevronDown
+              className={cn(
+                'size-3.5 transition-transform duration-200 text-theme-muted shrink-0',
+                isDatePickerOpen && 'rotate-180'
+              )}
+            />
+          </button>
 
-            {/* Date Picker Popover */}
-            {isDatePickerOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setIsDatePickerOpen(false)}
-                />
-                <div className="absolute right-0 top-full z-50 mt-1.5 w-[328px] max-w-[calc(100vw-32px)]">
-                  <CalendarPicker
-                    mode="range"
-                    selectedRange={customRange || undefined}
-                    activePreset={activePresetKey || undefined}
-                    onSelectRange={(range) => {
-                      setCustomRange(range);
-                      setIsDatePickerOpen(false);
-                    }}
-                    onPresetSelect={(preset) => {
-                      const now = new Date();
-                      if (preset === 'THIS_WEEK') {
-                        setTimeframe('WEEK');
-                        setCustomRange(null);
-                        setReferenceDate(now);
-                      } else if (preset === 'THIS_MONTH') {
-                        setTimeframe('MONTH');
-                        setCustomRange(null);
-                        setReferenceDate(now);
-                      } else if (preset === 'LAST_MONTH') {
-                        setTimeframe('MONTH');
-                        const lastM = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-                        setReferenceDate(lastM);
-                        setCustomRange(null);
-                      } else if (preset === 'THIS_YEAR') {
-                        setTimeframe('YEAR');
-                        setCustomRange(null);
-                        setReferenceDate(now);
-                      } else if (preset === 'LAST_90_DAYS') {
-                        setTimeframe('MONTH');
-                        const ninetyDaysAgo = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
-                        setCustomRange({
-                          startDate: ninetyDaysAgo.toISOString().slice(0, 10),
-                          endDate: now.toISOString().slice(0, 10),
-                        });
-                      } else if (preset === 'ALL') {
-                        setTimeframe('MONTH');
-                        let earliestDate = '2026-01-01';
-                        if (transactions && transactions.length > 0) {
-                          const sorted = [...transactions].sort((a, b) => a.date.localeCompare(b.date));
-                          const firstTxDate = sorted[0].date.slice(0, 10);
-                          if (firstTxDate > earliestDate) {
-                            earliestDate = firstTxDate;
-                          }
+          {/* Date Picker Popover */}
+          {isDatePickerOpen && (
+            <>
+              <div
+                className="fixed inset-0 z-40"
+                onClick={() => setIsDatePickerOpen(false)}
+              />
+              <div className="absolute right-0 top-full z-50 mt-1.5 w-[328px] max-w-[calc(100vw-32px)]">
+                <CalendarPicker
+                  mode="range"
+                  selectedRange={customRange || undefined}
+                  activePreset={activePresetKey || undefined}
+                  onSelectRange={(range) => {
+                    setCustomRange(range);
+                    setIsDatePickerOpen(false);
+                  }}
+                  onPresetSelect={(preset) => {
+                    const now = new Date();
+                    if (preset === 'THIS_WEEK') {
+                      setTimeframe('WEEK');
+                      setCustomRange(null);
+                      setReferenceDate(now);
+                    } else if (preset === 'THIS_MONTH') {
+                      setTimeframe('MONTH');
+                      setCustomRange(null);
+                      setReferenceDate(now);
+                    } else if (preset === 'LAST_MONTH') {
+                      setTimeframe('MONTH');
+                      const lastM = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+                      setReferenceDate(lastM);
+                      setCustomRange(null);
+                    } else if (preset === 'THIS_YEAR') {
+                      setTimeframe('YEAR');
+                      setCustomRange(null);
+                      setReferenceDate(now);
+                    } else if (preset === 'LAST_90_DAYS') {
+                      setTimeframe('MONTH');
+                      const ninetyDaysAgo = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+                      setCustomRange({
+                        startDate: ninetyDaysAgo.toISOString().slice(0, 10),
+                        endDate: now.toISOString().slice(0, 10),
+                      });
+                    } else if (preset === 'ALL') {
+                      setTimeframe('MONTH');
+                      let earliestDate = '2026-01-01';
+                      if (transactions && transactions.length > 0) {
+                        const sorted = [...transactions].sort((a, b) => a.date.localeCompare(b.date));
+                        const firstTxDate = sorted[0].date.slice(0, 10);
+                        if (firstTxDate > earliestDate) {
+                          earliestDate = firstTxDate;
                         }
-                        setCustomRange({
-                          startDate: earliestDate,
-                          endDate: now.toISOString().slice(0, 10),
-                        });
                       }
-                      setIsDatePickerOpen(false);
-                    }}
-                    showPresets={true}
-                    onClose={() => setIsDatePickerOpen(false)}
-                  />
-                </div>
-              </>
-            )}
-          </div>
-        ) : (
-          <div className="flex h-10 items-center gap-1.5 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-3.5 text-xs font-semibold text-emerald-500 dark:text-emerald-400 shadow-sm">
-            <Calendar className="size-3.5" />
-            <span>Habit Heatmap</span>
-          </div>
-        )}
+                      setCustomRange({
+                        startDate: earliestDate,
+                        endDate: now.toISOString().slice(0, 10),
+                      });
+                    }
+                    setIsDatePickerOpen(false);
+                  }}
+                  showPresets={true}
+                  onClose={() => setIsDatePickerOpen(false)}
+                />
+              </div>
+            </>
+          )}
+        </div>
       </header>
 
-      {/* 2. In-Page Domain Segmented Tabs (Spending | Income | Habits) */}
+      {/* 2. In-Page Domain Segmented Tabs (Spending | Income | Trends | Habits) */}
       <SegmentedTabs
         tabs={[
-          { key: 'spending', label: 'Spending' },
-          { key: 'income', label: 'Income' },
-          { key: 'habits', label: 'Habits' },
+          { key: 'spending', label: 'Spending', icon: PieChart },
+          { key: 'income', label: 'Income', icon: TrendingUp },
+          { key: 'trends', label: 'Trends', icon: Activity },
+          { key: 'habits', label: 'Habits', icon: Calendar },
         ]}
         activeTab={activeTab}
         onTabChange={(tab) => setActiveTab(tab as DomainTab)}
@@ -625,7 +693,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
               icon={BarChart3}
               badge={period.label}
               title="No Spending Activity"
-              description={`You haven't logged any expenses for ${period.label}. Log an expense or adjust your timeframe to view spending velocity and category insights.`}
+              description={`You haven't logged any expenses for ${period.label}. Log an expense or adjust your timeframe to view category insights.`}
               actionLabel={onOpenAddModal ? "+ Log an Expense" : undefined}
               onAction={onOpenAddModal}
               secondaryActionLabel={
@@ -645,8 +713,8 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
               className="mt-2"
             />
           ) : (
-            <>
-              {/* Daily Safe to Spend Hero Pace Card */}
+            <div className="flex flex-col gap-4 animate-in fade-in duration-200">
+              {/* 1. Daily Safe-to-Spend Hero Pace Gauge */}
               <SpendingPaceCard
                 monthlyBudget={totalBudget}
                 monthToDateSpending={totalExpense}
@@ -657,28 +725,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
                 onConfigureBudget={() => onNavigate?.('profile')}
               />
 
-              {/* Spending Velocity Spline Curve */}
-              <SpendingVelocityCard
-                transactions={periodTransactions}
-                totalExpense={totalExpense}
-                totalBudget={totalBudget}
-                periodStart={period.start}
-                periodEnd={period.end}
-                hideBalances={hideBalances}
-                timeframe={timeframe}
-                onSelectTransaction={onSelectTransaction}
-              />
-
-              {/* 50 / 30 / 20 Rule Allocation Capsule */}
-              <NeedsWantsCapsule
-                needsAmount={needsAmount}
-                wantsAmount={wantsAmount}
-                savingsAmount={savingsAmount}
-                totalSpending={totalExpense}
-                hideBalances={hideBalances}
-              />
-
-              {/* Category Breakdown Donut Dial with MoM Deltas */}
+              {/* 2. Category Breakdown Donut Dial & MoM Deltas */}
               <CategoryDonutDial
                 categorySpending={categorySpending}
                 totalExpense={totalExpense}
@@ -688,7 +735,16 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
                 categoryDeltas={categoryDeltas}
               />
 
-              {/* Budget Envelopes Section with MoM Deltas */}
+              {/* 2. 50 / 30 / 20 Rule Allocation Capsule */}
+              <NeedsWantsCapsule
+                needsAmount={needsAmount}
+                wantsAmount={wantsAmount}
+                savingsAmount={savingsAmount}
+                totalSpending={totalExpense}
+                hideBalances={hideBalances}
+              />
+
+              {/* 3. Budget Envelopes Section (Inserted at bottom of Spending tab) */}
               <BudgetEnvelopesSection
                 categorySpending={categorySpending}
                 categories={categories}
@@ -698,16 +754,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
                 hideBalances={hideBalances}
                 categoryDeltas={categoryDeltas}
               />
-
-              {/* Top Spending Destinations Ranking */}
-              <TopMerchantsCard
-                merchants={topMerchants}
-                hideBalances={hideBalances}
-                onSelectMerchant={(_merchantName) => {
-                  onNavigate?.('activity');
-                }}
-              />
-            </>
+            </div>
           )}
         </div>
       )}
@@ -735,18 +782,73 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
                 hideBalances={hideBalances}
               />
 
-              {/* Side-by-Side Monthly Cash Flow Bar Chart */}
+              {/* Side-by-Side Cash Flow Bar Chart */}
               <CashFlowBarChart
                 data={cashFlowData}
                 hideBalances={hideBalances}
-                timeframeLabel={timeframe === 'WEEK' ? 'Weekly Cash Flow' : 'Monthly Cash Flow'}
+                timeframeLabel={
+                  timeframe === 'WEEK'
+                    ? 'Daily Cash Flow'
+                    : timeframe === 'MONTH'
+                    ? 'Weekly Cash Flow'
+                    : 'Monthly Cash Flow'
+                }
+                subtitle={
+                  timeframe === 'WEEK'
+                    ? 'Inflow & Outflow by Day'
+                    : timeframe === 'MONTH'
+                    ? 'Inflow & Outflow by Week'
+                    : 'Inflow & Outflow by Month'
+                }
               />
             </>
           )}
         </div>
       )}
 
-      {/* 6. Tab 3: HABITS & PATTERNS DOMAIN */}
+      {/* 6. Tab 3: TRENDS & DESTINATIONS DOMAIN */}
+      {activeTab === 'trends' && (
+        <div className="flex flex-col gap-4 animate-in fade-in duration-200">
+          {/* Spending Velocity Spline Curve */}
+          <SpendingVelocityCard
+            transactions={periodTransactions}
+            totalExpense={totalExpense}
+            totalBudget={totalBudget}
+            periodStart={period.start}
+            periodEnd={period.end}
+            hideBalances={hideBalances}
+            timeframe={timeframe}
+            onSelectTransaction={handleInspectTx}
+          />
+
+          {/* Top Spending Destinations Ranking */}
+          <TopMerchantsCard
+            title="Top Spending"
+            merchants={topMerchants}
+            hideBalances={hideBalances}
+            onSelectMerchant={(merchantName) => {
+              setSelectedMerchantName(merchantName);
+              setSelectedMerchantIsIncome(false);
+              setIsMerchantDrawerOpen(true);
+            }}
+          />
+
+          {/* Top Income Sources Ranking */}
+          <TopMerchantsCard
+            title="Top Income Sources"
+            isIncome={true}
+            merchants={topIncomeSources}
+            hideBalances={hideBalances}
+            onSelectMerchant={(sourceName) => {
+              setSelectedMerchantName(sourceName);
+              setSelectedMerchantIsIncome(true);
+              setIsMerchantDrawerOpen(true);
+            }}
+          />
+        </div>
+      )}
+
+      {/* 7. Tab 4: HABITS & PATTERNS DOMAIN */}
       {activeTab === 'habits' && (
         <div className="flex flex-col gap-4 animate-in fade-in duration-200">
           {/* Monthly Spending Heatmap Calendar */}
@@ -809,7 +911,22 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
         }}
       />
 
-      {/* 8. Level 2 Stacked Drawer: Transaction Detail Drawer (Opens on top of active drawer) */}
+      {/* 8. Top Merchants / Sources Detail Drawer */}
+      <TopMerchantsDrawer
+        isOpen={isMerchantDrawerOpen}
+        onClose={() => {
+          setIsMerchantDrawerOpen(false);
+          setSelectedMerchantName(null);
+        }}
+        merchantName={selectedMerchantName}
+        isIncome={selectedMerchantIsIncome}
+        transactions={periodTransactions}
+        periodLabel={period.label}
+        hideBalances={hideBalances}
+        onSelectTransaction={handleInspectTx}
+      />
+
+      {/* 9. Level 2 Stacked Drawer: Transaction Detail Drawer (Opens on top of active drawer) */}
       <TransactionDetailDrawer
         isOpen={!!inspectingTx}
         transaction={inspectingTx}
