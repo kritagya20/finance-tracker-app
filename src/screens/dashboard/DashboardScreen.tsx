@@ -27,7 +27,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     <div className="flex flex-col gap-5">
       <BalanceCard summary={summary} hideBalances={hideBalances} />
 
-      <BudgetProgressBar summary={summary} hideBalances={hideBalances} />
+      <BudgetProgressBar summary={summary} transactions={transactions} hideBalances={hideBalances} />
 
       <RecentActivity
         transactions={transactions}
