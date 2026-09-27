@@ -8,7 +8,7 @@ import {
   Store,
   FileText,
   AlertCircle,
-} from 'lucide-react';
+} from '../../components/icons';
 import {
   Category,
   TransactionType,
@@ -149,15 +149,17 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
             </span>
           )}
         </div>
-        <div className="relative flex items-center">
-          <Store className="absolute left-3.5 size-4 text-theme-muted pointer-events-none" />
+        <div className="flex items-center gap-3 w-full h-12 rounded-xl border border-theme-border bg-theme-input px-3.5 focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/20 transition-all shadow-xs group">
+          <div className="flex size-9 items-center justify-center rounded-lg bg-theme-card-subtle/80 text-theme-secondary border border-theme-border/50 shrink-0 group-focus-within:border-violet-500/40 group-focus-within:text-violet-500 transition-colors">
+            <Store className="size-4" />
+          </div>
           <input
             type="text"
             placeholder="e.g. Starbucks, Amazon, Salary"
             value={merchantName}
             maxLength={256}
             onChange={(e) => onMerchantNameChange(e.target.value.slice(0, 256))}
-            className="w-full h-12 rounded-xl border border-theme-border bg-theme-input pl-10 pr-3.5 text-sm font-medium text-theme-primary placeholder:text-theme-muted focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 transition-all shadow-xs"
+            className="w-full h-full bg-transparent text-sm font-medium text-theme-primary placeholder:text-theme-muted focus:outline-none font-sans"
           />
         </div>
       </div>
@@ -204,7 +206,7 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
               type="button"
               onClick={onOpenCategoryPicker}
               className={cn(
-                'flex w-full items-center justify-between py-3 px-3.5 rounded-xl transition-all shadow-xs border text-left',
+                'flex w-full items-center justify-between h-12 px-3.5 rounded-xl transition-all shadow-xs border text-left',
                 errors.category
                   ? 'bg-rose-500/10 text-rose-500 border-rose-500/40'
                   : 'bg-theme-input hover:bg-theme-card text-theme-primary border-theme-border'
@@ -213,8 +215,8 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
               <div className="flex items-center gap-3">
                 <div
                   className={cn(
-                    'flex size-9 items-center justify-center rounded-lg text-white shadow-xs',
-                    currentCategory ? currentCategory.bgClass : 'bg-violet-600'
+                    'flex size-9 items-center justify-center rounded-lg text-current border border-current/25 shadow-xs shrink-0',
+                    currentCategory ? `${currentCategory.bgClass} ${currentCategory.textClass}` : 'bg-violet-500/15 text-violet-600 dark:text-violet-400'
                   )}
                 >
                   <CategoryIcon name={currentCategory ? currentCategory.iconName : 'Tag'} size={18} />
@@ -264,14 +266,14 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
           type="button"
           onClick={onOpenAccountPicker}
           className={cn(
-            'flex w-full items-center justify-between py-3 px-3.5 rounded-xl transition-all shadow-xs border text-left',
+            'flex w-full items-center justify-between h-12 px-3.5 rounded-xl transition-all shadow-xs border text-left',
             errors.account
               ? 'bg-rose-500/10 text-rose-500 border-rose-500/40'
               : 'bg-theme-input hover:bg-theme-card text-theme-primary border-theme-border'
           )}
         >
           <div className="flex items-center gap-3">
-            <div className="flex size-9 items-center justify-center rounded-lg bg-theme-card text-theme-primary border border-theme-border/50">
+            <div className="flex size-9 items-center justify-center rounded-lg bg-theme-card-subtle/80 text-theme-secondary border border-theme-border/50 shrink-0">
               <CreditCard className="size-4" />
             </div>
             <div>
@@ -300,14 +302,14 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
           type="button"
           onClick={onOpenDatePicker}
           className={cn(
-            'flex w-full items-center justify-between py-3 px-3.5 rounded-xl transition-all shadow-xs border text-left',
+            'flex w-full items-center justify-between h-12 px-3.5 rounded-xl transition-all shadow-xs border text-left',
             errors.date
               ? 'bg-rose-500/10 text-rose-500 border-rose-500/40'
               : 'bg-theme-input hover:bg-theme-card text-theme-primary border-theme-border'
           )}
         >
           <div className="flex items-center gap-3">
-            <div className="flex size-9 items-center justify-center rounded-lg bg-theme-card text-theme-primary border border-theme-border/50">
+            <div className="flex size-9 items-center justify-center rounded-lg bg-theme-card-subtle/80 text-theme-secondary border border-theme-border/50 shrink-0">
               <Calendar className="size-4" />
             </div>
             <div>
@@ -338,15 +340,17 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
             </span>
           )}
         </div>
-        <div className="relative flex items-center">
-          <FileText className="absolute left-3.5 size-4 text-theme-muted pointer-events-none" />
+        <div className="flex items-center gap-3 w-full h-12 rounded-xl border border-theme-border bg-theme-input px-3.5 focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/20 transition-all shadow-xs group">
+          <div className="flex size-9 items-center justify-center rounded-lg bg-theme-card-subtle/80 text-theme-secondary border border-theme-border/50 shrink-0 group-focus-within:border-violet-500/40 group-focus-within:text-violet-500 transition-colors">
+            <FileText className="size-4" />
+          </div>
           <input
             type="text"
             placeholder="Add note, bill number or memo"
             value={notes}
             maxLength={256}
             onChange={(e) => onNotesChange(e.target.value.slice(0, 256))}
-            className="w-full h-12 rounded-xl border border-theme-border bg-theme-input pl-10 pr-3.5 text-sm font-medium text-theme-primary placeholder:text-theme-muted focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 transition-all shadow-xs"
+            className="w-full h-full bg-transparent text-sm font-medium text-theme-primary placeholder:text-theme-muted focus:outline-none font-sans"
           />
         </div>
       </div>
