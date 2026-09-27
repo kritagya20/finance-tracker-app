@@ -19,6 +19,7 @@ interface CategoryBreakdownDrawerProps {
   budgets: Budget[];
   topMerchants: MerchantSpendItem[];
   onNavigate?: (tab: 'home' | 'activity' | 'analytics' | 'profile') => void;
+  onSelectTransaction?: (tx: Transaction) => void;
 }
 
 export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = ({
@@ -34,6 +35,7 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
   budgets,
   topMerchants,
   onNavigate,
+  onSelectTransaction,
 }) => {
   return (
     <DrawerShell
@@ -60,6 +62,7 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
           periodLabel={periodLabel}
           hideBalances={hideBalances}
           categoryDeltas={categoryDeltas}
+          onSelectTransaction={onSelectTransaction}
         />
 
         {/* Budget Envelopes Section with MoM Deltas */}
@@ -71,6 +74,7 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
           periodLabel={periodLabel}
           hideBalances={hideBalances}
           categoryDeltas={categoryDeltas}
+          onSelectTransaction={onSelectTransaction}
         />
 
         {/* Top Spending Destinations Ranking */}
