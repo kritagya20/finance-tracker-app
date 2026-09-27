@@ -237,22 +237,35 @@ export const DrawerShell: React.FC<DrawerShellProps> = ({
           className
         )}
       >
-        {/* Generous Draggable Pull Handle Zone */}
-        <div
-          onPointerDown={(e) => {
-            if (e.button === 0) handleDragStart(e.clientY);
-          }}
-          onTouchStart={(e) => {
-            if (e.touches.length > 0) handleDragStart(e.touches[0].clientY);
-          }}
-          className="w-full pt-3 pb-1.5 flex flex-col items-center justify-center touch-none select-none cursor-grab active:cursor-grabbing group shrink-0"
-          title="Drag down to close, drag up to expand"
-        >
-          <div className="w-11 h-1.5 rounded-full bg-slate-400/50 dark:bg-slate-500/50 group-hover:bg-slate-500 dark:group-hover:bg-slate-400 group-active:scale-95 transition-all shadow-xs" />
-        </div>
+        {/* Standalone Draggable Pull Handle Zone (Omitted if header has integrated handle) */}
+        {(() => {
+          const headerEl = React.isValidElement<any>(header) ? header : null;
+          const props = headerEl ? (headerEl.props as any) : null;
+          const hasIntegrated = props?.stacked || props?.rightElement || props?.hasIntegratedHandle;
 
-        {/* Header Slot */}
-        {header}
+          if (!hasIntegrated) {
+            return (
+              <div
+                onPointerDown={(e) => {
+                  if (e.button === 0) handleDragStart(e.clientY);
+                }}
+                onTouchStart={(e) => {
+                  if (e.touches.length > 0) handleDragStart(e.touches[0].clientY);
+                }}
+                className="w-full pt-2.5 pb-1 flex flex-col items-center justify-center touch-none select-none cursor-grab active:cursor-grabbing group shrink-0"
+                title="Drag down to close, drag up to expand"
+              >
+                <div className="w-11 h-1.5 rounded-full bg-slate-400/50 dark:bg-slate-500/50 group-hover:bg-slate-500 dark:group-hover:bg-slate-400 group-active:scale-95 transition-all shadow-xs" />
+              </div>
+            );
+          }
+          return null;
+        })()}
+
+        {/* Header Slot with Drag Handler Binding */}
+        {React.isValidElement<any>(header)
+          ? React.cloneElement<any>(header, { onDragStart: handleDragStart })
+          : header}
 
         {/* Scrollable Content Body */}
         <div
