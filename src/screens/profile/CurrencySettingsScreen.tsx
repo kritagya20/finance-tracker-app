@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ArrowLeft, Check } from 'lucide-react';
+import { ArrowLeft, Check } from '../../components/icons';
 import { SearchInput } from '../../components/ui/SearchInput';
 import { useCurrency, NumberingSystem } from '../../context/CurrencyContext';
 import { cn } from '../../lib/utils';
