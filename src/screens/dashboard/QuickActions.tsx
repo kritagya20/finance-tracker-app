@@ -1,5 +1,4 @@
-import React from 'react';
-import { Plus, Activity, ChartColumn, User } from 'lucide-react';
+import { Plus, Activity, ChartColumn, User } from '../../components/icons';
 import { NavTab } from '../../components/layout/BottomNav';
 
 interface QuickActionsProps {
