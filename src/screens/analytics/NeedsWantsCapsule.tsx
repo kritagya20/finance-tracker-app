@@ -1,5 +1,5 @@
 import React from 'react';
-import { PieChart } from 'lucide-react';
+import { PieChart } from '../../components/icons';
 import { IntegerMoney } from '../../domain/models/types';
 import { formatAdaptiveCardCurrency } from '../../domain/engine/moneyUtils';
 import { CardShell } from '../../components/ui/CardShell';
