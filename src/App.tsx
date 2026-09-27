@@ -19,6 +19,8 @@ import { CurrencySettingsScreen } from './screens/profile/CurrencySettingsScreen
 import { BackupScreen } from './screens/profile/BackupScreen';
 import { resetMockDatabase } from './data/data';
 import { Transaction } from './domain/models/types';
+import { TransactionDetailDrawer } from './screens/activity/TransactionDetailDrawer';
+import { EditTransactionDrawer } from './screens/activity/EditTransactionDrawer';
 
 // Disable browser scroll restoration so page always starts at top
 if (typeof window !== 'undefined' && 'scrollRestoration' in window.history) {
@@ -78,10 +80,10 @@ export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
   const [selectedTxForInspect, setSelectedTxForInspect] = useState<Transaction | null>(null);
+  const [editingTxForInspect, setEditingTxForInspect] = useState<Transaction | null>(null);
 
   const handleSelectTransactionFromHome = (tx: Transaction) => {
     setSelectedTxForInspect(tx);
-    setActiveTab('activity');
   };
 
   // Ensure top of page is visible immediately on initial render and on every tab/view change
@@ -175,14 +177,15 @@ export function App() {
             onDeleteNotification={deleteNotification}
             onClearAll={clearAll}
             onNavigateToActivity={(transactionId) => {
-              setIsViewingNotifications(false);
               if (transactionId) {
                 const target = transactions.find((t) => t.id === transactionId);
                 if (target) {
                   setSelectedTxForInspect(target);
                 }
+              } else {
+                setIsViewingNotifications(false);
+                setActiveTab('activity');
               }
-              setActiveTab('activity');
             }}
             onSimulateSms={async (txData, rawSms) => {
               const created = await addTransaction(txData);
@@ -245,7 +248,7 @@ export function App() {
             onBack={() => setSubView('none')}
           />
         ) : subView === 'backup' ? (
-          // Cloud Backup & Zero-Knowledge Vault Screen
+          // Cloud Backup & Security Storage Screen
           <BackupScreen
             onBack={() => setSubView('none')}
             transactions={transactions}
@@ -364,6 +367,43 @@ export function App() {
               notifyTransactionCreated(created, tx.rawSmsText);
             }
           }}
+        />
+      )}
+
+      {/* Global Transaction Detail Drawer (Opens over current active tab / view) */}
+      {isAuthenticated && selectedTxForInspect && (
+        <TransactionDetailDrawer
+          isOpen={!!selectedTxForInspect}
+          transaction={selectedTxForInspect}
+          categories={categories}
+          accounts={accounts}
+          hideBalances={hideBalances}
+          onEdit={(tx) => {
+            setEditingTxForInspect(tx);
+            setSelectedTxForInspect(null);
+          }}
+          onDelete={async (tx) => {
+            await deleteTransaction(tx.id);
+            setSelectedTxForInspect(null);
+          }}
+          onClose={() => setSelectedTxForInspect(null)}
+        />
+      )}
+
+      {/* Global Edit Transaction Drawer */}
+      {isAuthenticated && editingTxForInspect && (
+        <EditTransactionDrawer
+          isOpen={!!editingTxForInspect}
+          transaction={editingTxForInspect}
+          categories={categories}
+          accounts={accounts}
+          onSave={async (updates) => {
+            if (editingTxForInspect) {
+              await updateTransaction(editingTxForInspect.id, updates);
+            }
+            setEditingTxForInspect(null);
+          }}
+          onClose={() => setEditingTxForInspect(null)}
         />
       )}
     </div>
