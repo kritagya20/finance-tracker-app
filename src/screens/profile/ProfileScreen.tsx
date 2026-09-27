@@ -19,6 +19,7 @@ import {
   RotateCcw,
   KeyRound,
   Cloud,
+  RefreshCw,
 } from '../../components/icons';
 import { UserProfile, Account, Category } from '../../domain/models/types';
 import { SupportModal } from './SupportModal';
@@ -40,6 +41,7 @@ interface ProfileScreenProps {
   onNavigateToSetup: () => void;
   onNavigateToCurrency?: () => void;
   onNavigateToBackup?: () => void;
+  onTestLoader?: (variant: 'app' | 'skeleton' | 'fullscreen') => void;
   hideBalances?: boolean;
   onToggleHideBalances?: () => void;
   onUpdateProfile?: (updates: Partial<UserProfile>) => Promise<UserProfile | void>;
@@ -65,6 +67,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onNavigateToSetup,
   onNavigateToCurrency,
   onNavigateToBackup,
+  onTestLoader,
   hideBalances,
   onToggleHideBalances,
   onUpdateProfile,
@@ -535,6 +538,48 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             </div>
             <ChevronRight className="size-4 text-theme-muted group-hover:text-theme-primary transition-colors shrink-0" />
           </button>
+
+          {/* Test Screen Loader */}
+          {onTestLoader && (
+            <div className="flex flex-col p-4 space-y-2.5">
+              <div className="flex items-center gap-3">
+                <div className="flex size-8 items-center justify-center rounded-xl bg-violet-500/10 text-violet-400">
+                  <RefreshCw className="size-4" />
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-xs font-semibold text-theme-primary">
+                    Screen Loader Preview
+                  </span>
+                  <span className="text-[11px] text-theme-secondary mt-0.5">
+                    Preview loader animations used during network delays
+                  </span>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => onTestLoader('app')}
+                  className="px-2 py-2 rounded-xl border border-theme-border bg-theme-card-subtle text-[11px] font-semibold text-theme-primary hover:bg-violet-600 hover:text-white hover:border-violet-500 active:scale-[0.96] transition-all text-center"
+                >
+                  App Loader
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onTestLoader('skeleton')}
+                  className="px-2 py-2 rounded-xl border border-theme-border bg-theme-card-subtle text-[11px] font-semibold text-theme-primary hover:bg-violet-600 hover:text-white hover:border-violet-500 active:scale-[0.96] transition-all text-center"
+                >
+                  Skeleton
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onTestLoader('fullscreen')}
+                  className="px-2 py-2 rounded-xl border border-theme-border bg-theme-card-subtle text-[11px] font-semibold text-theme-primary hover:bg-violet-600 hover:text-white hover:border-violet-500 active:scale-[0.96] transition-all text-center"
+                >
+                  Fullscreen
+                </button>
+              </div>
+            </div>
+          )}
 
         </div>
       </section>
