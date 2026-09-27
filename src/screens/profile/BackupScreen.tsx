@@ -8,7 +8,7 @@ import {
   RefreshCw,
   RotateCcw,
   KeyRound,
-} from 'lucide-react';
+} from '../../components/icons';
 import { Transaction, Account, Category, UserProfile } from '../../domain/models/types';
 import { formatDateTimeDDMMYYYY } from '../../domain/engine/dateUtils';
 import { cn } from '../../lib/utils';
@@ -162,7 +162,7 @@ export const BackupScreen: React.FC<BackupScreenProps> = ({
           </button>
           <div className="min-w-0">
             <h1 className="text-base font-semibold tracking-tight text-theme-primary truncate">
-              Backup & Cloud Vault
+              Backup & Cloud Storage
             </h1>
             <p className="text-[11px] text-theme-secondary truncate">
               Zero-knowledge server synchronization
@@ -202,10 +202,10 @@ export const BackupScreen: React.FC<BackupScreenProps> = ({
           )}
         />
 
-        {/* Vault Card Top Bar with Status Tag */}
+        {/* Card Top Bar with Status Tag */}
         <div className="relative z-10 flex items-center justify-between pb-3 mb-2 border-b border-theme-border/40">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-theme-muted">
-            Vault Sync Status
+            Backup Status
           </span>
           <div
             className={cn(
@@ -252,13 +252,13 @@ export const BackupScreen: React.FC<BackupScreenProps> = ({
           </div>
 
           <h2 className="mt-4 text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-            {isGreen ? 'Cloud Vault Protected' : 'Data Saved on Device'}
+            {isGreen ? 'Cloud Backup Synced' : 'Data Saved on Device'}
           </h2>
 
           <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300 max-w-[280px] leading-relaxed">
             {isGreen
-              ? 'Your financial vault is encrypted with your private key and synchronized safely to secure servers.'
-              : 'Your financial data is currently stored locally on this device. Sync to cloud vault to keep it safe against device loss.'}
+              ? 'Your financial data is encrypted with your private key and synchronized safely to secure servers.'
+              : 'Your financial data is currently stored locally on this device. Sync to cloud backup to keep it safe against device loss.'}
           </p>
 
           {/* Dynamic Status Capsule (Strictly single-line guaranteed) */}
@@ -281,7 +281,7 @@ export const BackupScreen: React.FC<BackupScreenProps> = ({
             <div className="flex items-center justify-between text-xs font-medium text-violet-400">
               <span className="flex items-center gap-1.5">
                 <RefreshCw className="size-3.5 animate-spin" />
-                {backupProgressStep === 1 && '1/4 Packaging local transaction vault...'}
+                {backupProgressStep === 1 && '1/4 Packaging local transaction data...'}
                 {backupProgressStep === 2 && '2/4 Generating Argon2id key & AES-256 cipher...'}
                 {backupProgressStep === 3 && '3/4 Uploading encrypted payload to server...'}
                 {backupProgressStep === 4 && '4/4 Verifying SHA-256 checksum integrity...'}
@@ -323,7 +323,7 @@ export const BackupScreen: React.FC<BackupScreenProps> = ({
             ) : (
               <>
                 <Lock className="size-4" />
-                <span>Backup Now (Zero-Knowledge)</span>
+                <span>Backup Now (Encrypted)</span>
               </>
             )}
           </button>
@@ -344,7 +344,7 @@ export const BackupScreen: React.FC<BackupScreenProps> = ({
         {/* 4. Technical Cryptographic Specifications (Payload size excluded) */}
         <div className="mt-5 rounded-2xl border border-theme-border/60 bg-theme-card/40 p-4 space-y-3">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-theme-muted block">
-            Cryptographic Vault Architecture
+            Cryptographic Data Architecture
           </span>
 
           <div className="grid grid-cols-3 gap-2 text-xs">
