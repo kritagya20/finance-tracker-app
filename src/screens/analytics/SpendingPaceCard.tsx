@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, AlertCircle, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { ArrowRight, AlertCircle, CheckCircle2, AlertTriangle } from '../../components/icons';
 import { IntegerMoney } from '../../domain/models/types';
 import { formatAdaptiveCardCurrency } from '../../domain/engine/moneyUtils';
 import { CardShell } from '../../components/ui/CardShell';
