@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { ArrowLeft, Plus, CreditCard, Landmark, Wallet, Trash2, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Plus, CreditCard, Landmark, Wallet, Trash2, AlertTriangle } from '../../components/icons';
 import { SearchInput } from '../../components/ui/SearchInput';
 import { Account } from '../../domain/models/types';
 import { formatCurrency } from '../../domain/engine/moneyUtils';
