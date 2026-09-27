@@ -1,7 +1,7 @@
 import React from 'react';
 import { TransactionItem } from '../../components/common/TransactionItem';
 import { Transaction, Category } from '../../domain/models/types';
-import { type LucideIcon } from 'lucide-react';
+import { type LucideIcon } from '../../components/icons';
 
 export interface SwipeableTransactionItemProps {
   tx: Transaction;
