@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { KeyRound, Mail, Phone, ArrowLeft, ShieldAlert, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react';
+import { KeyRound, Mail, Phone, ArrowLeft, ShieldAlert, ArrowRight, CheckCircle2, AlertCircle } from '../../components/icons';
 import { validateLoginIdentifier, detectIdentifierType } from '../../lib/authValidation';
 
 interface ForgotPasswordScreenProps {
@@ -127,7 +127,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
               <div className="flex items-start gap-2 rounded-xl bg-amber-500/10 p-3 border border-amber-500/20 text-amber-800 dark:text-amber-300 text-[11px] leading-relaxed">
                 <ShieldAlert className="size-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <span>
-                  Ledger stores data locally. If you lost your master password, you can restore from your latest exported <code>.vault</code> backup file.
+                  Ledger stores data locally. If you lost your security PIN, you can restore from your latest exported backup file.
                 </span>
               </div>
 
@@ -150,7 +150,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
               </h2>
               <p className="text-xs text-theme-muted leading-relaxed">
                 A verification {detectedType === 'phone' ? 'SMS code' : 'link'} has been sent to{' '}
-                <span className="text-theme-primary font-medium">{identifier}</span>. Click below to enter your vault.
+                <span className="text-theme-primary font-medium">{identifier}</span>. Click below to enter your account.
               </p>
               <button
                 type="button"
