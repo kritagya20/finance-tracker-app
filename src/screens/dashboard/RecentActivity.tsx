@@ -1,5 +1,4 @@
-import React from 'react';
-import { Receipt } from 'lucide-react';
+import { Receipt } from '../../components/icons';
 import { Transaction } from '../../domain/models/types';
 import { TransactionItem } from '../../components/common/TransactionItem';
 import { EmptyState } from '../../components/common/EmptyState';
