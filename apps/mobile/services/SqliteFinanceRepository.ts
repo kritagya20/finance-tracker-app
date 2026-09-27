@@ -89,6 +89,11 @@ export class SqliteFinanceRepository implements IFinanceRepository {
         createdAt TEXT NOT NULL,
         updatedAt TEXT NOT NULL
       );
+
+      CREATE INDEX IF NOT EXISTS idx_tx_date ON transactions(date);
+      CREATE INDEX IF NOT EXISTS idx_tx_category ON transactions(categoryId);
+      CREATE INDEX IF NOT EXISTS idx_tx_account ON transactions(accountId);
+      CREATE INDEX IF NOT EXISTS idx_tx_type ON transactions(type);
     `);
   }
 
@@ -216,6 +221,11 @@ export class SqliteFinanceRepository implements IFinanceRepository {
           created.updatedAt,
         ]
       );
+      if (created.type === 'EXPENSE') {
+        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [created.amount, created.accountId]);
+      } else if (created.type === 'INCOME') {
+        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [created.amount, created.accountId]);
+      }
     }
 
     return created;
@@ -257,6 +267,14 @@ export class SqliteFinanceRepository implements IFinanceRepository {
 
   async deleteTransaction(id: string): Promise<boolean> {
     if (!this.db) return true;
+    const tx = await this.getTransactionById(id);
+    if (tx) {
+      if (tx.type === 'EXPENSE') {
+        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [tx.amount, tx.accountId]);
+      } else if (tx.type === 'INCOME') {
+        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [tx.amount, tx.accountId]);
+      }
+    }
     const result = await this.db.runAsync('DELETE FROM transactions WHERE id = ?', [id]);
     return result.changes > 0;
   }

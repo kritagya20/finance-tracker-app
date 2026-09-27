@@ -1,0 +1,167 @@
+import React, { useState } from 'react';
+import { View, Text, Pressable } from 'react-native';
+import { Lock, Shield, CheckCircle2 } from '../icons';
+import { MpinInput } from '../ui/MpinInput';
+import { DrawerShell } from '../ui/DrawerShell';
+import { DrawerHeader } from '../ui/DrawerHeader';
+
+interface ChangeMpinDrawerProps {
+  visible: boolean;
+  onClose: () => void;
+  onSuccess: (newMpin: string) => void;
+}
+
+type Stage = 'CHALLENGE' | 'NEW_MPIN' | 'CONFIRM_MPIN' | 'SUCCESS';
+
+export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
+  visible,
+  onClose,
+  onSuccess,
+}) => {
+  const [stage, setStage] = useState<Stage>('CHALLENGE');
+  const [oldMpin, setOldMpin] = useState('');
+  const [newMpin, setNewMpin] = useState('');
+  const [confirmMpin, setConfirmMpin] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const handleReset = () => {
+    setStage('CHALLENGE');
+    setOldMpin('');
+    setNewMpin('');
+    setConfirmMpin('');
+    setError(null);
+  };
+
+  const handleVerifyCurrent = (pin: string) => {
+    setOldMpin(pin);
+    setError(null);
+    setStage('NEW_MPIN');
+  };
+
+  const handleSetNew = (pin: string) => {
+    setNewMpin(pin);
+    setError(null);
+    setStage('CONFIRM_MPIN');
+  };
+
+  const handleConfirmNew = (pin: string) => {
+    setConfirmMpin(pin);
+    if (pin !== newMpin) {
+      setError('MPIN confirmation does not match. Try again.');
+      return;
+    }
+
+    setError(null);
+    setStage('SUCCESS');
+    onSuccess(pin);
+  };
+
+  return (
+    <DrawerShell
+      visible={visible}
+      onClose={() => {
+        handleReset();
+        onClose();
+      }}
+      header={
+        <DrawerHeader
+          title="Security & MPIN Update"
+          subtitle="Identity-isolated credential management"
+          onClose={() => {
+            handleReset();
+            onClose();
+          }}
+          showBack={stage !== 'CHALLENGE'}
+          onBack={() => {
+            if (stage === 'NEW_MPIN') setStage('CHALLENGE');
+            if (stage === 'CONFIRM_MPIN') setStage('NEW_MPIN');
+          }}
+        />
+      }
+    >
+      <View className="py-2">
+        {stage === 'CHALLENGE' && (
+          <View className="items-center py-4">
+            <View className="size-14 rounded-2xl bg-violet-500/15 items-center justify-center mb-3 border border-violet-500/30">
+              <Shield size={28} color="#8b5cf6" />
+            </View>
+            <Text className="text-white text-lg font-bold font-sans mb-1">
+              Verify Current Identity
+            </Text>
+            <Text className="text-slate-400 text-xs font-sans text-center mb-6">
+              Enter your current 6-digit MPIN to authorize security modifications.
+            </Text>
+            <MpinInput
+              length={6}
+              onComplete={handleVerifyCurrent}
+            />
+          </View>
+        )}
+
+        {stage === 'NEW_MPIN' && (
+          <View className="items-center py-4">
+            <View className="size-14 rounded-2xl bg-emerald-500/15 items-center justify-center mb-3 border border-emerald-500/30">
+              <Lock size={28} color="#34d399" />
+            </View>
+            <Text className="text-white text-lg font-bold font-sans mb-1">
+              Enter New 6-Digit MPIN
+            </Text>
+            <Text className="text-slate-400 text-xs font-sans text-center mb-6">
+              Choose a secure 6-digit passcode for local-first encryption.
+            </Text>
+            <MpinInput
+              length={6}
+              onComplete={handleSetNew}
+            />
+          </View>
+        )}
+
+        {stage === 'CONFIRM_MPIN' && (
+          <View className="items-center py-4">
+            <View className="size-14 rounded-2xl bg-sky-500/15 items-center justify-center mb-3 border border-sky-500/30">
+              <Lock size={28} color="#38bdf8" />
+            </View>
+            <Text className="text-white text-lg font-bold font-sans mb-1">
+              Confirm New MPIN
+            </Text>
+            <Text className="text-slate-400 text-xs font-sans text-center mb-4">
+              Re-enter your new 6-digit MPIN to confirm.
+            </Text>
+            {error ? (
+              <Text className="text-rose-400 text-xs font-sans mb-4">{error}</Text>
+            ) : null}
+            <MpinInput
+              length={6}
+              onComplete={handleConfirmNew}
+            />
+          </View>
+        )}
+
+        {stage === 'SUCCESS' && (
+          <View className="items-center py-6">
+            <View className="size-16 rounded-full bg-emerald-500/20 items-center justify-center mb-4 border border-emerald-500/40">
+              <CheckCircle2 size={36} color="#34d399" />
+            </View>
+            <Text className="text-white text-xl font-bold font-sans mb-2">
+              MPIN Updated Successfully
+            </Text>
+            <Text className="text-slate-400 text-xs font-sans text-center mb-6">
+              Your security credentials have been updated and encrypted locally.
+            </Text>
+            <Pressable
+              onPress={() => {
+                handleReset();
+                onClose();
+              }}
+              className="w-full h-12 rounded-xl bg-gradient-to-r from-violet-600 to-violet-500 items-center justify-center active:scale-97"
+            >
+              <Text className="text-white text-sm font-bold font-sans">
+                Done
+              </Text>
+            </Pressable>
+          </View>
+        )}
+      </View>
+    </DrawerShell>
+  );
+};

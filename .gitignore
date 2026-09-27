@@ -11,6 +11,7 @@ dist-ssr/
 *.local
 out/
 build/
+.expo/
 
 # Environment variables
 .env

@@ -1,11 +1,12 @@
-import React from 'react';
-import { View, Text, Pressable } from 'react-native';
+import React, { useRef } from 'react';
+import { View, Text, TextInput, Pressable, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
 export interface MpinInputProps {
   length?: number; // 4 for OTP, 6 for MPIN
-  value: string;
-  onChange: (val: string) => void;
+  value?: string;
+  onChange?: (val: string) => void;
+  onComplete?: (pin: string) => void;
   onBlur?: () => void;
   hasError?: boolean;
   isSuccess?: boolean;
@@ -17,34 +18,66 @@ export const MpinInput: React.FC<MpinInputProps> = ({
   length = 6,
   value,
   onChange,
+  onComplete,
+  onBlur,
   hasError = false,
   isSuccess = false,
   showValue = false,
+  autoFocus = true,
 }) => {
-  const digits = value.split('');
+  const [internalVal, setInternalVal] = React.useState('');
+  const inputRef = useRef<TextInput>(null);
+
+  const currentVal = value !== undefined ? value : internalVal;
+  const digits = currentVal.split('');
   const cells = Array.from({ length }, (_, i) => digits[i] || '');
 
-  const handleKeyPress = (num: string) => {
-    if (value.length < length) {
-      Haptics.selectionAsync();
-      onChange(value + num);
-    }
-  };
-
-  const handleDelete = () => {
-    if (value.length > 0) {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      onChange(value.slice(0, -1));
+  const handleChangeText = (text: string) => {
+    // Only allow numbers
+    const cleaned = text.replace(/[^0-9]/g, '');
+    if (cleaned.length <= length) {
+      if (Platform.OS !== 'web') {
+        if (cleaned.length > currentVal.length) {
+          Haptics.selectionAsync().catch(() => {});
+        } else if (cleaned.length < currentVal.length) {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        }
+      }
+      if (value === undefined) {
+        setInternalVal(cleaned);
+      }
+      if (onChange) {
+        onChange(cleaned);
+      }
+      if (cleaned.length === length && onComplete) {
+        onComplete(cleaned);
+      }
     }
   };
 
   return (
-    <View className="flex flex-col items-center space-y-4">
-      {/* Visual Dot/Digit Cells */}
-      <View className="flex flex-row items-center justify-center space-x-2.5 my-2">
+    <Pressable
+      onPress={() => inputRef.current?.focus()}
+      className="flex flex-col items-center justify-center my-2"
+    >
+      {/* Hidden Native TextInput trigger for Mobile Keyboard */}
+      <TextInput
+        ref={inputRef}
+        value={currentVal}
+        onChangeText={handleChangeText}
+        onBlur={onBlur}
+        keyboardType="number-pad"
+        maxLength={length}
+        autoFocus={autoFocus}
+        caretHidden
+        className="absolute opacity-0 size-1 pointer-events-none"
+      />
+
+      {/* Visual Dot/Digit Cells Container */}
+      <View className="flex flex-row items-center justify-center space-x-2.5">
         {cells.map((cell, idx) => {
           const isFilled = cell.length > 0;
-          const isCurrent = idx === value.length;
+          const isCurrent = idx === currentVal.length;
 
           let borderStyle = 'border-theme-border/60 bg-theme-input';
           if (hasError) {
@@ -52,7 +85,7 @@ export const MpinInput: React.FC<MpinInputProps> = ({
           } else if (isSuccess) {
             borderStyle = 'border-emerald-500 bg-emerald-500/10';
           } else if (isCurrent) {
-            borderStyle = 'border-violet-500 bg-violet-500/10';
+            borderStyle = 'border-violet-500 bg-violet-500/10 ring-2 ring-violet-500/20';
           } else if (isFilled) {
             borderStyle = 'border-violet-500/50 bg-theme-card-subtle';
           }
@@ -81,68 +114,6 @@ export const MpinInput: React.FC<MpinInputProps> = ({
           );
         })}
       </View>
-
-      {/* Tactile Keypad */}
-      <View className="w-full max-w-[280px] space-y-2 mt-2">
-        <View className="flex flex-row justify-between">
-          {['1', '2', '3'].map((num) => (
-            <Pressable
-              key={num}
-              onPress={() => handleKeyPress(num)}
-              className="w-20 h-14 items-center justify-center rounded-2xl bg-theme-card border border-theme-border/50 active:bg-theme-card-hover"
-            >
-              <Text className="font-mono text-xl font-semibold text-theme-primary">
-                {num}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-        <View className="flex flex-row justify-between">
-          {['4', '5', '6'].map((num) => (
-            <Pressable
-              key={num}
-              onPress={() => handleKeyPress(num)}
-              className="w-20 h-14 items-center justify-center rounded-2xl bg-theme-card border border-theme-border/50 active:bg-theme-card-hover"
-            >
-              <Text className="font-mono text-xl font-semibold text-theme-primary">
-                {num}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-        <View className="flex flex-row justify-between">
-          {['7', '8', '9'].map((num) => (
-            <Pressable
-              key={num}
-              onPress={() => handleKeyPress(num)}
-              className="w-20 h-14 items-center justify-center rounded-2xl bg-theme-card border border-theme-border/50 active:bg-theme-card-hover"
-            >
-              <Text className="font-mono text-xl font-semibold text-theme-primary">
-                {num}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-        <View className="flex flex-row justify-between">
-          <View className="w-20 h-14" />
-          <Pressable
-            onPress={() => handleKeyPress('0')}
-            className="w-20 h-14 items-center justify-center rounded-2xl bg-theme-card border border-theme-border/50 active:bg-theme-card-hover"
-          >
-            <Text className="font-mono text-xl font-semibold text-theme-primary">
-              0
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={handleDelete}
-            className="w-20 h-14 items-center justify-center rounded-2xl bg-theme-card-subtle border border-theme-border/50 active:bg-theme-card-hover"
-          >
-            <Text className="text-xs font-semibold text-theme-secondary">
-              Delete
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-    </View>
+    </Pressable>
   );
 };
