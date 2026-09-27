@@ -11,6 +11,7 @@ interface MpinInputProps {
   id?: string;
   disabled?: boolean;
   autoFocus?: boolean;
+  length?: number;
 }
 
 export const MpinInput: React.FC<MpinInputProps> = ({
@@ -23,19 +24,20 @@ export const MpinInput: React.FC<MpinInputProps> = ({
   id,
   disabled = false,
   autoFocus = false,
+  length = 6,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const [isFocused, setIsFocused] = useState(false);
 
   const digits = value.split('');
-  const activeIndex = Math.min(digits.length, 5);
+  const activeIndex = Math.min(digits.length, length - 1);
 
   const handleContainerClick = () => {
     inputRef.current?.focus();
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const cleaned = e.target.value.replace(/\D/g, '').slice(0, 6);
+    const cleaned = e.target.value.replace(/\D/g, '').slice(0, length);
     onChange(cleaned);
   };
 
@@ -54,7 +56,7 @@ export const MpinInput: React.FC<MpinInputProps> = ({
         type="password"
         inputMode="numeric"
         pattern="[0-9]*"
-        maxLength={6}
+        maxLength={length}
         value={value}
         onChange={handleInputChange}
         onFocus={() => setIsFocused(true)}
@@ -64,12 +66,12 @@ export const MpinInput: React.FC<MpinInputProps> = ({
         }}
         disabled={disabled}
         autoFocus={autoFocus}
-        aria-label="6-digit MPIN"
+        aria-label={`${length}-digit pin`}
         className="absolute inset-0 size-full opacity-0 cursor-pointer z-10"
       />
 
-      {/* 6 Discrete Visual Digit Cells */}
-      {[0, 1, 2, 3, 4, 5].map((index) => {
+      {/* Discrete Visual Digit Cells */}
+      {Array.from({ length: length }).map((_, index) => {
         const hasChar = digits[index] !== undefined;
         const isCurrent = isFocused && activeIndex === index;
 
