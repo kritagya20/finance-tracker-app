@@ -30,7 +30,7 @@ import {
   TrendingUp,
   Sparkles,
   type LucideIcon,
-} from 'lucide-react';
+} from '../icons';
 import { cn } from '../../lib/utils';
 
 export const ICON_MAP: Record<string, LucideIcon> = {
