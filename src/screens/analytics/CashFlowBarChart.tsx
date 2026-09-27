@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BarChart3, Calendar } from 'lucide-react';
+import { BarChart3, Calendar } from '../../components/icons';
 import { IntegerMoney } from '../../domain/models/types';
 import { formatAdaptiveCardCurrency } from '../../domain/engine/moneyUtils';
 import { cn } from '../../lib/utils';
