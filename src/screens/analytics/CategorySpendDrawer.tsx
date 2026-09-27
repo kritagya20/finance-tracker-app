@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Calendar, Receipt } from 'lucide-react';
+import { Calendar, Receipt } from '../../components/icons';
 import { Transaction } from '../../domain/models/types';
 import { formatAdaptiveCardCurrency } from '../../domain/engine/moneyUtils';
 import { DrawerShell } from '../../components/ui/DrawerShell';
