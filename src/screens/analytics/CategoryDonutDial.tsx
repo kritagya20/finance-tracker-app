@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { ChevronRight, PieChart } from 'lucide-react';
+import { ChevronRight, PieChart } from '../../components/icons';
 import { Transaction } from '../../domain/models/types';
 import { formatAdaptiveCardCurrency } from '../../domain/engine/moneyUtils';
 import { cn } from '../../lib/utils';
@@ -15,13 +15,14 @@ export interface CategorySpendItem {
   isIncome?: boolean;
 }
 
-interface CategoryDonutDialProps {
+export interface CategoryDonutDialProps {
   categorySpending: CategorySpendItem[];
   totalExpense: number;
   transactions: Transaction[];
   periodLabel?: string;
   hideBalances: boolean;
   categoryDeltas?: Map<string, { deltaAmount: number; deltaPercent: number; isIncrease: boolean; isNew?: boolean }>;
+  onSelectTransaction?: (tx: Transaction) => void;
 }
 
 // Exactly 4 vibrant, high-contrast colors matching category_breakdown_donut_reference.png
@@ -135,6 +136,7 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
   periodLabel,
   hideBalances,
   categoryDeltas,
+  onSelectTransaction,
 }) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -506,6 +508,7 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
           periodLabel={periodLabel}
           transactions={transactions}
           hideBalances={hideBalances}
+          onSelectTransaction={onSelectTransaction}
         />
       )}
     </CardShell>
