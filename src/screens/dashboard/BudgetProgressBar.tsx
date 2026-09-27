@@ -1,5 +1,4 @@
-import React from 'react';
-import { TrendingUp } from 'lucide-react';
+import { TrendingUp } from '../../components/icons';
 import { FinanceSummary, Transaction } from '../../domain/models/types';
 import { formatAdaptiveCardCurrency } from '../../domain/engine/moneyUtils';
 import { CardShell } from '../../components/ui/CardShell';
