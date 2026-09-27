@@ -5,10 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:mobile": "npm --prefix apps/mobile run start",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "tsc --noEmit"
   },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "dependencies": {
     "clsx": "^2.1.1",
     "react": "^19.0.0",
