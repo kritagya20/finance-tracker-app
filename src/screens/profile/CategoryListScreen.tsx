@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { ArrowLeft, Plus, Trash2, Tag, AlertTriangle, ChevronRight } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, Tag, AlertTriangle, ChevronRight } from '../../components/icons';
 import { SearchInput } from '../../components/ui/SearchInput';
 import { Category, Budget } from '../../domain/models/types';
 import { CategoryIcon } from '../../components/common/CategoryIcon';
@@ -169,8 +169,9 @@ export const CategoryListScreen: React.FC<CategoryListScreenProps> = ({
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   <div
                     className={cn(
-                      'flex size-10 shrink-0 items-center justify-center rounded-xl text-white shadow-xs transition-transform group-hover:scale-105',
-                      cat.bgClass
+                      'flex size-10 shrink-0 items-center justify-center rounded-xl shadow-xs transition-transform group-hover:scale-105 border border-current/25',
+                      cat.bgClass,
+                      cat.textClass || 'text-violet-600 dark:text-violet-400'
                     )}
                   >
                     <CategoryIcon name={cat.iconName} size={20} />
@@ -202,12 +203,12 @@ export const CategoryListScreen: React.FC<CategoryListScreenProps> = ({
 
                       {!cat.isIncome && (
                         budget && budget.limitAmount > 0 ? (
-                          <span className="inline-flex items-center rounded-md px-1.5 py-0.2 text-[9px] font-mono font-semibold bg-violet-500/10 text-violet-500 dark:text-violet-400 border border-violet-500/20">
+                          <span className="inline-flex items-center rounded-md px-1.5 py-0.2 text-[9px] font-mono font-semibold bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20">
                             Limit: {formatCurrency(budget.limitAmount, undefined, false)}/mo
                           </span>
                         ) : (
-                          <span className="text-[9px] font-sans text-theme-muted">
-                            No limit
+                          <span className="inline-flex items-center rounded-md px-1.5 py-0.2 text-[9px] font-mono font-semibold bg-slate-500/10 text-slate-500 dark:text-slate-400 border border-slate-500/20">
+                            Limit: NA
                           </span>
                         )
                       )}
@@ -309,8 +310,9 @@ export const CategoryListScreen: React.FC<CategoryListScreenProps> = ({
             <div className="mt-5 rounded-2xl border border-theme-border/60 bg-theme-card-subtle/70 p-3.5 flex items-center gap-3">
               <div
                 className={cn(
-                  'flex size-10 shrink-0 items-center justify-center rounded-xl text-white shadow-xs',
-                  categoryToDelete.bgClass
+                  'flex size-10 shrink-0 items-center justify-center rounded-xl shadow-xs border border-current/25',
+                  categoryToDelete.bgClass,
+                  categoryToDelete.textClass || 'text-violet-600 dark:text-violet-400'
                 )}
               >
                 <CategoryIcon name={categoryToDelete.iconName} size={20} />
