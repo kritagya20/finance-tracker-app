@@ -1,5 +1,5 @@
 import React from 'react';
-import { TrendingUp, TrendingDown, HelpCircle } from 'lucide-react';
+import { TrendingUp, TrendingDown, HelpCircle } from '../../components/icons';
 import { IntegerMoney } from '../../domain/models/types';
 import { formatAdaptiveCardCurrency } from '../../domain/engine/moneyUtils';
 import { CardShell } from '../../components/ui/CardShell';
