@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, type LucideIcon } from '../icons';
 import { cn } from '../../lib/utils';
 
 export interface SortOption<T extends string> {
