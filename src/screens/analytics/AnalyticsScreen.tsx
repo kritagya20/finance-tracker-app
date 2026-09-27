@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { ChevronDown, BarChart3, TrendingUp, Calendar, Wallet, PieChart, Activity } from 'lucide-react';
+import { ChevronDown, BarChart3, TrendingUp, Calendar, Wallet, PieChart, Activity } from '../../components/icons';
 import { FinanceSummary, Transaction, Category, Budget, IntegerMoney, Account } from '../../domain/models/types';
 import { DEFAULT_CATEGORIES } from '../../domain/engine/categories';
 import { CalendarPicker, DateRange } from '../../components/common/CalendarPicker';
@@ -733,6 +733,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
                 periodLabel={period.label}
                 hideBalances={hideBalances}
                 categoryDeltas={categoryDeltas}
+                onSelectTransaction={handleInspectTx}
               />
 
               {/* 2. 50 / 30 / 20 Rule Allocation Capsule */}
@@ -753,6 +754,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
                 periodLabel={period.label}
                 hideBalances={hideBalances}
                 categoryDeltas={categoryDeltas}
+                onSelectTransaction={handleInspectTx}
               />
             </div>
           )}
