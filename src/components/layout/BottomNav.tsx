@@ -1,5 +1,4 @@
-import React from 'react';
-import { House, Activity, Plus, ChartColumn, User } from 'lucide-react';
+import { House, Activity, Plus, ChartColumn, User } from '../icons';
 import { cn } from '../../lib/utils';
 
 export type NavTab = 'home' | 'activity' | 'analytics' | 'profile';
