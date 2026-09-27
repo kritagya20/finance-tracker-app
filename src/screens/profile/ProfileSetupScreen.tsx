@@ -10,7 +10,7 @@ import {
   Check,
   Calendar,
   ChevronDown,
-} from 'lucide-react';
+} from '../../components/icons';
 import {
   FinancialGoal,
   EmploymentType,
