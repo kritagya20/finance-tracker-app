@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Calendar as CalendarIcon, Sparkles, ChevronLeft, ChevronRight, Info } from 'lucide-react';
+import { Calendar as CalendarIcon, Sparkles, ChevronLeft, ChevronRight, Info } from '../../components/icons';
 import { IntegerMoney } from '../../domain/models/types';
 import { formatCurrency, formatAdaptiveCardCurrency } from '../../domain/engine/moneyUtils';
 import { formatDateDDMMYYYY } from '../../domain/engine/dateUtils';
