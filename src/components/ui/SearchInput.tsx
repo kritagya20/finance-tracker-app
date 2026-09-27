@@ -1,5 +1,4 @@
-import React from 'react';
-import { Search, X } from 'lucide-react';
+import { Search, X } from '../icons';
 import { cn } from '../../lib/utils';
 
 export interface SearchInputProps {
