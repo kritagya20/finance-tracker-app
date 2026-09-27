@@ -6,7 +6,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Equal,
-} from 'lucide-react';
+} from '../../components/icons';
 import { Category, SplitItem } from '../../domain/models/types';
 import { CategoryIcon } from '../../components/common/CategoryIcon';
 import { parseKeypadToPaise, paiseToRupees } from '../../domain/engine/moneyUtils';
@@ -148,8 +148,9 @@ export const CategorySplitEditor: React.FC<CategorySplitEditorProps> = ({
                 >
                   <div
                     className={cn(
-                      'flex size-9 items-center justify-center rounded-full text-white shadow-xs',
-                      cat?.bgClass || 'bg-violet-600'
+                      'flex size-9 items-center justify-center rounded-full shadow-xs border border-current/25',
+                      cat?.bgClass || 'bg-violet-500/15',
+                      cat?.textClass || 'text-violet-600 dark:text-violet-400'
                     )}
                   >
                     <CategoryIcon name={cat?.iconName || 'CircleDollarSign'} size={16} />
@@ -244,8 +245,9 @@ export const CategorySplitEditor: React.FC<CategorySplitEditorProps> = ({
                   >
                     <div
                       className={cn(
-                        'flex size-11 items-center justify-center rounded-full text-white transition-all',
+                        'flex size-11 items-center justify-center rounded-full transition-all border border-current/25',
                         cat.bgClass,
+                        cat.textClass || 'text-violet-600 dark:text-violet-400',
                         isSelected ? 'ring-2 ring-violet-500 scale-105 shadow-md' : ''
                       )}
                     >
