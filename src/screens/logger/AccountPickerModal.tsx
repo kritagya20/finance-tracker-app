@@ -1,5 +1,4 @@
-import React from 'react';
-import { ArrowLeft, Check, CreditCard } from 'lucide-react';
+import { ArrowLeft, Check, CreditCard } from '../../components/icons';
 import { Account } from '../../domain/models/types';
 import { cn } from '../../lib/utils';
 
