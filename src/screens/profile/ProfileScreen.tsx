@@ -19,7 +19,7 @@ import {
   RotateCcw,
   KeyRound,
   Cloud,
-} from 'lucide-react';
+} from '../../components/icons';
 import { UserProfile, Account, Category } from '../../domain/models/types';
 import { SupportModal } from './SupportModal';
 import { AboutModal } from './AboutModal';
@@ -146,7 +146,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             'size-2.5 rounded-full shrink-0',
             isVaultBackedUp ? 'bg-emerald-500 animate-pulse' : 'bg-amber-400'
           )}
-          aria-label={isVaultBackedUp ? 'Vault backed up' : 'Backup pending'}
+          aria-label={isVaultBackedUp ? 'Data backed up' : 'Backup pending'}
         />
       ),
       action: () => onNavigateToBackup?.(),
@@ -557,7 +557,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </div>
               <div className="flex flex-col">
                 <span className="text-xs font-semibold text-theme-primary group-hover:text-violet-400 transition-colors">
-                  Zero-Knowledge Vault
+                  Security & Data Storage
                 </span>
                 <span className="text-[11px] text-theme-secondary mt-0.5">
                   Local-First On-Device Encrypted Storage
@@ -621,7 +621,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     ? 'bg-emerald-500 animate-pulse'
                     : 'bg-amber-400'
                 )}
-                aria-label={isVaultBackedUp ? 'Vault backed up' : 'Backup pending'}
+                aria-label={isVaultBackedUp ? 'Data backed up' : 'Backup pending'}
               />
               <ChevronRight className="size-4 text-theme-muted group-hover:text-theme-primary transition-colors shrink-0" />
             </div>
