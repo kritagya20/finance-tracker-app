@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, Shield, Lock, Cpu, Sparkles, Globe, ExternalLink, Code2 } from 'lucide-react';
+import { ArrowLeft, Shield, Lock, Cpu, Sparkles, Globe, ExternalLink, Code2 } from '../../components/icons';
 
 interface AboutModalProps {
   isOpen: boolean;
