@@ -1,5 +1,4 @@
-import React from 'react';
-import { Eye, EyeOff, Bell } from 'lucide-react';
+import { Eye, EyeOff, Bell } from '../icons';
 
 interface TopHeaderProps {
   userName?: string;
