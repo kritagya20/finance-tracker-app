@@ -21,6 +21,8 @@ import { resetMockDatabase } from './data/data';
 import { Transaction } from './domain/models/types';
 import { TransactionDetailDrawer } from './screens/activity/TransactionDetailDrawer';
 import { EditTransactionDrawer } from './screens/activity/EditTransactionDrawer';
+import { AppLoader } from './components/ui/AppLoader';
+import { SkeletonScreen } from './components/ui/SkeletonLoader';
 
 // Disable browser scroll restoration so page always starts at top
 if (typeof window !== 'undefined' && 'scrollRestoration' in window.history) {
@@ -81,6 +83,31 @@ export function App() {
   const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
   const [selectedTxForInspect, setSelectedTxForInspect] = useState<Transaction | null>(null);
   const [editingTxForInspect, setEditingTxForInspect] = useState<Transaction | null>(null);
+
+  // Network Delay & App Loader Demo States
+  const [isLoadingScreen, setIsLoadingScreen] = useState(false);
+  const [loaderMessage, setLoaderMessage] = useState('Syncing local ledger...');
+  const [loaderVariant, setLoaderVariant] = useState<'app' | 'skeleton' | 'fullscreen'>('app');
+
+  const handleTabChangeWithDelay = (tab: NavTab) => {
+    if (tab === activeTab && !isLoadingScreen) return;
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    setIsViewingNotifications(false);
+    setSubView('none');
+
+    // Trigger smooth simulated network loading
+    setIsLoadingScreen(true);
+    if (tab === 'analytics') setLoaderMessage('Calculating financial trends & cash flow...');
+    else if (tab === 'activity') setLoaderMessage('Fetching encrypted transaction history...');
+    else if (tab === 'profile') setLoaderMessage('Loading security & account settings...');
+    else setLoaderMessage('Syncing local ledger & balances...');
+
+    setActiveTab(tab);
+
+    setTimeout(() => {
+      setIsLoadingScreen(false);
+    }, 450);
+  };
 
   const handleSelectTransactionFromHome = (tx: Transaction) => {
     setSelectedTxForInspect(tx);
@@ -260,81 +287,107 @@ export function App() {
           // Authenticated Application Views
           <div className="flex flex-col gap-5">
             {/* Dynamic Screen Views (Screen-specific headers) */}
-            {activeTab === 'home' && (
+            {isLoadingScreen ? (
+              loaderVariant === 'skeleton' ? (
+                <SkeletonScreen title="Loading..." />
+              ) : (
+                <AppLoader
+                  variant={loaderVariant === 'fullscreen' ? 'fullscreen' : 'inline'}
+                  title="Updating Screen..."
+                  subtitle={loaderMessage}
+                />
+              )
+            ) : (
               <>
-                <TopHeader
-                  userName={profile?.name || userName}
-                  hideBalances={hideBalances}
-                  onToggleHideBalances={toggleHideBalances}
-                  onProfileClick={() => setActiveTab('profile')}
-                  onNotificationsClick={() => setIsViewingNotifications(true)}
-                  unreadCount={unreadCount}
-                />
-                <DashboardScreen
-                  summary={summary}
-                  transactions={transactions}
-                  budgets={budgets}
-                  hideBalances={hideBalances}
-                  onOpenAddModal={() => setIsAddDrawerOpen(true)}
-                  onNavigate={setActiveTab}
-                  onSelectTransaction={handleSelectTransactionFromHome}
-                />
+                {activeTab === 'home' && (
+                  <>
+                    <TopHeader
+                      userName={profile?.name || userName}
+                      hideBalances={hideBalances}
+                      onToggleHideBalances={toggleHideBalances}
+                      onProfileClick={() => handleTabChangeWithDelay('profile')}
+                      onNotificationsClick={() => setIsViewingNotifications(true)}
+                      unreadCount={unreadCount}
+                    />
+                    <DashboardScreen
+                      summary={summary}
+                      transactions={transactions}
+                      budgets={budgets}
+                      hideBalances={hideBalances}
+                      onOpenAddModal={() => setIsAddDrawerOpen(true)}
+                      onNavigate={handleTabChangeWithDelay}
+                      onSelectTransaction={handleSelectTransactionFromHome}
+                    />
+                  </>
+                )}
+
+                {activeTab === 'activity' && (
+                  <ActivityScreen
+                    transactions={transactions}
+                    categories={categories}
+                    accounts={accounts}
+                    hideBalances={hideBalances}
+                    onDeleteTransaction={deleteTransaction}
+                    onUpdateTransaction={updateTransaction}
+                    initialInspectingTransaction={selectedTxForInspect}
+                    onClearInitialInspecting={() => setSelectedTxForInspect(null)}
+                    onOpenAddModal={() => setIsAddDrawerOpen(true)}
+                  />
+                )}
+
+                {activeTab === 'analytics' && (
+                  <AnalyticsScreen
+                    summary={summary}
+                    transactions={transactions}
+                    categories={categories}
+                    accounts={accounts}
+                    budgets={budgets}
+                    hideBalances={hideBalances}
+                    onOpenAddModal={() => setIsAddDrawerOpen(true)}
+                    onNavigate={handleTabChangeWithDelay}
+                    onSelectTransaction={handleSelectTransactionFromHome}
+                    onDeleteTransaction={deleteTransaction}
+                    onUpdateTransaction={updateTransaction}
+                  />
+                )}
+
+                {activeTab === 'profile' && (
+                  <ProfileScreen
+                    profile={profile}
+                    accounts={accounts}
+                    categories={categories}
+                    hideBalances={hideBalances}
+                    onToggleHideBalances={toggleHideBalances}
+                    onTestLoader={(variant) => {
+                      setLoaderVariant(variant);
+                      if (variant === 'app') setLoaderMessage('Syncing encrypted ledger vault...');
+                      else if (variant === 'fullscreen') setLoaderMessage('Processing secure transaction sync...');
+                      setIsLoadingScreen(true);
+                      setTimeout(() => setIsLoadingScreen(false), 2200);
+                    }}
+                    onUpdateProfile={async (updates) => {
+                      const updated = await updateProfile(updates);
+                      if (updates.name) {
+                        setUserName(updates.name);
+                        localStorage.setItem('user_name', updates.name);
+                      }
+                      return updated;
+                    }}
+                    onResetData={async () => {
+                      setIsLoadingScreen(true);
+                      setLoaderMessage('Resetting local ledger database...');
+                      await handleResetData();
+                      setTimeout(() => setIsLoadingScreen(false), 500);
+                    }}
+                    onLogout={handleLogout}
+                    onNavigateToCategories={() => setSubView('categories')}
+                    onNavigateToAccounts={() => setSubView('accounts')}
+                    onNavigateToSetup={() => setSubView('setup')}
+                    onNavigateToCurrency={() => setSubView('currency')}
+                    onNavigateToBackup={() => setSubView('backup')}
+                  />
+                )}
               </>
-            )}
-
-            {activeTab === 'activity' && (
-              <ActivityScreen
-                transactions={transactions}
-                categories={categories}
-                accounts={accounts}
-                hideBalances={hideBalances}
-                onDeleteTransaction={deleteTransaction}
-                onUpdateTransaction={updateTransaction}
-                initialInspectingTransaction={selectedTxForInspect}
-                onClearInitialInspecting={() => setSelectedTxForInspect(null)}
-                onOpenAddModal={() => setIsAddDrawerOpen(true)}
-              />
-            )}
-
-            {activeTab === 'analytics' && (
-              <AnalyticsScreen
-                summary={summary}
-                transactions={transactions}
-                categories={categories}
-                accounts={accounts}
-                budgets={budgets}
-                hideBalances={hideBalances}
-                onOpenAddModal={() => setIsAddDrawerOpen(true)}
-                onNavigate={(tab) => setActiveTab(tab)}
-                onSelectTransaction={handleSelectTransactionFromHome}
-                onDeleteTransaction={deleteTransaction}
-                onUpdateTransaction={updateTransaction}
-              />
-            )}
-
-            {activeTab === 'profile' && (
-              <ProfileScreen
-                profile={profile}
-                accounts={accounts}
-                categories={categories}
-                hideBalances={hideBalances}
-                onToggleHideBalances={toggleHideBalances}
-                onUpdateProfile={async (updates) => {
-                  const updated = await updateProfile(updates);
-                  if (updates.name) {
-                    setUserName(updates.name);
-                    localStorage.setItem('user_name', updates.name);
-                  }
-                  return updated;
-                }}
-                onResetData={handleResetData}
-                onLogout={handleLogout}
-                onNavigateToCategories={() => setSubView('categories')}
-                onNavigateToAccounts={() => setSubView('accounts')}
-                onNavigateToSetup={() => setSubView('setup')}
-                onNavigateToCurrency={() => setSubView('currency')}
-                onNavigateToBackup={() => setSubView('backup')}
-              />
             )}
           </div>
         )}
@@ -345,11 +398,7 @@ export function App() {
       {isAuthenticated && !isViewingNotifications && subView === 'none' && (
         <BottomNav
           activeTab={activeTab}
-          onTabChange={(tab) => {
-            setIsViewingNotifications(false);
-            setSubView('none');
-            setActiveTab(tab);
-          }}
+          onTabChange={handleTabChangeWithDelay}
           onOpenAddModal={() => setIsAddDrawerOpen(true)}
         />
       )}
