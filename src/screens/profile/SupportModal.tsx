@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, ShieldCheck, Bug, ChevronRight } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, Bug, ChevronRight } from '../../components/icons';
 import { ReportBugDrawer } from './ReportBugDrawer';
 
 interface SupportModalProps {
@@ -55,7 +55,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({
                   100% Zero-Knowledge & Local
                 </h4>
                 <p className="mt-1 text-[11px] text-theme-secondary leading-relaxed">
-                  Your financial data never touches external clouds. All SMS parsing and vault entries remain securely on your device.
+                  Your financial data never touches external clouds. All SMS parsing and financial entries remain securely on your device.
                 </p>
               </div>
             </div>
@@ -91,7 +91,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({
                   Where is my data stored?
                 </p>
                 <p className="mt-1 text-[11px] text-theme-secondary leading-relaxed">
-                  In your browser&apos;s encrypted Local Vault. You can download an encrypted JSON/CSV backup anytime from Settings.
+                  In your browser&apos;s encrypted local storage. You can download an encrypted JSON/CSV backup anytime from Settings.
                 </p>
               </div>
             </div>
