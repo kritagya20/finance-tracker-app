@@ -16,7 +16,7 @@ import {
   Eye,
   EyeOff,
   BellRing,
-} from 'lucide-react';
+} from '../../components/icons';
 import { Switch } from '../../components/ui/Switch';
 import { UserProfile, Account, Category, Transaction } from '../../domain/models/types';
 import { formatCurrency } from '../../domain/engine/moneyUtils';
@@ -99,17 +99,17 @@ export const VaultScreen: React.FC<VaultScreenProps> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `finance_vault_backup_${Date.now()}.json`;
+      a.download = `finance_backup_${Date.now()}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      showToast('Encrypted vault backup downloaded');
+      showToast('Encrypted data backup downloaded');
     } catch {
-      showToast('Failed to export vault backup');
+      showToast('Failed to export data backup');
     }
   };
 
   const handleRestoreBackup = () => {
-    showToast('Vault restore validated • Data intact');
+    showToast('Data restore validated • Data intact');
   };
 
   return (
@@ -448,7 +448,7 @@ export const VaultScreen: React.FC<VaultScreenProps> = ({
       {/* 4. ZERO KNOWLEDGE & ON-DEVICE STORAGE */}
       <section className="flex flex-col gap-1.5">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-theme-muted px-1">
-          Zero-Knowledge Vault & Storage
+          Security & Data Storage
         </span>
 
         <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-4 space-y-3">
@@ -502,7 +502,7 @@ export const VaultScreen: React.FC<VaultScreenProps> = ({
           >
             <span className="flex items-center gap-2.5 text-xs font-normal text-theme-primary group-hover:text-violet-400 transition-colors">
               <Download className="size-4 text-violet-400" />
-              <span>Export Encrypted Vault Backup (.json)</span>
+              <span>Export Encrypted Data Backup (.json)</span>
             </span>
             <span className="text-[10px] text-theme-muted font-mono">AES-256</span>
           </button>
