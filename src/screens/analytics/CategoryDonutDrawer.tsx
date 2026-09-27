@@ -13,6 +13,7 @@ interface CategoryDonutDrawerProps {
   periodLabel: string;
   hideBalances: boolean;
   categoryDeltas?: Map<string, { deltaAmount: number; deltaPercent: number; isIncrease: boolean; isNew?: boolean }>;
+  onSelectTransaction?: (tx: Transaction) => void;
 }
 
 export const CategoryDonutDrawer: React.FC<CategoryDonutDrawerProps> = ({
@@ -24,6 +25,7 @@ export const CategoryDonutDrawer: React.FC<CategoryDonutDrawerProps> = ({
   periodLabel,
   hideBalances,
   categoryDeltas,
+  onSelectTransaction,
 }) => {
   return (
     <DrawerShell
@@ -49,6 +51,7 @@ export const CategoryDonutDrawer: React.FC<CategoryDonutDrawerProps> = ({
           periodLabel={periodLabel}
           hideBalances={hideBalances}
           categoryDeltas={categoryDeltas}
+          onSelectTransaction={onSelectTransaction}
         />
       </div>
     </DrawerShell>
