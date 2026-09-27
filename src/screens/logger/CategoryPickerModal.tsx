@@ -1,5 +1,4 @@
-import React from 'react';
-import { ArrowLeft, Check } from 'lucide-react';
+import { ArrowLeft, Check } from '../../components/icons';
 import { Category, SplitItem, TransactionType } from '../../domain/models/types';
 import { CategoryIcon } from '../../components/common/CategoryIcon';
 import { CategorySplitEditor } from './CategorySplitEditor';
@@ -149,8 +148,9 @@ export const CategoryPickerModal: React.FC<CategoryPickerModalProps> = ({
               >
                 <div
                   className={cn(
-                    'flex size-12 items-center justify-center rounded-2xl text-white transition-all relative shadow-xs',
+                    'flex size-12 items-center justify-center rounded-2xl transition-all relative shadow-xs border border-current/25',
                     cat.bgClass,
+                    cat.textClass || 'text-violet-600 dark:text-violet-400',
                     isSelected ? 'ring-2 ring-violet-500 scale-105 shadow-md' : ''
                   )}
                 >
