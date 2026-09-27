@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Check, Sparkles } from 'lucide-react';
+import { ArrowLeft, Check, Sparkles } from '../../components/icons';
 import { Category } from '../../domain/models/types';
 import { AVAILABLE_CATEGORY_ICONS, CategoryIcon } from '../../components/common/CategoryIcon';
 import { cn } from '../../lib/utils';
@@ -11,16 +11,16 @@ interface AddCategoryDrawerProps {
 }
 
 const COLOR_PRESETS = [
-  { id: 'violet', hex: '#8b5cf6', bgClass: 'bg-violet-500/15', textClass: 'text-violet-400', label: 'Violet' },
-  { id: 'emerald', hex: '#10b981', bgClass: 'bg-emerald-500/15', textClass: 'text-emerald-400', label: 'Emerald' },
-  { id: 'sky', hex: '#0ea5e9', bgClass: 'bg-sky-500/15', textClass: 'text-sky-400', label: 'Sky' },
-  { id: 'amber', hex: '#f59e0b', bgClass: 'bg-amber-500/15', textClass: 'text-amber-400', label: 'Amber' },
-  { id: 'pink', hex: '#ec4899', bgClass: 'bg-pink-500/15', textClass: 'text-pink-400', label: 'Pink' },
-  { id: 'orange', hex: '#f97316', bgClass: 'bg-orange-500/15', textClass: 'text-orange-400', label: 'Orange' },
-  { id: 'rose', hex: '#f43f5e', bgClass: 'bg-rose-500/15', textClass: 'text-rose-400', label: 'Rose' },
-  { id: 'teal', hex: '#14b8a6', bgClass: 'bg-teal-500/15', textClass: 'text-teal-400', label: 'Teal' },
-  { id: 'indigo', hex: '#6366f1', bgClass: 'bg-indigo-500/15', textClass: 'text-indigo-400', label: 'Indigo' },
-  { id: 'cyan', hex: '#06b6d4', bgClass: 'bg-cyan-500/15', textClass: 'text-cyan-400', label: 'Cyan' },
+  { id: 'violet', hex: '#8b5cf6', bgClass: 'bg-violet-500/15 dark:bg-violet-500/20', textClass: 'text-violet-600 dark:text-violet-400', label: 'Violet' },
+  { id: 'emerald', hex: '#10b981', bgClass: 'bg-emerald-500/15 dark:bg-emerald-500/20', textClass: 'text-emerald-600 dark:text-emerald-400', label: 'Emerald' },
+  { id: 'sky', hex: '#0ea5e9', bgClass: 'bg-sky-500/15 dark:bg-sky-500/20', textClass: 'text-sky-600 dark:text-sky-400', label: 'Sky' },
+  { id: 'amber', hex: '#f59e0b', bgClass: 'bg-amber-500/15 dark:bg-amber-500/20', textClass: 'text-amber-600 dark:text-amber-400', label: 'Amber' },
+  { id: 'pink', hex: '#ec4899', bgClass: 'bg-pink-500/15 dark:bg-pink-500/20', textClass: 'text-pink-600 dark:text-pink-400', label: 'Pink' },
+  { id: 'orange', hex: '#f97316', bgClass: 'bg-orange-500/15 dark:bg-orange-500/20', textClass: 'text-orange-600 dark:text-orange-400', label: 'Orange' },
+  { id: 'rose', hex: '#f43f5e', bgClass: 'bg-rose-500/15 dark:bg-rose-500/20', textClass: 'text-rose-600 dark:text-rose-400', label: 'Rose' },
+  { id: 'teal', hex: '#14b8a6', bgClass: 'bg-teal-500/15 dark:bg-teal-500/20', textClass: 'text-teal-600 dark:text-teal-400', label: 'Teal' },
+  { id: 'indigo', hex: '#6366f1', bgClass: 'bg-indigo-500/15 dark:bg-indigo-500/20', textClass: 'text-indigo-600 dark:text-indigo-400', label: 'Indigo' },
+  { id: 'cyan', hex: '#06b6d4', bgClass: 'bg-cyan-500/15 dark:bg-cyan-500/20', textClass: 'text-cyan-600 dark:text-cyan-400', label: 'Cyan' },
 ];
 
 const BUDGET_PRESETS = [
@@ -121,8 +121,9 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
           <div className="flex items-center gap-3 p-2.5 rounded-xl border border-theme-border/60 bg-theme-card shadow-xs">
             <div
               className={cn(
-                'flex size-10 items-center justify-center rounded-xl text-white shadow-xs',
-                selectedColor.bgClass
+                'flex size-10 items-center justify-center rounded-xl shadow-xs border border-current/25',
+                selectedColor.bgClass,
+                selectedColor.textClass
               )}
             >
               <CategoryIcon name={selectedIcon} size={20} />
