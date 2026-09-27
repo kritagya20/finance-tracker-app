@@ -1,5 +1,4 @@
-import React from 'react';
-import { Sun, Moon } from 'lucide-react';
+import { Sun, Moon } from '../icons';
 import { cn } from '../../lib/utils';
 
 interface ThemeToggleProps {
