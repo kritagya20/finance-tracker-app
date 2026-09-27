@@ -47,7 +47,7 @@ export async function submitBugReport(payload: BugReportPayload): Promise<BugRep
         reportId,
       };
     } catch (err) {
-      console.warn('SMTP Relay dispatch failed, falling back to local vault queue:', err);
+      console.warn('SMTP Relay dispatch failed, falling back to local queue:', err);
     }
   }
 
