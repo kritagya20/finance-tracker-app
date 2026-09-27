@@ -1,12 +1,12 @@
 import React, { useState, useMemo } from 'react';
-import { AlertTriangle, Check, ChevronRight, TrendingUp } from 'lucide-react';
+import { AlertTriangle, Check, ChevronRight, TrendingUp } from '../../components/icons';
 import { Budget, Category, Transaction } from '../../domain/models/types';
 import { formatCurrency } from '../../domain/engine/moneyUtils';
 import { CategorySpendItem } from './CategoryDonutDial';
 import { CategorySpendDrawer } from './CategorySpendDrawer';
 import { CardShell } from '../../components/ui/CardShell';
 
-interface BudgetEnvelopesSectionProps {
+export interface BudgetEnvelopesSectionProps {
   categorySpending: CategorySpendItem[];
   categories: Category[];
   budgets: Budget[];
@@ -14,6 +14,7 @@ interface BudgetEnvelopesSectionProps {
   periodLabel?: string;
   hideBalances: boolean;
   categoryDeltas?: Map<string, { deltaAmount: number; deltaPercent: number; isIncrease: boolean; isNew?: boolean }>;
+  onSelectTransaction?: (tx: Transaction) => void;
 }
 
 interface EnvelopeItem {
@@ -34,6 +35,7 @@ export const BudgetEnvelopesSection: React.FC<BudgetEnvelopesSectionProps> = ({
   periodLabel,
   hideBalances,
   categoryDeltas,
+  onSelectTransaction,
 }) => {
   const [selectedEnvelope, setSelectedEnvelope] = useState<EnvelopeItem | null>(null);
 
@@ -260,6 +262,7 @@ export const BudgetEnvelopesSection: React.FC<BudgetEnvelopesSectionProps> = ({
           periodLabel={periodLabel}
           transactions={transactions}
           hideBalances={hideBalances}
+          onSelectTransaction={onSelectTransaction}
         />
       )}
     </section>
