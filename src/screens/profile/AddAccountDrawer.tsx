@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Check, CreditCard, Landmark, Wallet, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Check, CreditCard, Landmark, Wallet, ShieldCheck } from '../../components/icons';
 import { Account, AccountType } from '../../domain/models/types';
 import { parseKeypadToPaise, formatCurrency } from '../../domain/engine/moneyUtils';
 import { cn } from '../../lib/utils';
