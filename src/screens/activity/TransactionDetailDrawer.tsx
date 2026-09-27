@@ -5,8 +5,7 @@ import {
   Split,
   Tag,
   Trash2,
-  ChevronsUpDown,
-} from 'lucide-react';
+} from '../../components/icons';
 import { Transaction, Category, Account } from '../../domain/models/types';
 import { CategoryIcon } from '../../components/common/CategoryIcon';
 import { formatCurrency } from '../../domain/engine/moneyUtils';
@@ -95,45 +94,30 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
           onBack={onClose}
           rightElement={
             <div className="flex items-center gap-1">
-              {/* Snap Toggle Button */}
+              {/* Edit Transaction Ghost Icon */}
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSnap((s) => (s === 'full' ? 'partial' : 'full'));
-                }}
-                aria-label={snap === 'full' ? 'Collapse drawer' : 'Expand drawer'}
-                className="flex size-9 items-center justify-center rounded-xl text-theme-muted hover:text-theme-primary hover:bg-theme-card-subtle transition-colors"
-                title={snap === 'full' ? 'Collapse to half screen' : 'Expand to full screen'}
+                onClick={() => onEdit(tx)}
+                aria-label="Edit Transaction"
+                title="Edit Transaction"
+                className="flex size-9 items-center justify-center rounded-xl text-theme-secondary hover:text-theme-primary hover:bg-theme-card-subtle active:scale-95 transition-all"
               >
-                <ChevronsUpDown className="size-4" />
+                <Pencil className="size-4" />
+              </button>
+
+              {/* Delete Transaction Ghost Icon */}
+              <button
+                type="button"
+                onClick={() => onDelete(tx)}
+                aria-label="Delete Transaction"
+                title="Delete Transaction"
+                className="flex size-9 items-center justify-center rounded-xl text-rose-400 hover:text-rose-500 hover:bg-rose-500/10 active:scale-95 transition-all"
+              >
+                <Trash2 className="size-4" />
               </button>
             </div>
           }
         />
-      }
-      footer={
-        <div className="px-4 py-3 border-t border-theme-border/40 bg-theme-elevated shrink-0 space-y-2 select-none">
-          {/* Primary CTA: Edit Transaction */}
-          <button
-            type="button"
-            onClick={() => onEdit(tx)}
-            className="flex w-full h-12 items-center justify-center gap-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-violet-600 to-violet-500 hover:brightness-110 shadow-lg shadow-violet-900/30 active:scale-[0.97] transition-all"
-          >
-            <Pencil className="size-4" />
-            <span>Edit Transaction</span>
-          </button>
-
-          {/* Secondary Destructive CTA: Delete */}
-          <button
-            type="button"
-            onClick={() => onDelete(tx)}
-            className="flex w-full h-10 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold bg-rose-500/10 hover:bg-rose-500/15 border border-rose-500/30 text-rose-400 active:scale-[0.98] transition-all"
-          >
-            <Trash2 className="size-3.5" />
-            <span>Delete Transaction</span>
-          </button>
-        </div>
       }
     >
       <div className="space-y-4">
@@ -150,7 +134,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
               className={cn(
                 'size-14 rounded-2xl flex items-center justify-center text-2xl mb-2.5 shadow-sm border',
                 category?.bgClass || 'bg-violet-500/15',
-                category?.textClass || 'text-violet-400',
+                category?.textClass || 'text-violet-600 dark:text-violet-400',
                 'border-current/25'
               )}
             >
@@ -323,7 +307,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
           </div>
 
           {/* Vertical Connected Stepper (Top: Current State -> Middle: Classification -> Bottom: Inception) */}
-          <div className="relative pl-6 space-y-3 before:absolute before:left-2 before:top-2.5 before:bottom-2.5 before:w-0.5 before:bg-theme-border/70 dark:before:bg-slate-700/60">
+          <div className="relative pl-6 space-y-3 before:absolute before:left-2.5 before:top-2.5 before:bottom-2.5 before:w-0.5 before:bg-slate-300 dark:before:bg-slate-700">
 
             {/* 1. CURRENT STATE (AT THE TOP) */}
             {tx.editHistory && tx.editHistory.length > 0 ? (
@@ -338,7 +322,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                   return (
                     <>
                       <div className="relative">
-                        <span className="absolute -left-[21px] top-1.5 size-2.5 rounded-full bg-violet-500 dark:bg-violet-400 ring-4 ring-theme-elevated shrink-0" />
+                        <span className="absolute -left-[19px] top-1.5 size-2.5 rounded-full bg-violet-500 dark:bg-violet-400 ring-4 ring-theme-elevated shrink-0" />
                         <div className="p-2.5 rounded-xl bg-theme-card-subtle/70 text-xs">
                           <div className="flex items-center justify-between gap-1">
                             <span className="font-semibold text-theme-primary">
@@ -362,7 +346,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                       {/* Prior revisions if any */}
                       {priorRevisions.map((editLog, idx) => (
                         <div key={idx} className="relative">
-                          <span className="absolute -left-[21px] top-1.5 size-2.5 rounded-full bg-violet-500 dark:bg-violet-400 ring-4 ring-theme-elevated shrink-0" />
+                          <span className="absolute -left-[19px] top-1.5 size-2.5 rounded-full bg-violet-500 dark:bg-violet-400 ring-4 ring-theme-elevated shrink-0" />
                           <div className="p-2.5 rounded-xl bg-theme-card-subtle/50 text-xs">
                             <div className="flex items-center justify-between gap-1">
                               <span className="font-medium text-theme-secondary">
@@ -384,7 +368,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
               </>
             ) : tx.updatedAt > (tx.createdAt || 0) + 2000 ? (
               <div className="relative">
-                <span className="absolute -left-[21px] top-1.5 size-2.5 rounded-full bg-violet-500 dark:bg-violet-400 ring-4 ring-theme-elevated shrink-0" />
+                <span className="absolute -left-[19px] top-1.5 size-2.5 rounded-full bg-violet-500 dark:bg-violet-400 ring-4 ring-theme-elevated shrink-0" />
                 <div className="p-2.5 rounded-xl bg-theme-card-subtle/70 text-xs">
                   <div className="flex items-center justify-between gap-1">
                     <span className="font-semibold text-theme-primary">
@@ -406,7 +390,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
               </div>
             ) : (
               <div className="relative">
-                <span className="absolute -left-[21px] top-1.5 size-2.5 rounded-full bg-violet-500 dark:bg-violet-400 ring-4 ring-theme-elevated shrink-0" />
+                <span className="absolute -left-[19px] top-1.5 size-2.5 rounded-full bg-violet-500 dark:bg-violet-400 ring-4 ring-theme-elevated shrink-0" />
                 <div className="p-2.5 rounded-xl bg-theme-card-subtle/70 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-theme-primary">
@@ -425,7 +409,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
 
             {/* 2. INITIAL CLASSIFICATION & ALLOCATION (MIDDLE) */}
             <div className="relative">
-              <span className="absolute -left-[21px] top-1.5 size-2.5 rounded-full bg-violet-500 dark:bg-violet-400 ring-4 ring-theme-elevated shrink-0" />
+              <span className="absolute -left-[19px] top-1.5 size-2.5 rounded-full bg-violet-500 dark:bg-violet-400 ring-4 ring-theme-elevated shrink-0" />
               <div className="p-2.5 rounded-xl bg-theme-card-subtle/70 text-xs">
                 <div className="flex items-center justify-between gap-1">
                   <span className="font-semibold text-theme-primary">Initial Classification</span>
@@ -443,7 +427,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
 
             {/* 3. INCEPTION & CAPTURE (AT THE BOTTOM) */}
             <div className="relative">
-              <span className="absolute -left-[21px] top-1.5 size-2.5 rounded-full bg-violet-500 dark:bg-violet-400 ring-4 ring-theme-elevated shrink-0" />
+              <span className="absolute -left-[19px] top-1.5 size-2.5 rounded-full bg-violet-500 dark:bg-violet-400 ring-4 ring-theme-elevated shrink-0" />
               <div className="p-2.5 rounded-xl bg-theme-card-subtle/70 text-xs">
                 <div className="flex items-center justify-between gap-1">
                   <span className="font-semibold text-theme-primary">
