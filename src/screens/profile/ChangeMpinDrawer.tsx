@@ -12,7 +12,7 @@ import {
   Loader2,
   Sparkles,
   Lock,
-} from 'lucide-react';
+} from '../../components/icons';
 import { MpinInput } from '../../components/ui/MpinInput';
 import { validateMpin } from '../../lib/authValidation';
 import { cn } from '../../lib/utils';
@@ -531,7 +531,7 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
                 {isSaving ? (
                   <>
                     <Loader2 className="size-4 animate-spin" />
-                    <span>Securing Vault...</span>
+                    <span>Securing Account...</span>
                   </>
                 ) : (
                   <span>Confirm & Update MPIN</span>
@@ -554,7 +554,7 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
                   MPIN Changed Successfully!
                 </h3>
                 <p className="text-xs text-theme-muted max-w-[280px]">
-                  Your on-device encrypted vault is now secured with your new 6-digit MPIN.
+                  Your on-device account is now secured with your new 6-digit MPIN.
                 </p>
               </div>
 
@@ -562,7 +562,7 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
               <div className="flex flex-col gap-2 w-full max-w-[300px] text-left">
                 <div className="flex items-center gap-2.5 p-3 rounded-xl bg-theme-card-subtle border border-theme-border text-xs">
                   <ShieldCheck className="size-4 text-emerald-400 shrink-0" />
-                  <span className="text-theme-secondary">Local vault key re-encrypted</span>
+                  <span className="text-theme-secondary">Local security key re-encrypted</span>
                 </div>
                 <div className="flex items-center gap-2.5 p-3 rounded-xl bg-theme-card-subtle border border-theme-border text-xs">
                   <Fingerprint className="size-4 text-violet-400 shrink-0" />
