@@ -12,7 +12,7 @@ import {
   Sparkles,
   BellOff,
   MessageSquareCode,
-} from 'lucide-react';
+} from '../../components/icons';
 import { AppNotification, NotificationType } from '../../domain/models/notifications';
 import { SAMPLE_SMS_TEMPLATES, parseBankSms } from '../../domain/parsers/smsParser';
 import { Transaction } from '../../domain/models/types';
