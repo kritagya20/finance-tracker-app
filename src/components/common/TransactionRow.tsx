@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight, Split } from 'lucide-react';
+import { ChevronRight, Split } from '../icons';
 import { Category, Transaction } from '../../domain/models/types';
 import { getCategoryById } from '../../domain/engine/categories';
 import { formatCurrency } from '../../domain/engine/moneyUtils';
@@ -66,7 +66,7 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
           className={cn(
             'flex size-9 sm:size-10 items-center justify-center rounded-xl shrink-0 border shadow-xs',
             cat?.bgClass || 'bg-violet-500/15',
-            cat?.textClass || 'text-violet-400',
+            cat?.textClass || 'text-violet-600 dark:text-violet-400',
             'border-current/20'
           )}
         >
