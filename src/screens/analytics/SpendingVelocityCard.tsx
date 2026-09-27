@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
-import { ChevronRight, Activity } from 'lucide-react';
+import { ChevronRight, Activity } from '../../components/icons';
 import { formatAdaptiveCardCurrency } from '../../domain/engine/moneyUtils';
 import { formatDateDDMMYYYY } from '../../domain/engine/dateUtils';
 import { Transaction } from '../../domain/models/types';
