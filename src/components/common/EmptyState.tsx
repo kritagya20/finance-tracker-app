@@ -1,5 +1,4 @@
-import React from 'react';
-import { LucideIcon, Inbox } from 'lucide-react';
+import { LucideIcon, Inbox } from '../icons';
 import { cn } from '../../lib/utils';
 
 export interface EmptyStateProps {
