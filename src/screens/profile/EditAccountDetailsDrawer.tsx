@@ -6,7 +6,7 @@ import {
   Mail,
   AlertCircle,
   ShieldCheck,
-} from 'lucide-react';
+} from '../../components/icons';
 import { UserProfile } from '../../domain/models/types';
 import { isValidEmail } from '../../lib/authValidation';
 import { cn } from '../../lib/utils';
