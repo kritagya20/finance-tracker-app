@@ -14,7 +14,7 @@ import {
   Split,
   ChevronDown,
   type LucideIcon,
-} from 'lucide-react';
+} from '../icons';
 import { Transaction, Category } from '../../domain/models/types';
 import { getCategoryById } from '../../domain/engine/categories';
 import { formatCurrency } from '../../domain/engine/moneyUtils';
@@ -356,8 +356,8 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
                   <span
                     className={cn(
                       'flex size-5 shrink-0 items-center justify-center rounded-md text-[10px]',
-                      cat?.bgClass || 'bg-violet-500/20',
-                      cat?.textClass || 'text-violet-400'
+                      cat?.bgClass || 'bg-violet-500/15 dark:bg-violet-500/20',
+                      cat?.textClass || 'text-violet-600 dark:text-violet-400'
                     )}
                   >
                     <CatIcon className="size-3" />
