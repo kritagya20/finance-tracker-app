@@ -1,5 +1,4 @@
-import React from 'react';
-import { ArrowLeft, Delete, Store, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Delete, Store, AlertCircle } from '../../components/icons';
 import { TransactionType } from '../../domain/models/types';
 import { parseKeypadToPaise, paiseToRupees } from '../../domain/engine/moneyUtils';
 import { cn } from '../../lib/utils';
