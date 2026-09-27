@@ -1,5 +1,5 @@
 import React from 'react';
-import { Store, Wallet, ChevronRight, LucideIcon } from 'lucide-react';
+import { Store, Wallet, ChevronRight, LucideIcon } from '../../components/icons';
 import { IntegerMoney } from '../../domain/models/types';
 import { formatAdaptiveCardCurrency } from '../../domain/engine/moneyUtils';
 import { CardShell } from '../../components/ui/CardShell';
