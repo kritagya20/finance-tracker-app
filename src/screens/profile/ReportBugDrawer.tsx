@@ -7,7 +7,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
-} from 'lucide-react';
+} from '../../components/icons';
 import { useDrawerDragToDismiss } from '../../hooks/useDrawerDragToDismiss';
 import { submitBugReport } from '../../services/BugReportService';
 import { cn } from '../../lib/utils';
