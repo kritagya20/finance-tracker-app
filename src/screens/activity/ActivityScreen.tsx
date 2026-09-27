@@ -5,7 +5,7 @@ import {
   ArrowRight,
   ArrowLeft,
   Receipt,
-} from 'lucide-react';
+} from '../../components/icons';
 import { Transaction, Category, Account, DatePreset } from '../../domain/models/types';
 import { formatCurrency } from '../../domain/engine/moneyUtils';
 import { formatDateDDMMYYYY } from '../../domain/engine/dateUtils';
