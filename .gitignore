@@ -28,3 +28,10 @@ Thumbs.db
 # Local Development & Meta Workspace
 .dev_meta/
 *.tsbuildinfo
+# Markdown documentation files
+*.md
+**/*.md
+
+# Expo cache & runtime
+.expo/
+apps/mobile/.expo/
