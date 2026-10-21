@@ -1,8 +1,8 @@
 {
   "profile": {
     "id": "usr_001",
-    "name": "Alex Morgan",
-    "email": "alex.morgan@domain.com",
+    "name": "User",
+    "email": "",
     "currency": "INR",
     "currencySymbol": "₹",
     "monthlyIncome": 8500000,

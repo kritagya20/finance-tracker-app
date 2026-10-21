@@ -22,11 +22,14 @@ build/
 Thumbs.db
 .vscode/
 .idea/
+.fastRequest/
+.postman/
 *.swp
 *.swo
 
 # Local Development & Meta Workspace
 .dev_meta/
+agent/
 *.tsbuildinfo
 # Markdown documentation files
 *.md

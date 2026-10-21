@@ -32,7 +32,7 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
   // Form State initialized from profile
   const [name, setName] = useState(profile?.name || '');
   const [email, setEmail] = useState(profile?.email || '');
-  const phone = profile?.phone || '+91 98765 43210';
+  const phone = profile?.mobile || profile?.phone || '';
 
   const [nameTouched, setNameTouched] = useState(false);
   const [emailTouched, setEmailTouched] = useState(false);
@@ -126,10 +126,10 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
           className="flex-1 overflow-y-auto no-scrollbar min-h-0 px-5 py-4 space-y-4"
         >
           {generalError && (
-            <div className="flex items-center gap-2 rounded-xl bg-rose-500/10 border border-rose-500/30 p-3 text-xs text-rose-400 font-medium">
-              <AlertCircle className="size-4 shrink-0 text-rose-400" />
+            <p className="text-xs font-medium text-rose-400 flex items-center gap-1.5 animate-in fade-in duration-150">
+              <AlertCircle className="size-3.5 shrink-0" />
               <span>{generalError}</span>
-            </div>
+            </p>
           )}
 
           {/* 1. Full Name Field (Editable) */}
@@ -153,7 +153,7 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
                   if (generalError) setGeneralError(null);
                 }}
                 onBlur={() => setNameTouched(true)}
-                placeholder="Alex Morgan"
+                placeholder="Your Full Name"
                 className={cn(
                   'w-full h-12 rounded-xl border bg-theme-input pl-10 pr-3 text-sm text-theme-primary font-sans transition-all placeholder:text-theme-muted focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500',
                   showNameError ? 'border-rose-500 bg-rose-500/5' : 'border-theme-border'
@@ -213,7 +213,7 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
                   if (generalError) setGeneralError(null);
                 }}
                 onBlur={() => setEmailTouched(true)}
-                placeholder="alex.morgan@domain.com"
+                placeholder="name@example.com"
                 className={cn(
                   'w-full h-12 rounded-xl border bg-theme-input pl-10 pr-3 text-sm text-theme-primary font-sans transition-all placeholder:text-theme-muted focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500',
                   showEmailError ? 'border-rose-500 bg-rose-500/5' : 'border-theme-border'

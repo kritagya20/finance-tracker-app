@@ -22,26 +22,31 @@ interface ChangeMpinDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   phoneNumber?: string;
-  onMpinChanged: (newMpin: string) => Promise<void> | void;
+  onMpinChanged: (newMpin: string, currentMpin?: string, otp?: string) => Promise<void> | void;
 }
 
 type Stage = 'VERIFY' | 'ENTER_NEW' | 'CONFIRM_NEW' | 'SUCCESS';
-type VerifyMethod = 'BIOMETRIC' | 'OTP';
+type VerifyMethod = 'CURRENT_MPIN' | 'BIOMETRIC' | 'OTP';
 
 export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
   isOpen,
   onClose,
-  phoneNumber = '+91 98765 43210',
+  phoneNumber = '',
   onMpinChanged,
 }) => {
   // Stage Flow State
   const [stage, setStage] = useState<Stage>('VERIFY');
-  const [verifyMethod, setVerifyMethod] = useState<VerifyMethod>('BIOMETRIC');
+  const [verifyMethod, setVerifyMethod] = useState<VerifyMethod>('CURRENT_MPIN');
 
   const { dragHandleProps, sheetStyle, backdropStyle } = useDrawerDragToDismiss({
     onClose,
     enabled: stage !== 'SUCCESS',
   });
+
+  // Current MPIN State
+  const [currentMpin, setCurrentMpin] = useState('');
+  const [showCurrentMpin, setShowCurrentMpin] = useState(false);
+  const [currentMpinError, setCurrentMpinError] = useState<string | null>(null);
 
   // Verification State
   const [isAuthenticating, setIsAuthenticating] = useState(false);
@@ -64,7 +69,10 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
   useEffect(() => {
     if (isOpen) {
       setStage('VERIFY');
-      setVerifyMethod('BIOMETRIC');
+      setVerifyMethod('CURRENT_MPIN');
+      setCurrentMpin('');
+      setShowCurrentMpin(false);
+      setCurrentMpinError(null);
       setIsAuthenticating(false);
       setOtpValue('');
       setOtpError(null);
@@ -95,7 +103,8 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
 
   // Mask phone number (e.g. +91 98*** **210)
   const maskedPhone = (() => {
-    const raw = phoneNumber.replace(/\s+/g, '');
+    const raw = (phoneNumber || '').replace(/\s+/g, '');
+    if (!raw) return 'Registered Mobile';
     if (raw.length <= 6) return raw;
     const prefix = raw.slice(0, 5);
     const suffix = raw.slice(-3);
@@ -107,8 +116,12 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
     setIsAuthenticating(true);
     setTimeout(() => {
       setIsAuthenticating(false);
+      const saved = localStorage.getItem('user_mpin');
+      if (saved && saved.length === 6) {
+        setCurrentMpin(saved);
+      }
       setStage('ENTER_NEW');
-    }, 800);
+    }, 700);
   };
 
   // 2. Handle OTP Verification
@@ -137,6 +150,10 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
       setNewMpinError(validation.errorMessage || 'Please enter a valid 6-digit MPIN.');
       return;
     }
+    if (currentMpin && newMpin === currentMpin) {
+      setNewMpinError('New MPIN must be different from current MPIN.');
+      return;
+    }
     setNewMpinError(null);
     setStage('CONFIRM_NEW');
   };
@@ -156,11 +173,15 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
     try {
       setIsSaving(true);
       setConfirmMpinError(null);
-      await onMpinChanged(newMpin);
+      await onMpinChanged(
+        newMpin,
+        verifyMethod === 'CURRENT_MPIN' || currentMpin ? currentMpin : undefined,
+        verifyMethod === 'OTP' ? otpValue : undefined
+      );
       setStage('SUCCESS');
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to change MPIN:', err);
-      setConfirmMpinError('Failed to update MPIN. Please try again.');
+      setConfirmMpinError(err?.message || 'Failed to update MPIN. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -232,42 +253,132 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
           {stage === 'VERIFY' && (
             <div className="flex flex-col items-center text-center space-y-5 animate-in fade-in duration-200">
               {/* Method Switcher Pills */}
-              <div className="grid grid-cols-2 p-1 bg-theme-card-subtle rounded-xl border border-theme-border w-full">
+              <div className="grid grid-cols-3 p-1 bg-theme-card-subtle rounded-xl border border-theme-border w-full">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVerifyMethod('CURRENT_MPIN');
+                    setCurrentMpinError(null);
+                    setOtpError(null);
+                  }}
+                  className={cn(
+                    'flex items-center justify-center gap-1 py-2 rounded-lg text-[11px] font-semibold transition-all',
+                    verifyMethod === 'CURRENT_MPIN'
+                      ? 'bg-theme-card text-violet-600 dark:text-violet-400 shadow-xs border border-theme-border'
+                      : 'text-theme-muted hover:text-theme-primary'
+                  )}
+                >
+                  <KeyRound className="size-3.5" />
+                  <span>Current MPIN</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
                     setVerifyMethod('BIOMETRIC');
+                    setCurrentMpinError(null);
                     setOtpError(null);
                   }}
                   className={cn(
-                    'flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all',
+                    'flex items-center justify-center gap-1 py-2 rounded-lg text-[11px] font-semibold transition-all',
                     verifyMethod === 'BIOMETRIC'
                       ? 'bg-theme-card text-violet-600 dark:text-violet-400 shadow-xs border border-theme-border'
                       : 'text-theme-muted hover:text-theme-primary'
                   )}
                 >
-                  <Fingerprint className="size-4" />
+                  <Fingerprint className="size-3.5" />
                   <span>Biometrics</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     setVerifyMethod('OTP');
+                    setCurrentMpinError(null);
                     setOtpError(null);
                   }}
                   className={cn(
-                    'flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all',
+                    'flex items-center justify-center gap-1 py-2 rounded-lg text-[11px] font-semibold transition-all',
                     verifyMethod === 'OTP'
                       ? 'bg-theme-card text-violet-600 dark:text-violet-400 shadow-xs border border-theme-border'
                       : 'text-theme-muted hover:text-theme-primary'
                   )}
                 >
-                  <MessageSquareText className="size-4" />
+                  <MessageSquareText className="size-3.5" />
                   <span>SMS OTP</span>
                 </button>
               </div>
 
-              {/* Sub-mode A: Biometrics */}
+              {/* Sub-mode A: Current MPIN */}
+              {verifyMethod === 'CURRENT_MPIN' && (
+                <div className="flex flex-col items-center space-y-4 pt-1 w-full">
+                  <div className="flex size-14 items-center justify-center rounded-2xl bg-violet-500/10 border border-violet-500/20 text-violet-400">
+                    <KeyRound className="size-7" />
+                  </div>
+
+                  <div>
+                    <h3 className="text-base font-bold text-theme-primary">
+                      Enter Current MPIN
+                    </h3>
+                    <p className="text-xs text-theme-muted mt-1 max-w-[280px]">
+                      Enter your existing 6-digit MPIN to authorize changing your security key.
+                    </p>
+                  </div>
+
+                  {/* Show / Hide Eye Toggle */}
+                  <div className="flex items-center justify-end w-full px-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowCurrentMpin(!showCurrentMpin)}
+                      className="flex items-center gap-1 text-xs text-violet-600 dark:text-violet-400 font-semibold hover:underline"
+                    >
+                      {showCurrentMpin ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                      <span>{showCurrentMpin ? 'Hide Digits' : 'Show Digits'}</span>
+                    </button>
+                  </div>
+
+                  {/* MPIN Input */}
+                  <div className="w-full">
+                    <MpinInput
+                      value={currentMpin}
+                      onChange={(val) => {
+                        setCurrentMpin(val);
+                        if (currentMpinError) setCurrentMpinError(null);
+                      }}
+                      hasError={Boolean(currentMpinError)}
+                      isSuccess={currentMpin.length === 6 && !currentMpinError}
+                      showValue={showCurrentMpin}
+                      autoFocus
+                    />
+                  </div>
+
+                  {currentMpinError && (
+                    <p className="text-xs font-medium text-rose-400 flex items-center gap-1 -mt-2">
+                      <AlertCircle className="size-3.5 shrink-0" />
+                      <span>{currentMpinError}</span>
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (currentMpin.length !== 6) {
+                        setCurrentMpinError('Please enter your full 6-digit current MPIN.');
+                        return;
+                      }
+                      setCurrentMpinError(null);
+                      setStage('ENTER_NEW');
+                    }}
+                    disabled={currentMpin.length !== 6}
+                    className={cn(
+                      'w-full h-12 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-violet-500 text-sm font-semibold text-white shadow-lg shadow-violet-500/25 transition-all active:scale-[0.97]',
+                      currentMpin.length !== 6 && 'opacity-[0.38] pointer-events-none'
+                    )}
+                  >
+                    <span>Verify & Continue</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Sub-mode B: Biometrics */}
               {verifyMethod === 'BIOMETRIC' && (
                 <div className="flex flex-col items-center space-y-4 pt-2 w-full">
                   <div className="relative flex size-20 items-center justify-center rounded-3xl bg-violet-500/10 border border-violet-500/20 text-violet-400">

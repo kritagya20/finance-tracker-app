@@ -8,6 +8,7 @@ import {
 } from '../../domain/models/types';
 import { IFinanceRepository, TransactionFilter } from '../contracts/IFinanceRepository';
 import { MockApiClient } from '../../data/data';
+import { authApiClient } from '../api/authApiClient';
 
 /**
  * MockFinanceRepository delegates to the centralized MockApiClient & data.ts store.
@@ -121,7 +122,41 @@ export class MockFinanceRepository implements IFinanceRepository {
 
   async getProfile(): Promise<UserProfile> {
     const res = await MockApiClient.getProfile();
-    return res.data;
+    const localProfile = res.data;
+
+    // Check if user has an active authenticated session
+    const hasToken = authApiClient.getAccessToken();
+    const isAuth = typeof window !== 'undefined' && localStorage.getItem('is_authenticated') === 'true';
+
+    if (hasToken || isAuth) {
+      try {
+        const meRes = await authApiClient.getMe();
+        if (meRes.success && meRes.data) {
+          const user = meRes.data;
+          const merged: UserProfile = {
+            ...localProfile,
+            id: user.id || localProfile.id,
+            name: user.name || localProfile.name,
+            email: user.email || localProfile.email,
+            phone: user.mobile || localProfile.phone,
+            mobile: user.mobile,
+            is_active: user.is_active,
+            is_verified: user.is_verified,
+            createdAt: user.created_at || localProfile.createdAt,
+            created_at: user.created_at,
+            updatedAt: user.updated_at || localProfile.updatedAt,
+            updated_at: user.updated_at,
+          };
+          // Sync merged profile locally so in-memory store remains in lockstep
+          await MockApiClient.updateProfile(merged);
+          return merged;
+        }
+      } catch (err) {
+        console.warn('Unable to sync profile from /api/v1/auth/me:', err);
+      }
+    }
+
+    return localProfile;
   }
 
   async updateProfile(updates: Partial<UserProfile>): Promise<UserProfile> {

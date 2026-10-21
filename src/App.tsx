@@ -23,6 +23,7 @@ import { TransactionDetailDrawer } from './screens/activity/TransactionDetailDra
 import { EditTransactionDrawer } from './screens/activity/EditTransactionDrawer';
 import { AppLoader } from './components/ui/AppLoader';
 import { SkeletonScreen } from './components/ui/SkeletonLoader';
+import { authApiClient } from './services/api/authApiClient';
 
 // Disable browser scroll restoration so page always starts at top
 if (typeof window !== 'undefined' && 'scrollRestoration' in window.history) {
@@ -73,7 +74,7 @@ export function App() {
   const [userName, setUserName] = useState<string>(() => {
     return localStorage.getItem('user_name') || 'User';
   });
-  const [pendingSignupName, setPendingSignupName] = useState<string>('Alex Morgan');
+  const [pendingSignupName, setPendingSignupName] = useState<string>('User');
   const [authView, setAuthView] = useState<AuthView>('login');
 
   // Modal / In-App Subview State
@@ -120,27 +121,37 @@ export function App() {
     document.body.scrollTop = 0;
   }, [activeTab, authView, isAuthenticated, subView, isViewingNotifications]);
 
-  const handleLoginSuccess = (name = 'User') => {
+  const handleLoginSuccess = async (name = 'User') => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    const formatted = name.replace(/\b\w/g, (c) => c.toUpperCase());
     setIsAuthenticated(true);
-    setUserName(name);
+    setUserName(formatted);
     localStorage.setItem('is_authenticated', 'true');
-    localStorage.setItem('user_name', name);
+    localStorage.setItem('user_name', formatted);
     setActiveTab('home');
+    await refreshData();
   };
 
-  const handleSignupSuccess = (name = 'Alex Morgan') => {
+  const handleSignupSuccess = (name = 'User') => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-    setPendingSignupName(name);
+    const formatted = name.replace(/\b\w/g, (c) => c.toUpperCase());
+    setPendingSignupName(formatted);
     setAuthView('profile_setup');
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    try {
+      await authApiClient.logout();
+    } catch (err) {
+      console.warn('Logout API error:', err);
+    }
     setIsAuthenticated(false);
     setIsViewingNotifications(false);
     setSubView('none');
     localStorage.removeItem('is_authenticated');
+    localStorage.removeItem('user_name');
+    localStorage.removeItem('auth_access_token');
     setAuthView('login');
   };
 

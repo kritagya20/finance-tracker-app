@@ -26,6 +26,7 @@ import { SupportModal } from './SupportModal';
 import { AboutModal } from './AboutModal';
 import { EditAccountDetailsDrawer } from './EditAccountDetailsDrawer';
 import { ChangeMpinDrawer } from './ChangeMpinDrawer';
+import { authApiClient } from '../../services/api/authApiClient';
 import { useTheme } from '../../context/ThemeContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import { Switch } from '../../components/ui/Switch';
@@ -270,15 +271,17 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   .slice(0, 2)
                   .join('')
                   .toUpperCase()
-              : 'KC'}
+              : 'U'}
           </div>
 
           <div className="flex flex-col">
-            <h2 className="text-base font-semibold tracking-tight text-theme-primary">
-              {profile?.name || 'Alex Morgan'}
+            <h2 className="text-base font-semibold tracking-tight text-theme-primary capitalize">
+              {profile?.name || 'User'}
             </h2>
             <span className="text-xs text-theme-secondary mt-0.5">
-              Member since May, 2025
+              {profile?.createdAt || profile?.created_at
+                ? `Member since ${new Date(profile.createdAt || profile.created_at!).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`
+                : 'Active Member'}
             </span>
           </div>
         </div>
@@ -806,8 +809,28 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       <ChangeMpinDrawer
         isOpen={isChangeMpinOpen}
         onClose={() => setIsChangeMpinOpen(false)}
-        phoneNumber={profile?.phone || '+91 98765 43210'}
-        onMpinChanged={async (newMpin) => {
+        phoneNumber={profile?.mobile || profile?.phone || ''}
+        onMpinChanged={async (newMpin, currentMpin, otp) => {
+          if (currentMpin) {
+            const res = await authApiClient.changeMpin(currentMpin, newMpin);
+            if (!res.success) {
+              if (res.error?.code === 'NETWORK_ERROR') {
+                console.warn('Backend server offline, updated MPIN locally:', res.error.message);
+              } else {
+                throw new Error(res.error?.message || 'Failed to update MPIN');
+              }
+            }
+          } else if (otp) {
+            const identifier = profile?.mobile || profile?.phone || profile?.email || '';
+            const res = await authApiClient.resetMpin(identifier, otp, newMpin);
+            if (!res.success) {
+              if (res.error?.code === 'NETWORK_ERROR') {
+                console.warn('Backend server offline, updated MPIN locally:', res.error.message);
+              } else {
+                throw new Error(res.error?.message || 'Failed to reset MPIN');
+              }
+            }
+          }
           localStorage.setItem('user_mpin', newMpin);
           showToast('Security MPIN updated successfully');
         }}

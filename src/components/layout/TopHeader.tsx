@@ -17,6 +17,10 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onNotificationsClick,
   unreadCount = 0,
 }) => {
+  const formattedUserName = userName
+    ? userName.replace(/\b\w/g, (char) => char.toUpperCase())
+    : 'User';
+
   return (
     <header className="flex h-14 items-center justify-between">
       <button
@@ -26,12 +30,12 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
         title="View financial profile & settings"
       >
         <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 to-violet-400 text-sm font-semibold text-white shadow-md shadow-violet-900/30">
-          {userName.charAt(0).toUpperCase()}
+          {formattedUserName.charAt(0).toUpperCase()}
         </div>
         <div className="flex flex-col justify-center">
           <p className="text-xs font-medium text-theme-muted leading-none">Namaste,</p>
-          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-theme-primary leading-none truncate max-w-[170px]">
-            {userName}
+          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-theme-primary leading-none truncate max-w-[170px] capitalize">
+            {formattedUserName}
           </h1>
         </div>
       </button>

@@ -286,12 +286,12 @@ export const VaultScreen: React.FC<VaultScreenProps> = ({
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
                 <div className="flex size-10 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white font-bold text-sm shadow-md shadow-violet-900/30">
-                  {(profile?.name || 'Alex').charAt(0).toUpperCase()}
+                  {(profile?.name || 'User').charAt(0).toUpperCase()}
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="text-sm font-semibold text-theme-primary">
-                      {profile?.name || 'Alex Morgan'}
+                      {profile?.name || 'User'}
                     </h3>
                     <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-mono font-medium text-sky-400">
                       Cycle Day {profile?.budgetStartDay || 1}

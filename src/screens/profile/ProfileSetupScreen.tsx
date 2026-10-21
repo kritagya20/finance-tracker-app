@@ -172,7 +172,7 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Alex Morgan"
+                placeholder="Your Full Name"
                 className="w-full h-12 rounded-xl border border-theme-border bg-theme-input pl-10 pr-3 text-sm font-medium text-theme-primary placeholder:text-theme-muted focus:border-2 focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 shadow-sm transition-all outline-none"
               />
             </div>

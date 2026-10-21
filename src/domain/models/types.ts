@@ -128,6 +128,9 @@ export interface UserProfile {
   name: string;
   email: string;
   phone?: string;
+  mobile?: string;
+  is_active?: boolean;
+  is_verified?: boolean;
   currency: string;
   currencySymbol: string;
   monthlyIncome: IntegerMoney;
@@ -138,6 +141,8 @@ export interface UserProfile {
   onboardingCompleted: boolean;
   createdAt: string;
   updatedAt: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface FinancialInsightItem {

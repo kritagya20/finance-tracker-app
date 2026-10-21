@@ -43,9 +43,9 @@ export function createApiResponse<T>(
 // -------------------------------------------------------------
 export const INITIAL_USER_PROFILE: UserProfile = {
   id: 'usr_001',
-  name: 'Alex Morgan',
-  email: 'alex.morgan@domain.com',
-  phone: '+91 98765 43210',
+  name: 'User',
+  email: '',
+  phone: '',
   currency: 'INR',
   currencySymbol: '₹',
   monthlyIncome: 8500000, // ₹85,000.00

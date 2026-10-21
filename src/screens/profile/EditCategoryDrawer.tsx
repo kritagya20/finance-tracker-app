@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, Check, Lock, Save, Trash2, AlertTriangle } from '../../components/icons';
+import { ArrowLeft, Check, Lock, Save, Trash2, AlertTriangle, AlertCircle } from '../../components/icons';
 import { Category, Budget } from '../../domain/models/types';
 import { DEFAULT_CATEGORIES } from '../../domain/engine/categories';
 import { AVAILABLE_CATEGORY_ICONS, CategoryIcon } from '../../components/common/CategoryIcon';
@@ -177,9 +177,10 @@ export const EditCategoryDrawer: React.FC<EditCategoryDrawerProps> = ({
       {/* Scrollable Form Body */}
       <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto no-scrollbar min-h-0 px-5 py-4 space-y-5">
         {error && (
-          <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-medium">
-            {error}
-          </div>
+          <p className="text-xs font-medium text-rose-400 flex items-center gap-1.5 animate-in fade-in duration-150">
+            <AlertCircle className="size-3.5 shrink-0" />
+            <span>{error}</span>
+          </p>
         )}
 
         {/* Minimal Category Identity Header */}

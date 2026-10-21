@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Mail, Phone, Eye, EyeOff, ShieldCheck, Fingerprint, ArrowRight, CheckCircle2, AlertCircle, RotateCcw } from '../../components/icons';
+import { Mail, Phone, Eye, EyeOff, ShieldCheck, Fingerprint, ArrowRight, CheckCircle2, AlertCircle, RotateCcw, Loader2 } from '../../components/icons';
 import { validateLoginIdentifier, detectIdentifierType, deriveDisplayName, validateMpin } from '../../lib/authValidation';
 import { MpinInput } from '../../components/ui/MpinInput';
+import { authApiClient } from '../../services/api/authApiClient';
 
 interface LoginScreenProps {
   onLoginSuccess: (userName?: string) => void;
@@ -46,6 +47,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [identifier, setIdentifier] = useState('');
   const [mpin, setMpin] = useState('');
   const [showMpin, setShowMpin] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
 
   // Blur & submit states
   const [identifierTouched, setIdentifierTouched] = useState(false);
@@ -69,29 +72,55 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
   // Auto-submit when 6-digit MPIN is completed
   useEffect(() => {
-    if (mpin.length === 6 && mpinValidation.isValid && isIdentifierValid) {
+    if (mpin.length === 6 && mpinValidation.isValid && isIdentifierValid && !isLoading) {
       handleSuccessLogin();
     }
   }, [mpin]);
 
-  const handleSuccessLogin = () => {
-    // Persist active user for future auto-remembered lock screens
-    try {
-      const userPayload: SavedUser = {
-        identifier: activeIdentifier,
-        displayName: activeDisplayName || 'User',
-      };
-      localStorage.setItem('ledger_last_user', JSON.stringify(userPayload));
-    } catch {
-      // fallback
-    }
+  const handleSuccessLogin = async () => {
+    setIsLoading(true);
+    setApiError(null);
 
-    onLoginSuccess(activeDisplayName);
+    try {
+      const isEmail = activeIdentifier.includes('@');
+      const loginPayload = {
+        email: isEmail ? activeIdentifier.trim() : undefined,
+        mobile: !isEmail ? activeIdentifier.trim() : undefined,
+        mpin,
+      };
+
+      const res = await authApiClient.login(loginPayload);
+      if (!res.success) {
+        setApiError(res.error?.message || 'Invalid credentials or MPIN');
+        setIsLoading(false);
+        return;
+      }
+
+      const displayName = res.data?.user?.name || activeDisplayName || 'User';
+      try {
+        const userPayload: SavedUser = {
+          identifier: activeIdentifier,
+          displayName,
+          email: res.data?.user?.email,
+          mobile: res.data?.user?.mobile,
+        };
+        localStorage.setItem('ledger_last_user', JSON.stringify(userPayload));
+      } catch {
+        // fallback
+      }
+
+      setIsLoading(false);
+      onLoginSuccess(displayName);
+    } catch (err: any) {
+      setApiError(err?.message || 'Login failed. Please try again.');
+      setIsLoading(false);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setHasSubmitted(true);
+    setApiError(null);
 
     if (!validation.isValid || !mpinValidation.isValid) {
       return;
@@ -129,7 +158,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         </div>
 
         {!isSwitchedMode && savedUser ? (
-          <h1 className="mt-4 text-2xl font-bold tracking-tight text-theme-primary">
+          <h1 className="mt-4 text-2xl font-bold tracking-tight text-theme-primary capitalize">
             Welcome back, {savedUser.displayName.split(' ')[0]}!
           </h1>
         ) : (
@@ -167,37 +196,44 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   autoCorrect="off"
                   placeholder="Email or 10-digit Mobile"
                   value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
+                  onChange={(e) => {
+                    let val = e.target.value;
+                    if (/^\d+$/.test(val) && val.length > 10) {
+                      val = val.slice(0, 10);
+                    }
+                    setIdentifier(val);
+                    if (apiError) setApiError(null);
+                  }}
                   onBlur={() => {
                     if (identifier.trim().length > 0) {
                       setIdentifierTouched(true);
                     }
                   }}
                   className={`w-full h-12 rounded-xl border bg-theme-input pl-10 pr-10 text-sm font-medium text-theme-primary placeholder:text-theme-muted focus:outline-none shadow-sm transition-colors ${
-                    showIdentifierError || showEmptyIdentifierError
+                    showIdentifierError || showEmptyIdentifierError || !!apiError
                       ? 'border-2 border-rose-500 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
                       : isIdentifierValid
                       ? 'border-emerald-500/70 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20'
                       : 'border-theme-border focus:border-2 focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20'
                   }`}
                 />
-                {isIdentifierValid && (
+                {isIdentifierValid && !apiError && (
                   <CheckCircle2 className="absolute right-3.5 top-4 size-4 text-emerald-500 animate-in fade-in zoom-in-75 duration-150" />
                 )}
-                {(showIdentifierError || showEmptyIdentifierError) && (
+                {(showIdentifierError || showEmptyIdentifierError || !!apiError) && (
                   <AlertCircle className="absolute right-3.5 top-4 size-4 text-rose-500 animate-in fade-in zoom-in-75 duration-150" />
                 )}
               </div>
 
               {showIdentifierError && (
-                <p className="text-xs font-medium text-rose-400 flex items-start gap-1.5 mt-1 animate-in fade-in duration-150">
-                  <AlertCircle className="size-3.5 shrink-0 mt-0.5" />
+                <p className="text-xs font-medium text-rose-400 flex items-center gap-1.5 mt-1.5 animate-in fade-in duration-150">
+                  <AlertCircle className="size-3.5 shrink-0" />
                   <span>{validation.errorMessage}</span>
                 </p>
               )}
               {showEmptyIdentifierError && (
-                <p className="text-xs font-medium text-rose-400 flex items-start gap-1.5 mt-1 animate-in fade-in duration-150">
-                  <AlertCircle className="size-3.5 shrink-0 mt-0.5" />
+                <p className="text-xs font-medium text-rose-400 flex items-center gap-1.5 mt-1.5 animate-in fade-in duration-150">
+                  <AlertCircle className="size-3.5 shrink-0" />
                   <span>Please enter your email or mobile number.</span>
                 </p>
               )}
@@ -224,22 +260,25 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <MpinInput
               length={6}
               value={mpin}
-              onChange={setMpin}
+              onChange={(val) => {
+                setMpin(val);
+                if (apiError) setApiError(null);
+              }}
               onBlur={() => {
                 if (mpin.length > 0) {
                   setMpinTouched(true);
                 }
               }}
-              hasError={showMpinError}
-              isSuccess={mpin.length === 6}
+              hasError={showMpinError || !!apiError}
+              isSuccess={mpin.length === 6 && !showMpinError && !apiError}
               showValue={showMpin}
               autoFocus={true}
             />
 
-            {showMpinError && (
-              <p className="text-xs font-medium text-rose-400 flex items-start gap-1.5 mt-1 animate-in fade-in duration-150">
-                <AlertCircle className="size-3.5 shrink-0 mt-0.5" />
-                <span>{mpinValidation.errorMessage}</span>
+            {(showMpinError || apiError) && (
+              <p className="text-xs font-medium text-rose-400 flex items-center gap-1.5 mt-1.5 animate-in fade-in duration-150">
+                <AlertCircle className="size-3.5 shrink-0" />
+                <span>{apiError || mpinValidation.errorMessage}</span>
               </p>
             )}
           </div>
@@ -247,10 +286,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           {/* Submit CTA Button */}
           <button
             type="submit"
-            className="w-full h-12 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-violet-500 text-sm font-semibold text-white shadow-lg shadow-violet-900/30 transition-transform active:scale-[0.97] hover:brightness-110"
+            disabled={isLoading}
+            className="w-full h-12 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-violet-500 text-sm font-semibold text-white shadow-lg shadow-violet-900/30 transition-transform active:scale-[0.97] hover:brightness-110 disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            <span>Log In</span>
-            <ArrowRight className="size-4" />
+            {isLoading ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                <span>Authenticating...</span>
+              </>
+            ) : (
+              <>
+                <span>Log In</span>
+                <ArrowRight className="size-4" />
+              </>
+            )}
           </button>
 
           {/* Forgot MPIN? (Centered directly below Log In button) */}

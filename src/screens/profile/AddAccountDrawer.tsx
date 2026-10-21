@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Check, CreditCard, Landmark, Wallet, ShieldCheck } from '../../components/icons';
+import { ArrowLeft, Check, CreditCard, Landmark, Wallet, ShieldCheck, AlertCircle } from '../../components/icons';
 import { Account, AccountType } from '../../domain/models/types';
 import { parseKeypadToPaise, formatCurrency } from '../../domain/engine/moneyUtils';
 import { cn } from '../../lib/utils';
@@ -106,9 +106,10 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
       {/* Form Canvas */}
       <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto no-scrollbar min-h-0 px-5 py-4 space-y-5">
         {error && (
-          <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-medium">
-            {error}
-          </div>
+          <p className="text-xs font-medium text-rose-400 flex items-center gap-1.5 animate-in fade-in duration-150">
+            <AlertCircle className="size-3.5 shrink-0" />
+            <span>{error}</span>
+          </p>
         )}
 
         {/* Live Virtual Card Preview */}

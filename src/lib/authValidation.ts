@@ -77,11 +77,10 @@ export function validatePhoneNumber(value: string): { isValid: boolean; errorMes
 
 /**
  * Validates a 6-digit MPIN.
- * Enforces bank-grade anti-pattern rules:
- * 1. Must be exactly 6 digits.
- * 2. Digits cannot all be identical (e.g. 000000, 111111).
- * 3. Cannot be sequential numbers ascending or descending (e.g. 123456, 987654, 654321).
- * 4. Cannot be repetitive patterns (e.g. 121212, 123123).
+ * Enforces strictly 2 anti-pattern checks:
+ * 1. Digits cannot all be identical (e.g. 000000, 111111, 999999).
+ * 2. Cannot be sequential or reverse sequential numbers (e.g. 123456, 987654, 654321).
+ * All other 6-digit combinations (including 515151, 121212) are accepted for optimal UX.
  */
 export function validateMpin(
   value: string,
@@ -133,17 +132,6 @@ export function validateMpin(
       return {
         isValid: false,
         errorMessage: 'Sequential numbers are not allowed (e.g. 123456 or 654321).',
-      };
-    }
-
-    // 3. Repetitive sequences check (e.g. 121212, 123123)
-    const REPETITIVE_PATTERNS = [
-      '121212', '212121', '123123', '321321', '112233', '001122',
-    ];
-    if (REPETITIVE_PATTERNS.includes(trimmed)) {
-      return {
-        isValid: false,
-        errorMessage: 'Repetitive patterns are not allowed (e.g. 121212).',
       };
     }
   }

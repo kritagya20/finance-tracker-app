@@ -13,6 +13,7 @@ import {
   Sparkles,
   RotateCcw,
   KeyRound,
+  Loader2,
 } from '../../components/icons';
 import {
   validatePhoneNumber,
@@ -21,6 +22,7 @@ import {
 } from '../../lib/authValidation';
 import { MpinInput } from '../../components/ui/MpinInput';
 import { cn } from '../../lib/utils';
+import { authApiClient } from '../../services/api/authApiClient';
 
 interface SignupScreenProps {
   onSignupSuccess: (userName?: string) => void;
@@ -47,6 +49,8 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
   const [mpin, setMpin] = useState('');
   const [confirmMpin, setConfirmMpin] = useState('');
   const [showMpin, setShowMpin] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
 
   // OTP Timer State
   const [otpTimer, setOtpTimer] = useState(30);
@@ -83,8 +87,8 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
 
   // Validations
   const mobileValidation = validatePhoneNumber(mobile);
-  const isEmailFormatValid = !email.trim() || isValidEmail(email.trim());
-  const isOtpValid = otp.trim().length === 4;
+  const isEmailValid = email.trim().length > 0 && isValidEmail(email.trim());
+  const isOtpValid = otp.trim().length === 6;
   const mpinValidation = validateMpin(mpin);
 
   const isConfirmMpinMatching = confirmMpin === mpin && mpin.length === 6;
@@ -100,7 +104,7 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
   const showNameError = (nameTouched || step1Submitted) && !name.trim();
   const showMobileError = (mobileTouched || step2Submitted) && !mobileValidation.isValid;
   const showEmailError =
-    (emailTouched || step2Submitted) && email.trim().length > 0 && !isEmailFormatValid;
+    (emailTouched || step2Submitted) && !isEmailValid;
   const showOtpError = (otpTouched || step3Submitted) && !isOtpValid;
   const showMpinError = (mpinTouched || step4Submitted) && !mpinValidation.isValid;
   const showConfirmMpinError =
@@ -110,14 +114,17 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
   const handleStep1Next = (e: React.FormEvent) => {
     e.preventDefault();
     setStep1Submitted(true);
+    setApiError(null);
     if (!name.trim()) return;
     setStep(2);
   };
 
-  const handleStep2Next = (e: React.FormEvent) => {
+  const handleStep2Next = async (e: React.FormEvent) => {
     e.preventDefault();
     setStep2Submitted(true);
-    if (!mobileValidation.isValid || !isEmailFormatValid) return;
+    setApiError(null);
+    if (!mobileValidation.isValid || !isEmailValid) return;
+
     setStep(3);
     setOtpTimer(30);
     setCanResendOtp(false);
@@ -126,35 +133,57 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
   const handleResendOtp = () => {
     setOtpTimer(30);
     setCanResendOtp(false);
-    setOtp('1234'); // Pre-fill demo OTP
+    setOtp('948201'); // Pre-fill 6-digit demo OTP
   };
 
   const handleStep3Next = (e: React.FormEvent) => {
     e.preventDefault();
     setStep3Submitted(true);
+    setApiError(null);
     if (!isOtpValid) return;
     setStep(4);
   };
 
-  const handleFinalSubmit = (e: React.FormEvent) => {
+  const handleFinalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setStep4Submitted(true);
+    setApiError(null);
     if (!mpinValidation.isValid || !isConfirmMpinMatching) return;
 
-    // Save Last Logged-in User Info to localStorage for instant auto-remembered lock screen
-    const userPayload = {
-      identifier: mobile.trim() || email.trim() || name.trim(),
-      displayName: name.trim(),
-      mobile: mobile.trim(),
-      email: email.trim(),
-    };
+    setIsLoading(true);
     try {
-      localStorage.setItem('ledger_last_user', JSON.stringify(userPayload));
-    } catch {
-      // fallback
-    }
+      const res = await authApiClient.signup({
+        name: name.trim(),
+        email: email.trim(),
+        mobile: mobile.trim(),
+        mpin,
+      });
 
-    onSignupSuccess(name.trim() || 'User');
+      if (!res.success) {
+        setApiError(res.error?.message || 'Registration failed');
+        setIsLoading(false);
+        return;
+      }
+
+      // Save Last Logged-in User Info to localStorage for instant auto-remembered lock screen
+      const userPayload = {
+        identifier: mobile.trim() || email.trim() || name.trim(),
+        displayName: name.trim(),
+        mobile: mobile.trim(),
+        email: email.trim(),
+      };
+      try {
+        localStorage.setItem('ledger_last_user', JSON.stringify(userPayload));
+      } catch {
+        // fallback
+      }
+
+      setIsLoading(false);
+      onSignupSuccess(name.trim() || 'User');
+    } catch (err: any) {
+      setApiError(err?.message || 'Registration failed');
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -254,7 +283,7 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
                     type="text"
                     autoFocus
                     autoComplete="name"
-                    placeholder="e.g. Alex Morgan"
+                    placeholder="e.g. Rahul Sharma"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     onBlur={() => {
@@ -340,11 +369,18 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
                     autoFocus
                     inputMode="numeric"
                     autoComplete="tel"
+                    maxLength={10}
                     placeholder="10-digit mobile number"
                     value={mobile}
                     onChange={(e) => {
-                      const cleaned = e.target.value.replace(/[^\d+\s-]/g, '');
-                      setMobile(cleaned);
+                      const raw = e.target.value;
+                      let digits = raw.replace(/\D/g, '');
+                      if (digits.startsWith('91') && digits.length > 10) {
+                        digits = digits.slice(2);
+                      } else if (digits.startsWith('0') && digits.length > 10) {
+                        digits = digits.slice(1);
+                      }
+                      setMobile(digits.slice(0, 10));
                     }}
                     onBlur={() => {
                       if (mobile.trim().length > 0) setMobileTouched(true);
@@ -375,7 +411,7 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
 
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-theme-secondary block">
-                  Email Address
+                  Email Address <span className="text-rose-500 ml-0.5" aria-hidden="true">*</span>
                 </label>
                 <div className="relative">
                   <Mail className="absolute left-3.5 top-4 size-4 text-theme-muted" />
@@ -392,12 +428,12 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
                       'w-full h-12 rounded-xl border bg-theme-input pl-10 pr-10 text-sm font-medium text-theme-primary placeholder:text-theme-muted focus:outline-none shadow-sm transition-colors',
                       showEmailError
                         ? 'border-2 border-rose-500 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
-                        : email.trim().length > 0 && isEmailFormatValid
+                        : isEmailValid
                         ? 'border-emerald-500/70 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20'
                         : 'border-theme-border focus:border-2 focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20'
                     )}
                   />
-                  {email.trim().length > 0 && isEmailFormatValid && (
+                  {isEmailValid && (
                     <CheckCircle2 className="absolute right-3.5 top-4 size-4 text-emerald-500" />
                   )}
                   {showEmailError && (
@@ -407,7 +443,7 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
                 {showEmailError && (
                   <p className="text-xs font-medium text-rose-400 flex items-start gap-1.5 mt-1 animate-in fade-in duration-150">
                     <AlertCircle className="size-3.5 shrink-0 mt-0.5" />
-                    <span>Enter a valid email address (e.g. name@domain.com)</span>
+                    <span>{!email.trim() ? 'Email address is required.' : 'Enter a valid email address (e.g. name@domain.com)'}</span>
                   </p>
                 )}
               </div>
@@ -441,10 +477,10 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
                 <ShieldCheck className="size-7" />
               </div>
               <h1 className="mt-4 text-2xl font-bold tracking-tight text-theme-primary">
-                Verify Mobile Number
+                Verify Credentials
               </h1>
               <p className="mt-1 text-xs text-theme-muted max-w-[290px]">
-                Enter 4-digit verification code sent to{' '}
+                Enter 6-digit verification code sent to{' '}
                 <span className="font-mono font-medium text-theme-primary">
                   +91 {mobile.slice(0, 5)} {mobile.slice(5)}
                 </span>
@@ -454,7 +490,7 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
                 onClick={() => setStep(2)}
                 className="mt-1 text-xs font-semibold text-violet-600 dark:text-violet-400 hover:underline"
               >
-                Edit Mobile Number
+                Edit Mobile & Email
               </button>
             </div>
 
@@ -468,19 +504,19 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setOtp('1234')}
+                  onClick={() => setOtp('948201')}
                   className="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-mono font-bold hover:bg-emerald-500/30 transition-colors"
                 >
-                  Auto-fill 1234
+                  Auto-fill 948201
                 </button>
               </div>
 
               <div className="space-y-2">
                 <label className="text-xs font-medium text-theme-secondary block text-center">
-                  4-Digit OTP Code <span className="text-rose-500 ml-0.5" aria-hidden="true">*</span>
+                  6-Digit OTP Code <span className="text-rose-500 ml-0.5" aria-hidden="true">*</span>
                 </label>
                 <MpinInput
-                  length={4}
+                  length={6}
                   value={otp}
                   onChange={setOtp}
                   onBlur={() => setOtpTouched(true)}
@@ -492,7 +528,7 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
                 {showOtpError && (
                   <p className="text-xs font-medium text-rose-400 flex items-center justify-center gap-1.5 mt-1 animate-in fade-in duration-150">
                     <AlertCircle className="size-3.5 shrink-0" />
-                    <span>Please enter a valid 4-digit code.</span>
+                    <span>Please enter a valid 6-digit code.</span>
                   </p>
                 )}
               </div>
@@ -572,18 +608,21 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
                 <MpinInput
                   length={6}
                   value={mpin}
-                  onChange={setMpin}
+                  onChange={(val) => {
+                    setMpin(val);
+                    if (apiError) setApiError(null);
+                  }}
                   onBlur={() => {
                     if (mpin.length > 0) setMpinTouched(true);
                   }}
-                  hasError={showMpinError}
-                  isSuccess={mpin.length === 6}
+                  hasError={showMpinError || !!apiError}
+                  isSuccess={mpin.length === 6 && !showMpinError && !apiError}
                   showValue={showMpin}
                   autoFocus={true}
                 />
                 {showMpinError && (
-                  <p className="text-xs font-medium text-rose-400 flex items-start gap-1.5 mt-1 animate-in fade-in duration-150">
-                    <AlertCircle className="size-3.5 shrink-0 mt-0.5" />
+                  <p className="text-xs font-medium text-rose-400 flex items-center gap-1.5 mt-1.5 animate-in fade-in duration-150">
+                    <AlertCircle className="size-3.5 shrink-0" />
                     <span>{mpinValidation.errorMessage}</span>
                   </p>
                 )}
@@ -597,31 +636,51 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
                 <MpinInput
                   length={6}
                   value={confirmMpin}
-                  onChange={setConfirmMpin}
+                  onChange={(val) => {
+                    setConfirmMpin(val);
+                    if (apiError) setApiError(null);
+                  }}
                   onBlur={() => {
                     if (confirmMpin.length > 0) setConfirmMpinTouched(true);
                   }}
-                  hasError={showConfirmMpinError}
-                  isSuccess={isConfirmMpinMatching}
+                  hasError={showConfirmMpinError || !!apiError}
+                  isSuccess={isConfirmMpinMatching && !apiError}
                   showValue={showMpin}
                 />
                 {showConfirmMpinError && (
-                  <p className="text-xs font-medium text-rose-400 flex items-start gap-1.5 mt-1 animate-in fade-in duration-150">
-                    <AlertCircle className="size-3.5 shrink-0 mt-0.5" />
+                  <p className="text-xs font-medium text-rose-400 flex items-center gap-1.5 mt-1.5 animate-in fade-in duration-150">
+                    <AlertCircle className="size-3.5 shrink-0" />
                     <span>{confirmMpinError}</span>
                   </p>
                 )}
               </div>
+
+              {apiError && (
+                <p className="text-xs font-medium text-rose-400 flex items-center gap-1.5 mt-1.5 animate-in fade-in duration-150">
+                  <AlertCircle className="size-3.5 shrink-0" />
+                  <span>{apiError}</span>
+                </p>
+              )}
             </div>
           </div>
 
           <div className="pt-6 pb-2">
             <button
               type="submit"
-              className="w-full h-12 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 text-sm font-semibold text-white shadow-lg shadow-emerald-950/30 transition-transform active:scale-[0.97] hover:brightness-110"
+              disabled={isLoading}
+              className="w-full h-12 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 text-sm font-semibold text-white shadow-lg shadow-emerald-950/30 transition-transform active:scale-[0.97] hover:brightness-110 disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <ShieldCheck className="size-4" />
-              <span>Complete & Open Account</span>
+              {isLoading ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  <span>Creating Account...</span>
+                </>
+              ) : (
+                <>
+                  <ShieldCheck className="size-4" />
+                  <span>Complete & Open Account</span>
+                </>
+              )}
             </button>
           </div>
         </form>
