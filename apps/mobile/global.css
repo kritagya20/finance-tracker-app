@@ -1,0 +1,46 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #root {
+  background-color: #020617 !important;
+  color: #f8fafc;
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Universal Desktop Responsive Shell for React Native Web Modals, Portals, and Dialogs */
+div[class*="r-position-1mlwlqe"],
+div[style*="position: fixed"],
+div[aria-modal="true"],
+div[role="dialog"] {
+  align-items: center !important;
+  justify-content: flex-end !important;
+}
+
+div[class*="r-position-1mlwlqe"] > div:not([style*="pointer-events: none"]),
+div[aria-modal="true"] > div,
+div[role="dialog"] > div {
+  max-width: 500px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  align-self: center !important;
+}
+
+:root {
+  --bg-app: #020617;
+  --bg-card: #0f172a;
+  --bg-card-subtle: #1e293b;
+  --bg-card-hover: #334155;
+  --bg-input: #1e293b;
+  --bg-elevated: #0f172a;
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --border-subtle: #1e293b;
+  --border-divider: #172033;
+}

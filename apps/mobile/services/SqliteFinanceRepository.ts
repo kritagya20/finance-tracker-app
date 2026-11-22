@@ -1,0 +1,432 @@
+import {
+  Account,
+  Budget,
+  Category,
+  FinanceSummary,
+  Transaction,
+  UserProfile,
+} from '@/domain/models/types';
+import { IFinanceRepository, TransactionFilter } from './contracts/IFinanceRepository';
+
+export class SqliteFinanceRepository implements IFinanceRepository {
+  private db: any;
+
+  constructor(dbInstance?: any) {
+    this.db = dbInstance;
+  }
+
+  public async initDatabase(): Promise<void> {
+    if (!this.db) return;
+
+    await this.db.execAsync(`
+      PRAGMA foreign_keys = ON;
+
+      CREATE TABLE IF NOT EXISTS accounts (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'INR',
+        currentBalance INTEGER NOT NULL DEFAULT 0,
+        maskNumber TEXT,
+        institutionName TEXT,
+        color TEXT,
+        isActive INTEGER NOT NULL DEFAULT 1
+      );
+
+      CREATE TABLE IF NOT EXISTS categories (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        iconName TEXT NOT NULL,
+        colorHex TEXT NOT NULL,
+        bgClass TEXT NOT NULL,
+        textClass TEXT NOT NULL,
+        isIncome INTEGER NOT NULL DEFAULT 0,
+        isDefault INTEGER NOT NULL DEFAULT 0
+      );
+
+      CREATE TABLE IF NOT EXISTS transactions (
+        id TEXT PRIMARY KEY NOT NULL,
+        accountId TEXT NOT NULL,
+        categoryId TEXT NOT NULL,
+        type TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'INR',
+        merchantName TEXT NOT NULL,
+        date TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT 'MANUAL',
+        notes TEXT,
+        isSplit INTEGER DEFAULT 0,
+        rawSmsText TEXT,
+        createdAt INTEGER NOT NULL,
+        updatedAt INTEGER NOT NULL,
+        FOREIGN KEY (accountId) REFERENCES accounts(id) ON DELETE CASCADE,
+        FOREIGN KEY (categoryId) REFERENCES categories(id) ON DELETE RESTRICT
+      );
+
+      CREATE TABLE IF NOT EXISTS budgets (
+        id TEXT PRIMARY KEY NOT NULL,
+        categoryId TEXT NOT NULL,
+        limitAmount INTEGER NOT NULL,
+        period TEXT NOT NULL DEFAULT 'MONTHLY',
+        alertThresholdPercent INTEGER NOT NULL DEFAULT 80,
+        FOREIGN KEY (categoryId) REFERENCES categories(id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS profiles (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL,
+        phone TEXT,
+        currency TEXT NOT NULL DEFAULT 'INR',
+        currencySymbol TEXT NOT NULL DEFAULT '₹',
+        monthlyIncome INTEGER NOT NULL DEFAULT 0,
+        primaryGoal TEXT NOT NULL DEFAULT 'EMERGENCY_FUND',
+        employmentType TEXT NOT NULL DEFAULT 'SALARIED',
+        savingsTargetPercent INTEGER NOT NULL DEFAULT 20,
+        budgetStartDay INTEGER NOT NULL DEFAULT 1,
+        onboardingCompleted INTEGER NOT NULL DEFAULT 0,
+        createdAt TEXT NOT NULL,
+        updatedAt TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_tx_date ON transactions(date);
+      CREATE INDEX IF NOT EXISTS idx_tx_category ON transactions(categoryId);
+      CREATE INDEX IF NOT EXISTS idx_tx_account ON transactions(accountId);
+      CREATE INDEX IF NOT EXISTS idx_tx_type ON transactions(type);
+    `);
+  }
+
+  async getSummary(): Promise<FinanceSummary> {
+    if (!this.db) {
+      return {
+        totalBalance: 0,
+        monthlyIncome: 0,
+        monthlySpent: 0,
+        monthlyBudgetLimit: 0,
+        monthlyBudgetSpent: 0,
+        budgetUsedPercent: 0,
+        budgetRemaining: 0,
+      };
+    }
+
+    const balanceRes = await this.db.getFirstAsync(
+      'SELECT SUM(currentBalance) as total FROM accounts WHERE isActive = 1'
+    );
+    const totalBalance = balanceRes?.total || 0;
+
+    const now = new Date();
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59).toISOString();
+
+    const spentRes = await this.db.getFirstAsync(
+      "SELECT SUM(amount) as spent FROM transactions WHERE type = 'EXPENSE' AND date >= ? AND date <= ?",
+      [startOfMonth, endOfMonth]
+    );
+    const monthlySpent = spentRes?.spent || 0;
+
+    const incomeRes = await this.db.getFirstAsync(
+      "SELECT SUM(amount) as income FROM transactions WHERE type = 'INCOME' AND date >= ? AND date <= ?",
+      [startOfMonth, endOfMonth]
+    );
+    const monthlyIncome = incomeRes?.income || 0;
+
+    const budgetRes = await this.db.getFirstAsync(
+      'SELECT SUM(limitAmount) as totalLimit FROM budgets'
+    );
+    const monthlyBudgetLimit = budgetRes?.totalLimit || 0;
+
+    const usedPct = monthlyBudgetLimit > 0 ? Math.min(100, Math.round((monthlySpent / monthlyBudgetLimit) * 100)) : 0;
+    const remaining = Math.max(0, monthlyBudgetLimit - monthlySpent);
+
+    return {
+      totalBalance,
+      monthlyIncome,
+      monthlySpent,
+      monthlyBudgetLimit,
+      monthlyBudgetSpent: monthlySpent,
+      budgetUsedPercent: usedPct,
+      budgetRemaining: remaining,
+    };
+  }
+
+  async getTransactions(filter?: TransactionFilter): Promise<Transaction[]> {
+    if (!this.db) return [];
+    let query = 'SELECT * FROM transactions WHERE 1=1';
+    const params: any[] = [];
+
+    if (filter?.type) {
+      query += ' AND type = ?';
+      params.push(filter.type);
+    }
+    if (filter?.categoryId) {
+      query += ' AND categoryId = ?';
+      params.push(filter.categoryId);
+    }
+    if (filter?.source) {
+      query += ' AND source = ?';
+      params.push(filter.source);
+    }
+    if (filter?.query) {
+      query += ' AND (LOWER(merchantName) LIKE ? OR LOWER(notes) LIKE ?)';
+      const q = `%${filter.query.toLowerCase()}%`;
+      params.push(q, q);
+    }
+
+    query += ' ORDER BY date DESC';
+
+    if (filter?.limit) {
+      query += ' LIMIT ?';
+      params.push(filter.limit);
+    }
+
+    return await this.db.getAllAsync(query, params);
+  }
+
+  async getTransactionById(id: string): Promise<Transaction | null> {
+    if (!this.db) return null;
+    return await this.db.getFirstAsync('SELECT * FROM transactions WHERE id = ?', [id]);
+  }
+
+  async addTransaction(
+    tx: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>
+  ): Promise<Transaction> {
+    const id = `tx_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const now = Date.now();
+    const created: Transaction = {
+      ...tx,
+      id,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    if (this.db) {
+      await this.db.runAsync(
+        `INSERT INTO transactions (id, accountId, categoryId, type, amount, currency, merchantName, date, source, notes, isSplit, rawSmsText, createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          created.id,
+          created.accountId,
+          created.categoryId,
+          created.type,
+          created.amount,
+          created.currency || 'INR',
+          created.merchantName,
+          created.date,
+          created.source || 'MANUAL',
+          created.notes || null,
+          created.isSplit ? 1 : 0,
+          created.rawSmsText || null,
+          created.createdAt,
+          created.updatedAt,
+        ]
+      );
+      if (created.type === 'EXPENSE') {
+        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [created.amount, created.accountId]);
+      } else if (created.type === 'INCOME') {
+        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [created.amount, created.accountId]);
+      }
+    }
+
+    return created;
+  }
+
+  async updateTransaction(
+    id: string,
+    updates: Partial<Transaction>
+  ): Promise<Transaction> {
+    const existing = await this.getTransactionById(id);
+    if (!existing) throw new Error('Transaction not found');
+
+    const updated: Transaction = {
+      ...existing,
+      ...updates,
+      updatedAt: Date.now(),
+    };
+
+    if (this.db) {
+      await this.db.runAsync(
+        `UPDATE transactions SET accountId=?, categoryId=?, type=?, amount=?, currency=?, merchantName=?, date=?, notes=?, updatedAt=? WHERE id=?`,
+        [
+          updated.accountId,
+          updated.categoryId,
+          updated.type,
+          updated.amount,
+          updated.currency,
+          updated.merchantName,
+          updated.date,
+          updated.notes || null,
+          updated.updatedAt,
+          id,
+        ]
+      );
+    }
+
+    return updated;
+  }
+
+  async deleteTransaction(id: string): Promise<boolean> {
+    if (!this.db) return true;
+    const tx = await this.getTransactionById(id);
+    if (tx) {
+      if (tx.type === 'EXPENSE') {
+        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [tx.amount, tx.accountId]);
+      } else if (tx.type === 'INCOME') {
+        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [tx.amount, tx.accountId]);
+      }
+    }
+    const result = await this.db.runAsync('DELETE FROM transactions WHERE id = ?', [id]);
+    return result.changes > 0;
+  }
+
+  async getAccounts(): Promise<Account[]> {
+    if (!this.db) return [];
+    return await this.db.getAllAsync('SELECT * FROM accounts WHERE isActive = 1');
+  }
+
+  async addAccount(account: Omit<Account, 'id'>): Promise<Account> {
+    const id = `acc_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const created: Account = { ...account, id };
+    if (this.db) {
+      await this.db.runAsync(
+        `INSERT INTO accounts (id, name, type, currency, currentBalance, maskNumber, institutionName, color, isActive) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        [
+          created.id,
+          created.name,
+          created.type,
+          created.currency || 'INR',
+          created.currentBalance,
+          created.maskNumber || null,
+          created.institutionName || null,
+          created.color || null,
+        ]
+      );
+    }
+    return created;
+  }
+
+  async deleteAccount(id: string): Promise<boolean> {
+    if (!this.db) return true;
+    const result = await this.db.runAsync('UPDATE accounts SET isActive = 0 WHERE id = ?', [id]);
+    return result.changes > 0;
+  }
+
+  async getCategories(): Promise<Category[]> {
+    if (!this.db) return [];
+    return await this.db.getAllAsync('SELECT * FROM categories');
+  }
+
+  async addCategory(category: Omit<Category, 'id'>): Promise<Category> {
+    const id = `cat_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const created: Category = { ...category, id };
+    if (this.db) {
+      await this.db.runAsync(
+        `INSERT INTO categories (id, name, iconName, colorHex, bgClass, textClass, isIncome, isDefault) VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
+        [
+          created.id,
+          created.name,
+          created.iconName,
+          created.colorHex,
+          created.bgClass,
+          created.textClass,
+          created.isIncome ? 1 : 0,
+        ]
+      );
+    }
+    return created;
+  }
+
+  async updateCategory(id: string, updates: Partial<Category>): Promise<Category> {
+    const existingList = await this.getCategories();
+    const existing = existingList.find((c) => c.id === id);
+    if (!existing) throw new Error('Category not found');
+    const updated = { ...existing, ...updates };
+    if (this.db) {
+      await this.db.runAsync(
+        `UPDATE categories SET name=?, iconName=?, colorHex=?, bgClass=?, textClass=? WHERE id=?`,
+        [updated.name, updated.iconName, updated.colorHex, updated.bgClass, updated.textClass, id]
+      );
+    }
+    return updated;
+  }
+
+  async deleteCategory(id: string): Promise<boolean> {
+    if (!this.db) return true;
+    const result = await this.db.runAsync('DELETE FROM categories WHERE id = ? AND isDefault = 0', [id]);
+    return result.changes > 0;
+  }
+
+  async getBudgets(): Promise<Budget[]> {
+    if (!this.db) return [];
+    return await this.db.getAllAsync('SELECT * FROM budgets');
+  }
+
+  async setCategoryBudget(categoryId: string, limitAmount: number): Promise<Budget | null> {
+    const id = `bgt_${categoryId}`;
+    const budget: Budget = {
+      id,
+      categoryId,
+      limitAmount,
+      period: 'MONTHLY',
+      alertThresholdPercent: 80,
+    };
+    if (this.db) {
+      await this.db.runAsync(
+        `INSERT INTO budgets (id, categoryId, limitAmount, period, alertThresholdPercent) VALUES (?, ?, ?, 'MONTHLY', 80)
+         ON CONFLICT(id) DO UPDATE SET limitAmount=excluded.limitAmount`,
+        [id, categoryId, limitAmount]
+      );
+    }
+    return budget;
+  }
+
+  async getProfile(): Promise<UserProfile> {
+    if (this.db) {
+      const p = await this.db.getFirstAsync('SELECT * FROM profiles LIMIT 1');
+      if (p) return p;
+    }
+    return {
+      id: 'usr_default',
+      name: 'Alex Morgan',
+      email: 'alex.morgan@example.com',
+      currency: 'INR',
+      currencySymbol: '₹',
+      monthlyIncome: 8500000,
+      primaryGoal: 'EMERGENCY_FUND',
+      employmentType: 'SALARIED',
+      savingsTargetPercent: 20,
+      budgetStartDay: 1,
+      onboardingCompleted: true,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  async updateProfile(updates: Partial<UserProfile>): Promise<UserProfile> {
+    const existing = await this.getProfile();
+    const updated = { ...existing, ...updates, updatedAt: new Date().toISOString() };
+    if (this.db) {
+      await this.db.runAsync(
+        `INSERT INTO profiles (id, name, email, phone, currency, currencySymbol, monthlyIncome, primaryGoal, employmentType, savingsTargetPercent, budgetStartDay, onboardingCompleted, createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name=excluded.name, email=excluded.email, phone=excluded.phone, currency=excluded.currency, currencySymbol=excluded.currencySymbol, monthlyIncome=excluded.monthlyIncome, primaryGoal=excluded.primaryGoal, employmentType=excluded.employmentType, savingsTargetPercent=excluded.savingsTargetPercent, budgetStartDay=excluded.budgetStartDay, onboardingCompleted=excluded.onboardingCompleted, updatedAt=excluded.updatedAt`,
+        [
+          updated.id,
+          updated.name,
+          updated.email,
+          updated.phone || null,
+          updated.currency,
+          updated.currencySymbol,
+          updated.monthlyIncome,
+          updated.primaryGoal,
+          updated.employmentType,
+          updated.savingsTargetPercent,
+          updated.budgetStartDay,
+          updated.onboardingCompleted ? 1 : 0,
+          updated.createdAt,
+          updated.updatedAt,
+        ]
+      );
+    }
+    return updated;
+  }
+}
