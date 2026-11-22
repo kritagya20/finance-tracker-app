@@ -1,0 +1,86 @@
+package http
+
+import (
+	"github.com/go-chi/chi/v5"
+	authDomain "github.com/kritagyasingh/finance-tracker-backend/internal/auth/domain"
+	authHttp "github.com/kritagyasingh/finance-tracker-backend/internal/auth/delivery/http"
+)
+
+// RegisterTransactionRoutes mounts all transaction, ledger, account, budget, and analytics endpoints.
+func RegisterTransactionRoutes(
+	r chi.Router,
+	handler *TransactionHandler,
+	tokenService authDomain.TokenService,
+	sessionCache authDomain.SessionCache,
+) {
+	// Protected subrouter wrapping all endpoints with JWT auth
+	r.Group(func(protected chi.Router) {
+		protected.Use(authHttp.SecurityHeadersMiddleware)
+		protected.Use(authHttp.AuthMiddleware(tokenService, sessionCache))
+
+		// 1. Transactions
+		protected.Route("/api/v1/transactions", func(txRouter chi.Router) {
+			txRouter.Post("/", handler.HandleCreateTransaction)
+			txRouter.Get("/", handler.HandleListTransactions)
+			txRouter.Get("/{id}", handler.HandleGetTransaction)
+			txRouter.Put("/{id}", handler.HandleUpdateTransaction)
+			txRouter.Delete("/{id}", handler.HandleDeleteTransaction)
+		})
+
+		// 2. Accounts
+		protected.Route("/api/v1/accounts", func(accRouter chi.Router) {
+			accRouter.Post("/", handler.HandleCreateAccount)
+			accRouter.Get("/", handler.HandleListAccounts)
+			accRouter.Get("/{id}", handler.HandleGetAccount)
+			accRouter.Put("/{id}", handler.HandleUpdateAccount)
+			accRouter.Delete("/{id}", handler.HandleDeleteAccount)
+		})
+
+		// 3. Categories
+		protected.Route("/api/v1/categories", func(catRouter chi.Router) {
+			catRouter.Post("/", handler.HandleCreateCategory)
+			catRouter.Get("/", handler.HandleListCategories)
+			catRouter.Get("/{id}", handler.HandleGetCategory)
+			catRouter.Put("/{id}", handler.HandleUpdateCategory)
+			catRouter.Delete("/{id}", handler.HandleDeleteCategory)
+		})
+
+		// 4. Budgets
+		protected.Route("/api/v1/budgets", func(bRouter chi.Router) {
+			bRouter.Post("/", handler.HandleUpsertBudget)
+			bRouter.Get("/", handler.HandleListBudgets)
+			bRouter.Delete("/{id}", handler.HandleDeleteBudget)
+		})
+
+		// 5. Analytics
+		protected.Route("/api/v1/analytics", func(anaRouter chi.Router) {
+			anaRouter.Get("/summary", handler.HandleGetSummary)
+			anaRouter.Get("/cashflow", handler.HandleGetCashFlow)
+			anaRouter.Get("/category-spend", handler.HandleGetCategorySpend)
+			anaRouter.Get("/merchants", handler.HandleGetTopMerchants)
+			anaRouter.Get("/daily", handler.HandleGetDailySpend)
+			anaRouter.Get("/needs-wants", handler.HandleGetNeedsWants)
+			anaRouter.Get("/velocity", handler.HandleGetVelocity)
+		})
+
+		// 6. Financial Profile
+		protected.Route("/api/v1/profile", func(profRouter chi.Router) {
+			profRouter.Get("/", handler.HandleGetProfile)
+			profRouter.Put("/", handler.HandleUpdateProfile)
+		})
+
+		// 7. Notifications
+		protected.Route("/api/v1/notifications", func(notifRouter chi.Router) {
+			notifRouter.Get("/", handler.HandleListNotifications)
+			notifRouter.Put("/{id}/read", handler.HandleMarkNotificationRead)
+			notifRouter.Put("/read-all", handler.HandleMarkAllNotificationsRead)
+			notifRouter.Delete("/{id}", handler.HandleDeleteNotification)
+			notifRouter.Delete("/", handler.HandleClearAllNotifications)
+		})
+
+		// 8. SMS Ingestion
+		protected.Route("/api/v1/sms", func(smsRouter chi.Router) {
+			smsRouter.Post("/ingest", handler.HandleIngestSMS)
+		})
+	})
+}

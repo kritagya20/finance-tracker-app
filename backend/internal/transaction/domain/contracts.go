@@ -1,0 +1,78 @@
+package domain
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type TransactionFilter struct {
+	Type        *TransactionType
+	CategoryID  *uuid.UUID
+	AccountID   *uuid.UUID
+	Source      *TransactionSource
+	StartDate   *time.Time
+	EndDate     *time.Time
+	SearchQuery *string
+	Limit       int
+	Offset      int
+}
+
+type TransactionRepository interface {
+	Create(ctx context.Context, tx *Transaction) error
+	GetByID(ctx context.Context, userID, id uuid.UUID) (*Transaction, error)
+	List(ctx context.Context, userID uuid.UUID, filter TransactionFilter) ([]Transaction, int64, error)
+	Update(ctx context.Context, tx *Transaction, editLog *TransactionEditLog) error
+	Delete(ctx context.Context, userID, id uuid.UUID) error
+	ExistsBySmsRef(ctx context.Context, userID uuid.UUID, smsRef string) (bool, error)
+}
+
+type AccountRepository interface {
+	Create(ctx context.Context, account *Account) error
+	GetByID(ctx context.Context, userID, id uuid.UUID) (*Account, error)
+	GetByMask(ctx context.Context, userID uuid.UUID, mask string) (*Account, error)
+	List(ctx context.Context, userID uuid.UUID) ([]Account, error)
+	Update(ctx context.Context, account *Account) error
+	UpdateBalance(ctx context.Context, accountID uuid.UUID, delta IntegerMoney) error
+	Delete(ctx context.Context, userID, id uuid.UUID) error
+}
+
+type CategoryRepository interface {
+	Create(ctx context.Context, category *Category) error
+	GetByID(ctx context.Context, id uuid.UUID) (*Category, error)
+	List(ctx context.Context, userID uuid.UUID) ([]Category, error)
+	Update(ctx context.Context, category *Category) error
+	Delete(ctx context.Context, userID, id uuid.UUID) error
+}
+
+type BudgetRepository interface {
+	Upsert(ctx context.Context, budget *Budget) error
+	GetByCategory(ctx context.Context, userID, categoryID uuid.UUID) (*Budget, error)
+	List(ctx context.Context, userID uuid.UUID) ([]Budget, error)
+	Delete(ctx context.Context, userID, id uuid.UUID) error
+}
+
+type AnalyticsRepository interface {
+	GetSummary(ctx context.Context, userID uuid.UUID) (*FinanceSummary, error)
+	GetCashFlow(ctx context.Context, userID uuid.UUID, start, end time.Time) ([]CashFlowPoint, error)
+	GetCategorySpend(ctx context.Context, userID uuid.UUID, start, end time.Time) ([]CategorySpendPoint, error)
+	GetTopMerchants(ctx context.Context, userID uuid.UUID, start, end time.Time, limit int) ([]MerchantSpendPoint, error)
+	GetDailySpend(ctx context.Context, userID uuid.UUID, start, end time.Time) ([]DailySpendPoint, error)
+	GetNeedsWants(ctx context.Context, userID uuid.UUID, start, end time.Time) (*NeedsWantsReport, error)
+	GetVelocity(ctx context.Context, userID uuid.UUID, start, end time.Time) (*VelocityReport, error)
+}
+
+type ProfileRepository interface {
+	GetByUserID(ctx context.Context, userID uuid.UUID) (*UserFinancialProfile, error)
+	Upsert(ctx context.Context, profile *UserFinancialProfile) error
+}
+
+type NotificationRepository interface {
+	Create(ctx context.Context, notification *Notification) error
+	List(ctx context.Context, userID uuid.UUID, unreadOnly bool, limit int) ([]Notification, error)
+	MarkAsRead(ctx context.Context, userID, id uuid.UUID) error
+	MarkAllAsRead(ctx context.Context, userID uuid.UUID) error
+	Delete(ctx context.Context, userID, id uuid.UUID) error
+	ClearAll(ctx context.Context, userID uuid.UUID) error
+}

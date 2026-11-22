@@ -18,6 +18,9 @@ import (
 	"github.com/kritagyasingh/finance-tracker-backend/internal/auth/domain"
 	"github.com/kritagyasingh/finance-tracker-backend/internal/auth/repository"
 	"github.com/kritagyasingh/finance-tracker-backend/internal/auth/usecase"
+	txHttp "github.com/kritagyasingh/finance-tracker-backend/internal/transaction/delivery/http"
+	txRepo "github.com/kritagyasingh/finance-tracker-backend/internal/transaction/repository"
+	txUsecase "github.com/kritagyasingh/finance-tracker-backend/internal/transaction/usecase"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/crypto"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/database"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/jwt"
@@ -150,6 +153,18 @@ func main() {
 
 	// Mount Auth Endpoints
 	authHttp.RegisterAuthRoutes(r, authHandler, tokenService, limiter, sessionCache)
+
+	// Mount Transaction & Ledger Endpoints
+	ledgerRepos := txRepo.NewMemoryRepositories()
+	txUC := txUsecase.NewTransactionUseCase(ledgerRepos.TransactionRepo, ledgerRepos.AccountRepo, ledgerRepos.CategoryRepo)
+	accountUC := txUsecase.NewAccountUseCase(ledgerRepos.AccountRepo)
+	categoryUC := txUsecase.NewCategoryUseCase(ledgerRepos.CategoryRepo)
+	budgetUC := txUsecase.NewBudgetUseCase(ledgerRepos.BudgetRepo, ledgerRepos.CategoryRepo)
+	analyticsUC := txUsecase.NewAnalyticsUseCase(ledgerRepos.AnalyticsRepo, ledgerRepos.ProfileRepo, ledgerRepos.NotificationRepo)
+	smsUC := txUsecase.NewSmsIngestUseCase(ledgerRepos.TransactionRepo, ledgerRepos.AccountRepo, ledgerRepos.CategoryRepo)
+
+	txHandler := txHttp.NewTransactionHandler(txUC, accountUC, categoryUC, budgetUC, analyticsUC, smsUC)
+	txHttp.RegisterTransactionRoutes(r, txHandler, tokenService, sessionCache)
 
 	// 8. Start HTTP Server with Dual-Stack (IPv4 + IPv6) Listening
 	addr := fmt.Sprintf(":%s", cfg.Port)

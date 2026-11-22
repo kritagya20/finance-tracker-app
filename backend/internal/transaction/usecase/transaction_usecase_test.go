@@ -1,0 +1,301 @@
+package usecase_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/kritagyasingh/finance-tracker-backend/internal/transaction/domain"
+	"github.com/kritagyasingh/finance-tracker-backend/internal/transaction/repository"
+	"github.com/kritagyasingh/finance-tracker-backend/internal/transaction/usecase"
+)
+
+func setupTestSubsystem() (*repository.MemoryRepositories, *usecase.TransactionUseCase, *usecase.AccountUseCase, *usecase.CategoryUseCase, *usecase.BudgetUseCase, *usecase.AnalyticsUseCase, *usecase.SmsIngestUseCase) {
+	repos := repository.NewMemoryRepositories()
+	txUC := usecase.NewTransactionUseCase(repos.TransactionRepo, repos.AccountRepo, repos.CategoryRepo)
+	accUC := usecase.NewAccountUseCase(repos.AccountRepo)
+	catUC := usecase.NewCategoryUseCase(repos.CategoryRepo)
+	bUC := usecase.NewBudgetUseCase(repos.BudgetRepo, repos.CategoryRepo)
+	anaUC := usecase.NewAnalyticsUseCase(repos.AnalyticsRepo, repos.ProfileRepo, repos.NotificationRepo)
+	smsUC := usecase.NewSmsIngestUseCase(repos.TransactionRepo, repos.AccountRepo, repos.CategoryRepo)
+
+	return repos, txUC, accUC, catUC, bUC, anaUC, smsUC
+}
+
+func TestTransactionLifecycleAndBalanceIntegrity(t *testing.T) {
+	ctx := context.Background()
+	_, txUC, accUC, _, _, anaUC, _ := setupTestSubsystem()
+	userID := uuid.New()
+
+	// 1. Create Source & Destination Accounts
+	srcAcc, err := accUC.CreateAccount(ctx, userID, usecase.CreateAccountRequest{
+		Name:            "HDFC Salary",
+		Type:            domain.AccountSavings,
+		StartingBalance: 1000000, // ₹10,000.00
+		Currency:        "INR",
+	})
+	if err != nil {
+		t.Fatalf("failed to create source account: %v", err)
+	}
+
+	destAcc, err := accUC.CreateAccount(ctx, userID, usecase.CreateAccountRequest{
+		Name:            "ICICI Savings",
+		Type:            domain.AccountSavings,
+		StartingBalance: 500000, // ₹5,000.00
+		Currency:        "INR",
+	})
+	if err != nil {
+		t.Fatalf("failed to create dest account: %v", err)
+	}
+
+	// 2. Record Expense (₹1,500.00 / 150000 paise)
+	txExp, err := txUC.CreateTransaction(ctx, userID, usecase.CreateTransactionRequest{
+		AccountID:    srcAcc.ID,
+		CategoryID:   repository.CatDiningID,
+		Type:         domain.TypeExpense,
+		Amount:       150000,
+		MerchantName: "Starbucks Coffee",
+	})
+	if err != nil {
+		t.Fatalf("failed to create expense: %v", err)
+	}
+
+	// Check updated balance
+	srcAccUpdated, _ := accUC.GetAccount(ctx, userID, srcAcc.ID)
+	if srcAccUpdated.CurrentBalance != 850000 { // 1000000 - 150000 = 850000
+		t.Errorf("expected source balance 850000, got %d", srcAccUpdated.CurrentBalance)
+	}
+
+	// 3. Record Transfer (₹2,000.00 from HDFC to ICICI)
+	_, err = txUC.CreateTransaction(ctx, userID, usecase.CreateTransactionRequest{
+		AccountID:            srcAcc.ID,
+		DestinationAccountID: &destAcc.ID,
+		CategoryID:           repository.CatOtherID,
+		Type:                 domain.TypeTransfer,
+		Amount:               200000,
+		MerchantName:         "Self Transfer",
+	})
+	if err != nil {
+		t.Fatalf("failed to create transfer: %v", err)
+	}
+
+	srcAccAfterTransfer, _ := accUC.GetAccount(ctx, userID, srcAcc.ID)
+	destAccAfterTransfer, _ := accUC.GetAccount(ctx, userID, destAcc.ID)
+	if srcAccAfterTransfer.CurrentBalance != 650000 { // 850000 - 200000
+		t.Errorf("expected src balance 650000, got %d", srcAccAfterTransfer.CurrentBalance)
+	}
+	if destAccAfterTransfer.CurrentBalance != 700000 { // 500000 + 200000
+		t.Errorf("expected dest balance 700000, got %d", destAccAfterTransfer.CurrentBalance)
+	}
+
+	// 4. Update Expense Amount (reconciliation check: ₹1,500 -> ₹2,500)
+	newAmt := domain.IntegerMoney(250000)
+	newMerchant := "Starbucks Reserve"
+	updatedTx, err := txUC.UpdateTransaction(ctx, userID, txExp.ID, usecase.UpdateTransactionRequest{
+		Amount:       &newAmt,
+		MerchantName: &newMerchant,
+	})
+	if err != nil {
+		t.Fatalf("failed to update transaction: %v", err)
+	}
+	if updatedTx.MerchantName != "Starbucks Reserve" {
+		t.Errorf("expected merchant updated, got %s", updatedTx.MerchantName)
+	}
+
+	srcAccAfterEdit, _ := accUC.GetAccount(ctx, userID, srcAcc.ID)
+	// Additional 100000 paise deducted: 650000 - 100000 = 550000
+	if srcAccAfterEdit.CurrentBalance != 550000 {
+		t.Errorf("expected src balance after edit 550000, got %d", srcAccAfterEdit.CurrentBalance)
+	}
+
+	// Verify revision history / edit log was captured
+	fetchedTx, _ := txUC.GetTransaction(ctx, userID, txExp.ID)
+	if len(fetchedTx.EditHistory) == 0 {
+		t.Errorf("expected edit history log, got 0 logs")
+	}
+
+	// 5. Delete Expense Transaction (reverses ₹2,500)
+	if err := txUC.DeleteTransaction(ctx, userID, txExp.ID); err != nil {
+		t.Fatalf("failed to delete transaction: %v", err)
+	}
+	srcAccAfterDelete, _ := accUC.GetAccount(ctx, userID, srcAcc.ID)
+	// 550000 + 250000 = 800000
+	if srcAccAfterDelete.CurrentBalance != 800000 {
+		t.Errorf("expected src balance 800000 after deletion, got %d", srcAccAfterDelete.CurrentBalance)
+	}
+
+	// 6. Verify Financial Summary
+	sum, err := anaUC.GetSummary(ctx, userID)
+	if err != nil {
+		t.Fatalf("failed to get summary: %v", err)
+	}
+	// Total balance = 800000 + 700000 = 1500000 paise (₹15,000.00)
+	if sum.TotalBalance != 1500000 {
+		t.Errorf("expected total balance 1500000, got %d", sum.TotalBalance)
+	}
+}
+
+func TestSplitTransactionValidation(t *testing.T) {
+	ctx := context.Background()
+	_, txUC, accUC, _, _, _, _ := setupTestSubsystem()
+	userID := uuid.New()
+
+	acc, _ := accUC.CreateAccount(ctx, userID, usecase.CreateAccountRequest{
+		Name:            "Cash",
+		Type:            domain.AccountCash,
+		StartingBalance: 100000,
+	})
+
+	// Splits sum (300 + 100 = 400) != total 500 -> should fail
+	_, err := txUC.CreateTransaction(ctx, userID, usecase.CreateTransactionRequest{
+		AccountID:    acc.ID,
+		CategoryID:   repository.CatDiningID,
+		Type:         domain.TypeExpense,
+		Amount:       50000,
+		MerchantName: "Supermart",
+		IsSplit:      true,
+		Splits: []domain.SplitItem{
+			{CategoryID: repository.CatGroceriesID, Amount: 30000},
+			{CategoryID: repository.CatDiningID, Amount: 10000},
+		},
+	})
+	if err != domain.ErrInvalidSplitTotal {
+		t.Fatalf("expected ErrInvalidSplitTotal, got: %v", err)
+	}
+
+	// Correct split sum (300 + 200 = 500) -> should succeed
+	tx, err := txUC.CreateTransaction(ctx, userID, usecase.CreateTransactionRequest{
+		AccountID:    acc.ID,
+		CategoryID:   repository.CatDiningID,
+		Type:         domain.TypeExpense,
+		Amount:       50000,
+		MerchantName: "Supermart",
+		IsSplit:      true,
+		Splits: []domain.SplitItem{
+			{CategoryID: repository.CatGroceriesID, Amount: 30000},
+			{CategoryID: repository.CatDiningID, Amount: 20000},
+		},
+	})
+	if err != nil {
+		t.Fatalf("expected successful split creation, got %v", err)
+	}
+	if len(tx.Splits) != 2 {
+		t.Errorf("expected 2 split items, got %d", len(tx.Splits))
+	}
+}
+
+func TestSmsIngestAndDeduplication(t *testing.T) {
+	ctx := context.Background()
+	_, _, accUC, _, _, _, smsUC := setupTestSubsystem()
+	userID := uuid.New()
+
+	mask := "4102"
+	acc, err := accUC.CreateAccount(ctx, userID, usecase.CreateAccountRequest{
+		Name:            "HDFC Bank",
+		Type:            domain.AccountSavings,
+		MaskNumber:      &mask,
+		StartingBalance: 5000000, // ₹50,000
+	})
+	if err != nil {
+		t.Fatalf("failed to create account: %v", err)
+	}
+
+	smsText := "Sent Rs.450.00 from HDFC Bank A/C **4102 to SWIGGY on 21-OCT-26 Ref 42958281923"
+	tx, err := smsUC.IngestSMS(ctx, userID, usecase.IngestSmsRequest{
+		Sender:    "VM-HDFCBK",
+		Body:      smsText,
+		Timestamp: time.Now().UTC(),
+	})
+	if err != nil {
+		t.Fatalf("failed to ingest SMS: %v", err)
+	}
+
+	if tx.Amount != 45000 { // ₹450 = 45000 paise
+		t.Errorf("expected parsed amount 45000, got %d", tx.Amount)
+	}
+	if tx.AccountID != acc.ID {
+		t.Errorf("expected account ID %s, got %s", acc.ID, tx.AccountID)
+	}
+	if tx.CategoryID != repository.CatDiningID {
+		t.Errorf("expected CatDiningID, got %s", tx.CategoryID)
+	}
+
+	// Deduplication: sending identical SMS with same Ref should return ErrDuplicateSms
+	_, dupErr := smsUC.IngestSMS(ctx, userID, usecase.IngestSmsRequest{
+		Sender:    "VM-HDFCBK",
+		Body:      smsText,
+		Timestamp: time.Now().UTC(),
+	})
+	if dupErr != domain.ErrDuplicateSms {
+		t.Fatalf("expected ErrDuplicateSms on duplicate ingest, got: %v", dupErr)
+	}
+}
+
+func TestBudgetsAndAnalyticsReports(t *testing.T) {
+	ctx := context.Background()
+	_, txUC, accUC, _, bUC, anaUC, _ := setupTestSubsystem()
+	userID := uuid.New()
+
+	acc, _ := accUC.CreateAccount(ctx, userID, usecase.CreateAccountRequest{
+		Name:            "Wallet",
+		Type:            domain.AccountCash,
+		StartingBalance: 10000000,
+	})
+
+	// Set monthly budget of ₹10,000 for Dining
+	budget, err := bUC.UpsertBudget(ctx, userID, usecase.UpsertBudgetRequest{
+		CategoryID:     repository.CatDiningID,
+		LimitAmount:    1000000, // ₹10,000
+		Period:         "MONTHLY",
+		AlertThreshold: 80,
+	})
+	if err != nil {
+		t.Fatalf("failed to upsert budget: %v", err)
+	}
+	if budget.LimitAmount != 1000000 {
+		t.Errorf("expected limit amount 1000000, got %d", budget.LimitAmount)
+	}
+
+	// Spend ₹3,000 on Dining (Needs/Wants: Dining is WANTS)
+	_, _ = txUC.CreateTransaction(ctx, userID, usecase.CreateTransactionRequest{
+		AccountID:    acc.ID,
+		CategoryID:   repository.CatDiningID,
+		Type:         domain.TypeExpense,
+		Amount:       300000,
+		MerchantName: "Barbeque Nation",
+	})
+
+	// Spend ₹2,000 on Groceries (Needs/Wants: Groceries is NEEDS)
+	_, _ = txUC.CreateTransaction(ctx, userID, usecase.CreateTransactionRequest{
+		AccountID:    acc.ID,
+		CategoryID:   repository.CatGroceriesID,
+		Type:         domain.TypeExpense,
+		Amount:       200000,
+		MerchantName: "Blinkit",
+	})
+
+	// Verify Needs vs Wants report
+	now := time.Now().UTC()
+	startOfMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	endOfMonth := startOfMonth.AddDate(0, 1, 0)
+	rep, err := anaUC.GetNeedsWants(ctx, userID, startOfMonth, endOfMonth)
+	if err != nil {
+		t.Fatalf("failed to get needs/wants: %v", err)
+	}
+	if rep.NeedsAmount != 200000 {
+		t.Errorf("expected needs 200000, got %d", rep.NeedsAmount)
+	}
+	if rep.WantsAmount != 300000 {
+		t.Errorf("expected wants 300000, got %d", rep.WantsAmount)
+	}
+
+	// Verify Velocity report
+	vel, err := anaUC.GetVelocity(ctx, userID, startOfMonth, endOfMonth)
+	if err != nil {
+		t.Fatalf("failed to get velocity: %v", err)
+	}
+	if vel.DailyAverage <= 0 {
+		t.Errorf("expected daily average > 0, got %d", vel.DailyAverage)
+	}
+}

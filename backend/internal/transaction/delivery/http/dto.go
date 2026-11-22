@@ -1,0 +1,110 @@
+package http
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/kritagyasingh/finance-tracker-backend/internal/transaction/domain"
+)
+
+// Transaction DTOs
+type CreateTransactionRequestDTO struct {
+	AccountID            uuid.UUID                `json:"account_id"`
+	DestinationAccountID *uuid.UUID               `json:"destination_account_id,omitempty"`
+	CategoryID           uuid.UUID                `json:"category_id"`
+	Type                 domain.TransactionType   `json:"type"`
+	Amount               domain.IntegerMoney      `json:"amount"` // paise
+	Currency             string                   `json:"currency,omitempty"`
+	MerchantName         string                   `json:"merchant_name"`
+	Date                 *time.Time               `json:"date,omitempty"`
+	Source               domain.TransactionSource `json:"source,omitempty"`
+	Notes                *string                  `json:"notes,omitempty"`
+	IsSplit              bool                     `json:"is_split"`
+	Splits               []domain.SplitItem       `json:"splits,omitempty"`
+}
+
+type UpdateTransactionRequestDTO struct {
+	AccountID            *uuid.UUID              `json:"account_id,omitempty"`
+	DestinationAccountID *uuid.UUID              `json:"destination_account_id,omitempty"`
+	CategoryID           *uuid.UUID              `json:"category_id,omitempty"`
+	Type                 *domain.TransactionType `json:"type,omitempty"`
+	Amount               *domain.IntegerMoney    `json:"amount,omitempty"`
+	MerchantName         *string                 `json:"merchant_name,omitempty"`
+	Date                 *time.Time              `json:"date,omitempty"`
+	Notes                *string                 `json:"notes,omitempty"`
+	IsSplit              *bool                   `json:"is_split,omitempty"`
+	Splits               []domain.SplitItem      `json:"splits,omitempty"`
+}
+
+type TransactionListResponseDTO struct {
+	Transactions []domain.Transaction `json:"transactions"`
+	Total        int64                `json:"total"`
+	Limit        int                  `json:"limit"`
+	Offset       int                  `json:"offset"`
+}
+
+// Account DTOs
+type CreateAccountRequestDTO struct {
+	Name            string              `json:"name"`
+	Type            domain.AccountType  `json:"type"`
+	MaskNumber      *string             `json:"mask_number,omitempty"`
+	StartingBalance domain.IntegerMoney `json:"starting_balance"`
+	Currency        string              `json:"currency,omitempty"`
+	InstitutionName *string             `json:"institution_name,omitempty"`
+	Color           *string             `json:"color,omitempty"`
+}
+
+type UpdateAccountRequestDTO struct {
+	Name            *string `json:"name,omitempty"`
+	MaskNumber      *string `json:"mask_number,omitempty"`
+	InstitutionName *string `json:"institution_name,omitempty"`
+	Color           *string `json:"color,omitempty"`
+	IsActive        *bool   `json:"is_active,omitempty"`
+}
+
+// Category DTOs
+type CreateCategoryRequestDTO struct {
+	Name           string                        `json:"name"`
+	IconName       string                        `json:"icon_name"`
+	ColorHex       string                        `json:"color_hex"`
+	BgClass        string                        `json:"bg_class"`
+	TextClass      string                        `json:"text_class"`
+	Classification domain.CategoryClassification `json:"classification"`
+	IsIncome       bool                          `json:"is_income"`
+}
+
+type UpdateCategoryRequestDTO struct {
+	Name           *string                        `json:"name,omitempty"`
+	IconName       *string                        `json:"icon_name,omitempty"`
+	ColorHex       *string                        `json:"color_hex,omitempty"`
+	BgClass        *string                        `json:"bg_class,omitempty"`
+	TextClass      *string                        `json:"text_class,omitempty"`
+	Classification *domain.CategoryClassification `json:"classification,omitempty"`
+}
+
+// Budget DTOs
+type UpsertBudgetRequestDTO struct {
+	CategoryID     uuid.UUID           `json:"category_id"`
+	LimitAmount    domain.IntegerMoney `json:"limit_amount"`
+	Period         string              `json:"period"`
+	AlertThreshold int                 `json:"alert_threshold"`
+}
+
+// SMS Ingest DTO
+type IngestSmsRequestDTO struct {
+	Sender    string     `json:"sender"`
+	Body      string     `json:"body"`
+	Timestamp *time.Time `json:"timestamp,omitempty"`
+}
+
+// Profile DTO
+type UpdateProfileRequestDTO struct {
+	Currency             string              `json:"currency"`
+	CurrencySymbol       string              `json:"currency_symbol"`
+	MonthlyIncome        domain.IntegerMoney `json:"monthly_income"`
+	PrimaryGoal          string              `json:"primary_goal"`
+	EmploymentType       string              `json:"employment_type"`
+	SavingsTargetPercent int                 `json:"savings_target_percent"`
+	BudgetStartDay       int                 `json:"budget_start_day"`
+	OnboardingCompleted  bool                `json:"onboarding_completed"`
+}

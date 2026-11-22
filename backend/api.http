@@ -1,0 +1,123 @@
+### Environment Variables
+@baseUrl = http://localhost:8080
+@token = {{login.response.body.data.access_token}}
+
+### 1. Health Check
+GET {{baseUrl}}/health
+Accept: application/json
+
+### 2. User Signup
+# @name signup
+POST {{baseUrl}}/api/v1/auth/signup
+Content-Type: application/json
+
+{
+  "name": "Kritagya Singh",
+  "email": "user@example.com",
+  "mobile": "+919876543210",
+  "mpin": "1234"
+}
+
+### 3. User Login
+# @name login
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "identifier": "user@example.com",
+  "mpin": "1234"
+}
+
+### 4. Create Account (Bank)
+# @name createAccount
+POST {{baseUrl}}/api/v1/accounts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "HDFC Salary Account",
+  "type": "SAVINGS",
+  "starting_balance": 5000000,
+  "currency": "INR",
+  "mask_number": "4102",
+  "institution_name": "HDFC Bank",
+  "color": "#10b981"
+}
+
+### 5. List Accounts
+GET {{baseUrl}}/api/v1/accounts
+Authorization: Bearer {{token}}
+
+### 6. List Default Categories
+GET {{baseUrl}}/api/v1/categories
+Authorization: Bearer {{token}}
+
+### 7. Record Expense Transaction
+# @name createTx
+POST {{baseUrl}}/api/v1/transactions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "account_id": "PUT_ACCOUNT_ID_HERE",
+  "category_id": "00000000-0000-0000-0001-000000000001",
+  "type": "EXPENSE",
+  "amount": 45000,
+  "currency": "INR",
+  "merchant_name": "Starbucks Coffee",
+  "notes": "Morning coffee with team"
+}
+
+### 8. List Transactions
+GET {{baseUrl}}/api/v1/transactions?limit=20
+Authorization: Bearer {{token}}
+
+### 9. Ingest SMS Alert
+POST {{baseUrl}}/api/v1/sms/ingest
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sender": "VM-HDFCBK",
+  "body": "Sent Rs.450.00 from HDFC Bank A/C **4102 to SWIGGY on 21-OCT-26 Ref 42958281923"
+}
+
+### 10. Upsert Monthly Budget
+POST {{baseUrl}}/api/v1/budgets
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "category_id": "00000000-0000-0000-0001-000000000001",
+  "limit_amount": 1000000,
+  "period": "MONTHLY",
+  "alert_threshold": 80
+}
+
+### 11. Get Financial Summary
+GET {{baseUrl}}/api/v1/analytics/summary
+Authorization: Bearer {{token}}
+
+### 12. Get Spend Velocity
+GET {{baseUrl}}/api/v1/analytics/velocity
+Authorization: Bearer {{token}}
+
+### 13. Get Needs vs Wants Report (50/30/20)
+GET {{baseUrl}}/api/v1/analytics/needs-wants
+Authorization: Bearer {{token}}
+
+### 14. Get Category Spend Analytics
+GET {{baseUrl}}/api/v1/analytics/category-spend
+Authorization: Bearer {{token}}
+
+### 15. Get Top Merchants
+GET {{baseUrl}}/api/v1/analytics/merchants?limit=5
+Authorization: Bearer {{token}}
+
+### 16. Get Financial Profile
+GET {{baseUrl}}/api/v1/profile
+Authorization: Bearer {{token}}
+
+### 17. List Notifications
+GET {{baseUrl}}/api/v1/notifications
+Authorization: Bearer {{token}}
