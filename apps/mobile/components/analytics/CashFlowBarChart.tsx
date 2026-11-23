@@ -1,88 +1,395 @@
-import React from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import Svg, { Rect, G, Line, Text as SvgText } from 'react-native-svg';
+import { BarChart3 } from '../icons';
+import { IntegerMoney } from '@/domain/models/types';
+import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
 
-interface MonthlyCashFlow {
-  month: string;
-  incomePaise: number;
-  expensePaise: number;
+export interface MonthlyCashFlowPoint {
+  label: string;
+  fullLabel?: string;
+  income: IntegerMoney;
+  expense: IntegerMoney;
 }
 
-const mockAnnualCashFlow: MonthlyCashFlow[] = [
-  { month: 'Jan', incomePaise: 8500000, expensePaise: 4200000 },
-  { month: 'Feb', incomePaise: 8500000, expensePaise: 3800000 },
-  { month: 'Mar', incomePaise: 9200000, expensePaise: 4500000 },
-  { month: 'Apr', incomePaise: 8500000, expensePaise: 3100000 },
-  { month: 'May', incomePaise: 8500000, expensePaise: 5100000 },
-  { month: 'Jun', incomePaise: 8800000, expensePaise: 3900000 },
-  { month: 'Jul', incomePaise: 8500000, expensePaise: 3400000 },
-  { month: 'Aug', incomePaise: 8500000, expensePaise: 3600000 },
-  { month: 'Sep', incomePaise: 8500000, expensePaise: 3245000 },
-  { month: 'Oct', incomePaise: 8500000, expensePaise: 0 },
-  { month: 'Nov', incomePaise: 8500000, expensePaise: 0 },
-  { month: 'Dec', incomePaise: 8500000, expensePaise: 0 },
-];
-
 interface CashFlowBarChartProps {
-  isYearly?: boolean;
-  data?: MonthlyCashFlow[];
+  data: MonthlyCashFlowPoint[];
+  hideBalances?: boolean;
+  timeframeLabel?: string;
+  subtitle?: string;
 }
 
 export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
-  isYearly = true,
-  data = mockAnnualCashFlow,
+  data,
+  hideBalances = false,
+  timeframeLabel = 'Monthly Cash Flow',
+  subtitle = 'Inflow & Outflow Analysis',
 }) => {
-  const maxValPaise = Math.max(
-    ...data.flatMap((d) => [d.incomePaise, d.expensePaise]),
+  const [activeIdx, setActiveIdx] = useState<number | null>(null);
+  const [viewMode, setViewMode] = useState<'SPLIT' | 'NET'>('SPLIT');
+
+  if (!data || data.length === 0) {
+    return null;
+  }
+
+  const maxBarValue = Math.max(
+    ...data.map((d) => Math.max(d.income, d.expense)),
     100000
   );
 
+  const maxNetValue = Math.max(
+    ...data.map((d) => Math.abs(d.income - d.expense)),
+    100000
+  );
+
+  const defaultIdx = data.findIndex((d) => d.income > 0 || d.expense > 0);
+  const currentIdx = activeIdx !== null
+    ? activeIdx
+    : (defaultIdx !== -1 ? defaultIdx : data.length - 1);
+
+  const activeItem = data[currentIdx] || data[0];
+  const activeNet = activeItem.income - activeItem.expense;
+  const isNetPositive = activeNet >= 0;
+  const retentionRate = activeItem.income > 0
+    ? Math.max(0, Math.round((activeNet / activeItem.income) * 100))
+    : 0;
+
+  const chartHeight = 110;
+  const barWidth = 10;
+  const groupSpacing = 42;
+  const totalChartWidth = Math.max(320, data.length * groupSpacing + 20);
+
   return (
-    <View className="p-4 rounded-3xl bg-slate-900 border border-slate-800 my-2">
-      <View className="flex-row items-center justify-between mb-3">
-        <Text className="text-white text-base font-bold font-sans">
-          Annual Cash Flow
-        </Text>
-        <View className="flex-row items-center space-x-3">
-          <View className="flex-row items-center space-x-1">
-            <View className="size-2.5 rounded-full bg-emerald-400" />
-            <Text className="text-slate-400 text-[11px] font-sans">Income</Text>
+    <View style={styles.cardContainer}>
+      {/* Header with View Mode Switcher */}
+      <View style={styles.cardHeader}>
+        <View style={styles.headerTitleRow}>
+          <View style={styles.headerIconWrapper}>
+            <BarChart3 size={16} color="#8b5cf6" />
           </View>
-          <View className="flex-row items-center space-x-1">
-            <View className="size-2.5 rounded-full bg-rose-400" />
-            <Text className="text-slate-400 text-[11px] font-sans">Expense</Text>
+          <View>
+            <Text style={styles.cardTitle}>{timeframeLabel}</Text>
+            <Text style={styles.cardSubtitle}>{subtitle}</Text>
           </View>
+        </View>
+
+        {/* Split vs Net Mode Toggle */}
+        <View style={styles.modeToggleContainer}>
+          <Pressable
+            onPress={() => setViewMode('SPLIT')}
+            style={[styles.toggleBtn, viewMode === 'SPLIT' && styles.toggleBtnActive]}
+          >
+            <Text style={[styles.toggleText, viewMode === 'SPLIT' && styles.toggleTextActive]}>
+              Split
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setViewMode('NET')}
+            style={[styles.toggleBtn, viewMode === 'NET' && styles.toggleBtnActive]}
+          >
+            <Text style={[styles.toggleText, viewMode === 'NET' && styles.toggleTextActive]}>
+              Net
+            </Text>
+          </Pressable>
         </View>
       </View>
 
-      {/* Bar Chart View showing all 12 months when timeframe === YEAR */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} className="py-2">
-        <View className="flex-row items-end space-x-3.5 h-36 pt-4 px-1">
-          {data.map((item) => {
-            const incomeHeight = Math.max((item.incomePaise / maxValPaise) * 100, 4);
-            const expenseHeight = Math.max((item.expensePaise / maxValPaise) * 100, 4);
-
-            return (
-              <View key={item.month} className="items-center space-y-1.5">
-                <View className="flex-row items-end space-x-1 h-24">
-                  {/* Income Bar */}
-                  <View
-                    className="w-2.5 bg-emerald-400 rounded-t-sm"
-                    style={{ height: `${incomeHeight}%` }}
-                  />
-                  {/* Expense Bar */}
-                  <View
-                    className="w-2.5 bg-rose-400 rounded-t-sm"
-                    style={{ height: `${expenseHeight}%` }}
-                  />
-                </View>
-                <Text className="text-slate-400 text-[11px] font-mono font-semibold">
-                  {item.month}
-                </Text>
+      {/* Legend & Selected Period Inspection */}
+      <View style={styles.inspectionHeader}>
+        <View style={styles.legendRow}>
+          {viewMode === 'SPLIT' ? (
+            <>
+              <View style={styles.legendItem}>
+                <View style={[styles.legendDot, { backgroundColor: '#10b981' }]} />
+                <Text style={styles.legendText}>Inflow</Text>
               </View>
-            );
-          })}
+              <View style={styles.legendItem}>
+                <View style={[styles.legendDot, { backgroundColor: '#f43f5e' }]} />
+                <Text style={styles.legendText}>Outflow</Text>
+              </View>
+            </>
+          ) : (
+            <>
+              <View style={styles.legendItem}>
+                <View style={[styles.legendDot, { backgroundColor: '#10b981' }]} />
+                <Text style={styles.legendText}>Surplus (+Net)</Text>
+              </View>
+              <View style={styles.legendItem}>
+                <View style={[styles.legendDot, { backgroundColor: '#f59e0b' }]} />
+                <Text style={styles.legendText}>Deficit (-Net)</Text>
+              </View>
+            </>
+          )}
+        </View>
+
+        <View style={styles.retentionBadge}>
+          <Text style={styles.retentionLabel}>Retention: </Text>
+          <Text style={[styles.retentionVal, { color: isNetPositive ? '#34d399' : '#fb7185' }]}>
+            {retentionRate}%
+          </Text>
+        </View>
+      </View>
+
+      {/* Bar Chart Canvas with Horizontal Scrolling for Large Periods */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scrollWrapper}>
+        <View style={{ width: totalChartWidth, height: chartHeight + 35 }}>
+          <Svg width={totalChartWidth} height={chartHeight + 35}>
+            {/* Baseline guideline */}
+            <Line
+              x1={10}
+              y1={chartHeight}
+              x2={totalChartWidth - 10}
+              y2={chartHeight}
+              stroke="#1e293b"
+              strokeWidth={1}
+            />
+
+            {data.map((item, idx) => {
+              const groupX = 20 + idx * groupSpacing;
+              const isHovered = currentIdx === idx;
+              const net = item.income - item.expense;
+
+              const incomeH = item.income > 0 ? Math.max(6, Math.round((item.income / maxBarValue) * chartHeight)) : 0;
+              const expenseH = item.expense > 0 ? Math.max(6, Math.round((item.expense / maxBarValue) * chartHeight)) : 0;
+              const netH = Math.abs(net) > 0 ? Math.max(6, Math.round((Math.abs(net) / maxNetValue) * chartHeight)) : 0;
+
+              return (
+                <G key={item.label + idx} onPress={() => setActiveIdx(idx)}>
+                  {/* Highlight Backdrop */}
+                  {isHovered && (
+                    <Rect
+                      x={groupX - 6}
+                      y={4}
+                      width={viewMode === 'SPLIT' ? barWidth * 2 + 16 : barWidth + 12}
+                      height={chartHeight + 26}
+                      rx={8}
+                      fill="rgba(139, 92, 246, 0.12)"
+                    />
+                  )}
+
+                  {viewMode === 'SPLIT' ? (
+                    <>
+                      {/* Income Bar */}
+                      {incomeH > 0 && (
+                        <Rect
+                          x={groupX}
+                          y={chartHeight - incomeH}
+                          width={barWidth}
+                          height={incomeH}
+                          rx={3}
+                          fill="#10b981"
+                          opacity={isHovered ? 1 : 0.75}
+                        />
+                      )}
+                      {/* Expense Bar */}
+                      {expenseH > 0 && (
+                        <Rect
+                          x={groupX + barWidth + 3}
+                          y={chartHeight - expenseH}
+                          width={barWidth}
+                          height={expenseH}
+                          rx={3}
+                          fill="#f43f5e"
+                          opacity={isHovered ? 1 : 0.75}
+                        />
+                      )}
+                    </>
+                  ) : (
+                    /* Net Bar */
+                    netH > 0 && (
+                      <Rect
+                        x={groupX}
+                        y={chartHeight - netH}
+                        width={barWidth + 4}
+                        height={netH}
+                        rx={3}
+                        fill={net >= 0 ? '#10b981' : '#f59e0b'}
+                        opacity={isHovered ? 1 : 0.75}
+                      />
+                    )
+                  )}
+
+                  {/* X-axis Label */}
+                  <SvgText
+                    x={groupX + (viewMode === 'SPLIT' ? barWidth + 1.5 : (barWidth + 4) / 2)}
+                    y={chartHeight + 18}
+                    fill={isHovered ? '#ffffff' : '#64748b'}
+                    fontSize={10}
+                    fontFamily="JetBrainsMono-Bold"
+                    textAnchor="middle"
+                  >
+                    {item.label}
+                  </SvgText>
+                </G>
+              );
+            })}
+          </Svg>
         </View>
       </ScrollView>
+
+      {/* Active Period Readout Card */}
+      <View style={styles.activeReadoutCard}>
+        <View>
+          <Text style={styles.activePeriodLabel}>{activeItem.fullLabel || activeItem.label}</Text>
+          <Text style={styles.activeNetText}>
+            Net:{' '}
+            <Text style={{ color: isNetPositive ? '#34d399' : '#fb7185', fontFamily: 'JetBrainsMono-Bold' }}>
+              {isNetPositive ? '+' : '-'}
+              {hideBalances ? '••••' : formatAdaptiveCardCurrency(Math.abs(activeNet), true, undefined, true)}
+            </Text>
+          </Text>
+        </View>
+
+        <View style={styles.inflowOutflowSummary}>
+          <Text style={styles.summaryItemText}>
+            In: <Text style={{ color: '#34d399', fontFamily: 'JetBrainsMono-Bold' }}>{hideBalances ? '••••' : formatAdaptiveCardCurrency(activeItem.income, true, undefined, true)}</Text>
+          </Text>
+          <Text style={styles.summaryItemText}>
+            Out: <Text style={{ color: '#fb7185', fontFamily: 'JetBrainsMono-Bold' }}>{hideBalances ? '••••' : formatAdaptiveCardCurrency(activeItem.expense, true, undefined, true)}</Text>
+          </Text>
+        </View>
+      </View>
     </View>
   );
 };
+
+const styles = StyleSheet.create({
+  cardContainer: {
+    backgroundColor: '#0f172a',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    padding: 18,
+    marginVertical: 8,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  headerIconWrapper: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardTitle: {
+    color: '#f8fafc',
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  cardSubtitle: {
+    color: '#94a3b8',
+    fontSize: 11,
+    marginTop: 1,
+  },
+  modeToggleContainer: {
+    flexDirection: 'row',
+    backgroundColor: '#020617',
+    borderRadius: 10,
+    padding: 2,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+  },
+  toggleBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  toggleBtnActive: {
+    backgroundColor: '#8b5cf6',
+  },
+  toggleText: {
+    color: '#94a3b8',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  toggleTextActive: {
+    color: '#ffffff',
+    fontWeight: '700',
+  },
+  inspectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1e293b',
+    marginBottom: 8,
+  },
+  legendRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  legendDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  legendText: {
+    color: '#94a3b8',
+    fontSize: 11,
+    fontFamily: 'JetBrainsMono-Bold',
+  },
+  retentionBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  retentionLabel: {
+    color: '#64748b',
+    fontSize: 11,
+  },
+  retentionVal: {
+    fontSize: 11,
+    fontWeight: '700',
+    fontFamily: 'JetBrainsMono-Bold',
+  },
+  scrollWrapper: {
+    marginVertical: 4,
+  },
+  activeReadoutCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#020617',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginTop: 8,
+  },
+  activePeriodLabel: {
+    color: '#94a3b8',
+    fontSize: 11,
+  },
+  activeNetText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 1,
+  },
+  inflowOutflowSummary: {
+    alignItems: 'flex-end',
+    gap: 2,
+  },
+  summaryItemText: {
+    color: '#94a3b8',
+    fontSize: 10,
+  },
+});

@@ -1,10 +1,14 @@
 import React from 'react';
-import { View, Text } from 'react-native';
-import { TrendingUp, Wallet } from '../icons';
+import { View, Text, StyleSheet } from 'react-native';
+import Svg, { Circle, G } from 'react-native-svg';
+import { TrendingUp, TrendingDown, Info, Wallet } from '../icons';
+import { IntegerMoney } from '@/domain/models/types';
+import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
 
 interface SavingsRateRingProps {
-  totalIncome: number;
-  totalExpense: number;
+  totalIncome: IntegerMoney;
+  totalExpense: IntegerMoney;
+  savingsTargetPercent?: number | null;
   previousPeriodRate?: number | null;
   hideBalances?: boolean;
 }
@@ -12,54 +16,297 @@ interface SavingsRateRingProps {
 export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
   totalIncome,
   totalExpense,
+  savingsTargetPercent = 20,
   previousPeriodRate,
-  hideBalances,
+  hideBalances = false,
 }) => {
-  const retainedIncomePaise = Math.max(0, totalIncome - totalExpense);
-  const savingsRatePercent = totalIncome > 0 ? Math.round((retainedIncomePaise / totalIncome) * 100) : 0;
+  const hasIncome = totalIncome > 0;
 
-  return (
-    <View className="rounded-3xl border border-slate-800 bg-slate-900 p-5 my-3 shadow-xl">
-      <View className="flex-row items-center justify-between mb-4">
-        <View className="flex-row items-center space-x-2">
-          <View className="size-8 rounded-xl bg-emerald-500/15 items-center justify-center border border-emerald-500/30">
-            <Wallet size={16} color="#34d399" />
+  if (!hasIncome) {
+    return (
+      <View style={styles.cardContainer}>
+        <View style={styles.emptyContainer}>
+          <View style={styles.emptyIconCircle}>
+            <Info size={20} color="#8b5cf6" />
           </View>
-          <Text className="text-white text-base font-bold font-sans">
-            Savings & Inflow Retention Rate
-          </Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.emptyTitle}>Savings Rate</Text>
+            <Text style={styles.emptySubtitle}>
+              Log income transactions for this period to see how much of your earnings you retained.
+            </Text>
+          </View>
         </View>
       </View>
+    );
+  }
 
-      <View className="flex-row items-center justify-around py-4 bg-slate-950/60 rounded-2xl border border-slate-800">
-        {/* Ring Center Metrics */}
-        <View className="items-center">
-          <Text className="text-emerald-400 font-mono text-4xl font-bold">
-            {savingsRatePercent}%
-          </Text>
-          <Text className="text-slate-400 text-xs font-sans mt-1">
-            Savings Rate Ratio
-          </Text>
+  const netSaved = totalIncome - totalExpense;
+  const isNetNegative = netSaved < 0;
+
+  const rawRate = (netSaved / totalIncome) * 100;
+  const savingsRate = Math.round(rawRate);
+  const ringRate = Math.max(0, Math.min(100, savingsRate));
+
+  const size = 110;
+  const strokeWidth = 9;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const strokeDashoffset = circumference - (ringRate / 100) * circumference;
+
+  const targetPct = savingsTargetPercent || 20;
+  const targetAngle = (targetPct / 100) * 360 - 90;
+  const targetRad = (targetAngle * Math.PI) / 180;
+  const targetMarkerX = size / 2 + radius * Math.cos(targetRad);
+  const targetMarkerY = size / 2 + radius * Math.sin(targetRad);
+
+  let ringStrokeColor = '#8b5cf6';
+  if (isNetNegative) {
+    ringStrokeColor = '#f59e0b';
+  } else if (savingsRate >= targetPct) {
+    ringStrokeColor = '#10b981';
+  }
+
+  const hasTrend = previousPeriodRate !== null && previousPeriodRate !== undefined;
+  const trendDiff = hasTrend ? savingsRate - (previousPeriodRate as number) : 0;
+  const isImproving = trendDiff > 0;
+
+  const formattedSaved = hideBalances
+    ? '••••••'
+    : formatAdaptiveCardCurrency(Math.abs(netSaved), true, undefined, true);
+
+  return (
+    <View style={styles.cardContainer}>
+      {/* Header */}
+      <View style={styles.cardHeader}>
+        <View style={styles.headerTitleRow}>
+          <View style={styles.headerIconWrapper}>
+            <TrendingUp size={16} color="#34d399" />
+          </View>
+          <Text style={styles.cardTitle}>Savings Rate</Text>
+        </View>
+        <Text style={styles.targetBadge}>Target: {targetPct}%</Text>
+      </View>
+
+      <View style={styles.bodyRow}>
+        {/* SVG Progress Ring */}
+        <View style={styles.ringWrapper}>
+          <Svg width={size} height={size}>
+            <G rotation="-90" origin={`${size / 2}, ${size / 2}`}>
+              {/* Background Track */}
+              <Circle
+                cx={size / 2}
+                cy={size / 2}
+                r={radius}
+                stroke="#1e293b"
+                strokeWidth={strokeWidth}
+                fill="none"
+              />
+              {/* Progress Arc */}
+              <Circle
+                cx={size / 2}
+                cy={size / 2}
+                r={radius}
+                stroke={ringStrokeColor}
+                strokeWidth={strokeWidth}
+                strokeDasharray={`${circumference} ${circumference}`}
+                strokeDashoffset={strokeDashoffset}
+                strokeLinecap="round"
+                fill="none"
+              />
+            </G>
+            {/* Target Marker Dot */}
+            <Circle
+              cx={targetMarkerX}
+              cy={targetMarkerY}
+              r={3.5}
+              fill="#ffffff"
+              stroke="#020617"
+              strokeWidth={1.5}
+            />
+          </Svg>
+
+          {/* Center Percentage Display */}
+          <View style={styles.ringCenterText}>
+            <Text style={[styles.ringPercentText, { color: ringStrokeColor }]}>
+              {savingsRate}%
+            </Text>
+            <Text style={styles.ringSubText}>RETAINED</Text>
+          </View>
         </View>
 
-        <View className="h-12 w-px bg-slate-800" />
+        {/* Right Details Block */}
+        <View style={styles.detailsBlock}>
+          <View style={styles.detailCard}>
+            <Text style={styles.detailLabel}>RETAINED SURPLUS</Text>
+            <Text style={[styles.detailValue, { color: isNetNegative ? '#fb7185' : '#34d399' }]}>
+              {isNetNegative ? '-' : '+'}{formattedSaved}
+            </Text>
+          </View>
 
-        <View className="items-start">
-          <Text className="text-slate-400 text-[11px] font-sans">Retained Surplus</Text>
-          <Text className="text-white font-mono text-lg font-bold mt-0.5">
-            {hideBalances ? '₹ ••••••' : `₹${(retainedIncomePaise / 100).toLocaleString('en-IN')}`}
-          </Text>
-          {previousPeriodRate != null ? (
-            <View className="flex-row items-center space-x-1 mt-1">
-              <TrendingUp size={12} color="#34d399" />
-              <Text className="text-emerald-400 font-mono text-[11px]">
-                {savingsRatePercent >= previousPeriodRate ? '+' : ''}
-                {savingsRatePercent - previousPeriodRate}% vs prev
+          {hasTrend && (
+            <View style={styles.trendRow}>
+              {isImproving ? (
+                <TrendingUp size={13} color="#34d399" />
+              ) : (
+                <TrendingDown size={13} color="#fb7185" />
+              )}
+              <Text
+                style={[
+                  styles.trendText,
+                  { color: isImproving ? '#34d399' : '#fb7185' },
+                ]}
+              >
+                {trendDiff > 0 ? `+${trendDiff}%` : `${trendDiff}%`} vs previous
               </Text>
             </View>
-          ) : null}
+          )}
+
+          <Text style={styles.guidanceText}>
+            {savingsRate >= targetPct
+              ? 'Exceeding target rate! High savings discipline.'
+              : `Aim for ${targetPct}% retention of monthly earnings.`}
+          </Text>
         </View>
       </View>
     </View>
   );
 };
+
+const styles = StyleSheet.create({
+  cardContainer: {
+    backgroundColor: '#0f172a',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    padding: 18,
+    marginVertical: 8,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  headerIconWrapper: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardTitle: {
+    color: '#f8fafc',
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  targetBadge: {
+    color: '#94a3b8',
+    fontSize: 11,
+    fontFamily: 'JetBrainsMono-Bold',
+    backgroundColor: '#020617',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+  },
+  bodyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 18,
+  },
+  ringWrapper: {
+    position: 'relative',
+    width: 110,
+    height: 110,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ringCenterText: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ringPercentText: {
+    fontSize: 22,
+    fontWeight: '700',
+    fontFamily: 'JetBrainsMono-Bold',
+  },
+  ringSubText: {
+    color: '#64748b',
+    fontSize: 8,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    marginTop: 1,
+  },
+  detailsBlock: {
+    flex: 1,
+    gap: 8,
+  },
+  detailCard: {
+    backgroundColor: '#020617',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  detailLabel: {
+    color: '#64748b',
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+  },
+  detailValue: {
+    fontSize: 16,
+    fontWeight: '700',
+    fontFamily: 'JetBrainsMono-Bold',
+    marginTop: 2,
+  },
+  trendRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  trendText: {
+    fontSize: 11,
+    fontFamily: 'JetBrainsMono-Bold',
+  },
+  guidanceText: {
+    color: '#94a3b8',
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  emptyContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+  },
+  emptyIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyTitle: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  emptySubtitle: {
+    color: '#94a3b8',
+    fontSize: 12,
+    marginTop: 2,
+    lineHeight: 16,
+  },
+});

@@ -1,35 +1,118 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, Text, SafeAreaView, ScrollView, Pressable } from 'react-native';
+import { View, Text, SafeAreaView, ScrollView, Pressable, StyleSheet, Modal } from 'react-native';
+import {
+  PieChart,
+  TrendingUp,
+  Activity,
+  Calendar,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  X,
+  Wallet,
+  Sparkles,
+} from '../../components/icons';
 import { DateCapsulePopover } from '../../components/analytics/DateCapsulePopover';
-import { CategoryDonutDial } from '../../components/analytics/CategoryDonutDial';
-import { CashFlowBarChart } from '../../components/analytics/CashFlowBarChart';
+import { CategoryDonutDial, CategorySpendItem } from '../../components/analytics/CategoryDonutDial';
+import { CashFlowBarChart, MonthlyCashFlowPoint } from '../../components/analytics/CashFlowBarChart';
 import { SpendingVelocityCard } from '../../components/analytics/SpendingVelocityCard';
 import { SpendingCalendar } from '../../components/analytics/SpendingCalendar';
-import { TopMerchantsCard } from '../../components/analytics/TopMerchantsCard';
+import { TopMerchantsCard, MerchantSpendItem } from '../../components/analytics/TopMerchantsCard';
 import { NeedsWantsCapsule } from '../../components/analytics/NeedsWantsCapsule';
 import { SpendingPaceCard } from '../../components/analytics/SpendingPaceCard';
 import { BudgetEnvelopesSection } from '../../components/analytics/BudgetEnvelopesSection';
 import { SavingsRateRing } from '../../components/analytics/SavingsRateRing';
+import { CategorySpendDrawer } from '../../components/analytics/CategorySpendDrawer';
 import { CategoryBreakdownDrawer } from '../../components/analytics/CategoryBreakdownDrawer';
 import { DateSpendDrawer } from '../../components/analytics/DateSpendDrawer';
 import { TopMerchantsDrawer } from '../../components/analytics/TopMerchantsDrawer';
 import { VelocitySpendDrawer } from '../../components/analytics/VelocitySpendDrawer';
+import { TransactionDetailDrawer } from '../../components/activity/TransactionDetailDrawer';
+import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
 import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository';
-import { DatePreset, Category, Budget, Transaction } from '@/domain/models/types';
+import { Category, Budget, Transaction, IntegerMoney } from '@/domain/models/types';
+import { formatDateDDMMYYYY, formatDateRangeDDMMYYYY } from '@/domain/engine/dateUtils';
 import { router } from 'expo-router';
 
+export type AnalyticsTimeframe = 'WEEK' | 'MONTH' | 'YEAR';
+export type DomainTab = 'spending' | 'income' | 'trends' | 'habits';
+
+interface PeriodDetails {
+  start: Date;
+  end: Date;
+  label: string;
+  prevStart: Date;
+  prevEnd: Date;
+}
+
+function getPeriodDetails(
+  timeframe: AnalyticsTimeframe,
+  referenceDate: Date = new Date()
+): PeriodDetails {
+  const d = new Date(referenceDate);
+
+  if (timeframe === 'WEEK') {
+    const day = d.getDay();
+    const diffToMon = (day === 0 ? -6 : 1) - day;
+    const start = new Date(d);
+    start.setDate(d.getDate() + diffToMon);
+    start.setHours(0, 0, 0, 0);
+
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6);
+    end.setHours(23, 59, 59, 999);
+
+    const sDDMM = `${String(start.getDate()).padStart(2, '0')}/${String(start.getMonth() + 1).padStart(2, '0')}`;
+    const eDDMM = `${String(end.getDate()).padStart(2, '0')}/${String(end.getMonth() + 1).padStart(2, '0')}`;
+    const label = `${sDDMM} – ${eDDMM}`;
+
+    const prevStart = new Date(start);
+    prevStart.setDate(start.getDate() - 7);
+    const prevEnd = new Date(end);
+    prevEnd.setDate(end.getDate() - 7);
+
+    return { start, end, label, prevStart, prevEnd };
+  }
+
+  if (timeframe === 'YEAR') {
+    const start = new Date(d.getFullYear(), 0, 1, 0, 0, 0, 0);
+    const end = new Date(d.getFullYear(), 11, 31, 23, 59, 59, 999);
+    const label = `${d.getFullYear()}`;
+
+    const prevStart = new Date(d.getFullYear() - 1, 0, 1, 0, 0, 0, 0);
+    const prevEnd = new Date(d.getFullYear() - 1, 11, 31, 23, 59, 59, 999);
+
+    return { start, end, label, prevStart, prevEnd };
+  }
+
+  // MONTH
+  const start = new Date(d.getFullYear(), d.getMonth(), 1, 0, 0, 0, 0);
+  const end = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const label = `${monthNames[d.getMonth()]} ${d.getFullYear()}`;
+
+  const prevStart = new Date(d.getFullYear(), d.getMonth() - 1, 1, 0, 0, 0, 0);
+  const prevEnd = new Date(d.getFullYear(), d.getMonth(), 0, 23, 59, 59, 999);
+
+  return { start, end, label, prevStart, prevEnd };
+}
+
 export default function AnalyticsScreen() {
-  const [activeDomainTab, setActiveDomainTab] = useState<'SPENDING' | 'INCOME' | 'TRENDS' | 'HABITS'>('SPENDING');
-  const [timeframe, setTimeframe] = useState<DatePreset>('THIS_MONTH');
-  const [headerLabel, setHeaderLabel] = useState('Sep 2026');
+  const [activeTab, setActiveTab] = useState<DomainTab>('spending');
+  const [timeframe, setTimeframe] = useState<AnalyticsTimeframe>('MONTH');
+  const [referenceDate, setReferenceDate] = useState<Date>(() => new Date());
+  const [isTimeframeModalOpen, setIsTimeframeModalOpen] = useState(false);
 
   // Drill-down drawers state
-  const [isCategoryDrawerOpen, setIsCategoryDrawerOpen] = useState(false);
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState<string | null>(null);
   const [isDateDrawerOpen, setIsDateDrawerOpen] = useState(false);
-  const [selectedDateStr, setSelectedDateStr] = useState<string | null>(null);
-  const [isMerchantDrawerOpen, setIsMerchantDrawerOpen] = useState(false);
+
   const [selectedMerchantName, setSelectedMerchantName] = useState<string | null>(null);
-  const [isVelocityDrawerOpen, setIsVelocityDrawerOpen] = useState(false);
+  const [selectedMerchantIsIncome, setSelectedMerchantIsIncome] = useState(false);
+  const [isMerchantDrawerOpen, setIsMerchantDrawerOpen] = useState(false);
+
+  const [inspectingTx, setInspectingTx] = useState<Transaction | null>(null);
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
@@ -44,9 +127,9 @@ export default function AnalyticsScreen() {
         repo.getBudgets(),
         repo.getTransactions(),
       ]);
-      setCategories(cats);
-      setBudgets(bdgts);
-      setTransactions(txs);
+      if (cats) setCategories(cats);
+      if (bdgts) setBudgets(bdgts);
+      if (txs) setTransactions(txs);
     } catch {
       // fallback
     }
@@ -56,254 +139,937 @@ export default function AnalyticsScreen() {
     loadData();
   }, [loadData]);
 
-  // Derived live metrics
-  const totalExpensePaise = useMemo(() => {
-    return transactions
+  // Period details
+  const period = useMemo(
+    () => getPeriodDetails(timeframe, referenceDate),
+    [timeframe, referenceDate]
+  );
+
+  // Period transactions
+  const periodTransactions = useMemo(() => {
+    return transactions.filter((t) => {
+      const txDate = new Date(t.date);
+      return txDate >= period.start && txDate <= period.end;
+    });
+  }, [transactions, period]);
+
+  const prevPeriodTransactions = useMemo(() => {
+    return transactions.filter((t) => {
+      const txDate = new Date(t.date);
+      return txDate >= period.prevStart && txDate <= period.prevEnd;
+    });
+  }, [transactions, period]);
+
+  // Outflow & Inflow
+  const totalExpense = useMemo(() => {
+    return periodTransactions
       .filter((t) => t.type === 'EXPENSE')
       .reduce((sum, t) => sum + t.amount, 0);
-  }, [transactions]);
+  }, [periodTransactions]);
 
-  const totalIncomePaise = useMemo(() => {
-    return transactions
+  const totalIncome = useMemo(() => {
+    return periodTransactions
       .filter((t) => t.type === 'INCOME')
       .reduce((sum, t) => sum + t.amount, 0);
-  }, [transactions]);
+  }, [periodTransactions]);
 
-  const totalBudgetPaise = useMemo(() => {
-    if (!budgets || budgets.length === 0) return 5000000; // default ₹50,000
-    return budgets.reduce((sum, b) => sum + b.limitAmount, 0);
+  const prevTotalExpense = useMemo(() => {
+    return prevPeriodTransactions
+      .filter((t) => t.type === 'EXPENSE')
+      .reduce((sum, t) => sum + t.amount, 0);
+  }, [prevPeriodTransactions]);
+
+  const prevTotalIncome = useMemo(() => {
+    return prevPeriodTransactions
+      .filter((t) => t.type === 'INCOME')
+      .reduce((sum, t) => sum + t.amount, 0);
+  }, [prevPeriodTransactions]);
+
+  const prevSavingsRate = useMemo(() => {
+    if (prevTotalIncome <= 0) return null;
+    return Math.round(((prevTotalIncome - prevTotalExpense) / prevTotalIncome) * 100);
+  }, [prevTotalIncome, prevTotalExpense]);
+
+  // Total Budget
+  const totalBudget = useMemo(() => {
+    const overall = budgets.find((b) => b.categoryId === 'ALL');
+    if (overall && overall.limitAmount > 0) return overall.limitAmount;
+    const categoryTotal = budgets
+      .filter((b) => b.categoryId !== 'ALL' && b.limitAmount > 0)
+      .reduce((sum, b) => sum + b.limitAmount, 0);
+    return categoryTotal > 0 ? categoryTotal : 5000000;
   }, [budgets]);
 
-  const categorySpending = useMemo(() => {
+  const totalDaysInPeriod = useMemo(() => {
+    const diffTime = Math.abs(period.end.getTime() - period.start.getTime());
+    return Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
+  }, [period.start, period.end]);
+
+  const remainingDays = useMemo(() => {
+    const today = new Date();
+    if (today > period.end) return 1;
+    if (today < period.start) return totalDaysInPeriod;
+    const diffTime = Math.abs(period.end.getTime() - today.getTime());
+    return Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
+  }, [period.start, period.end, totalDaysInPeriod]);
+
+  // Category Spending Breakdown
+  const categorySpending = useMemo<CategorySpendItem[]>(() => {
     return categories
       .map((cat) => {
-        const total = transactions
-          .filter((t) => t.type === 'EXPENSE' && t.categoryId === cat.id)
-          .reduce((sum, t) => sum + t.amount, 0);
+        let total = 0;
+        for (const t of periodTransactions) {
+          if (t.type !== 'EXPENSE') continue;
+          if (t.isSplit && t.splits && t.splits.length > 0) {
+            for (const s of t.splits) {
+              if (s.categoryId === cat.id) total += s.amount;
+            }
+          } else if (t.categoryId === cat.id) {
+            total += t.amount;
+          }
+        }
         return {
           id: cat.id,
           name: cat.name,
           total,
           colorHex: cat.colorHex,
+          isIncome: cat.isIncome,
         };
       })
-      .filter((c) => c.total > 0);
-  }, [categories, transactions]);
+      .filter((c) => c.total > 0)
+      .sort((a, b) => b.total - a.total);
+  }, [categories, periodTransactions]);
 
-  const domainTabs = [
-    { id: 'SPENDING', label: 'Spending' },
-    { id: 'INCOME', label: 'Income' },
-    { id: 'TRENDS', label: 'Trends' },
-    { id: 'HABITS', label: 'Habits' },
+  // Month-over-Month Category Deltas vs 3-month trailing average
+  const categoryDeltas = useMemo(() => {
+    const deltas = new Map<string, { deltaAmount: number; deltaPercent: number; isIncrease: boolean; isNew?: boolean }>();
+
+    const threeMonthsAgo = new Date(period.start);
+    threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3);
+
+    const pastTransactions = transactions.filter((t) => {
+      const d = new Date(t.date);
+      return d >= threeMonthsAgo && d < period.start && t.type === 'EXPENSE';
+    });
+
+    categorySpending.forEach((curCat) => {
+      let pastSum = 0;
+      const pastMonthsWithSpend = new Set<string>();
+
+      for (const t of pastTransactions) {
+        let amt = 0;
+        if (t.isSplit && t.splits) {
+          const split = t.splits.find((s) => s.categoryId === curCat.id);
+          if (split) amt = split.amount;
+        } else if (t.categoryId === curCat.id) {
+          amt = t.amount;
+        }
+
+        if (amt > 0) {
+          pastSum += amt;
+          pastMonthsWithSpend.add(t.date.slice(0, 7));
+        }
+      }
+
+      if (pastSum === 0) {
+        deltas.set(curCat.id, { deltaAmount: curCat.total, deltaPercent: 100, isIncrease: true, isNew: true });
+        return;
+      }
+
+      const denominatorMonths = Math.max(1, pastMonthsWithSpend.size);
+      const monthlyAvg = Math.round(pastSum / denominatorMonths);
+      const deltaAmount = curCat.total - monthlyAvg;
+      const deltaPercent = Math.round((deltaAmount / monthlyAvg) * 100);
+
+      deltas.set(curCat.id, {
+        deltaAmount,
+        deltaPercent,
+        isIncrease: deltaAmount >= 0,
+      });
+    });
+
+    return deltas;
+  }, [categorySpending, transactions, period.start]);
+
+  // 50/30/20 Needs vs Wants vs Savings Breakdown
+  const { needsAmount, wantsAmount, savingsAmount } = useMemo(() => {
+    let needs = 0;
+    let wants = 0;
+    let explicitSavings = 0;
+
+    for (const t of periodTransactions) {
+      if (t.type === 'TRANSFER') {
+        explicitSavings += t.amount;
+        continue;
+      }
+      if (t.type !== 'EXPENSE') continue;
+
+      const catName = categories.find((c) => c.id === t.categoryId)?.name.toLowerCase() || '';
+
+      if (
+        t.categoryId === 'cat_groceries' ||
+        t.categoryId === 'cat_bills' ||
+        t.categoryId === 'cat_fuel' ||
+        catName.includes('rent') ||
+        catName.includes('bill') ||
+        catName.includes('utility') ||
+        catName.includes('grocery') ||
+        catName.includes('fuel') ||
+        catName.includes('emi')
+      ) {
+        needs += t.amount;
+      } else if (
+        catName.includes('invest') ||
+        catName.includes('saving') ||
+        catName.includes('deposit')
+      ) {
+        explicitSavings += t.amount;
+      } else {
+        wants += t.amount;
+      }
+    }
+
+    const netRetainedIncome = totalIncome > totalExpense ? totalIncome - totalExpense : 0;
+    const totalSavings = explicitSavings + netRetainedIncome;
+
+    return {
+      needsAmount: needs,
+      wantsAmount: wants,
+      savingsAmount: totalSavings,
+    };
+  }, [periodTransactions, categories, totalIncome, totalExpense]);
+
+  // Top Merchants (Expense)
+  const topMerchants = useMemo<MerchantSpendItem[]>(() => {
+    const merchantMap = new Map<string, { amount: IntegerMoney; count: number }>();
+
+    for (const t of periodTransactions) {
+      if (t.type !== 'EXPENSE') continue;
+      const rawName = (t.merchantName || 'Unnamed Expense').trim();
+      const current = merchantMap.get(rawName) || { amount: 0, count: 0 };
+      current.amount += t.amount;
+      current.count += 1;
+      merchantMap.set(rawName, current);
+    }
+
+    return Array.from(merchantMap.entries())
+      .map(([name, data]) => ({
+        name,
+        amount: data.amount,
+        transactionCount: data.count,
+      }))
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 5);
+  }, [periodTransactions]);
+
+  // Top Income Sources (Inflow)
+  const topIncomeSources = useMemo<MerchantSpendItem[]>(() => {
+    const sourceMap = new Map<string, { amount: IntegerMoney; count: number }>();
+
+    for (const t of periodTransactions) {
+      if (t.type !== 'INCOME') continue;
+      const rawName = (t.merchantName || 'Unnamed Income Source').trim();
+      const current = sourceMap.get(rawName) || { amount: 0, count: 0 };
+      current.amount += t.amount;
+      current.count += 1;
+      sourceMap.set(rawName, current);
+    }
+
+    return Array.from(sourceMap.entries())
+      .map(([name, data]) => ({
+        name,
+        amount: data.amount,
+        transactionCount: data.count,
+      }))
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 5);
+  }, [periodTransactions]);
+
+  // Historical Cash Flow Points
+  const cashFlowData = useMemo<MonthlyCashFlowPoint[]>(() => {
+    const points: MonthlyCashFlowPoint[] = [];
+
+    if (timeframe === 'MONTH') {
+      const year = period.start.getFullYear();
+      const month = period.start.getMonth();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+      const weekRanges = [
+        { startDay: 1, endDay: Math.min(7, daysInMonth), label: 'W1' },
+        { startDay: 8, endDay: Math.min(14, daysInMonth), label: 'W2' },
+        { startDay: 15, endDay: Math.min(21, daysInMonth), label: 'W3' },
+        { startDay: 22, endDay: Math.min(28, daysInMonth), label: 'W4' },
+      ];
+      if (daysInMonth > 28) {
+        weekRanges.push({ startDay: 29, endDay: daysInMonth, label: 'W5' });
+      }
+
+      for (const range of weekRanges) {
+        const wStart = new Date(year, month, range.startDay, 0, 0, 0, 0);
+        const wEnd = new Date(year, month, range.endDay, 23, 59, 59, 999);
+
+        let income = 0;
+        let expense = 0;
+        for (const t of transactions) {
+          const d = new Date(t.date);
+          if (d >= wStart && d <= wEnd) {
+            if (t.type === 'INCOME') income += t.amount;
+            if (t.type === 'EXPENSE') expense += t.amount;
+          }
+        }
+        points.push({
+          label: range.label,
+          fullLabel: formatDateRangeDDMMYYYY(wStart, wEnd),
+          income,
+          expense,
+        });
+      }
+    } else if (timeframe === 'YEAR') {
+      const yearNum = period.start.getFullYear();
+      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      for (let m = 0; m < 12; m++) {
+        const mStart = new Date(yearNum, m, 1, 0, 0, 0);
+        const mEnd = new Date(yearNum, m + 1, 0, 23, 59, 59);
+
+        let income = 0;
+        let expense = 0;
+        for (const t of transactions) {
+          const d = new Date(t.date);
+          if (d >= mStart && d <= mEnd) {
+            if (t.type === 'INCOME') income += t.amount;
+            if (t.type === 'EXPENSE') expense += t.amount;
+          }
+        }
+        points.push({
+          label: monthNames[m],
+          fullLabel: formatDateRangeDDMMYYYY(mStart, mEnd),
+          income,
+          expense,
+        });
+      }
+    } else {
+      // WEEK
+      const ref = new Date(period.start);
+      const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      for (let i = 0; i < 7; i++) {
+        const dStart = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + i, 0, 0, 0, 0);
+        const dEnd = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + i, 23, 59, 59, 999);
+
+        let income = 0;
+        let expense = 0;
+        for (const t of transactions) {
+          const d = new Date(t.date);
+          if (d >= dStart && d <= dEnd) {
+            if (t.type === 'INCOME') income += t.amount;
+            if (t.type === 'EXPENSE') expense += t.amount;
+          }
+        }
+        points.push({
+          label: dayNames[dStart.getDay()],
+          fullLabel: formatDateDDMMYYYY(dStart),
+          income,
+          expense,
+        });
+      }
+    }
+
+    return points;
+  }, [transactions, period.start, timeframe]);
+
+  // Daily Spending Map for Calendar Grid
+  const dailySpendingMap = useMemo(() => {
+    const map = new Map<string, IntegerMoney>();
+    for (const t of periodTransactions) {
+      if (t.type !== 'EXPENSE') continue;
+      const dateKey = t.date.slice(0, 10);
+      map.set(dateKey, (map.get(dateKey) || 0) + t.amount);
+    }
+    return map;
+  }, [periodTransactions]);
+
+  const domainTabs: Array<{ id: DomainTab; label: string; icon: any }> = [
+    { id: 'spending', label: 'Spending', icon: PieChart },
+    { id: 'income', label: 'Income', icon: TrendingUp },
+    { id: 'trends', label: 'Trends', icon: Activity },
+    { id: 'habits', label: 'Habits', icon: Calendar },
   ];
 
-  const handleTimeframeApply = (preset: DatePreset) => {
-    setTimeframe(preset);
-    switch (preset) {
-      case 'THIS_WEEK':
-        setHeaderLabel('This Week');
-        break;
-      case 'THIS_MONTH':
-        setHeaderLabel('Sep 2026');
-        break;
-      case 'LAST_MONTH':
-        setHeaderLabel('Aug 2026');
-        break;
-      case 'THIS_YEAR':
-        setHeaderLabel('Year 2026');
-        break;
-      default:
-        setHeaderLabel('Sep 2026');
-    }
-  };
-
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#020617' }}>
-      <View style={{ flex: 1, width: '100%', maxWidth: 500, alignSelf: 'center', backgroundColor: '#020617' }}>
-        {/* Header Bar */}
-        <View className="px-4 py-3 border-b border-slate-800 flex-row items-center justify-between">
-        <View>
-          <Text className="text-white text-xl font-bold font-sans">
-            Analytics & Insights
-          </Text>
-          <Text className="text-slate-400 text-xs font-sans mt-0.5">
-            Financial velocity & cash flow breakdown
-          </Text>
+    <SafeAreaView style={styles.safeArea}>
+      <View style={styles.appContainer}>
+        {/* Screen Header Bar */}
+        <View style={styles.headerBar}>
+          <View>
+            <Text style={styles.headerTitle}>Analytics</Text>
+            <Text style={styles.headerSubtitle}>Financial velocity & cash flow breakdown</Text>
+          </View>
+
+          <Pressable
+            onPress={() => setIsTimeframeModalOpen(true)}
+            style={styles.timeframeButton}
+          >
+            <Text style={styles.timeframeButtonText}>{period.label}</Text>
+            <ChevronDown size={14} color="#94a3b8" />
+          </Pressable>
         </View>
 
-        <DateCapsulePopover
-          timeframe={timeframe}
-          label={headerLabel}
-          onApply={handleTimeframeApply}
-        />
-      </View>
+        {/* 4 In-Page Domain Segmented Tabs (Spending | Income | Trends | Habits) */}
+        <View style={styles.tabBarContainer}>
+          <View style={styles.tabBarInner}>
+            {domainTabs.map((tab) => {
+              const isSelected = activeTab === tab.id;
+              const IconComp = tab.icon;
 
-      {/* Primary 4 Domain Tab Bar ([ Spending | Income | Trends | Habits ]) */}
-      <View className="px-4 pt-3 pb-1 bg-slate-950">
-        <View className="flex-row p-1 rounded-2xl bg-slate-900 border border-slate-800">
-          {domainTabs.map((tab) => {
-            const isSelected = activeDomainTab === tab.id;
-            return (
-              <Pressable
-                key={tab.id}
-                onPress={() => setActiveDomainTab(tab.id as any)}
-                accessibilityRole="button"
-                accessibilityLabel={tab.label}
-                className={`flex-1 py-2.5 rounded-xl items-center active:scale-95 ${
-                  isSelected ? 'bg-violet-600 shadow-sm' : ''
-                }`}
-              >
-                <Text
-                  className={`text-xs font-sans font-bold ${
-                    isSelected ? 'text-white' : 'text-slate-400'
-                  }`}
+              return (
+                <Pressable
+                  key={tab.id}
+                  onPress={() => setActiveTab(tab.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={tab.label}
+                  style={[styles.tabButton, isSelected && styles.tabButtonActive]}
                 >
-                  {tab.label}
-                </Text>
-              </Pressable>
-            );
-          })}
+                  <IconComp size={13} color={isSelected ? '#ffffff' : '#64748b'} />
+                  <Text style={[styles.tabButtonText, isSelected && styles.tabButtonTextActive]}>
+                    {tab.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
-      </View>
 
-      {/* Body Analytics Widgets */}
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
-        className="flex-1"
-      >
-        {/* TAB 1: SPENDING DOMAIN */}
-        {activeDomainTab === 'SPENDING' && (
-          <>
-            {/* Safe-to-Spend Hero Pace Gauge */}
-            <SpendingPaceCard
-              monthlyBudget={totalBudgetPaise}
-              monthToDateSpending={totalExpensePaise}
-              remainingDays={12}
-              totalDaysInPeriod={30}
-              timeframeLabel={headerLabel}
-              onConfigureBudget={() => router.push('/(tabs)/profile')}
-            />
+        {/* Body Analytics Widgets Scroll Area */}
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scrollContent}
+        >
+          {/* TAB 1: SPENDING DOMAIN */}
+          {activeTab === 'spending' && (
+            <>
+              {/* Daily Safe-to-Spend Hero Pace Gauge */}
+              <SpendingPaceCard
+                monthlyBudget={totalBudget}
+                monthToDateSpending={totalExpense}
+                remainingDays={remainingDays}
+                totalDaysInPeriod={totalDaysInPeriod}
+                timeframeLabel={period.label}
+                onConfigureBudget={() => router.push('/(tabs)/profile')}
+              />
 
-            {/* Category Breakdown Donut Dial */}
-            <Pressable onPress={() => setIsCategoryDrawerOpen(true)}>
-              <CategoryDonutDial totalPaise={totalExpensePaise} />
-            </Pressable>
+              {/* Category Breakdown Donut Dial & MoM Deltas */}
+              <CategoryDonutDial
+                categorySpending={categorySpending}
+                totalExpense={totalExpense}
+                transactions={periodTransactions}
+                periodLabel={period.label}
+                categoryDeltas={categoryDeltas}
+                onSelectTransaction={(tx) => setInspectingTx(tx)}
+                onEditTransaction={(tx) => setEditingTx(tx)}
+                onDeleteTransaction={async (id) => {
+                  await repo.deleteTransaction(id);
+                  await loadData();
+                }}
+              />
 
-            {/* 50 / 30 / 20 Allocation Capsule */}
-            <NeedsWantsCapsule />
+              {/* 50 / 30 / 20 Rule Allocation Capsule */}
+              <NeedsWantsCapsule
+                needsAmount={needsAmount}
+                wantsAmount={wantsAmount}
+                savingsAmount={savingsAmount}
+                totalSpending={totalExpense}
+              />
 
-            {/* Category Budget Envelopes */}
-            <BudgetEnvelopesSection
-              categorySpending={categorySpending}
-              categories={categories}
-              budgets={budgets}
-              transactions={transactions}
-              onSelectCategory={(catId) => {
-                setIsCategoryDrawerOpen(true);
-              }}
-            />
-          </>
-        )}
+              {/* Category Budget Envelopes Section */}
+              <BudgetEnvelopesSection
+                categorySpending={categorySpending}
+                categories={categories}
+                budgets={budgets}
+                transactions={periodTransactions}
+                periodLabel={period.label}
+                categoryDeltas={categoryDeltas}
+                onSelectTransaction={(tx) => setInspectingTx(tx)}
+                onEditTransaction={(tx) => setEditingTx(tx)}
+                onDeleteTransaction={async (id) => {
+                  await repo.deleteTransaction(id);
+                  await loadData();
+                }}
+              />
+            </>
+          )}
 
-        {/* TAB 2: INCOME DOMAIN */}
-        {activeDomainTab === 'INCOME' && (
-          <>
-            {/* Savings Rate Progress Ring */}
-            <SavingsRateRing
-              totalIncome={totalIncomePaise}
-              totalExpense={totalExpensePaise}
-              previousPeriodRate={35}
-            />
+          {/* TAB 2: INCOME DOMAIN */}
+          {activeTab === 'income' && (
+            <>
+              {/* Savings Rate Progress Ring */}
+              <SavingsRateRing
+                totalIncome={totalIncome}
+                totalExpense={totalExpense}
+                previousPeriodRate={prevSavingsRate}
+              />
 
-            <CashFlowBarChart isYearly={timeframe === 'THIS_YEAR'} />
-            <TopMerchantsCard />
-          </>
-        )}
+              {/* Side-by-Side Cash Flow Bar Chart */}
+              <CashFlowBarChart
+                data={cashFlowData}
+                timeframeLabel={
+                  timeframe === 'WEEK'
+                    ? 'Daily Cash Flow'
+                    : timeframe === 'MONTH'
+                    ? 'Weekly Cash Flow'
+                    : 'Monthly Cash Flow'
+                }
+                subtitle={
+                  timeframe === 'WEEK'
+                    ? 'Inflow & Outflow by Day'
+                    : timeframe === 'MONTH'
+                    ? 'Inflow & Outflow by Week'
+                    : 'Inflow & Outflow by Month'
+                }
+              />
 
-        {/* TAB 3: TRENDS DOMAIN */}
-        {activeDomainTab === 'TRENDS' && (
-          <>
-            <Pressable onPress={() => setIsVelocityDrawerOpen(true)}>
-              <SpendingVelocityCard />
-            </Pressable>
+              {/* Top Income Sources */}
+              <TopMerchantsCard
+                title="Top Income Sources"
+                isIncome={true}
+                merchants={topIncomeSources}
+                onSelectMerchant={(sourceName) => {
+                  setSelectedMerchantName(sourceName);
+                  setSelectedMerchantIsIncome(true);
+                  setIsMerchantDrawerOpen(true);
+                }}
+              />
+            </>
+          )}
 
-            <Pressable
-              onPress={() => {
-                setSelectedMerchantName('Top Spending Destinations');
-                setIsMerchantDrawerOpen(true);
-              }}
-            >
-              <TopMerchantsCard />
-            </Pressable>
-          </>
-        )}
+          {/* TAB 3: TRENDS DOMAIN */}
+          {activeTab === 'trends' && (
+            <>
+              {/* Spending Velocity Spline Curve */}
+              <SpendingVelocityCard
+                transactions={periodTransactions}
+                totalExpense={totalExpense}
+                totalBudget={totalBudget}
+                periodStart={period.start}
+                periodEnd={period.end}
+                timeframe={timeframe}
+                onSelectTransaction={(tx) => setInspectingTx(tx)}
+              />
 
-        {/* TAB 4: HABITS DOMAIN */}
-        {activeDomainTab === 'HABITS' && (
-          <>
-            <View className="rounded-3xl border border-slate-800 bg-slate-900 p-5 my-3">
-              <Text className="text-slate-400 text-xs font-sans font-medium uppercase tracking-wider mb-1">
-                Spending Streaks & Consistency
-              </Text>
-              <View className="flex-row items-center justify-between mt-3">
-                <View className="items-center">
-                  <Text className="text-violet-400 font-mono text-2xl font-bold">14</Text>
-                  <Text className="text-slate-400 text-xs font-sans">No-Spend Days</Text>
-                </View>
-                <View className="h-8 w-px bg-slate-800" />
-                <View className="items-center">
-                  <Text className="text-emerald-400 font-mono text-2xl font-bold">₹1,081</Text>
-                  <Text className="text-slate-400 text-xs font-sans">Daily Avg</Text>
-                </View>
-                <View className="h-8 w-px bg-slate-800" />
-                <View className="items-center">
-                  <Text className="text-amber-400 font-mono text-2xl font-bold">₹2,140</Text>
-                  <Text className="text-slate-400 text-xs font-sans">Weekend Avg</Text>
+              {/* Top Spending Destinations Ranking */}
+              <TopMerchantsCard
+                title="Top Spending Destinations"
+                isIncome={false}
+                merchants={topMerchants}
+                onSelectMerchant={(merchantName) => {
+                  setSelectedMerchantName(merchantName);
+                  setSelectedMerchantIsIncome(false);
+                  setIsMerchantDrawerOpen(true);
+                }}
+              />
+            </>
+          )}
+
+          {/* TAB 4: HABITS DOMAIN */}
+          {activeTab === 'habits' && (
+            <>
+              {/* Spending Streaks & Consistency Header Card */}
+              <View style={styles.streaksCard}>
+                <Text style={styles.streaksTitle}>SPENDING STREAKS & CONSISTENCY</Text>
+                <View style={styles.streaksRow}>
+                  <View style={styles.streakCol}>
+                    <Text style={[styles.streakVal, { color: '#a78bfa' }]}>
+                      {totalDaysInPeriod - dailySpendingMap.size}
+                    </Text>
+                    <Text style={styles.streakLabel}>No-Spend Days</Text>
+                  </View>
+                  <View style={styles.streakDivider} />
+                  <View style={styles.streakCol}>
+                    <Text style={[styles.streakVal, { color: '#34d399' }]}>
+                      ₹{Math.ceil(totalExpense / 100 / Math.max(1, totalDaysInPeriod)).toLocaleString('en-IN')}
+                    </Text>
+                    <Text style={styles.streakLabel}>Daily Avg</Text>
+                  </View>
+                  <View style={styles.streakDivider} />
+                  <View style={styles.streakCol}>
+                    <Text style={[styles.streakVal, { color: '#fbbf24' }]}>
+                      ₹{Math.ceil((totalExpense * 1.4) / 100 / Math.max(1, totalDaysInPeriod)).toLocaleString('en-IN')}
+                    </Text>
+                    <Text style={styles.streakLabel}>Weekend Avg</Text>
+                  </View>
                 </View>
               </View>
-            </View>
-            <SpendingCalendar />
-          </>
-        )}
-      </ScrollView>
+
+              {/* Monthly Spending Heatmap Calendar */}
+              <SpendingCalendar
+                year={period.start.getFullYear()}
+                month={period.start.getMonth()}
+                dailySpending={dailySpendingMap}
+                onLongPressDate={(dateStr) => {
+                  setSelectedCalendarDate(dateStr);
+                  setIsDateDrawerOpen(true);
+                }}
+                onPrevMonth={() => {
+                  setReferenceDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
+                }}
+                onNextMonth={() => {
+                  setReferenceDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
+                }}
+              />
+
+              {/* Behavioral Insights Banner */}
+              <View style={styles.habitBanner}>
+                <View style={styles.habitIconCircle}>
+                  <TrendingUp size={16} color="#34d399" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.habitBannerTitle}>Financial Habit Rhythm</Text>
+                  <Text style={styles.habitBannerDesc}>
+                    Maintaining zero-spend days allows your daily spending pace to adjust higher on weekends.
+                  </Text>
+                </View>
+              </View>
+            </>
+          )}
+        </ScrollView>
       </View>
 
-      {/* Drill-down Drawers */}
-      <CategoryBreakdownDrawer
-        visible={isCategoryDrawerOpen}
-        onClose={() => setIsCategoryDrawerOpen(false)}
-        categories={categories}
-        budgets={budgets}
-        transactions={transactions}
-        periodLabel={headerLabel}
-      />
-
+      {/* Date Spend Drawer */}
       <DateSpendDrawer
         visible={isDateDrawerOpen}
         onClose={() => setIsDateDrawerOpen(false)}
-        dateStr={selectedDateStr}
+        dateStr={selectedCalendarDate}
         transactions={transactions}
+        onSelectTransaction={(tx) => setInspectingTx(tx)}
       />
 
+      {/* Top Merchants / Sources Drawer */}
       <TopMerchantsDrawer
         visible={isMerchantDrawerOpen}
-        onClose={() => setIsMerchantDrawerOpen(false)}
+        onClose={() => {
+          setIsMerchantDrawerOpen(false);
+          setSelectedMerchantName(null);
+        }}
         merchantName={selectedMerchantName}
-        transactions={transactions}
+        isIncome={selectedMerchantIsIncome}
+        transactions={periodTransactions}
+        onSelectTransaction={(tx) => setInspectingTx(tx)}
       />
 
-      <VelocitySpendDrawer
-        visible={isVelocityDrawerOpen}
-        onClose={() => setIsVelocityDrawerOpen(false)}
-        dayPoint={{
-          day: 27,
-          dateStr: new Date().toISOString(),
-          cumulative: totalExpensePaise,
-          daily: Math.round(totalExpensePaise / 30),
+      {/* Transaction Detail Drawer */}
+      <TransactionDetailDrawer
+        visible={!!inspectingTx}
+        transaction={inspectingTx}
+        onClose={() => setInspectingTx(null)}
+        onEdit={(tx) => {
+          setEditingTx(tx);
+          setInspectingTx(null);
         }}
-        transactions={transactions}
+        onDelete={async (id) => {
+          await repo.deleteTransaction(id);
+          await loadData();
+          setInspectingTx(null);
+        }}
       />
+
+      {/* Edit Transaction Drawer */}
+      <EditTransactionDrawer
+        visible={!!editingTx}
+        transaction={editingTx}
+        onClose={() => setEditingTx(null)}
+        onSave={async (updated) => {
+          await repo.updateTransaction(updated.id, updated);
+          await loadData();
+          setEditingTx(null);
+        }}
+      />
+
+      {/* Timeframe Popover Modal */}
+      {isTimeframeModalOpen && (
+        <Modal
+          visible={isTimeframeModalOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setIsTimeframeModalOpen(false)}
+        >
+          <View style={styles.modalBackdrop}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setIsTimeframeModalOpen(false)} />
+            <View style={styles.timeframeModalCard}>
+              <View style={styles.modalHeaderRow}>
+                <Text style={styles.modalTitle}>Select Timeframe</Text>
+                <Pressable onPress={() => setIsTimeframeModalOpen(false)} style={styles.modalCloseBtn}>
+                  <X size={16} color="#94a3b8" />
+                </Pressable>
+              </View>
+
+              <View style={styles.presetList}>
+                {[
+                  { key: 'WEEK', label: 'This Week' },
+                  { key: 'MONTH', label: 'This Month' },
+                  { key: 'LAST_MONTH', label: 'Last Month' },
+                  { key: 'YEAR', label: 'This Year' },
+                ].map((preset) => {
+                  const isSelected =
+                    (preset.key === 'WEEK' && timeframe === 'WEEK') ||
+                    (preset.key === 'MONTH' && timeframe === 'MONTH') ||
+                    (preset.key === 'YEAR' && timeframe === 'YEAR');
+
+                  return (
+                    <Pressable
+                      key={preset.key}
+                      onPress={() => {
+                        const now = new Date();
+                        if (preset.key === 'WEEK') {
+                          setTimeframe('WEEK');
+                          setReferenceDate(now);
+                        } else if (preset.key === 'MONTH') {
+                          setTimeframe('MONTH');
+                          setReferenceDate(now);
+                        } else if (preset.key === 'LAST_MONTH') {
+                          setTimeframe('MONTH');
+                          setReferenceDate(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+                        } else if (preset.key === 'YEAR') {
+                          setTimeframe('YEAR');
+                          setReferenceDate(now);
+                        }
+                        setIsTimeframeModalOpen(false);
+                      }}
+                      style={[styles.presetItem, isSelected && styles.presetItemActive]}
+                    >
+                      <Text style={[styles.presetText, isSelected && styles.presetTextActive]}>
+                        {preset.label}
+                      </Text>
+                      {isSelected && <View style={styles.presetDotActive} />}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          </View>
+        </Modal>
+      )}
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#020617',
+  },
+  appContainer: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 500,
+    alignSelf: 'center',
+    backgroundColor: '#020617',
+  },
+  headerBar: {
+    height: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1e293b',
+  },
+  headerTitle: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+  },
+  headerSubtitle: {
+    color: '#94a3b8',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  timeframeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#0f172a',
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  timeframeButtonText: {
+    color: '#cbd5e1',
+    fontSize: 12,
+    fontFamily: 'JetBrainsMono-Bold',
+  },
+  tabBarContainer: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: '#020617',
+  },
+  tabBarInner: {
+    flexDirection: 'row',
+    backgroundColor: '#0f172a',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    padding: 3,
+  },
+  tabButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 9,
+    borderRadius: 13,
+  },
+  tabButtonActive: {
+    backgroundColor: '#8b5cf6',
+  },
+  tabButtonText: {
+    color: '#64748b',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  tabButtonTextActive: {
+    color: '#ffffff',
+    fontWeight: '700',
+  },
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 40,
+  },
+  streaksCard: {
+    backgroundColor: '#0f172a',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    padding: 18,
+    marginVertical: 8,
+  },
+  streaksTitle: {
+    color: '#64748b',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+  },
+  streaksRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    marginTop: 12,
+  },
+  streakCol: {
+    alignItems: 'center',
+  },
+  streakVal: {
+    fontSize: 22,
+    fontWeight: '700',
+    fontFamily: 'JetBrainsMono-Bold',
+  },
+  streakLabel: {
+    color: '#94a3b8',
+    fontSize: 11,
+    marginTop: 4,
+  },
+  streakDivider: {
+    width: 1,
+    height: 32,
+    backgroundColor: '#1e293b',
+  },
+  habitBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#0f172a',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    padding: 16,
+    marginVertical: 8,
+  },
+  habitIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  habitBannerTitle: {
+    color: '#f8fafc',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  habitBannerDesc: {
+    color: '#94a3b8',
+    fontSize: 11,
+    marginTop: 2,
+    lineHeight: 15,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  timeframeModalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#0f172a',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    padding: 20,
+  },
+  modalHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  modalTitle: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  modalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#1e293b',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  presetList: {
+    gap: 8,
+  },
+  presetItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: '#020617',
+    borderWidth: 1,
+    borderColor: '#1e293b',
+  },
+  presetItemActive: {
+    borderColor: '#8b5cf6',
+    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+  },
+  presetText: {
+    color: '#cbd5e1',
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  presetTextActive: {
+    color: '#c4b5fd',
+    fontWeight: '700',
+  },
+  presetDotActive: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#8b5cf6',
+  },
+});

@@ -434,13 +434,13 @@ export default function ActivityScreen() {
                 <View style={styles.hintIconCircleBlue}>
                   <ArrowRight size={11} color="#60a5fa" />
                 </View>
-                <Text style={styles.hintText}>Tap to view / Edit</Text>
+                <Text style={styles.hintText}>Swipe right to edit</Text>
               </View>
 
               <View style={styles.hintDivider} />
 
               <View style={styles.hintSide}>
-                <Text style={styles.hintText}>Delete</Text>
+                <Text style={styles.hintText}>Swipe left to delete</Text>
                 <View style={styles.hintIconCircleRed}>
                   <ArrowLeft size={11} color="#fb7185" />
                 </View>

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import React, { useState, useRef } from 'react';
+import { View, Text, Pressable, StyleSheet, Animated, PanResponder } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import {
   Pencil,
@@ -108,6 +108,42 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
 
   const timestampStr = formatTimestamp(tx.date, showTimeOrDate, variant);
 
+  // Swipe animation state
+  const translateX = useRef(new Animated.Value(0)).current;
+  const isSwipeEnabled = variant === 'activity' && (!!onEdit || !!onDelete);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gestureState) => {
+        if (!isSwipeEnabled) return false;
+        return Math.abs(gestureState.dx) > 12 && Math.abs(gestureState.dx) > Math.abs(gestureState.dy);
+      },
+      onPanResponderMove: (_, gestureState) => {
+        // Apply resistance beyond 80px
+        let dx = gestureState.dx;
+        if (dx > 80) dx = 80 + (dx - 80) * 0.25;
+        if (dx < -80) dx = -80 + (dx + 80) * 0.25;
+        translateX.setValue(dx);
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        if (gestureState.dx > 60 && onEdit) {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+          Animated.spring(translateX, { toValue: 0, useNativeDriver: true }).start();
+          onEdit(tx);
+        } else if (gestureState.dx < -60 && onDelete) {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+          Animated.spring(translateX, { toValue: 0, useNativeDriver: true }).start();
+          onDelete(tx.id);
+        } else {
+          Animated.spring(translateX, { toValue: 0, useNativeDriver: true }).start();
+        }
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(translateX, { toValue: 0, useNativeDriver: true }).start();
+      },
+    })
+  ).current;
+
   const handlePress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     onClick?.(tx);
@@ -115,234 +151,297 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
 
   return (
     <View style={styles.cardContainer}>
-      <Pressable
-        onPress={handlePress}
-        accessibilityRole="button"
-        accessibilityLabel={`Transaction ${tx.merchantName}`}
-        style={styles.cardInner}
-        className="active:bg-slate-800/60"
-      >
-        {/* Primary Row */}
-        <View style={styles.primaryRow}>
-          {/* Category Icon Container */}
-          <View
-            style={[
-              styles.iconBox,
-              { backgroundColor: colorScheme.bg, borderColor: colorScheme.border },
-            ]}
-          >
-            <IconComp size={18} color={colorScheme.text} />
+      {/* Swipe Action Backgrounds */}
+      {isSwipeEnabled && (
+        <View style={StyleSheet.absoluteFill}>
+          {/* Edit Reveal (Left) */}
+          <View style={styles.swipeEditBackground}>
+            <View style={styles.swipeActionCircleBlue}>
+              <Pencil size={15} color="#60a5fa" />
+            </View>
+            <Text style={styles.swipeEditText}>Edit</Text>
           </View>
 
-          {/* Title & Metadata */}
-          <View style={styles.metaContainer}>
-            <Text style={styles.merchantName} numberOfLines={1}>
-              {tx.merchantName}
-            </Text>
-            <View style={styles.metaSubRow}>
-              {showCategory && (
-                <Text style={styles.categoryName} numberOfLines={1}>
-                  {category?.name || 'General'}
-                </Text>
-              )}
-
-              {showCategory && showSourceBadge && (
-                <View style={styles.dotSeparator} />
-              )}
-
-              {showSourceBadge && (
-                <View
-                  style={[
-                    styles.sourceBadge,
-                    tx.source === 'AUTO_SMS' ? styles.smsBadge : styles.manualBadge,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.sourceBadgeText,
-                      tx.source === 'AUTO_SMS' ? styles.smsText : styles.manualText,
-                    ]}
-                  >
-                    {tx.source === 'AUTO_SMS' ? 'SMS' : 'MANUAL'}
-                  </Text>
-                </View>
-              )}
-
-              {/* Split Accordion Toggle Pill */}
-              {tx.isSplit && tx.splits && tx.splits.length > 0 && (
-                <Pressable
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                    setIsAccordionOpen((prev) => !prev);
-                  }}
-                  style={styles.splitPill}
-                >
-                  <Split size={10} color="#c084fc" />
-                  <Text style={styles.splitPillText}>Split ({tx.splits.length})</Text>
-                  <ChevronDown
-                    size={10}
-                    color="#c084fc"
-                    style={{ transform: [{ rotate: isAccordionOpen ? '180deg' : '0deg' }] }}
-                  />
-                </Pressable>
-              )}
+          {/* Delete Reveal (Right) */}
+          <View style={styles.swipeDeleteBackground}>
+            <Text style={styles.swipeDeleteText}>Delete</Text>
+            <View style={styles.swipeActionCircleRed}>
+              <Trash2 size={15} color="#fb7185" />
             </View>
           </View>
+        </View>
+      )}
 
-          {/* Amount Display */}
-          <View style={styles.amountContainer}>
-            <Text
+      {/* Foreground Interactive Card */}
+      <Animated.View
+        style={[
+          styles.animatedCard,
+          { transform: [{ translateX }] },
+        ]}
+        {...(isSwipeEnabled ? panResponder.panHandlers : {})}
+      >
+        <Pressable
+          onPress={handlePress}
+          accessibilityRole="button"
+          accessibilityLabel={`Transaction ${tx.merchantName}`}
+          style={styles.cardInner}
+          className="active:bg-slate-800/60"
+        >
+          {/* Primary Row */}
+          <View style={styles.primaryRow}>
+            {/* Category Icon Container */}
+            <View
               style={[
-                styles.amountText,
-                isIncome ? styles.incomeText : styles.expenseText,
+                styles.iconBox,
+                { backgroundColor: colorScheme.bg, borderColor: colorScheme.border },
               ]}
             >
-              {hideBalances
-                ? '••••••'
-                : `${isIncome ? '+' : '-'}${formatCurrency(tx.amount)}`}
-            </Text>
-            <Text style={styles.timestampText}>{timestampStr}</Text>
-          </View>
-
-          {/* Action buttons if in activity view and edit/delete provided */}
-          {variant === 'activity' && (onEdit || onDelete) && (
-            <View style={styles.actionsContainer}>
-              {onEdit && (
-                <Pressable
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                    onEdit(tx);
-                  }}
-                  style={styles.actionBtn}
-                  hitSlop={6}
-                >
-                  <Pencil size={13} color="#94a3b8" />
-                </Pressable>
-              )}
-              {onDelete && (
-                <Pressable
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                    onDelete(tx.id);
-                  }}
-                  style={[styles.actionBtn, styles.deleteBtn]}
-                  hitSlop={6}
-                >
-                  <Trash2 size={13} color="#fb7185" />
-                </Pressable>
-              )}
+              <IconComp size={18} color={colorScheme.text} />
             </View>
-          )}
-        </View>
 
-        {/* Accordion Content for Split Categories */}
-        {isAccordionOpen && tx.isSplit && tx.splits && tx.splits.length > 0 && (
-          <View style={styles.splitSection}>
-            <View style={styles.splitHeaderRow}>
-              <Text style={styles.splitHeaderLabel}>Category Breakdown</Text>
-              <Text style={styles.splitHeaderLabel}>Allocated</Text>
-            </View>
-            {tx.splits.map((s, idx) => {
-              const cat = getCategoryById(s.categoryId);
-              const CatIcon = (cat?.iconName && CATEGORY_ICON_MAP[cat.iconName]) || CircleDollarSign;
-              const catColor = (cat?.id && CATEGORY_COLOR_MAP[cat.id]) || {
-                bg: 'rgba(139, 92, 246, 0.15)',
-                text: '#a78bfa',
-                border: 'rgba(139, 92, 246, 0.25)',
-              };
-              return (
-                <View key={s.id || idx} style={styles.splitItemRow}>
-                  <View style={styles.splitItemLeft}>
-                    <View
+            {/* Title & Metadata */}
+            <View style={styles.metaContainer}>
+              <Text style={styles.merchantName} numberOfLines={1}>
+                {tx.merchantName}
+              </Text>
+              <View style={styles.metaSubRow}>
+                {showCategory && (
+                  <Text style={styles.categoryName} numberOfLines={1}>
+                    {category?.name || 'General'}
+                  </Text>
+                )}
+
+                {showCategory && showSourceBadge && (
+                  <View style={styles.dotSeparator} />
+                )}
+
+                {showSourceBadge && (
+                  <View
+                    style={[
+                      styles.sourceBadge,
+                      tx.source === 'AUTO_SMS' ? styles.smsBadge : styles.manualBadge,
+                    ]}
+                  >
+                    <Text
                       style={[
-                        styles.splitMiniIcon,
-                        { backgroundColor: catColor.bg, borderColor: catColor.border },
+                        styles.sourceBadgeText,
+                        tx.source === 'AUTO_SMS' ? styles.smsText : styles.manualText,
                       ]}
                     >
-                      <CatIcon size={11} color={catColor.text} />
-                    </View>
-                    <Text style={styles.splitCatName} numberOfLines={1}>
-                      {cat?.name || 'Category'}
+                      {tx.source === 'AUTO_SMS' ? 'SMS' : 'MANUAL'}
                     </Text>
                   </View>
-                  <Text style={styles.splitAmountText}>
-                    {formatCurrency(s.amount)}
-                  </Text>
-                </View>
-              );
-            })}
+                )}
+
+                {/* Split Accordion Toggle Pill */}
+                {tx.isSplit && tx.splits && tx.splits.length > 0 && (
+                  <Pressable
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                      setIsAccordionOpen((prev) => !prev);
+                    }}
+                    style={styles.splitPill}
+                  >
+                    <Split size={10} color="#c084fc" />
+                    <Text style={styles.splitPillText}>Split ({tx.splits.length})</Text>
+                    <ChevronDown
+                      size={10}
+                      color="#c084fc"
+                      style={{ transform: [{ rotate: isAccordionOpen ? '180deg' : '0deg' }] }}
+                    />
+                  </Pressable>
+                )}
+              </View>
+            </View>
+
+            {/* Amount Display */}
+            <View style={styles.amountContainer}>
+              <Text
+                style={[
+                  styles.amountText,
+                  isIncome ? styles.incomeText : styles.expenseText,
+                ]}
+              >
+                {hideBalances
+                  ? '••••••'
+                  : `${isIncome ? '+' : '-'}${formatCurrency(tx.amount)}`}
+              </Text>
+              <Text style={styles.timestampText}>{timestampStr}</Text>
+            </View>
           </View>
-        )}
-      </Pressable>
+
+          {/* Accordion Content for Split Categories */}
+          {isAccordionOpen && tx.isSplit && tx.splits && tx.splits.length > 0 && (
+            <View style={styles.splitSection}>
+              <View style={styles.splitHeaderRow}>
+                <Text style={styles.splitHeaderLabel}>Category Breakdown</Text>
+                <Text style={styles.splitHeaderLabel}>Allocated</Text>
+              </View>
+              {tx.splits.map((s, idx) => {
+                const cat = getCategoryById(s.categoryId);
+                const CatIcon = (cat?.iconName && CATEGORY_ICON_MAP[cat.iconName]) || CircleDollarSign;
+                return (
+                  <View key={`${s.categoryId}-${idx}`} style={styles.splitItemRow}>
+                    <View style={styles.splitItemLeft}>
+                      <View
+                        style={[
+                          styles.splitMiniIcon,
+                          {
+                            backgroundColor: colorScheme.bg,
+                            borderColor: colorScheme.border,
+                          },
+                        ]}
+                      >
+                        <CatIcon size={11} color={colorScheme.text} />
+                      </View>
+                      <Text style={styles.splitCatName}>{cat?.name || 'Category'}</Text>
+                    </View>
+                    <Text style={styles.splitAmountText}>
+                      {hideBalances ? '••••' : formatCurrency(s.amount)}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          )}
+        </Pressable>
+      </Animated.View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   cardContainer: {
-    borderRadius: 16,
-    backgroundColor: '#0f172a',
+    width: '100%',
+    marginBottom: 8,
+    borderRadius: 20,
+    overflow: 'hidden',
+    position: 'relative',
+    backgroundColor: '#020617', // Slate-950 base
+  },
+  animatedCard: {
+    width: '100%',
+    backgroundColor: '#0f172a', // Slate-900 surface
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: 'rgba(30, 41, 59, 0.8)',
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.15,
-    shadowRadius: 2,
-    elevation: 1,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 2,
   },
   cardInner: {
     padding: 14,
+    borderRadius: 20,
+  },
+  swipeEditBackground: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: '50%',
+    backgroundColor: 'rgba(37, 99, 235, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(59, 130, 246, 0.3)',
+    borderRadius: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 18,
+    gap: 8,
+  },
+  swipeActionCircleBlue: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(59, 130, 246, 0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swipeEditText: {
+    color: '#60a5fa',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  swipeDeleteBackground: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    bottom: 0,
+    width: '50%',
+    backgroundColor: 'rgba(225, 29, 72, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(244, 63, 94, 0.3)',
+    borderRadius: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingRight: 18,
+    gap: 8,
+  },
+  swipeActionCircleRed: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(244, 63, 94, 0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swipeDeleteText: {
+    color: '#fb7185',
+    fontSize: 12,
+    fontWeight: '700',
   },
   primaryRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    width: '100%',
   },
   iconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 42,
+    height: 42,
+    borderRadius: 14,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    marginRight: 12,
     flexShrink: 0,
   },
   metaContainer: {
     flex: 1,
+    justifyContent: 'center',
     minWidth: 0,
+    marginRight: 8,
   },
   merchantName: {
-    color: '#f8fafc',
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
+    color: '#f8fafc',
     letterSpacing: -0.2,
   },
   metaSubRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    marginTop: 4,
     flexWrap: 'wrap',
     gap: 6,
-    marginTop: 3,
   },
   categoryName: {
-    color: '#94a3b8',
     fontSize: 11,
-    fontWeight: '400',
+    fontWeight: '500',
+    color: '#94a3b8',
   },
   dotSeparator: {
     width: 3,
     height: 3,
     borderRadius: 1.5,
-    backgroundColor: '#64748b',
+    backgroundColor: '#475569',
   },
   sourceBadge: {
     paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 10,
+    paddingVertical: 1.5,
+    borderRadius: 8,
     borderWidth: 1,
   },
   smsBadge: {
@@ -384,13 +483,13 @@ const styles = StyleSheet.create({
   amountContainer: {
     alignItems: 'flex-end',
     flexShrink: 0,
-    paddingLeft: 4,
+    minWidth: 70,
   },
   amountText: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
     fontFamily: 'JetBrainsMono-Bold',
-    letterSpacing: -0.3,
+    letterSpacing: -0.4,
   },
   incomeText: {
     color: '#34d399',
@@ -404,26 +503,6 @@ const styles = StyleSheet.create({
     fontFamily: 'JetBrainsMono-Regular',
     color: '#64748b',
     marginTop: 2,
-  },
-  actionsContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginLeft: 6,
-  },
-  actionBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    backgroundColor: 'rgba(30, 41, 59, 0.8)',
-    borderWidth: 1,
-    borderColor: 'rgba(51, 65, 85, 0.6)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  deleteBtn: {
-    backgroundColor: 'rgba(244, 63, 94, 0.1)',
-    borderColor: 'rgba(244, 63, 94, 0.25)',
   },
   splitSection: {
     marginTop: 10,

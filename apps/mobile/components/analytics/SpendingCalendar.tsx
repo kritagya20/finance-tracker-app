@@ -1,89 +1,420 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, Pressable } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from '../icons';
+import { IntegerMoney } from '@/domain/models/types';
+import { formatCurrency, formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
+import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
+import { DateSpendDrawer } from './DateSpendDrawer';
 
-export const SpendingCalendar: React.FC = () => {
-  const [activeMetricIndex, setActiveMetricIndex] = useState(0);
+interface SpendingCalendarProps {
+  year: number;
+  month: number; // 0-indexed (0 = Jan, 11 = Dec)
+  dailySpending: Map<string, IntegerMoney>;
+  hideBalances?: boolean;
+  onLongPressDate?: (dateStr: string) => void;
+  onPrevMonth?: () => void;
+  onNextMonth?: () => void;
+}
+
+export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
+  year,
+  month,
+  dailySpending,
+  hideBalances = false,
+  onLongPressDate,
+  onPrevMonth,
+  onNextMonth,
+}) => {
+  const [selectedDateStr, setSelectedDateStr] = useState<string | null>(null);
+  const [carouselIndex, setCarouselIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
-  const metrics = [
-    { label: 'Daily Avg', valuePaise: 666000 },   // ₹6,660 (Ceiled integer unit)
-    { label: 'Weekday Avg', valuePaise: 712000 }, // ₹7,120
-    { label: 'Weekend Avg', valuePaise: 540000 }, // ₹5,400
+  // Calendar Geometry
+  const firstDayOfMonth = new Date(year, month, 1);
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const startDayOfWeek = (firstDayOfMonth.getDay() + 6) % 7; // Monday = 0, Sunday = 6
+
+  const today = new Date();
+  const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
+  const currentDay = today.getDate();
+
+  // Compute stats and quartiles for past days
+  const pastDaySpends: number[] = [];
+  let zeroSpendCount = 0;
+  let weekdayTotal = 0;
+  let weekdayCount = 0;
+  let weekendTotal = 0;
+  let weekendCount = 0;
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const isFuture = isCurrentMonth && d > currentDay;
+    if (isFuture) continue;
+
+    const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const amount = dailySpending.get(dateKey) || 0;
+
+    const dayOfWeek = (startDayOfWeek + d - 1) % 7;
+    const isWeekend = dayOfWeek === 5 || dayOfWeek === 6;
+
+    if (amount === 0) {
+      zeroSpendCount++;
+    } else {
+      pastDaySpends.push(amount);
+    }
+
+    if (isWeekend) {
+      weekendTotal += amount;
+      weekendCount++;
+    } else {
+      weekdayTotal += amount;
+      weekdayCount++;
+    }
+  }
+
+  pastDaySpends.sort((a, b) => a - b);
+  const q1 = pastDaySpends.length > 0 ? pastDaySpends[Math.floor(pastDaySpends.length * 0.25)] : 0;
+  const q2 = pastDaySpends.length > 0 ? pastDaySpends[Math.floor(pastDaySpends.length * 0.6)] : 0;
+
+  const weekdayRupees = weekdayCount > 0 ? Math.ceil(weekdayTotal / 100 / weekdayCount) : 0;
+  const weekendRupees = weekendCount > 0 ? Math.ceil(weekendTotal / 100 / weekendCount) : 0;
+  const totalPastDays = weekdayCount + weekendCount;
+  const dailyRupees = totalPastDays > 0 ? Math.ceil((weekdayTotal + weekendTotal) / 100 / totalPastDays) : 0;
+
+  const weekdayAvg = weekdayRupees * 100;
+  const weekendAvg = weekendRupees * 100;
+  const dailyAvg = dailyRupees * 100;
+
+  const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+  const monthNames = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  const monthLabel = `${monthNames[month]} ${year}`;
+
+  const baseSlides = [
+    {
+      id: 'daily',
+      label: 'Daily Avg',
+      color: '#c4b5fd',
+      value: hideBalances ? '••••' : formatCurrency(dailyAvg, undefined, false),
+    },
+    {
+      id: 'weekday',
+      label: 'Weekday Avg',
+      color: '#8b5cf6',
+      value: hideBalances ? '••••' : formatCurrency(weekdayAvg, undefined, false),
+    },
+    {
+      id: 'weekend',
+      label: 'Weekend Avg',
+      color: '#f59e0b',
+      value: hideBalances ? '••••' : formatCurrency(weekendAvg, undefined, false),
+    },
   ];
 
-  // Cycling footer metrics every 4s, pausing on touch
   useEffect(() => {
     if (isPaused) return;
     const interval = setInterval(() => {
-      setActiveMetricIndex((prev) => (prev + 1) % metrics.length);
+      setCarouselIndex((prev) => (prev + 1) % baseSlides.length);
     }, 4000);
     return () => clearInterval(interval);
-  }, [isPaused]);
+  }, [isPaused, baseSlides.length]);
 
-  const currentMetric = metrics[activeMetricIndex];
-  const ceiledRupees = Math.ceil(currentMetric.valuePaise / 100);
+  const activeSlide = baseSlides[carouselIndex];
 
-  // Grid heat levels (dummy 30 days of Sep 2026)
-  const days = Array.from({ length: 30 }, (_, i) => ({
-    day: i + 1,
-    level: (i * 7) % 4, // 0: zero, 1: low, 2: med, 3: high
-  }));
+  // Calendar Days Matrix
+  const calendarCells: Array<{ day: number | null; dateKey: string | null; amount: number; isFuture: boolean }> = [];
+  for (let i = 0; i < startDayOfWeek; i++) {
+    calendarCells.push({ day: null, dateKey: null, amount: 0, isFuture: false });
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    const isFuture = isCurrentMonth && d > currentDay;
+    const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const amount = dailySpending.get(dateKey) || 0;
+    calendarCells.push({ day: d, dateKey, amount, isFuture });
+  }
 
-  const getHeatColor = (level: number) => {
-    switch (level) {
-      case 1:
-        return 'bg-violet-900/40 border-violet-800/40';
-      case 2:
-        return 'bg-violet-600/60 border-violet-500/60';
-      case 3:
-        return 'bg-violet-500 border-violet-400';
-      default:
-        return 'bg-slate-950/60 border-slate-800/60';
+  const getCellIntensityStyle = (amount: number, isFuture: boolean) => {
+    if (isFuture) {
+      return { backgroundColor: 'rgba(15, 23, 42, 0.4)', borderColor: '#1e293b', opacity: 0.45 };
     }
+    if (amount === 0) {
+      return { backgroundColor: '#020617', borderColor: '#1e293b' };
+    }
+    if (amount <= q1) {
+      return { backgroundColor: 'rgba(16, 185, 129, 0.15)', borderColor: 'rgba(16, 185, 129, 0.35)' };
+    }
+    if (amount <= q2) {
+      return { backgroundColor: 'rgba(16, 185, 129, 0.35)', borderColor: 'rgba(16, 185, 129, 0.55)' };
+    }
+    return { backgroundColor: 'rgba(16, 185, 129, 0.75)', borderColor: '#34d399' };
   };
 
   return (
     <View
-      className="p-4 rounded-3xl bg-slate-900 border border-slate-800 my-2"
+      style={styles.cardContainer}
       onTouchStart={() => setIsPaused(true)}
       onTouchEnd={() => setIsPaused(false)}
     >
-      {/* Clean Card Title Invariant: Spending Calendar & whitespace-nowrap date badge */}
-      <View className="flex-row items-center justify-between mb-3">
-        <Text className="text-white text-base font-bold font-sans">
-          Spending Calendar
-        </Text>
-        <Text className="text-slate-400 text-[11px] font-mono whitespace-nowrap shrink-0 bg-slate-950 px-2 py-1 rounded-md border border-slate-800">
-          01-09-2026 – 30-09-2026
-        </Text>
+      {/* Header with Month Navigation */}
+      <View style={styles.cardHeader}>
+        <View style={styles.headerTitleRow}>
+          <View style={styles.headerIconWrapper}>
+            <CalendarIcon size={16} color="#8b5cf6" />
+          </View>
+          <Text style={styles.cardTitle}>Spending Calendar</Text>
+        </View>
+
+        <View style={styles.monthSwitcher}>
+          <Pressable onPress={onPrevMonth} style={styles.navArrow} hitSlop={8}>
+            <ChevronLeft size={16} color="#94a3b8" />
+          </Pressable>
+          <Text style={styles.monthLabelText}>{monthLabel}</Text>
+          <Pressable onPress={onNextMonth} style={styles.navArrow} hitSlop={8}>
+            <ChevronRight size={16} color="#94a3b8" />
+          </Pressable>
+        </View>
       </View>
 
-      {/* Heatmap 7-Column Grid */}
-      <View className="flex-row flex-wrap justify-between my-2">
-        {days.map((d) => (
-          <View
-            key={d.day}
-            className={`w-[13%] aspect-square rounded-lg border items-center justify-center mb-2 ${getHeatColor(
-              d.level
-            )}`}
-          >
-            <Text className="text-slate-300 text-[10px] font-mono">
-              {d.day}
-            </Text>
+      {/* Weekday Headers */}
+      <View style={styles.weekdayRow}>
+        {WEEKDAYS.map((w, idx) => (
+          <View key={`wd-${idx}`} style={styles.weekdayCell}>
+            <Text style={styles.weekdayText}>{w}</Text>
           </View>
         ))}
       </View>
 
-      {/* Cycling Footer Metrics Invariant:
-          Ceiled integer values (Math.ceil) without decimals, full word labels */}
-      <View className="mt-2 pt-3 border-t border-slate-800 flex-row items-center justify-between">
-        <Text className="text-slate-400 text-xs font-sans">
-          {currentMetric.label}
-        </Text>
-        <Text className="text-violet-400 text-sm font-bold font-mono">
-          ₹{ceiledRupees.toLocaleString('en-IN')}
-        </Text>
+      {/* 7-Column Calendar Grid */}
+      <View style={styles.gridContainer}>
+        {calendarCells.map((cell, idx) => {
+          if (cell.day === null) {
+            return <View key={`empty-${idx}`} style={styles.dayCellEmpty} />;
+          }
+
+          const intensityStyle = getCellIntensityStyle(cell.amount, cell.isFuture);
+          const isSelected = selectedDateStr === cell.dateKey;
+
+          return (
+            <Pressable
+              key={cell.dateKey!}
+              onPress={() => setSelectedDateStr(isSelected ? null : cell.dateKey)}
+              onLongPress={() => {
+                if (onLongPressDate) {
+                  onLongPressDate(cell.dateKey!);
+                } else {
+                  setSelectedDateStr(cell.dateKey);
+                }
+              }}
+              style={[
+                styles.dayCell,
+                intensityStyle,
+                isSelected && styles.dayCellSelected,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.dayNumText,
+                  cell.amount > q2 && !cell.isFuture ? styles.dayNumTextHigh : undefined,
+                ]}
+              >
+                {cell.day}
+              </Text>
+              {cell.amount > 0 && !cell.isFuture && (
+                <Text style={styles.cellAmountText} numberOfLines={1}>
+                  {hideBalances ? '•' : formatAdaptiveCardCurrency(cell.amount, true, undefined, true).replace('₹', '')}
+                </Text>
+              )}
+            </Pressable>
+          );
+        })}
       </View>
+
+      {/* 3-Slide Cycling Averages Carousel Footer */}
+      <Pressable
+        onPress={() => setCarouselIndex((prev) => (prev + 1) % baseSlides.length)}
+        style={styles.carouselFooter}
+      >
+        <View style={styles.carouselInfoLeft}>
+          <View style={styles.carouselIndicators}>
+            {baseSlides.map((_, idx) => (
+              <View
+                key={`ind-${idx}`}
+                style={[
+                  styles.dotIndicator,
+                  carouselIndex === idx ? styles.dotIndicatorActive : undefined,
+                ]}
+              />
+            ))}
+          </View>
+          <Text style={styles.carouselLabel}>{activeSlide.label}</Text>
+        </View>
+
+        <Text style={[styles.carouselValue, { color: activeSlide.color }]}>
+          {activeSlide.value}
+        </Text>
+      </Pressable>
+
+      {/* Date Spend Drawer when date cell clicked */}
+      {selectedDateStr && (
+        <DateSpendDrawer
+          visible={!!selectedDateStr}
+          onClose={() => setSelectedDateStr(null)}
+          dateStr={selectedDateStr}
+          transactions={[]}
+        />
+      )}
     </View>
   );
 };
+
+const styles = StyleSheet.create({
+  cardContainer: {
+    backgroundColor: '#0f172a',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    padding: 18,
+    marginVertical: 8,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  headerIconWrapper: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardTitle: {
+    color: '#f8fafc',
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  monthSwitcher: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#020617',
+    borderRadius: 12,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    gap: 6,
+  },
+  navArrow: {
+    padding: 2,
+  },
+  monthLabelText: {
+    color: '#cbd5e1',
+    fontSize: 11,
+    fontFamily: 'JetBrainsMono-Bold',
+  },
+  weekdayRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+    paddingHorizontal: 2,
+  },
+  weekdayCell: {
+    width: '13.2%',
+    alignItems: 'center',
+  },
+  weekdayText: {
+    color: '#64748b',
+    fontSize: 10,
+    fontFamily: 'JetBrainsMono-Bold',
+  },
+  gridContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  dayCell: {
+    width: '13.2%',
+    aspectRatio: 1,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 2,
+  },
+  dayCellEmpty: {
+    width: '13.2%',
+    aspectRatio: 1,
+    marginBottom: 6,
+  },
+  dayCellSelected: {
+    borderColor: '#8b5cf6',
+    borderWidth: 2,
+  },
+  dayNumText: {
+    color: '#cbd5e1',
+    fontSize: 10,
+    fontFamily: 'JetBrainsMono-Bold',
+  },
+  dayNumTextHigh: {
+    color: '#ffffff',
+    fontWeight: '700',
+  },
+  cellAmountText: {
+    color: '#34d399',
+    fontSize: 8,
+    fontFamily: 'JetBrainsMono-Bold',
+    marginTop: 1,
+  },
+  carouselFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#020617',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginTop: 10,
+  },
+  carouselInfoLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  carouselIndicators: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  dotIndicator: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: '#334155',
+  },
+  dotIndicatorActive: {
+    backgroundColor: '#8b5cf6',
+    width: 12,
+  },
+  carouselLabel: {
+    color: '#94a3b8',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  carouselValue: {
+    fontSize: 13,
+    fontWeight: '700',
+    fontFamily: 'JetBrainsMono-Bold',
+  },
+});

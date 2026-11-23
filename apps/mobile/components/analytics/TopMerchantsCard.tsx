@@ -1,66 +1,285 @@
 import React from 'react';
-import { View, Text } from 'react-native';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { Store, Wallet, ChevronRight } from '../icons';
+import { IntegerMoney } from '@/domain/models/types';
+import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
 
-interface MerchantRank {
-  rank: number;
+export interface MerchantSpendItem {
   name: string;
-  amountPaise: number;
-  percentage: number;
+  amount: IntegerMoney;
+  transactionCount: number;
 }
 
-const mockMerchants: MerchantRank[] = [
-  { rank: 1, name: 'Apartment Maintenance Society', amountPaise: 450000, percentage: 85 },
-  { rank: 2, name: 'Supermarket Fresh Groceries', amountPaise: 245000, percentage: 65 },
-  { rank: 3, name: 'Blue Tokai Coffee Roasters', amountPaise: 125000, percentage: 40 },
-  { rank: 4, name: 'Uber Trips & Commute', amountPaise: 85000, percentage: 25 },
-  { rank: 5, name: 'Swiggy Gourmet Delivery', amountPaise: 65000, percentage: 15 },
-];
+interface TopMerchantsCardProps {
+  title?: string;
+  isIncome?: boolean;
+  merchants?: MerchantSpendItem[];
+  hideBalances?: boolean;
+  onSelectMerchant?: (name: string) => void;
+}
 
-export const TopMerchantsCard: React.FC = () => {
-  const formatRupees = (paise: number) => {
-    return `₹${(paise / 100).toLocaleString('en-IN')}`;
-  };
+export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
+  title,
+  isIncome = false,
+  merchants = [],
+  hideBalances = false,
+  onSelectMerchant,
+}) => {
+  const displayTitle = title || (isIncome ? 'Top Income Sources' : 'Top Spending Destinations');
+  const HeaderIcon = isIncome ? Wallet : Store;
+
+  if (!merchants || merchants.length === 0) {
+    return (
+      <View style={styles.cardContainer}>
+        <View style={styles.cardHeader}>
+          <View style={styles.headerTitleRow}>
+            <View
+              style={[
+                styles.headerIconWrapper,
+                { backgroundColor: isIncome ? 'rgba(16, 185, 129, 0.15)' : 'rgba(139, 92, 246, 0.15)' },
+              ]}
+            >
+              <HeaderIcon size={16} color={isIncome ? '#34d399' : '#8b5cf6'} />
+            </View>
+            <Text style={styles.cardTitle}>{displayTitle}</Text>
+          </View>
+        </View>
+        <Text style={styles.emptyText}>
+          {isIncome
+            ? 'No income records found for this period.'
+            : 'No expense records found for this period.'}
+        </Text>
+      </View>
+    );
+  }
+
+  const maxAmount = Math.max(...merchants.map((m) => m.amount), 1);
 
   return (
-    <View className="p-4 rounded-3xl bg-slate-900 border border-slate-800 my-2">
-      <Text className="text-white text-base font-bold font-sans mb-3">
-        Top Spending Destinations
-      </Text>
-
-      {/* Top Merchants List with Single Rank Pill Invariant */}
-      <View className="space-y-2.5">
-        {mockMerchants.map((m) => (
+    <View style={styles.cardContainer}>
+      {/* Header */}
+      <View style={styles.cardHeader}>
+        <View style={styles.headerTitleRow}>
           <View
-            key={m.rank}
-            className="p-3 rounded-2xl bg-slate-950/60 border border-slate-800/80 relative overflow-hidden flex-row items-center justify-between"
+            style={[
+              styles.headerIconWrapper,
+              { backgroundColor: isIncome ? 'rgba(16, 185, 129, 0.15)' : 'rgba(139, 92, 246, 0.15)' },
+            ]}
           >
-            {/* Subtle background volume fill scaling with volume */}
-            <View
-              className="absolute left-0 top-0 bottom-0 bg-violet-500/[0.08]"
-              style={{ width: `${m.percentage}%` }}
-            />
+            <HeaderIcon size={16} color={isIncome ? '#34d399' : '#8b5cf6'} />
+          </View>
+          <Text style={styles.cardTitle}>{displayTitle}</Text>
+        </View>
+        <Text style={styles.badgeText}>Top {merchants.length}</Text>
+      </View>
 
-            {/* Single Clean Numeric Rank Pill (1, 2, 3, 4, 5) */}
-            <View className="flex-row items-center space-x-3 flex-1 mr-2">
-              <View className="size-7 rounded-lg bg-slate-800 items-center justify-center border border-slate-700/60">
-                <Text className="text-slate-300 font-mono text-xs font-bold">
-                  {m.rank}
-                </Text>
+      {/* Ranked Merchants / Sources List */}
+      <View style={styles.listContainer}>
+        {merchants.map((m, idx) => {
+          const rank = idx + 1;
+          const fillWidthPct = Math.min(100, Math.max(4, Math.round((m.amount / maxAmount) * 100)));
+
+          return (
+            <Pressable
+              key={m.name + idx}
+              onPress={() => onSelectMerchant?.(m.name)}
+              style={styles.merchantRow}
+            >
+              {/* Proportional Volume Fill Bar */}
+              <View
+                style={[
+                  styles.volumeFillBar,
+                  {
+                    width: `${fillWidthPct}%`,
+                    backgroundColor: isIncome ? 'rgba(16, 185, 129, 0.08)' : 'rgba(139, 92, 246, 0.08)',
+                  },
+                ]}
+              />
+
+              {/* Rank Pill + Merchant Info */}
+              <View style={styles.merchantLeft}>
+                <View
+                  style={[
+                    styles.rankPill,
+                    isIncome
+                      ? rank === 1
+                        ? styles.rankPillIncome1
+                        : styles.rankPillIncomeOther
+                      : rank === 1
+                      ? styles.rankPillExpense1
+                      : styles.rankPillExpenseOther,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.rankText,
+                      { color: isIncome ? '#34d399' : '#a78bfa' },
+                    ]}
+                  >
+                    {rank}
+                  </Text>
+                </View>
+
+                <View style={styles.merchantTextGroup}>
+                  <Text style={styles.merchantName} numberOfLines={1}>
+                    {m.name}
+                  </Text>
+                  <Text style={styles.merchantCount}>
+                    {m.transactionCount} {m.transactionCount === 1 ? 'transaction' : 'transactions'}
+                  </Text>
+                </View>
               </View>
 
-              {/* Full width Merchant Name without ugly truncation */}
-              <Text className="text-slate-100 text-sm font-semibold font-sans flex-1">
-                {m.name}
-              </Text>
-            </View>
-
-            {/* Amount (Font Mono) */}
-            <Text className="text-white text-sm font-bold font-mono">
-              {formatRupees(m.amountPaise)}
-            </Text>
-          </View>
-        ))}
+              {/* Amount + Chevron */}
+              <View style={styles.merchantRight}>
+                <Text
+                  style={[
+                    styles.merchantAmount,
+                    { color: isIncome ? '#34d399' : '#f8fafc' },
+                  ]}
+                >
+                  {isIncome ? '+ ' : ''}
+                  {hideBalances ? '••••••' : formatAdaptiveCardCurrency(m.amount, true, undefined, true)}
+                </Text>
+                <ChevronRight size={14} color="#64748b" />
+              </View>
+            </Pressable>
+          );
+        })}
       </View>
     </View>
   );
 };
+
+const styles = StyleSheet.create({
+  cardContainer: {
+    backgroundColor: '#0f172a',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    padding: 18,
+    marginVertical: 8,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  headerIconWrapper: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardTitle: {
+    color: '#f8fafc',
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  badgeText: {
+    color: '#94a3b8',
+    fontSize: 11,
+    fontFamily: 'JetBrainsMono-Bold',
+    backgroundColor: '#020617',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+  },
+  emptyText: {
+    color: '#64748b',
+    fontSize: 12,
+    textAlign: 'center',
+    marginVertical: 16,
+  },
+  listContainer: {
+    gap: 8,
+  },
+  merchantRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: 'rgba(2, 6, 23, 0.6)',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(30, 41, 59, 0.8)',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  volumeFillBar: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: 16,
+  },
+  merchantLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+    marginRight: 8,
+  },
+  rankPill: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  rankPillExpense1: {
+    backgroundColor: 'rgba(139, 92, 246, 0.2)',
+    borderColor: 'rgba(139, 92, 246, 0.4)',
+  },
+  rankPillExpenseOther: {
+    backgroundColor: 'rgba(30, 41, 59, 0.8)',
+    borderColor: '#334155',
+  },
+  rankPillIncome1: {
+    backgroundColor: 'rgba(16, 185, 129, 0.2)',
+    borderColor: 'rgba(16, 185, 129, 0.4)',
+  },
+  rankPillIncomeOther: {
+    backgroundColor: 'rgba(30, 41, 59, 0.8)',
+    borderColor: '#334155',
+  },
+  rankText: {
+    fontSize: 11,
+    fontFamily: 'JetBrainsMono-Bold',
+  },
+  merchantTextGroup: {
+    flex: 1,
+  },
+  merchantName: {
+    color: '#f8fafc',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  merchantCount: {
+    color: '#64748b',
+    fontSize: 10,
+    marginTop: 1,
+  },
+  merchantRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  merchantAmount: {
+    fontSize: 13,
+    fontWeight: '700',
+    fontFamily: 'JetBrainsMono-Bold',
+  },
+});
