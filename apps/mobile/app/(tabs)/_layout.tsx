@@ -26,14 +26,15 @@ export default function TabsLayout() {
           tabBarStyle: {
             backgroundColor: '#020617', // Slate-950
             borderTopColor: '#1e293b', // Slate-800
-            height: 64,
-            paddingBottom: 10,
-            paddingTop: 8,
+            height: 68,
+            paddingBottom: 8,
+            paddingTop: 6,
           },
           tabBarLabelStyle: {
             fontFamily: 'Inter',
             fontSize: 10,
             fontWeight: '600',
+            marginBottom: 4,
           },
           // @ts-ignore - sceneStyle supported in modern Expo Router Tabs
           sceneStyle: {
@@ -76,6 +77,8 @@ export default function TabsLayout() {
               <View style={styles.floatingButtonContainer}>
                 <Pressable
                   onPress={handleOpenAdd}
+                  accessibilityRole="button"
+                  accessibilityLabel="Add transaction"
                   style={styles.floatingButton}
                   className="active:scale-95 transition-all"
                   hitSlop={8}

@@ -49,7 +49,8 @@ export default function ProfileMainScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-slate-950">
-      {/* Header */}
+      <View style={{ flex: 1, width: '100%', maxWidth: 500, alignSelf: 'center' }}>
+        {/* Header */}
       <View className="p-4 border-b border-slate-800">
         <Text className="text-white text-xl font-bold font-sans">
           Profile & Settings
@@ -249,6 +250,7 @@ export default function ProfileMainScreen() {
           </Text>
         </Pressable>
       </ScrollView>
+      </View>
 
       {/* Drawers & Modals */}
       <ChangeMpinDrawer

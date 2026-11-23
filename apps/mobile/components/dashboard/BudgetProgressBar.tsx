@@ -1,72 +1,157 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
+import { TrendingUp } from '../icons';
+import { FinanceSummary, Transaction } from '@/domain/models/types';
+import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
 
 interface BudgetProgressBarProps {
-  spentPaise?: number; // Integer paise spent this month
-  limitPaise?: number; // Integer paise monthly budget limit
+  summary?: FinanceSummary | { monthlySpent: number; monthlyIncome: number; monthlyBudgetLimit?: number } | null;
+  transactions?: Transaction[];
+  hideBalances: boolean;
+  spentPaise?: number;
+  limitPaise?: number;
 }
 
 export const BudgetProgressBar: React.FC<BudgetProgressBarProps> = ({
-  spentPaise = 3245000, // ₹32,450
-  limitPaise = 5000000, // ₹50,000
+  summary,
+  transactions = [],
+  hideBalances,
+  spentPaise,
+  limitPaise,
 }) => {
-  const ratio = limitPaise > 0 ? Math.min(spentPaise / limitPaise, 1) : 0;
-  const percentage = Math.round(ratio * 100);
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth();
+  const currentDay = Math.max(1, now.getDate());
+  const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
 
-  // Dynamic alert colors
-  let colorClass = 'bg-emerald-500';
-  let badgeBg = 'bg-emerald-500/10';
-  let badgeText = 'text-emerald-400';
-  let badgeBorder = 'border-emerald-500/20';
+  // Days elapsed percentage
+  const monthProgressPercent = Math.min(100, Math.round((currentDay / daysInMonth) * 100));
 
-  if (percentage >= 90) {
-    colorClass = 'bg-rose-500';
-    badgeBg = 'bg-rose-500/10';
-    badgeText = 'text-rose-400';
-    badgeBorder = 'border-rose-500/20';
-  } else if (percentage >= 70) {
-    colorClass = 'bg-amber-500';
-    badgeBg = 'bg-amber-500/10';
-    badgeText = 'text-amber-400';
-    badgeBorder = 'border-amber-500/20';
-  }
+  // Current month spent calculation
+  const monthlySpent =
+    spentPaise !== undefined
+      ? spentPaise
+      : summary?.monthlySpent ||
+        (() => {
+          let sum = 0;
+          for (const t of transactions) {
+            if (t.type !== 'EXPENSE') continue;
+            const d = new Date(t.date);
+            if (d.getFullYear() === currentYear && d.getMonth() === currentMonth) {
+              sum += t.amount;
+            }
+          }
+          return sum;
+        })();
 
-  const formatRupees = (paise: number) => {
-    return `₹${(paise / 100).toLocaleString('en-IN')}`;
-  };
+  const monthlyIncome = limitPaise !== undefined ? limitPaise : summary?.monthlyIncome || 0;
+  // Dynamic benchmark target (income or baseline 1L rupees in paise)
+  const benchmarkTarget = monthlyIncome > 0 ? monthlyIncome : 10000000;
+  const spentPercent = Math.min(100, Math.round((monthlySpent / benchmarkTarget) * 100));
+
+  // Daily pace calculation (ceiled to whole rupees without decimal points per design system rules)
+  const dailyPaceRupees = Math.ceil(monthlySpent / (100 * currentDay));
+  const dailyPacePaise = dailyPaceRupees * 100;
+  const isPacingHealthy = spentPercent <= monthProgressPercent;
+
+  const formattedPace = hideBalances
+    ? '••••/d'
+    : `${formatAdaptiveCardCurrency(dailyPacePaise, true, undefined, true)}/d`;
+
+  const formattedSpent = hideBalances
+    ? '••••••'
+    : formatAdaptiveCardCurrency(monthlySpent, true, undefined, true);
 
   return (
     <View style={styles.card}>
-      {/* Header */}
-      <View className="flex-row items-center justify-between mb-2">
-        <Text className="text-slate-200 text-sm font-semibold font-sans">
-          Monthly Budget Limit
-        </Text>
+      {/* Header with Title & Compact Status Badge */}
+      <View style={styles.headerRow}>
+        <View style={styles.titleWithIcon}>
+          <View style={styles.iconCircle}>
+            <TrendingUp size={16} color="#c084fc" />
+          </View>
+          <View style={styles.titleCol}>
+            <Text style={styles.titleText}>Spending Pace</Text>
+            <Text style={styles.subtitleText}>Month progress vs burn rate</Text>
+          </View>
+        </View>
+
         <View
-          className={`px-2.5 py-0.5 rounded-full ${badgeBg} border ${badgeBorder}`}
+          style={[
+            styles.badge,
+            isPacingHealthy ? styles.healthyBadge : styles.highBadge,
+          ]}
         >
-          <Text className={`text-xs font-mono font-bold ${badgeText}`}>
-            {percentage}% Spent
+          <Text
+            style={[
+              styles.badgeText,
+              isPacingHealthy ? styles.healthyBadgeText : styles.highBadgeText,
+            ]}
+          >
+            {isPacingHealthy ? 'On Track' : 'Pacing High'}
           </Text>
         </View>
       </View>
 
-      {/* Figures (Font Mono) */}
-      <View className="flex-row items-center justify-between mb-2.5">
-        <Text className="text-slate-400 text-xs font-mono">
-          Spent: <Text className="text-slate-200 font-bold">{formatRupees(spentPaise)}</Text>
-        </Text>
-        <Text className="text-slate-400 text-xs font-mono">
-          Budget: <Text className="text-slate-200 font-bold">{formatRupees(limitPaise)}</Text>
-        </Text>
+      {/* Key Velocity Metrics Grid */}
+      <View style={styles.metricsGrid}>
+        <View style={styles.metricBox}>
+          <Text style={styles.metricLabel}>Daily Pace</Text>
+          <Text style={styles.metricValue} numberOfLines={1}>
+            {formattedPace}
+          </Text>
+        </View>
+        <View style={styles.metricBox}>
+          <Text style={styles.metricLabel}>Month Outflow</Text>
+          <Text style={styles.metricValue} numberOfLines={1}>
+            {formattedSpent}
+          </Text>
+        </View>
       </View>
 
-      {/* Progress Track */}
-      <View className="h-2.5 w-full rounded-full bg-slate-800 overflow-hidden">
-        <View
-          className={`h-full rounded-full ${colorClass}`}
-          style={{ width: `${percentage}%` }}
-        />
+      {/* Dual Progress Bars */}
+      <View style={styles.progressBarsContainer}>
+        {/* Row 1: Month Elapsed Progress Bar */}
+        <View style={styles.progressBarRow}>
+          <View style={styles.progressInfoRow}>
+            <Text style={styles.progressLabel}>
+              Day {currentDay} of {daysInMonth}
+            </Text>
+            <Text style={styles.progressValue}>
+              {monthProgressPercent}% elapsed
+            </Text>
+          </View>
+          <View style={styles.progressTrack}>
+            <View
+              style={[
+                styles.progressFill,
+                { width: `${monthProgressPercent}%`, backgroundColor: '#7c3aed' },
+              ]}
+            />
+          </View>
+        </View>
+
+        {/* Row 2: Cash Burn Progress Bar */}
+        <View style={styles.progressBarRow}>
+          <View style={styles.progressInfoRow}>
+            <Text style={styles.progressLabel}>Cash Burn</Text>
+            <Text style={styles.progressValue}>
+              {spentPercent}% benchmark
+            </Text>
+          </View>
+          <View style={styles.progressTrack}>
+            <View
+              style={[
+                styles.progressFill,
+                {
+                  width: `${Math.max(4, spentPercent)}%`,
+                  backgroundColor: isPacingHealthy ? '#10b981' : '#f59e0b',
+                },
+              ]}
+            />
+          </View>
+        </View>
       </View>
     </View>
   );
@@ -75,11 +160,139 @@ export const BudgetProgressBar: React.FC<BudgetProgressBarProps> = ({
 const styles = StyleSheet.create({
   card: {
     marginHorizontal: 16,
-    marginVertical: 8,
-    padding: 16,
-    borderRadius: 20,
-    backgroundColor: '#0f172a', // Slate-900
+    marginVertical: 10,
+    padding: 18,
+    borderRadius: 24,
+    backgroundColor: '#0f172a',
     borderWidth: 1,
-    borderColor: '#1e293b', // Slate-800
+    borderColor: '#1e293b',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  titleWithIcon: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+    marginRight: 8,
+  },
+  iconCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(139, 92, 246, 0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  titleCol: {
+    justifyContent: 'center',
+  },
+  titleText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#f8fafc',
+    letterSpacing: -0.3,
+  },
+  subtitleText: {
+    fontSize: 11,
+    color: '#94a3b8',
+    marginTop: 1,
+  },
+  badge: {
+    paddingHorizontal: 9,
+    paddingVertical: 3.5,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  healthyBadge: {
+    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+    borderColor: 'rgba(16, 185, 129, 0.3)',
+  },
+  highBadge: {
+    backgroundColor: 'rgba(245, 158, 11, 0.1)',
+    borderColor: 'rgba(245, 158, 11, 0.3)',
+  },
+  badgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    fontFamily: 'JetBrainsMono-Bold',
+  },
+  healthyBadgeText: {
+    color: '#34d399',
+  },
+  highBadgeText: {
+    color: '#fbbf24',
+  },
+  metricsGrid: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(30, 41, 59, 0.7)',
+  },
+  metricBox: {
+    flex: 1,
+    padding: 10,
+    borderRadius: 12,
+    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    borderWidth: 1,
+    borderColor: 'rgba(30, 41, 59, 0.7)',
+  },
+  metricLabel: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#94a3b8',
+  },
+  metricValue: {
+    fontSize: 13,
+    fontWeight: '700',
+    fontFamily: 'JetBrainsMono-Bold',
+    color: '#f8fafc',
+    marginTop: 2,
+  },
+  progressBarsContainer: {
+    marginTop: 14,
+    gap: 12,
+  },
+  progressBarRow: {
+    gap: 6,
+  },
+  progressInfoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  progressLabel: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#94a3b8',
+  },
+  progressValue: {
+    fontSize: 11,
+    fontWeight: '700',
+    fontFamily: 'JetBrainsMono-Bold',
+    color: '#f8fafc',
+  },
+  progressTrack: {
+    height: 8,
+    width: '100%',
+    borderRadius: 4,
+    backgroundColor: '#1e293b',
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 4,
   },
 });

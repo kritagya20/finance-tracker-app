@@ -118,9 +118,10 @@ export default function AnalyticsScreen() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#020617' }} className="flex-1 bg-slate-950">
-      {/* Header Bar */}
-      <View className="px-4 py-3 border-b border-slate-800 flex-row items-center justify-between">
+    <SafeAreaView style={{ flex: 1, backgroundColor: '#020617' }}>
+      <View style={{ flex: 1, width: '100%', maxWidth: 500, alignSelf: 'center', backgroundColor: '#020617' }}>
+        {/* Header Bar */}
+        <View className="px-4 py-3 border-b border-slate-800 flex-row items-center justify-between">
         <View>
           <Text className="text-white text-xl font-bold font-sans">
             Analytics & Insights
@@ -146,6 +147,8 @@ export default function AnalyticsScreen() {
               <Pressable
                 key={tab.id}
                 onPress={() => setActiveDomainTab(tab.id as any)}
+                accessibilityRole="button"
+                accessibilityLabel={tab.label}
                 className={`flex-1 py-2.5 rounded-xl items-center active:scale-95 ${
                   isSelected ? 'bg-violet-600 shadow-sm' : ''
                 }`}
@@ -264,6 +267,7 @@ export default function AnalyticsScreen() {
           </>
         )}
       </ScrollView>
+      </View>
 
       {/* Drill-down Drawers */}
       <CategoryBreakdownDrawer

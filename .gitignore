@@ -38,3 +38,6 @@ agent/
 # Expo cache & runtime
 .expo/
 apps/mobile/.expo/
+
+# Test artifacts
+artifacts/

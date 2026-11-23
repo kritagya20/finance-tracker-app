@@ -1,69 +1,108 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Bell, ShieldCheck } from '../icons';
+import * as Haptics from 'expo-haptics';
+import { Eye, EyeOff, Bell } from '../icons';
 
 interface TopHeaderProps {
   userName?: string;
+  hideBalances: boolean;
+  onToggleHideBalances: () => void;
+  onProfileClick?: () => void;
+  onNotificationsClick?: () => void;
   unreadCount?: number;
 }
 
 export const TopHeader: React.FC<TopHeaderProps> = ({
   userName = 'Alex',
+  hideBalances,
+  onToggleHideBalances,
+  onProfileClick,
+  onNotificationsClick,
   unreadCount = 2,
 }) => {
   const router = useRouter();
 
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Good morning';
-    if (hour < 17) return 'Good afternoon';
-    return 'Good evening';
+  const formattedUserName = userName
+    ? userName.replace(/\b\w/g, (char) => char.toUpperCase())
+    : 'User';
+
+  const initial = formattedUserName.charAt(0).toUpperCase();
+
+  const handleProfilePress = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    if (onProfileClick) {
+      onProfileClick();
+    } else {
+      router.push('/(tabs)/profile');
+    }
   };
 
-  const initial = userName ? userName.charAt(0).toUpperCase() : 'A';
+  const handleNotificationsPress = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    if (onNotificationsClick) {
+      onNotificationsClick();
+    } else {
+      router.push('/(tabs)/profile/security');
+    }
+  };
+
+  const handleToggleHide = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    onToggleHideBalances();
+  };
 
   return (
-    <View style={styles.container}>
-      {/* Left: Avatar + Greeting */}
-      <View style={styles.leftSection}>
-        <Pressable
-          onPress={() => router.push('/(tabs)/profile' as any)}
-          className="size-10 rounded-full bg-violet-600/20 border border-violet-500/30 items-center justify-center active:scale-95"
-          hitSlop={6}
-        >
-          <Text className="text-violet-400 font-mono font-bold text-base">
-            {initial}
-          </Text>
-        </Pressable>
-        <View>
-          <Text className="text-slate-400 text-xs font-sans">
-            {getGreeting()}
-          </Text>
-          <Text className="text-slate-100 text-base font-bold font-sans">
-            {userName}
+    <View style={styles.header}>
+      {/* Left: Avatar + "Namaste," + Name */}
+      <Pressable
+        onPress={handleProfilePress}
+        style={styles.profileBtn}
+        className="active:opacity-80"
+        hitSlop={6}
+      >
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>{initial}</Text>
+        </View>
+        <View style={styles.greetingCol}>
+          <Text style={styles.greetingText}>Namaste,</Text>
+          <Text style={styles.userNameText} numberOfLines={1}>
+            {formattedUserName}
           </Text>
         </View>
-      </View>
+      </Pressable>
 
-      {/* Right: Actions (Vault + Notification) */}
-      <View style={styles.rightSection}>
+      {/* Right: Eye Toggle + Notifications */}
+      <View style={styles.actionsRow}>
         <Pressable
-          onPress={() => router.push('/(tabs)/profile/backup' as any)}
-          className="size-10 rounded-full bg-slate-900 border border-slate-800 items-center justify-center active:scale-95"
-          hitSlop={6}
+          onPress={handleToggleHide}
+          accessibilityRole="button"
+          accessibilityLabel={hideBalances ? 'Show balances' : 'Hide balances'}
+          style={styles.iconBtn}
+          className="active:scale-95"
+          hitSlop={8}
         >
-          <ShieldCheck size={18} color="#94a3b8" />
+          {hideBalances ? (
+            <EyeOff size={19} color="#94a3b8" />
+          ) : (
+            <Eye size={19} color="#cbd5e1" />
+          )}
         </Pressable>
 
         <Pressable
-          onPress={() => router.push('/(tabs)/profile/security' as any)}
-          className="size-10 rounded-full bg-slate-900 border border-slate-800 items-center justify-center relative active:scale-95"
-          hitSlop={6}
+          onPress={handleNotificationsPress}
+          style={styles.iconBtn}
+          className="active:scale-95"
+          hitSlop={8}
+          accessibilityLabel="Notifications"
         >
-          <Bell size={18} color="#94a3b8" />
+          <Bell size={19} color="#cbd5e1" />
           {unreadCount > 0 && (
-            <View className="absolute top-2 right-2 size-2 rounded-full bg-violet-500 ring-2 ring-slate-950" />
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </Text>
+            </View>
           )}
         </Pressable>
       </View>
@@ -72,23 +111,95 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 };
 
 const styles = StyleSheet.create({
-  container: {
+  header: {
+    height: 56,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 14,
     backgroundColor: '#020617',
   },
-  leftSection: {
+  profileBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
+    flex: 1,
+    marginRight: 12,
   },
-  rightSection: {
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#7c3aed',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#7c3aed',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  avatarText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '700',
+    fontFamily: 'JetBrainsMono-Bold',
+  },
+  greetingCol: {
+    justifyContent: 'center',
+  },
+  greetingText: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#94a3b8',
+    lineHeight: 14,
+  },
+  userNameText: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#f8fafc',
+    letterSpacing: -0.4,
+    lineHeight: 26,
+  },
+  actionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  iconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#0f172a',
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.15,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  badge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#f43f5e',
+    paddingHorizontal: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#020617',
+  },
+  badgeText: {
+    color: '#ffffff',
+    fontSize: 9,
+    fontWeight: '800',
+    fontFamily: 'JetBrainsMono-Bold',
   },
 });

@@ -1,116 +1,250 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, Pressable } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
-import * as Haptics from 'expo-haptics';
-import { SkiaGlassCard } from '@/components/ui/SkiaGlassCard';
-import { Eye, EyeOff, TrendingUp, TrendingDown } from '@/components/icons';
+import React from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import { ArrowDownLeft, ArrowUpRight } from '../icons';
+import { FinanceSummary } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
 
 interface BalanceCardProps {
-  totalBalancePaise?: number; // Integer paise
+  summary?: FinanceSummary | { totalBalance: number; monthlyIncome: number; monthlySpent: number } | null;
+  totalBalancePaise?: number;
   monthlyIncomePaise?: number;
   monthlyExpensesPaise?: number;
+  hideBalances: boolean;
 }
 
 export const BalanceCard: React.FC<BalanceCardProps> = ({
-  totalBalancePaise = 14285000, // ₹1,42,850.00
-  monthlyIncomePaise = 8500000, // ₹85,000.00
-  monthlyExpensesPaise = 3245000, // ₹32,450.00
+  summary,
+  totalBalancePaise,
+  monthlyIncomePaise,
+  monthlyExpensesPaise,
+  hideBalances,
 }) => {
-  const [isHidden, setIsHidden] = useState(false);
+  const total = totalBalancePaise !== undefined ? totalBalancePaise : (summary?.totalBalance ?? 14285000);
+  const income = monthlyIncomePaise !== undefined ? monthlyIncomePaise : (summary?.monthlyIncome ?? 8500000);
+  const spent = monthlyExpensesPaise !== undefined ? monthlyExpensesPaise : (summary?.monthlySpent ?? 3215000);
 
-  useEffect(() => {
-    async function loadPreference() {
-      try {
-        const val = await SecureStore.getItemAsync('@hide_balance');
-        if (val !== null) {
-          setIsHidden(val === 'true');
-        }
-      } catch {
-        // fallback
-      }
-    }
-    loadPreference();
-  }, []);
-
-  const toggleHide = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    const next = !isHidden;
-    setIsHidden(next);
-    try {
-      await SecureStore.setItemAsync('@hide_balance', String(next));
-    } catch {
-      // fallback
-    }
-  };
-
-  const totalFormatted = formatAdaptiveCardCurrency(totalBalancePaise, false);
-  const incomeFormatted = formatAdaptiveCardCurrency(monthlyIncomePaise, true);
-  const expensesFormatted = formatAdaptiveCardCurrency(monthlyExpensesPaise, true);
+  const totalFormatted = formatAdaptiveCardCurrency(total, false);
+  const incomeFormatted = formatAdaptiveCardCurrency(income, true);
+  const spentFormatted = formatAdaptiveCardCurrency(spent, true);
 
   return (
-    <View className="mx-4 my-2">
-      <SkiaGlassCard borderRadius={32} borderWidth={1.5} glowColor="#8b5cf6">
-        <View className="p-6">
-          {/* Header Row: Label + Eye Visibility Toggle */}
-          <View className="flex-row items-center justify-between mb-2">
-            <Text className="text-slate-400 text-[11px] font-sans font-semibold uppercase tracking-[0.14em]">
-              TOTAL BALANCE
-            </Text>
-            <Pressable
-              onPress={toggleHide}
-              className="p-2 rounded-full bg-slate-800/60 border border-slate-700/50 active:scale-90 transition-all"
-              hitSlop={8}
+    <View style={styles.outerContainer}>
+      {/* Outer gradient-like border shell */}
+      <View style={styles.borderShell}>
+        {/* Inner Glass Card Container */}
+        <View style={styles.cardInner}>
+          {/* Ambient Glows */}
+          <View style={styles.violetGlow} />
+          <View style={styles.emeraldGlow} />
+
+          {/* Top Hairline Specular Reflection */}
+          <View style={styles.specularHairline} />
+
+          {/* Header Label */}
+          <Text style={styles.headerLabel}>TOTAL BALANCE</Text>
+
+          {/* Hero Balance Amount */}
+          <View style={styles.heroRow}>
+            <Text
+              style={[
+                styles.heroAmount,
+                totalFormatted.length > 14 && styles.heroAmountSmaller,
+              ]}
+              numberOfLines={1}
             >
-              {isHidden ? (
-                <EyeOff size={16} color="#34d399" />
-              ) : (
-                <Eye size={16} color="#94a3b8" />
-              )}
-            </Pressable>
-          </View>
-
-          {/* Hero Balance Amount (Strict Tabular Font Mono) */}
-          <View className="mt-1 mb-6">
-            <Text className="text-white text-3xl sm:text-4xl font-bold font-mono tracking-tight">
-              {isHidden ? '••••••••' : totalFormatted}
+              {hideBalances ? '₹ ••••••' : totalFormatted}
             </Text>
           </View>
 
-          {/* Income vs Expenses Inflow/Outflow Split Pills */}
-          <View className="flex-row items-center justify-between pt-4 border-t border-slate-800/80">
-            {/* Monthly Income Pill */}
-            <View className="flex-row items-center gap-2.5">
-              <View className="size-8 rounded-full bg-emerald-500/15 border border-emerald-500/25 items-center justify-center">
-                <TrendingUp size={15} color="#34d399" />
+          {/* Dual Cash Flow Cards */}
+          <View style={styles.cashFlowGrid}>
+            {/* 1. Income Card */}
+            <View style={styles.incomeCard}>
+              <View style={styles.subCardHeader}>
+                <Text style={styles.incomeLabel}>Income</Text>
+                <View style={styles.incomeIconBadge}>
+                  <ArrowDownLeft size={15} color="#34d399" />
+                </View>
               </View>
-              <View>
-                <Text className="text-slate-400 text-[11px] font-sans">
-                  Monthly Income
-                </Text>
-                <Text className="text-emerald-400 text-sm font-semibold font-mono tracking-tight">
-                  {isHidden ? '••••••' : incomeFormatted}
-                </Text>
-              </View>
+              <Text
+                style={[
+                  styles.incomeAmount,
+                  incomeFormatted.length > 11 && styles.subCardAmountSmaller,
+                ]}
+                numberOfLines={1}
+              >
+                {hideBalances ? '••••••' : incomeFormatted}
+              </Text>
             </View>
 
-            {/* Monthly Outflow Pill */}
-            <View className="flex-row items-center gap-2.5">
-              <View className="size-8 rounded-full bg-rose-500/15 border border-rose-500/25 items-center justify-center">
-                <TrendingDown size={15} color="#fb7185" />
+            {/* 2. Spent Card */}
+            <View style={styles.spentCard}>
+              <View style={styles.subCardHeader}>
+                <Text style={styles.spentLabel}>Spent</Text>
+                <View style={styles.spentIconBadge}>
+                  <ArrowUpRight size={15} color="#fb7185" />
+                </View>
               </View>
-              <View>
-                <Text className="text-slate-400 text-[11px] font-sans">
-                  Monthly Outflow
-                </Text>
-                <Text className="text-rose-400 text-sm font-semibold font-mono tracking-tight">
-                  {isHidden ? '••••••' : expensesFormatted}
-                </Text>
-              </View>
+              <Text
+                style={[
+                  styles.spentAmount,
+                  spentFormatted.length > 11 && styles.subCardAmountSmaller,
+                ]}
+                numberOfLines={1}
+              >
+                {hideBalances ? '••••••' : spentFormatted}
+              </Text>
             </View>
           </View>
         </View>
-      </SkiaGlassCard>
+      </View>
     </View>
   );
 };
+
+const styles = StyleSheet.create({
+  outerContainer: {
+    marginHorizontal: 16,
+    marginVertical: 10,
+  },
+  borderShell: {
+    padding: 1.5,
+    borderRadius: 32,
+    backgroundColor: 'rgba(139, 92, 246, 0.45)',
+    shadowColor: '#4c1d95',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  cardInner: {
+    borderRadius: 30.5,
+    backgroundColor: '#11121d',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    padding: 22,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  violetGlow: {
+    position: 'absolute',
+    top: -40,
+    left: -40,
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: 'rgba(124, 58, 237, 0.16)',
+  },
+  emeraldGlow: {
+    position: 'absolute',
+    bottom: -40,
+    right: -40,
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+  },
+  specularHairline: {
+    position: 'absolute',
+    top: 0,
+    left: 28,
+    right: 28,
+    height: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+  },
+  headerLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#94a3b8',
+    textTransform: 'uppercase',
+    letterSpacing: 1.4,
+    marginBottom: 6,
+  },
+  heroRow: {
+    marginBottom: 20,
+    marginTop: 2,
+  },
+  heroAmount: {
+    fontSize: 34,
+    fontWeight: '800',
+    fontFamily: 'JetBrainsMono-Bold',
+    color: '#ffffff',
+    letterSpacing: -0.8,
+  },
+  heroAmountSmaller: {
+    fontSize: 28,
+  },
+  cashFlowGrid: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  incomeCard: {
+    flex: 1,
+    borderRadius: 20,
+    backgroundColor: 'rgba(18, 40, 32, 0.92)',
+    borderWidth: 1,
+    borderColor: 'rgba(26, 67, 54, 0.85)',
+    padding: 13,
+    justifyContent: 'space-between',
+    minHeight: 88,
+  },
+  spentCard: {
+    flex: 1,
+    borderRadius: 20,
+    backgroundColor: 'rgba(40, 21, 30, 0.92)',
+    borderWidth: 1,
+    borderColor: 'rgba(69, 31, 46, 0.85)',
+    padding: 13,
+    justifyContent: 'space-between',
+    minHeight: 88,
+  },
+  subCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  incomeLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#34d399',
+  },
+  spentLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#fca5a5',
+  },
+  incomeIconBadge: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#1b4337',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  spentIconBadge: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#3f1c29',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  incomeAmount: {
+    fontSize: 17,
+    fontWeight: '800',
+    fontFamily: 'JetBrainsMono-Bold',
+    color: '#34d399',
+    letterSpacing: -0.4,
+  },
+  spentAmount: {
+    fontSize: 17,
+    fontWeight: '800',
+    fontFamily: 'JetBrainsMono-Bold',
+    color: '#fca5a5',
+    letterSpacing: -0.4,
+  },
+  subCardAmountSmaller: {
+    fontSize: 14,
+  },
+});

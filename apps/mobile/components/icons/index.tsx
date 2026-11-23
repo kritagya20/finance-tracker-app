@@ -482,3 +482,70 @@ export const Sparkles = createIcon('Sparkles', () => (
   </>
 ));
 
+export const Receipt = createIcon('Receipt', () => (
+  <>
+    <Path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
+    <Path d="M16 8H8" />
+    <Path d="M16 12H8" />
+    <Path d="M13 16H8" />
+  </>
+));
+
+export const Car = createIcon('Car', () => (
+  <>
+    <Path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H7c-.7 0-1.3.3-1.8.7C4.3 8.6 3 10 3 10s-2.7.6-3.5 1.1C.7 11.3 0 12.1 0 13v3c0 .6.4 1 1 1h2" />
+    <Circle cx="7" cy="17" r="2" />
+    <Circle cx="17" cy="17" r="2" />
+    <Path d="M5 17h2" />
+    <Path d="M15 17h2" />
+  </>
+));
+
+export const Box = createIcon('Box', () => (
+  <>
+    <Path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+    <Path d="m3.3 7 8.7 5 8.7-5" />
+    <Path d="M12 22V12" />
+  </>
+));
+
+export const Film = createIcon('Film', () => (
+  <>
+    <Rect width="18" height="18" x="3" y="3" rx="2" />
+    <Path d="M7 3v18" />
+    <Path d="M17 3v18" />
+    <Path d="M3 7.5h4" />
+    <Path d="M3 12h18" />
+    <Path d="M3 16.5h4" />
+    <Path d="M17 7.5h4" />
+    <Path d="M17 16.5h4" />
+  </>
+));
+
+export const Briefcase = createIcon('Briefcase', () => (
+  <>
+    <Path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+    <Rect width="20" height="14" x="2" y="6" rx="2" />
+  </>
+));
+
+export const DollarSign = createIcon('DollarSign', () => (
+  <>
+    <Line x1="12" x2="12" y1="2" y2="22" />
+    <Path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+  </>
+));
+
+export const CircleDollarSign = createIcon('CircleDollarSign', () => (
+  <>
+    <Circle cx="12" cy="12" r="10" />
+    <Path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8" />
+    <Path d="M12 6v12" />
+  </>
+));
+
+export const UtensilsCrossed = Utensils;
+export const ShoppingCart = Box;
+export const Fuel = Car;
+
+

@@ -1,321 +1,708 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
+  TextInput,
   SafeAreaView,
   SectionList,
   Pressable,
+  ScrollView,
+  Platform,
+  StyleSheet,
+  Alert,
 } from 'react-native';
-import { Plus } from '../../components/icons';
-import { SearchInput } from '../../components/activity/SearchInput';
-import { SortBar, FilterType, SortOrder } from '../../components/activity/SortBar';
-import { SwipeableTransactionItem } from '../../components/activity/SwipeableTransactionItem';
-import { TransactionDetailDrawer } from '../../components/activity/TransactionDetailDrawer';
-import { AddTransactionDrawer } from '../../components/activity/AddTransactionDrawer';
-import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
-import { Transaction } from '@/domain/models/types';
-import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository';
+import * as Haptics from 'expo-haptics';
+import * as FileSystem from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import {
-  formatDateDDMMYYYY,
-  formatContextualDateDDMMYYYY,
-} from '@/domain/engine/dateUtils';
+  Search,
+  Download,
+  ArrowRight,
+  ArrowLeft,
+  Receipt,
+} from '../../components/icons';
+import { Transaction, Category, Account, DatePreset } from '@/domain/models/types';
+import { formatCurrency } from '@/domain/engine/moneyUtils';
+import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
+import { TransactionItem } from '../../components/common/TransactionItem';
+import { Dropdown } from '../../components/ui/Dropdown';
+import { TransactionDetailDrawer } from '../../components/activity/TransactionDetailDrawer';
+import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
+import { AddTransactionDrawer } from '../../components/activity/AddTransactionDrawer';
+import { ConfirmDeleteModal } from '../../components/common/ConfirmDeleteModal';
+import { EmptyState } from '../../components/common/EmptyState';
+import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository';
 
-const INITIAL_TRANSACTIONS: Transaction[] = [
-  {
-    id: 'tx-101',
-    accountId: 'HDFC Savings',
-    categoryId: 'Groceries',
-    type: 'EXPENSE',
-    amount: 245000, // ₹2,450.00
-    currency: 'INR',
-    merchantName: 'Supermarket Fresh',
-    date: '2026-09-27T10:30:00.000Z',
-    source: 'MANUAL',
-    notes: 'Weekly household groceries and supplies',
-    createdAt: Date.now() - 3600000,
-    updatedAt: Date.now() - 3600000,
-  },
-  {
-    id: 'tx-102',
-    accountId: 'UPI Pay',
-    categoryId: 'Dining Out',
-    type: 'EXPENSE',
-    amount: 65000, // ₹650.00
-    currency: 'INR',
-    merchantName: 'Blue Tokai Coffee',
-    date: '2026-09-27T08:15:00.000Z',
-    source: 'MANUAL',
-    notes: 'Morning coffee & croissant',
-    createdAt: Date.now() - 7200000,
-    updatedAt: Date.now() - 7200000,
-  },
-  {
-    id: 'tx-103',
-    accountId: 'ICICI Salary',
-    categoryId: 'Salary',
-    type: 'INCOME',
-    amount: 8500000, // ₹85,000.00
-    currency: 'INR',
-    merchantName: 'TechCorp Salary Direct Deposit',
-    date: '2026-09-25T09:00:00.000Z',
-    source: 'AUTO_SMS',
-    notes: 'September 2026 Salary',
-    createdAt: Date.now() - 172800000,
-    updatedAt: Date.now() - 172800000,
-  },
-  {
-    id: 'tx-104',
-    accountId: 'HDFC Savings',
-    categoryId: 'Housing',
-    type: 'EXPENSE',
-    amount: 450000, // ₹4,500.00
-    currency: 'INR',
-    merchantName: 'Society Maintenance Fee',
-    date: '2026-09-22T14:20:00.000Z',
-    source: 'MANUAL',
-    createdAt: Date.now() - 432000000,
-    updatedAt: Date.now() - 432000000,
-  },
-  {
-    id: 'tx-105',
-    accountId: 'Razorpay',
-    categoryId: 'Freelance',
-    type: 'INCOME',
-    amount: 1500000, // ₹15,000.00
-    currency: 'INR',
-    merchantName: 'Acme Corp Consulting',
-    date: '2026-09-20T16:45:00.000Z',
-    source: 'MANUAL',
-    notes: 'UI Design Milestone 1',
-    createdAt: Date.now() - 604800000,
-    updatedAt: Date.now() - 604800000,
-  },
-];
+type TypeFilter = 'ALL' | 'EXPENSE' | 'INCOME' | 'TRANSFER';
+type DateFilter = DatePreset;
+type SourceFilter = 'ALL' | 'AUTO_SMS' | 'MANUAL';
 
 export default function ActivityScreen() {
-  const [transactions, setTransactions] = useState<Transaction[]>(INITIAL_TRANSACTIONS);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [activeType, setActiveType] = useState<FilterType>('ALL');
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [hideBalances] = useState(false);
 
-  // Modal states
-  const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
-  const [isDetailOpen, setIsDetailOpen] = useState(false);
+  // Modals & Drawers
+  const [inspectingTransaction, setInspectingTransaction] = useState<Transaction | null>(null);
+  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+  const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
-  const [isEditOpen, setIsEditOpen] = useState(false);
-  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
 
-  const repo = React.useMemo(() => new SqliteFinanceRepository(), []);
+  // Filters
+  const [searchQuery, setSearchQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
+  const [dateFilter, setDateFilter] = useState<DateFilter>('LAST_7_DAYS');
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
 
-  const loadTransactions = React.useCallback(async () => {
+  // Active Dropdown state
+  const [activeDropdown, setActiveDropdown] = useState<'type' | 'date' | 'source' | 'category' | null>(null);
+
+  const repo = useMemo(() => new SqliteFinanceRepository(), []);
+
+  const loadData = useCallback(async () => {
     try {
-      const data = await repo.getTransactions();
-      if (data && data.length > 0) {
-        setTransactions(data);
-      }
+      const [txs, cats, accs] = await Promise.all([
+        repo.getTransactions(),
+        repo.getCategories(),
+        repo.getAccounts(),
+      ]);
+      if (txs) setTransactions(txs);
+      if (cats) setCategories(cats);
+      if (accs) setAccounts(accs);
     } catch {
       // fallback
     }
   }, [repo]);
 
-  React.useEffect(() => {
-    loadTransactions();
-  }, [loadTransactions]);
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
-  // Filtered & Sorted Transactions
-  const filteredTransactions = useMemo(() => {
+  const hasActiveFilters =
+    searchQuery.trim() !== '' ||
+    typeFilter !== 'ALL' ||
+    dateFilter !== 'LAST_7_DAYS' ||
+    sourceFilter !== 'ALL' ||
+    categoryFilter !== 'ALL';
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setTypeFilter('ALL');
+    setDateFilter('LAST_7_DAYS');
+    setSourceFilter('ALL');
+    setCategoryFilter('ALL');
+  };
+
+  // Filtered transactions
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const now = new Date();
+
     return transactions.filter((tx) => {
-      // Type filter
-      if (activeType !== 'ALL' && tx.type !== activeType) return false;
-
-      // Category filter
-      if (selectedCategory !== 'All' && tx.categoryId.toLowerCase() !== selectedCategory.toLowerCase()) {
-        return false;
+      // Search
+      if (q) {
+        const matchMerchant = tx.merchantName.toLowerCase().includes(q);
+        const matchNotes = tx.notes ? tx.notes.toLowerCase().includes(q) : false;
+        if (!matchMerchant && !matchNotes) return false;
       }
 
-      // Search query filter
-      if (searchQuery.trim().length > 0) {
-        const q = searchQuery.toLowerCase().trim();
-        const matchMerchant = tx.merchantName.toLowerCase().includes(q);
-        const matchCategory = tx.categoryId.toLowerCase().includes(q);
-        const matchNotes = tx.notes ? tx.notes.toLowerCase().includes(q) : false;
-        const matchAmount = (tx.amount / 100).toString().includes(q);
-        if (!matchMerchant && !matchCategory && !matchNotes && !matchAmount) {
-          return false;
-        }
+      // Type
+      if (typeFilter !== 'ALL' && tx.type !== typeFilter) return false;
+
+      // Source
+      if (sourceFilter !== 'ALL' && tx.source !== sourceFilter) return false;
+
+      // Category
+      if (categoryFilter !== 'ALL' && tx.categoryId !== categoryFilter) return false;
+
+      // Date Filtering
+      const txDate = new Date(tx.date);
+      if (dateFilter === 'LAST_7_DAYS') {
+        const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        sevenDaysAgo.setHours(0, 0, 0, 0);
+        const endToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+        if (txDate < sevenDaysAgo || txDate > endToday) return false;
+      } else if (dateFilter === 'LAST_15_DAYS') {
+        const fifteenDaysAgo = new Date(now.getTime() - 15 * 24 * 60 * 60 * 1000);
+        fifteenDaysAgo.setHours(0, 0, 0, 0);
+        const endToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+        if (txDate < fifteenDaysAgo || txDate > endToday) return false;
+      } else if (dateFilter === 'LAST_30_DAYS') {
+        const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+        thirtyDaysAgo.setHours(0, 0, 0, 0);
+        const endToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+        if (txDate < thirtyDaysAgo || txDate > endToday) return false;
+      } else if (dateFilter === 'THIS_MONTH') {
+        const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+        const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+        if (txDate < start || txDate > end) return false;
+      } else if (dateFilter === 'LAST_MONTH') {
+        const start = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0, 0);
+        const end = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
+        if (txDate < start || txDate > end) return false;
+      } else if (dateFilter === 'THIS_YEAR') {
+        const start = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0);
+        const end = new Date(now.getFullYear(), 11, 31, 23, 59, 59, 999);
+        if (txDate < start || txDate > end) return false;
       }
 
       return true;
-    }).sort((a, b) => {
-      const timeA = new Date(a.date).getTime();
-      const timeB = new Date(b.date).getTime();
-      return sortOrder === 'DESC' ? timeB - timeA : timeA - timeB;
     });
-  }, [transactions, searchQuery, activeType, selectedCategory, sortOrder]);
+  }, [transactions, searchQuery, typeFilter, dateFilter, sourceFilter, categoryFilter]);
 
-  // Group into SectionList sections by DD-MM-YYYY date header
-  const sections = useMemo(() => {
-    const map = new Map<string, Transaction[]>();
+  const totalSpent = useMemo(() => {
+    return filtered
+      .filter((t) => t.type === 'EXPENSE')
+      .reduce((sum, t) => sum + t.amount, 0);
+  }, [filtered]);
 
-    filteredTransactions.forEach((tx) => {
-      const contextualHeader = formatContextualDateDDMMYYYY(tx.date);
-      if (!map.has(contextualHeader)) {
-        map.set(contextualHeader, []);
+  const totalIncome = useMemo(() => {
+    return filtered
+      .filter((t) => t.type === 'INCOME')
+      .reduce((sum, t) => sum + t.amount, 0);
+  }, [filtered]);
+
+  // Group into sections by date
+  const groupedSections = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const yesterday = new Date(today.getTime() - 86400000);
+
+    const map = new Map<string, { title: string; data: Transaction[]; totalSpent: number }>();
+
+    filtered.forEach((tx) => {
+      const d = new Date(tx.date);
+      d.setHours(0, 0, 0, 0);
+
+      let groupKey: string;
+      let groupTitle: string;
+
+      if (d.getTime() === today.getTime()) {
+        groupKey = 'today';
+        groupTitle = `Today (${formatDateDDMMYYYY(d)})`;
+      } else if (d.getTime() === yesterday.getTime()) {
+        groupKey = 'yesterday';
+        groupTitle = `Yesterday (${formatDateDDMMYYYY(d)})`;
+      } else {
+        groupKey = d.toISOString();
+        groupTitle = formatDateDDMMYYYY(d);
       }
-      map.get(contextualHeader)!.push(tx);
+
+      if (!map.has(groupKey)) {
+        map.set(groupKey, { title: groupTitle, data: [], totalSpent: 0 });
+      }
+
+      const grp = map.get(groupKey)!;
+      grp.data.push(tx);
+      if (tx.type === 'EXPENSE') {
+        grp.totalSpent += tx.amount;
+      }
     });
 
-    return Array.from(map.entries()).map(([title, data]) => ({
-      title,
-      data,
-    }));
-  }, [filteredTransactions]);
+    return Array.from(map.values());
+  }, [filtered]);
 
-  const handleDelete = async (id: string) => {
-    try {
-      await repo.deleteTransaction(id);
-      await loadTransactions();
-    } catch {
-      setTransactions((prev) => prev.filter((t) => t.id !== id));
-    }
+  // Filter option sets
+  const TYPE_OPTIONS = [
+    { label: 'All', value: 'ALL' },
+    { label: 'Debit', value: 'EXPENSE' },
+    { label: 'Credit', value: 'INCOME' },
+    { label: 'Transfer', value: 'TRANSFER' },
+  ];
 
-    if (selectedTx && selectedTx.id === id) {
-      setSelectedTx(null);
-      setIsDetailOpen(false);
+  const DATE_OPTIONS = [
+    { label: '7 Days', value: 'LAST_7_DAYS' },
+    { label: '15 Days', value: 'LAST_15_DAYS' },
+    { label: '30 Days', value: 'LAST_30_DAYS' },
+    { label: 'This Month', value: 'THIS_MONTH' },
+    { label: 'Last Month', value: 'LAST_MONTH' },
+    { label: 'This Year', value: 'THIS_YEAR' },
+  ];
+
+  const SOURCE_OPTIONS = [
+    { label: 'All', value: 'ALL' },
+    { label: 'Manual', value: 'MANUAL' },
+    { label: 'SMS', value: 'AUTO_SMS' },
+  ];
+
+  const categoryOptions = useMemo(
+    () => [
+      { label: 'All', value: 'ALL' },
+      ...categories.map((c) => ({ label: c.name, value: c.id })),
+    ],
+    [categories]
+  );
+
+  const typeLabel =
+    typeFilter === 'EXPENSE'
+      ? 'Type: Debit'
+      : typeFilter === 'INCOME'
+      ? 'Type: Credit'
+      : typeFilter === 'TRANSFER'
+      ? 'Type: Transfer'
+      : 'Type: All';
+
+  const dateLabel =
+    dateFilter === 'LAST_7_DAYS'
+      ? 'Last: 7 Days'
+      : dateFilter === 'LAST_15_DAYS'
+      ? 'Last: 15 Days'
+      : dateFilter === 'LAST_30_DAYS'
+      ? 'Last: 30 Days'
+      : dateFilter === 'THIS_MONTH'
+      ? 'This Month'
+      : dateFilter === 'LAST_MONTH'
+      ? 'Last Month'
+      : 'Last: 7 Days';
+
+  const sourceLabel =
+    sourceFilter === 'AUTO_SMS'
+      ? 'Source: SMS'
+      : sourceFilter === 'MANUAL'
+      ? 'Source: Manual'
+      : 'Source: All';
+
+  const categoryLabel =
+    categoryFilter === 'ALL'
+      ? 'Category: All'
+      : `Category: ${categories.find((c) => c.id === categoryFilter)?.name || 'Other'}`;
+
+  const isIncomeView = typeFilter === 'INCOME';
+  const displayTotal = isIncomeView ? totalIncome : totalSpent;
+
+  const handleExportCSV = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    const headers = ['Date', 'Merchant', 'Category', 'Type', 'Amount (INR)', 'Source', 'Notes'];
+    const rows = filtered.map((tx) => [
+      formatDateDDMMYYYY(tx.date),
+      `"${tx.merchantName.replace(/"/g, '""')}"`,
+      `"${categories.find((c) => c.id === tx.categoryId)?.name || tx.categoryId}"`,
+      tx.type,
+      (tx.amount / 100).toFixed(2),
+      tx.source,
+      `"${(tx.notes || '').replace(/"/g, '""')}"`,
+    ]);
+    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+
+    if (Platform.OS === 'web') {
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', `activity_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } else {
+      try {
+        const fileUri = `${FileSystem.documentDirectory}activity_${Date.now()}.csv`;
+        await FileSystem.writeAsStringAsync(fileUri, csvContent);
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(fileUri);
+        } else {
+          Alert.alert('CSV Saved', `Saved to ${fileUri}`);
+        }
+      } catch (err) {
+        Alert.alert('Export Error', String(err));
+      }
     }
   };
 
-  const handleAdd = async (newTx: Partial<Transaction>) => {
+  const handleDeleteConfirm = async () => {
+    if (!deletingTransaction) return;
     try {
-      await repo.addTransaction(newTx as any);
-      await loadTransactions();
+      await repo.deleteTransaction(deletingTransaction.id);
+      await loadData();
     } catch {
-      setTransactions((prev) => [newTx as Transaction, ...prev]);
+      setTransactions((prev) => prev.filter((t) => t.id !== deletingTransaction.id));
     }
-  };
-
-  const handleSaveEdit = async (updated: Transaction) => {
-    try {
-      await repo.updateTransaction(updated.id, updated);
-      await loadTransactions();
-    } catch {
-      setTransactions((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+    setDeletingTransaction(null);
+    if (inspectingTransaction?.id === deletingTransaction.id) {
+      setInspectingTransaction(null);
     }
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#020617' }} className="flex-1 bg-slate-950">
-      {/* Screen Header Bar */}
-      <View className="p-4 border-b border-slate-800">
-        <Text className="text-white text-xl font-bold font-sans">
-          Activity & Transactions
-        </Text>
-        <Text className="text-slate-400 text-xs font-sans mt-0.5">
-          {filteredTransactions.length} transaction records found
-        </Text>
-      </View>
+    <SafeAreaView style={styles.safeArea}>
+      <View style={styles.appContainer}>
+        {/* Header Bar */}
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>Activity</Text>
+          <Pressable
+            onPress={handleExportCSV}
+            style={styles.exportBtn}
+            className="active:scale-95"
+            hitSlop={8}
+            accessibilityLabel="Export as CSV"
+          >
+            <Download size={19} color="#cbd5e1" />
+          </Pressable>
+        </View>
 
-      {/* Main Container */}
-      <View className="flex-1 px-4 pt-3">
-        {/* Search Bar */}
-        <SearchInput
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-        />
+        {/* Search Bar & Filter Chips */}
+        <View style={styles.filterSection}>
+          {/* Search Input */}
+          <View style={styles.searchBox}>
+            <Search size={16} color="#64748b" style={styles.searchIcon} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search merchant, category, or note..."
+              placeholderTextColor="#64748b"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              clearButtonMode="while-editing"
+            />
+          </View>
 
-        {/* Sort & Filter Controls */}
-        <SortBar
-          activeType={activeType}
-          onSelectType={setActiveType}
-          selectedCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
-          sortOrder={sortOrder}
-          onToggleSort={() => setSortOrder(sortOrder === 'ASC' ? 'DESC' : 'ASC')}
-        />
+          {/* Filter Chips Horizontal Row */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterChipsRow}
+          >
+            <Dropdown
+              label={typeLabel}
+              options={TYPE_OPTIONS}
+              selectedValue={typeFilter}
+              onSelect={(val) => setTypeFilter(val as TypeFilter)}
+              isActive={typeFilter !== 'ALL'}
+              isOpen={activeDropdown === 'type'}
+              onOpenChange={(open) => setActiveDropdown(open ? 'type' : null)}
+              align="left"
+              ariaLabel="Filter by transaction type"
+            />
 
-        {/* SectionList Activity Feed */}
+            <Dropdown
+              label={dateLabel}
+              options={DATE_OPTIONS}
+              selectedValue={dateFilter}
+              onSelect={(val) => setDateFilter(val as DateFilter)}
+              isActive={dateFilter !== 'LAST_7_DAYS'}
+              isOpen={activeDropdown === 'date'}
+              onOpenChange={(open) => setActiveDropdown(open ? 'date' : null)}
+              align="auto"
+              ariaLabel="Filter by date range"
+            />
+
+            <Dropdown
+              label={sourceLabel}
+              options={SOURCE_OPTIONS}
+              selectedValue={sourceFilter}
+              onSelect={(val) => setSourceFilter(val as SourceFilter)}
+              isActive={sourceFilter !== 'ALL'}
+              isOpen={activeDropdown === 'source'}
+              onOpenChange={(open) => setActiveDropdown(open ? 'source' : null)}
+              align="right"
+              ariaLabel="Filter by source"
+            />
+
+            <Dropdown
+              label={categoryLabel}
+              options={categoryOptions}
+              selectedValue={categoryFilter}
+              onSelect={(val) => setCategoryFilter(val)}
+              isActive={categoryFilter !== 'ALL'}
+              isOpen={activeDropdown === 'category'}
+              onOpenChange={(open) => setActiveDropdown(open ? 'category' : null)}
+              align="right"
+              ariaLabel="Filter by category"
+            />
+          </ScrollView>
+        </View>
+
+        {/* Metadata & Symmetrical Swipe Hint Pill */}
+        {filtered.length > 0 && (
+          <View style={styles.metadataContainer}>
+            <Text style={styles.metadataText}>
+              Showing{' '}
+              <Text style={styles.metadataHighlight}>
+                {filtered.length} {filtered.length === 1 ? 'transaction' : 'transactions'}
+              </Text>
+              {'  •  '}
+              {isIncomeView ? 'Total received: ' : 'Total spent: '}
+              <Text style={styles.metadataHighlightMono}>
+                {hideBalances ? '••••••' : formatCurrency(displayTotal)}
+              </Text>
+            </Text>
+
+            {/* Symmetrical Hint Pill */}
+            <View style={styles.hintPill}>
+              <View style={styles.hintSide}>
+                <View style={styles.hintIconCircleBlue}>
+                  <ArrowRight size={11} color="#60a5fa" />
+                </View>
+                <Text style={styles.hintText}>Tap to view / Edit</Text>
+              </View>
+
+              <View style={styles.hintDivider} />
+
+              <View style={styles.hintSide}>
+                <Text style={styles.hintText}>Delete</Text>
+                <View style={styles.hintIconCircleRed}>
+                  <ArrowLeft size={11} color="#fb7185" />
+                </View>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {/* Grouped SectionList */}
         <SectionList
-          sections={sections}
+          sections={groupedSections}
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 80 }}
-          renderSectionHeader={({ section: { title } }) => (
-            <View className="py-2.5 bg-slate-950">
-              {/* Date display format invariant: DD-MM-YYYY in font-mono */}
-              <Text className="text-slate-400 text-xs font-bold font-mono uppercase tracking-wider">
-                {title}
+          contentContainerStyle={styles.listContent}
+          renderSectionHeader={({ section: { title, totalSpent } }) => (
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionHeaderText}>
+                {totalSpent > 0 ? `${title}  •  ${formatCurrency(totalSpent)}` : title}
               </Text>
             </View>
           )}
           renderItem={({ item }) => (
-            <SwipeableTransactionItem
-              transaction={item}
-              onPress={(tx) => {
-                setSelectedTx(tx);
-                setIsDetailOpen(true);
-              }}
-              onDelete={handleDelete}
-              onEdit={(tx) => {
-                setEditingTx(tx);
-                setIsEditOpen(true);
-              }}
-            />
+            <View style={styles.itemWrapper}>
+              <TransactionItem
+                transaction={item}
+                category={categories.find((c) => c.id === item.categoryId)}
+                variant="activity"
+                hideBalances={hideBalances}
+                onClick={(tx) => setInspectingTransaction(tx)}
+                onEdit={(tx) => setEditingTransaction(tx)}
+                onDelete={(id) => {
+                  const target = transactions.find((t) => t.id === id);
+                  if (target) setDeletingTransaction(target);
+                }}
+              />
+            </View>
           )}
           ListEmptyComponent={
-            <View className="items-center justify-center py-16">
-              <Text className="text-slate-400 font-sans text-sm">
-                No matching transactions found.
-              </Text>
-              <Pressable
-                onPress={() => {
-                  setSearchQuery('');
-                  setActiveType('ALL');
-                  setSelectedCategory('All');
-                }}
-                className="mt-3 px-4 py-2 rounded-xl bg-slate-900 border border-slate-800"
-              >
-                <Text className="text-violet-400 text-xs font-semibold font-sans">
-                  Reset Search Filters
-                </Text>
-              </Pressable>
-            </View>
+            <EmptyState
+              icon={Receipt}
+              title={hasActiveFilters ? 'No matching transactions' : 'No transactions recorded'}
+              description={
+                hasActiveFilters
+                  ? 'No transactions match your search query or active filters.'
+                  : "You haven't recorded any transactions yet."
+              }
+              actionLabel={hasActiveFilters ? 'Reset Filters' : '+ Add Transaction'}
+              onAction={hasActiveFilters ? handleResetFilters : () => setIsAddOpen(true)}
+            />
           }
         />
       </View>
 
-      {/* Floating Action Button (FAB) to Add Transaction */}
-      <Pressable
-        onPress={() => setIsAddOpen(true)}
-        className="absolute bottom-6 right-6 size-14 rounded-full bg-gradient-to-r from-violet-600 to-violet-500 items-center justify-center shadow-xl shadow-violet-600/40 active:scale-95 z-30"
-      >
-        <Plus size={26} color="#ffffff" />
-      </Pressable>
-
-      {/* Drawers */}
+      {/* Transaction Detail Drawer */}
       <TransactionDetailDrawer
-        visible={isDetailOpen}
-        transaction={selectedTx}
-        onClose={() => setIsDetailOpen(false)}
+        visible={!!inspectingTransaction}
+        transaction={inspectingTransaction}
+        onClose={() => setInspectingTransaction(null)}
         onEdit={(tx) => {
-          setEditingTx(tx);
-          setIsEditOpen(true);
+          setEditingTransaction(tx);
+          setInspectingTransaction(null);
         }}
-        onDelete={handleDelete}
+        onDelete={(id) => {
+          const target = transactions.find((t) => t.id === id);
+          if (target) {
+            setDeletingTransaction(target);
+          }
+        }}
       />
 
+      {/* Edit Transaction Drawer */}
+      <EditTransactionDrawer
+        visible={!!editingTransaction}
+        transaction={editingTransaction}
+        onClose={() => setEditingTransaction(null)}
+        onSave={async (updated) => {
+          try {
+            await repo.updateTransaction(updated.id, updated);
+            await loadData();
+          } catch {
+            setTransactions((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+          }
+          setEditingTransaction(null);
+        }}
+      />
+
+      {/* Add Transaction Drawer */}
       <AddTransactionDrawer
         visible={isAddOpen}
         onClose={() => setIsAddOpen(false)}
-        onAdd={handleAdd}
+        onAdd={async (newTx) => {
+          try {
+            await repo.addTransaction(newTx as any);
+            await loadData();
+          } catch {
+            // fallback
+          }
+          setIsAddOpen(false);
+        }}
       />
 
-      <EditTransactionDrawer
-        visible={isEditOpen}
-        transaction={editingTx}
-        onClose={() => setIsEditOpen(false)}
-        onSave={handleSaveEdit}
+      {/* Confirm Delete Modal */}
+      <ConfirmDeleteModal
+        visible={!!deletingTransaction}
+        title="Delete Transaction"
+        description={`Are you sure you want to delete "${deletingTransaction?.merchantName}"? This action cannot be undone.`}
+        onConfirm={handleDeleteConfirm}
+        onCancel={() => setDeletingTransaction(null)}
       />
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#020617',
+  },
+  appContainer: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 500,
+    alignSelf: 'center',
+    backgroundColor: '#020617',
+  },
+  header: {
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+  },
+  headerTitle: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#f8fafc',
+    letterSpacing: -0.4,
+  },
+  exportBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#0f172a',
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.15,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  filterSection: {
+    paddingHorizontal: 16,
+    gap: 12,
+    marginTop: 4,
+  },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#0f172a',
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    paddingHorizontal: 12,
+  },
+  searchIcon: {
+    marginRight: 8,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#f8fafc',
+    paddingVertical: 0,
+  },
+  filterChipsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  metadataContainer: {
+    paddingHorizontal: 16,
+    marginTop: 14,
+    gap: 10,
+  },
+  metadataText: {
+    fontSize: 12,
+    color: '#94a3b8',
+    paddingHorizontal: 2,
+  },
+  metadataHighlight: {
+    fontWeight: '700',
+    color: '#f8fafc',
+  },
+  metadataHighlightMono: {
+    fontWeight: '700',
+    fontFamily: 'JetBrainsMono-Bold',
+    color: '#f8fafc',
+  },
+  hintPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#0f172a',
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  hintSide: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  hintIconCircleBlue: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: 'rgba(59, 130, 246, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hintIconCircleRed: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: 'rgba(244, 63, 94, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hintText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#94a3b8',
+  },
+  hintDivider: {
+    width: 1,
+    height: 14,
+    backgroundColor: '#1e293b',
+  },
+  listContent: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 40,
+  },
+  sectionHeader: {
+    paddingVertical: 8,
+    backgroundColor: '#020617',
+  },
+  sectionHeaderText: {
+    fontSize: 11,
+    fontWeight: '700',
+    fontFamily: 'JetBrainsMono-Bold',
+    color: '#64748b',
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+  },
+  itemWrapper: {
+    marginBottom: 10,
+  },
+});

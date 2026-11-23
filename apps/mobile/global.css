@@ -13,24 +13,6 @@ html, body, #root {
   flex-direction: column;
 }
 
-/* Universal Desktop Responsive Shell for React Native Web Modals, Portals, and Dialogs */
-div[class*="r-position-1mlwlqe"],
-div[style*="position: fixed"],
-div[aria-modal="true"],
-div[role="dialog"] {
-  align-items: center !important;
-  justify-content: flex-end !important;
-}
-
-div[class*="r-position-1mlwlqe"] > div:not([style*="pointer-events: none"]),
-div[aria-modal="true"] > div,
-div[role="dialog"] > div {
-  max-width: 500px !important;
-  margin-left: auto !important;
-  margin-right: auto !important;
-  align-self: center !important;
-}
-
 :root {
   --bg-app: #020617;
   --bg-card: #0f172a;

@@ -6,7 +6,134 @@ import {
   Transaction,
   UserProfile,
 } from '@/domain/models/types';
+import { DEFAULT_CATEGORIES } from '@/domain/engine/categories';
 import { IFinanceRepository, TransactionFilter } from './contracts/IFinanceRepository';
+
+const nowMs = Date.now();
+const oneHour = 1000 * 60 * 60;
+const oneDay = 1000 * 60 * 60 * 24;
+
+const FALLBACK_ACCOUNTS: Account[] = [
+  {
+    id: 'acc_hdfc',
+    name: 'HDFC Bank',
+    type: 'SAVINGS',
+    currency: 'INR',
+    currentBalance: 9545000,
+    maskNumber: '4102',
+    institutionName: 'HDFC Bank',
+    isActive: true,
+  },
+  {
+    id: 'acc_icici',
+    name: 'ICICI Salary',
+    type: 'SAVINGS',
+    currency: 'INR',
+    currentBalance: 3500000,
+    maskNumber: '9821',
+    institutionName: 'ICICI Bank',
+    isActive: true,
+  },
+  {
+    id: 'acc_cash',
+    name: 'Cash Wallet',
+    type: 'CASH',
+    currency: 'INR',
+    currentBalance: 1240000,
+    isActive: true,
+  },
+];
+
+const FALLBACK_TRANSACTIONS: Transaction[] = [
+  {
+    id: 'tx_starbucks_today',
+    accountId: 'acc_hdfc',
+    categoryId: 'cat_dining',
+    type: 'EXPENSE',
+    amount: 28000, // ₹280.00
+    currency: 'INR',
+    merchantName: 'Starbucks',
+    date: new Date(nowMs - oneHour * 3).toISOString(),
+    source: 'AUTO_SMS',
+    notes: 'Coffee & snack',
+    createdAt: nowMs - oneHour * 3,
+    updatedAt: nowMs - oneHour * 1,
+  },
+  {
+    id: 'tx_uber_today',
+    accountId: 'acc_hdfc',
+    categoryId: 'cat_fuel',
+    type: 'EXPENSE',
+    amount: 45000, // ₹450.00
+    currency: 'INR',
+    merchantName: 'Uber Ride',
+    date: new Date(nowMs - oneHour * 7).toISOString(),
+    source: 'AUTO_SMS',
+    notes: 'Morning commute',
+    createdAt: nowMs - oneHour * 7,
+    updatedAt: nowMs - oneHour * 7,
+  },
+  {
+    id: 'tx_amazon_yesterday',
+    accountId: 'acc_hdfc',
+    categoryId: 'cat_shopping',
+    type: 'EXPENSE',
+    amount: 120000, // ₹1,200.00
+    currency: 'INR',
+    merchantName: 'Amazon India',
+    date: new Date(nowMs - oneDay).toISOString(),
+    source: 'MANUAL',
+    notes: 'Home essentials',
+    createdAt: nowMs - oneDay,
+    updatedAt: nowMs - oneDay,
+  },
+  {
+    id: 'tx_supermarket',
+    accountId: 'acc_hdfc',
+    categoryId: 'cat_groceries',
+    type: 'EXPENSE',
+    amount: 245000, // ₹2,450.00
+    currency: 'INR',
+    merchantName: 'Supermarket Fresh',
+    date: new Date(nowMs - oneDay * 2).toISOString(),
+    source: 'MANUAL',
+    notes: 'Weekly household groceries',
+    createdAt: nowMs - oneDay * 2,
+    updatedAt: nowMs - oneDay * 2,
+  },
+  {
+    id: 'tx_salary',
+    accountId: 'acc_icici',
+    categoryId: 'cat_salary',
+    type: 'INCOME',
+    amount: 8500000, // ₹85,000.00
+    currency: 'INR',
+    merchantName: 'Monthly Salary Credit',
+    date: new Date(nowMs - oneDay * 4).toISOString(),
+    source: 'AUTO_SMS',
+    notes: 'September 2026 Salary',
+    createdAt: nowMs - oneDay * 4,
+    updatedAt: nowMs - oneDay * 4,
+  },
+  {
+    id: 'tx_maintenance',
+    accountId: 'acc_hdfc',
+    categoryId: 'cat_bills',
+    type: 'EXPENSE',
+    amount: 450000, // ₹4,500.00
+    currency: 'INR',
+    merchantName: 'Apartment Maintenance',
+    date: new Date(nowMs - oneDay * 6).toISOString(),
+    source: 'MANUAL',
+    notes: 'Society maintenance fee',
+    createdAt: nowMs - oneDay * 6,
+    updatedAt: nowMs - oneDay * 6,
+  },
+];
+
+let inMemoryTransactions = [...FALLBACK_TRANSACTIONS];
+let inMemoryAccounts = [...FALLBACK_ACCOUNTS];
+let inMemoryCategories = [...DEFAULT_CATEGORIES];
 
 export class SqliteFinanceRepository implements IFinanceRepository {
   private db: any;
@@ -98,14 +225,21 @@ export class SqliteFinanceRepository implements IFinanceRepository {
 
   async getSummary(): Promise<FinanceSummary> {
     if (!this.db) {
+      let spent = 0;
+      let income = 0;
+      inMemoryTransactions.forEach((t) => {
+        if (t.type === 'EXPENSE') spent += t.amount;
+        if (t.type === 'INCOME') income += t.amount;
+      });
+      const limit = 5000000;
       return {
-        totalBalance: 0,
-        monthlyIncome: 0,
-        monthlySpent: 0,
-        monthlyBudgetLimit: 0,
-        monthlyBudgetSpent: 0,
-        budgetUsedPercent: 0,
-        budgetRemaining: 0,
+        totalBalance: 14285000,
+        monthlyIncome: income > 0 ? income : 8500000,
+        monthlySpent: spent > 0 ? spent : 3245000,
+        monthlyBudgetLimit: limit,
+        monthlyBudgetSpent: spent,
+        budgetUsedPercent: Math.round((spent / limit) * 100),
+        budgetRemaining: Math.max(0, limit - spent),
       };
     }
 
@@ -150,7 +284,23 @@ export class SqliteFinanceRepository implements IFinanceRepository {
   }
 
   async getTransactions(filter?: TransactionFilter): Promise<Transaction[]> {
-    if (!this.db) return [];
+    if (!this.db) {
+      let result = [...inMemoryTransactions];
+      if (filter?.type) result = result.filter((t) => t.type === filter.type);
+      if (filter?.categoryId) result = result.filter((t) => t.categoryId === filter.categoryId);
+      if (filter?.source) result = result.filter((t) => t.source === filter.source);
+      if (filter?.query) {
+        const q = filter.query.toLowerCase();
+        result = result.filter(
+          (t) =>
+            t.merchantName.toLowerCase().includes(q) ||
+            (t.notes ? t.notes.toLowerCase().includes(q) : false)
+        );
+      }
+      result.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      if (filter?.limit) result = result.slice(0, filter.limit);
+      return result;
+    }
     let query = 'SELECT * FROM transactions WHERE 1=1';
     const params: any[] = [];
 
@@ -183,7 +333,9 @@ export class SqliteFinanceRepository implements IFinanceRepository {
   }
 
   async getTransactionById(id: string): Promise<Transaction | null> {
-    if (!this.db) return null;
+    if (!this.db) {
+      return inMemoryTransactions.find((t) => t.id === id) || null;
+    }
     return await this.db.getFirstAsync('SELECT * FROM transactions WHERE id = ?', [id]);
   }
 
@@ -199,32 +351,35 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       updatedAt: now,
     };
 
-    if (this.db) {
-      await this.db.runAsync(
-        `INSERT INTO transactions (id, accountId, categoryId, type, amount, currency, merchantName, date, source, notes, isSplit, rawSmsText, createdAt, updatedAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          created.id,
-          created.accountId,
-          created.categoryId,
-          created.type,
-          created.amount,
-          created.currency || 'INR',
-          created.merchantName,
-          created.date,
-          created.source || 'MANUAL',
-          created.notes || null,
-          created.isSplit ? 1 : 0,
-          created.rawSmsText || null,
-          created.createdAt,
-          created.updatedAt,
-        ]
-      );
-      if (created.type === 'EXPENSE') {
-        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [created.amount, created.accountId]);
-      } else if (created.type === 'INCOME') {
-        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [created.amount, created.accountId]);
-      }
+    if (!this.db) {
+      inMemoryTransactions.unshift(created);
+      return created;
+    }
+
+    await this.db.runAsync(
+      `INSERT INTO transactions (id, accountId, categoryId, type, amount, currency, merchantName, date, source, notes, isSplit, rawSmsText, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        created.id,
+        created.accountId,
+        created.categoryId,
+        created.type,
+        created.amount,
+        created.currency || 'INR',
+        created.merchantName,
+        created.date,
+        created.source || 'MANUAL',
+        created.notes || null,
+        created.isSplit ? 1 : 0,
+        created.rawSmsText || null,
+        created.createdAt,
+        created.updatedAt,
+      ]
+    );
+    if (created.type === 'EXPENSE') {
+      await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [created.amount, created.accountId]);
+    } else if (created.type === 'INCOME') {
+      await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [created.amount, created.accountId]);
     }
 
     return created;
@@ -243,29 +398,35 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       updatedAt: Date.now(),
     };
 
-    if (this.db) {
-      await this.db.runAsync(
-        `UPDATE transactions SET accountId=?, categoryId=?, type=?, amount=?, currency=?, merchantName=?, date=?, notes=?, updatedAt=? WHERE id=?`,
-        [
-          updated.accountId,
-          updated.categoryId,
-          updated.type,
-          updated.amount,
-          updated.currency,
-          updated.merchantName,
-          updated.date,
-          updated.notes || null,
-          updated.updatedAt,
-          id,
-        ]
-      );
+    if (!this.db) {
+      inMemoryTransactions = inMemoryTransactions.map((t) => (t.id === id ? updated : t));
+      return updated;
     }
+
+    await this.db.runAsync(
+      `UPDATE transactions SET accountId=?, categoryId=?, type=?, amount=?, currency=?, merchantName=?, date=?, notes=?, updatedAt=? WHERE id=?`,
+      [
+        updated.accountId,
+        updated.categoryId,
+        updated.type,
+        updated.amount,
+        updated.currency,
+        updated.merchantName,
+        updated.date,
+        updated.notes || null,
+        updated.updatedAt,
+        id,
+      ]
+    );
 
     return updated;
   }
 
   async deleteTransaction(id: string): Promise<boolean> {
-    if (!this.db) return true;
+    if (!this.db) {
+      inMemoryTransactions = inMemoryTransactions.filter((t) => t.id !== id);
+      return true;
+    }
     const tx = await this.getTransactionById(id);
     if (tx) {
       if (tx.type === 'EXPENSE') {
@@ -279,59 +440,68 @@ export class SqliteFinanceRepository implements IFinanceRepository {
   }
 
   async getAccounts(): Promise<Account[]> {
-    if (!this.db) return [];
+    if (!this.db) return [...inMemoryAccounts];
     return await this.db.getAllAsync('SELECT * FROM accounts WHERE isActive = 1');
   }
 
   async addAccount(account: Omit<Account, 'id'>): Promise<Account> {
     const id = `acc_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
     const created: Account = { ...account, id };
-    if (this.db) {
-      await this.db.runAsync(
-        `INSERT INTO accounts (id, name, type, currency, currentBalance, maskNumber, institutionName, color, isActive) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-        [
-          created.id,
-          created.name,
-          created.type,
-          created.currency || 'INR',
-          created.currentBalance,
-          created.maskNumber || null,
-          created.institutionName || null,
-          created.color || null,
-        ]
-      );
+    if (!this.db) {
+      inMemoryAccounts.push(created);
+      return created;
     }
+
+    await this.db.runAsync(
+      `INSERT INTO accounts (id, name, type, currency, currentBalance, maskNumber, institutionName, color, isActive) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      [
+        created.id,
+        created.name,
+        created.type,
+        created.currency || 'INR',
+        created.currentBalance,
+        created.maskNumber || null,
+        created.institutionName || null,
+        created.color || null,
+      ]
+    );
     return created;
   }
 
   async deleteAccount(id: string): Promise<boolean> {
-    if (!this.db) return true;
+    if (!this.db) {
+      inMemoryAccounts = inMemoryAccounts.filter((a) => a.id !== id);
+      return true;
+    }
     const result = await this.db.runAsync('UPDATE accounts SET isActive = 0 WHERE id = ?', [id]);
     return result.changes > 0;
   }
 
   async getCategories(): Promise<Category[]> {
-    if (!this.db) return [];
+    if (!this.db) return [...inMemoryCategories];
     return await this.db.getAllAsync('SELECT * FROM categories');
   }
 
   async addCategory(category: Omit<Category, 'id'>): Promise<Category> {
     const id = `cat_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
     const created: Category = { ...category, id };
-    if (this.db) {
-      await this.db.runAsync(
-        `INSERT INTO categories (id, name, iconName, colorHex, bgClass, textClass, isIncome, isDefault) VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
-        [
-          created.id,
-          created.name,
-          created.iconName,
-          created.colorHex,
-          created.bgClass,
-          created.textClass,
-          created.isIncome ? 1 : 0,
-        ]
-      );
+    if (!this.db) {
+      inMemoryCategories.push(created);
+      return created;
     }
+
+    await this.db.runAsync(
+      `INSERT INTO categories (id, name, iconName, colorHex, bgClass, textClass, isIncome, isDefault) VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
+      [
+        created.id,
+        created.name,
+        created.iconName,
+        created.colorHex,
+        created.bgClass,
+        created.textClass,
+        created.isIncome ? 1 : 0,
+      ]
+    );
     return created;
   }
 
@@ -340,17 +510,23 @@ export class SqliteFinanceRepository implements IFinanceRepository {
     const existing = existingList.find((c) => c.id === id);
     if (!existing) throw new Error('Category not found');
     const updated = { ...existing, ...updates };
-    if (this.db) {
-      await this.db.runAsync(
-        `UPDATE categories SET name=?, iconName=?, colorHex=?, bgClass=?, textClass=? WHERE id=?`,
-        [updated.name, updated.iconName, updated.colorHex, updated.bgClass, updated.textClass, id]
-      );
+    if (!this.db) {
+      inMemoryCategories = inMemoryCategories.map((c) => (c.id === id ? updated : c));
+      return updated;
     }
+
+    await this.db.runAsync(
+      `UPDATE categories SET name=?, iconName=?, colorHex=?, bgClass=?, textClass=? WHERE id=?`,
+      [updated.name, updated.iconName, updated.colorHex, updated.bgClass, updated.textClass, id]
+    );
     return updated;
   }
 
   async deleteCategory(id: string): Promise<boolean> {
-    if (!this.db) return true;
+    if (!this.db) {
+      inMemoryCategories = inMemoryCategories.filter((c) => c.id !== id);
+      return true;
+    }
     const result = await this.db.runAsync('DELETE FROM categories WHERE id = ? AND isDefault = 0', [id]);
     return result.changes > 0;
   }
@@ -369,13 +545,15 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       period: 'MONTHLY',
       alertThresholdPercent: 80,
     };
-    if (this.db) {
-      await this.db.runAsync(
-        `INSERT INTO budgets (id, categoryId, limitAmount, period, alertThresholdPercent) VALUES (?, ?, ?, 'MONTHLY', 80)
-         ON CONFLICT(id) DO UPDATE SET limitAmount=excluded.limitAmount`,
-        [id, categoryId, limitAmount]
-      );
+    if (!this.db) {
+      return budget;
     }
+
+    await this.db.runAsync(
+      `INSERT INTO budgets (id, categoryId, limitAmount, period, alertThresholdPercent) VALUES (?, ?, ?, 'MONTHLY', 80)
+       ON CONFLICT(id) DO UPDATE SET limitAmount=excluded.limitAmount`,
+      [id, categoryId, limitAmount]
+    );
     return budget;
   }
 
@@ -404,29 +582,31 @@ export class SqliteFinanceRepository implements IFinanceRepository {
   async updateProfile(updates: Partial<UserProfile>): Promise<UserProfile> {
     const existing = await this.getProfile();
     const updated = { ...existing, ...updates, updatedAt: new Date().toISOString() };
-    if (this.db) {
-      await this.db.runAsync(
-        `INSERT INTO profiles (id, name, email, phone, currency, currencySymbol, monthlyIncome, primaryGoal, employmentType, savingsTargetPercent, budgetStartDay, onboardingCompleted, createdAt, updatedAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET name=excluded.name, email=excluded.email, phone=excluded.phone, currency=excluded.currency, currencySymbol=excluded.currencySymbol, monthlyIncome=excluded.monthlyIncome, primaryGoal=excluded.primaryGoal, employmentType=excluded.employmentType, savingsTargetPercent=excluded.savingsTargetPercent, budgetStartDay=excluded.budgetStartDay, onboardingCompleted=excluded.onboardingCompleted, updatedAt=excluded.updatedAt`,
-        [
-          updated.id,
-          updated.name,
-          updated.email,
-          updated.phone || null,
-          updated.currency,
-          updated.currencySymbol,
-          updated.monthlyIncome,
-          updated.primaryGoal,
-          updated.employmentType,
-          updated.savingsTargetPercent,
-          updated.budgetStartDay,
-          updated.onboardingCompleted ? 1 : 0,
-          updated.createdAt,
-          updated.updatedAt,
-        ]
-      );
+    if (!this.db) {
+      return updated;
     }
+
+    await this.db.runAsync(
+      `INSERT INTO profiles (id, name, email, phone, currency, currencySymbol, monthlyIncome, primaryGoal, employmentType, savingsTargetPercent, budgetStartDay, onboardingCompleted, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name=excluded.name, email=excluded.email, phone=excluded.phone, currency=excluded.currency, currencySymbol=excluded.currencySymbol, monthlyIncome=excluded.monthlyIncome, primaryGoal=excluded.primaryGoal, employmentType=excluded.employmentType, savingsTargetPercent=excluded.savingsTargetPercent, budgetStartDay=excluded.budgetStartDay, onboardingCompleted=excluded.onboardingCompleted, updatedAt=excluded.updatedAt`,
+      [
+        updated.id,
+        updated.name,
+        updated.email,
+        updated.phone || null,
+        updated.currency,
+        updated.currencySymbol,
+        updated.monthlyIncome,
+        updated.primaryGoal,
+        updated.employmentType,
+        updated.savingsTargetPercent,
+        updated.budgetStartDay,
+        updated.onboardingCompleted ? 1 : 0,
+        updated.createdAt,
+        updated.updatedAt,
+      ]
+    );
     return updated;
   }
 }
