@@ -39,5 +39,11 @@ agent/
 .expo/
 apps/mobile/.expo/
 
-# Test artifacts
+# Test & Coverage Reports
+playwright-report/
+test-results/
+coverage/
+*.lcov
 artifacts/
+.playwright/
+*.log

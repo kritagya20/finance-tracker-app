@@ -1,43 +1,92 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet } from 'react-native';
-import { X, Lock } from '../icons';
+import * as Haptics from 'expo-haptics';
+import { X, Lock, Trash2, Tag, AlertTriangle } from '../icons';
+import { Category, Budget } from '@/domain/models/types';
 
-interface CategoryModalProps {
+export interface CategoryDrawerProps {
   visible: boolean;
   onClose: () => void;
-  onSave: (category: { name: string; isIncome: boolean; budgetLimitPaise: number }) => void;
-  initialData?: { name: string; isIncome: boolean; budgetLimitPaise: number; isDefault?: boolean } | null;
+  category: Category | null;
+  existingBudget?: Budget | null;
+  onSaveCategory: (updated: Category, monthlyLimitPaise?: number) => Promise<void> | void;
+  onDeleteCategory?: (id: string) => Promise<void> | void;
 }
 
-export const CategoryDrawer: React.FC<CategoryModalProps> = ({
+const BUDGET_PRESETS = [
+  { label: '₹2,000', value: 2000 },
+  { label: '₹5,000', value: 5000 },
+  { label: '₹10,000', value: 10000 },
+  { label: '₹25,000', value: 25000 },
+  { label: '₹50,000', value: 50000 },
+];
+
+export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
   visible,
   onClose,
-  onSave,
-  initialData,
+  category,
+  existingBudget,
+  onSaveCategory,
+  onDeleteCategory,
 }) => {
-  const isEditing = !!initialData;
-  const isDefaultCategory = initialData?.isDefault ?? false;
-
-  const [name, setName] = useState(initialData?.name || '');
-  const [isIncome, setIsIncome] = useState(initialData?.isIncome || false);
-  const [budgetInput, setBudgetInput] = useState(
-    initialData ? (initialData.budgetLimitPaise / 100).toString() : ''
+  const isEditing = !!category;
+  const isDefaultCategory = Boolean(
+    category &&
+      (category.isDefault ||
+        [
+          'cat_dining',
+          'cat_groceries',
+          'cat_fuel',
+          'cat_bills',
+          'cat_entertainment',
+          'cat_shopping',
+          'cat_salary',
+          'cat_freelance',
+        ].includes(category.id))
   );
 
+  const [name, setName] = useState('');
+  const [isIncome, setIsIncome] = useState(false);
+  const [budgetInput, setBudgetInput] = useState('');
   const [nameError, setNameError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSave = () => {
+  useEffect(() => {
+    if (category) {
+      setName(category.name || '');
+      setIsIncome(category.isIncome || false);
+      const budget = existingBudget?.limitAmount ?? (category as any).budgetLimitPaise;
+      setBudgetInput(budget ? Math.round(budget / 100).toString() : '');
+      setNameError('');
+    } else {
+      setName('');
+      setIsIncome(false);
+      setBudgetInput('');
+      setNameError('');
+    }
+  }, [category, existingBudget, visible]);
+
+  const handleSave = async () => {
     if (!name.trim()) {
       setNameError('Please enter a category name');
       return;
     }
-    const budgetLimitPaise = Math.round((parseFloat(budgetInput) || 0) * 100);
-    onSave({
-      name: name.trim(),
-      isIncome,
-      budgetLimitPaise,
-    });
-    onClose();
+    if (!category) return;
+
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    setIsSubmitting(true);
+    try {
+      const budgetLimitPaise = Math.round((parseFloat(budgetInput) || 0) * 100);
+      const updatedCategory: Category = {
+        ...category,
+        name: name.trim(),
+        isIncome,
+      };
+      await onSaveCategory(updatedCategory, budgetLimitPaise);
+      onClose();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -63,17 +112,23 @@ export const CategoryDrawer: React.FC<CategoryModalProps> = ({
             </View>
             <Pressable
               onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel="Close Drawer"
               className="size-9 rounded-full bg-slate-800 items-center justify-center active:scale-95"
             >
               <X size={18} color="#94a3b8" />
             </Pressable>
           </View>
 
-          <ScrollView className="my-4 space-y-4">
-            {/* Type Badges: Income is Emerald Green, Expense is Red/Rose Invariant */}
+          <ScrollView className="my-4 space-y-4" showsVerticalScrollIndicator={false}>
+            {/* Type Badges: Expense is Rose, Income is Emerald */}
             <View className="flex-row p-1 rounded-xl bg-slate-950 border border-slate-800 mb-2">
               <Pressable
-                onPress={() => !isDefaultCategory && setIsIncome(false)}
+                disabled={isDefaultCategory}
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setIsIncome(false);
+                }}
                 className={`flex-1 py-2 rounded-lg items-center ${
                   !isIncome ? 'bg-rose-500/10 border border-rose-500/30' : ''
                 }`}
@@ -84,7 +139,11 @@ export const CategoryDrawer: React.FC<CategoryModalProps> = ({
               </Pressable>
 
               <Pressable
-                onPress={() => !isDefaultCategory && setIsIncome(true)}
+                disabled={isDefaultCategory}
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setIsIncome(true);
+                }}
                 className={`flex-1 py-2 rounded-lg items-center ${
                   isIncome ? 'bg-emerald-500/10 border border-emerald-500/30' : ''
                 }`}
@@ -103,12 +162,17 @@ export const CategoryDrawer: React.FC<CategoryModalProps> = ({
               </Text>
               <TextInput
                 value={name}
-                onChangeText={setName}
+                onChangeText={(text) => {
+                  setName(text);
+                  if (text.trim()) setNameError('');
+                }}
                 editable={!isDefaultCategory}
                 placeholder="e.g. Subscriptions, Gaming"
                 placeholderTextColor="#64748b"
                 className={`px-4 py-3 rounded-xl border text-slate-100 font-sans text-sm ${
-                  isDefaultCategory ? 'bg-slate-950/40 border-slate-800/50 text-slate-400' : 'bg-slate-950 border-slate-800 focus:border-violet-500'
+                  isDefaultCategory
+                    ? 'bg-slate-950/40 border-slate-800/50 text-slate-400'
+                    : 'bg-slate-950 border-slate-800 focus:border-violet-500'
                 }`}
               />
               {nameError.length > 0 && (
@@ -129,18 +193,72 @@ export const CategoryDrawer: React.FC<CategoryModalProps> = ({
                 keyboardType="decimal-pad"
                 className="px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-100 font-mono text-sm focus:border-violet-500"
               />
+
+              {/* Quick Preset Badges */}
+              <View className="flex-row flex-wrap gap-2 mt-2">
+                {BUDGET_PRESETS.map((p) => (
+                  <Pressable
+                    key={p.value}
+                    onPress={() => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setBudgetInput(p.value.toString());
+                    }}
+                    className={`px-2.5 py-1 rounded-lg border ${
+                      budgetInput === p.value.toString()
+                        ? 'bg-violet-600/20 border-violet-500 text-violet-300'
+                        : 'bg-slate-800/60 border-slate-700/60'
+                    }`}
+                  >
+                    <Text
+                      className={`text-xs font-mono ${
+                        budgetInput === p.value.toString() ? 'text-violet-300 font-bold' : 'text-slate-400'
+                      }`}
+                    >
+                      {p.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
             </View>
+
+            {isDefaultCategory && (
+              <View className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 flex-row items-center space-x-2">
+                <AlertTriangle size={14} color="#f59e0b" />
+                <Text className="text-slate-400 text-xs font-sans flex-1">
+                  Default system categories cannot be renamed or deleted, but budget limits can be tailored anytime.
+                </Text>
+              </View>
+            )}
           </ScrollView>
 
-          {/* Submit Button */}
-          <Pressable
-            onPress={handleSave}
-            className="h-12 rounded-xl bg-gradient-to-r from-violet-600 to-violet-500 items-center justify-center active:scale-[0.97]"
-          >
-            <Text className="text-white font-bold font-sans text-base">
-              Save Category
-            </Text>
-          </Pressable>
+          {/* Action CTAs */}
+          <View className="space-y-2 pt-2 border-t border-slate-800">
+            <Pressable
+              onPress={handleSave}
+              disabled={isSubmitting}
+              className="h-12 rounded-xl bg-violet-600 items-center justify-center active:scale-[0.97]"
+            >
+              <Text className="text-white font-bold font-sans text-base">
+                {isSubmitting ? 'Saving...' : 'Save Category'}
+              </Text>
+            </Pressable>
+
+            {!isDefaultCategory && onDeleteCategory && category && (
+              <Pressable
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                  onDeleteCategory(category.id);
+                  onClose();
+                }}
+                className="h-11 rounded-xl bg-rose-500/10 border border-rose-500/30 items-center justify-center active:scale-[0.97] flex-row space-x-2"
+              >
+                <Trash2 size={16} color="#f43f5e" />
+                <Text className="text-rose-400 font-bold font-sans text-sm">
+                  Delete Category
+                </Text>
+              </Pressable>
+            )}
+          </View>
         </View>
       </View>
     </Modal>
@@ -159,7 +277,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 500,
     alignSelf: 'center',
-    backgroundColor: '#0f172a', // Slate-900
+    backgroundColor: '#0f172a',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderTopWidth: 1,

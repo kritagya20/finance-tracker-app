@@ -285,6 +285,126 @@ export const SCENARIOS = [
       }
     },
   },
+  {
+    id: '13_profile_accounts',
+    title: 'Profile - Payment Accounts Screen',
+    description: 'Payment accounts management with tabs (ALL, BANK, CARD, WALLET), search input, add account button, balance cards, and delete triggers',
+    routeFrontend: '/',
+    routeMobile: '/(tabs)/profile/accounts',
+    prepareAuth: true,
+    actionFrontend: async (page) => {
+      const profBtn = page.locator('nav button:has-text("Profile")').first();
+      if (await profBtn.count() > 0) {
+        await profBtn.click();
+        await page.waitForTimeout(600);
+      }
+      const accRow = page.locator('button:has-text("Payment Options")').first();
+      if (await accRow.count() > 0) {
+        await accRow.click();
+        await page.waitForTimeout(800);
+      }
+    },
+    actionMobile: async (page) => {
+      await page.waitForTimeout(1000);
+    },
+  },
+  {
+    id: '14_profile_categories',
+    title: 'Profile - Categories & Budgets Screen',
+    description: 'Categories management with tabs (ALL, EXPENSE, INCOME), search bar, add category CTA, budget progress bars, and edit modal trigger',
+    routeFrontend: '/',
+    routeMobile: '/(tabs)/profile/categories',
+    prepareAuth: true,
+    actionFrontend: async (page) => {
+      const profBtn = page.locator('nav button:has-text("Profile")').first();
+      if (await profBtn.count() > 0) {
+        await profBtn.click();
+        await page.waitForTimeout(600);
+      }
+      const catRow = page.locator('button:has-text("Categories")').first();
+      if (await catRow.count() > 0) {
+        await catRow.click();
+        await page.waitForTimeout(800);
+      }
+    },
+    actionMobile: async (page) => {
+      await page.waitForTimeout(1000);
+    },
+  },
+  {
+    id: '15_profile_currency',
+    title: 'Profile - Currency & Numbering Settings Screen',
+    description: 'Numbering format selectors (Indian System vs International System), search input, and supported currencies list with active checkmark',
+    routeFrontend: '/',
+    routeMobile: '/(tabs)/profile/currency',
+    prepareAuth: true,
+    actionFrontend: async (page) => {
+      const profBtn = page.locator('nav button:has-text("Profile")').first();
+      if (await profBtn.count() > 0) {
+        await profBtn.click();
+        await page.waitForTimeout(600);
+      }
+      const currRow = page.locator('button:has-text("Currency & Numbering")').first();
+      if (await currRow.count() > 0) {
+        await currRow.click();
+        await page.waitForTimeout(800);
+      }
+    },
+    actionMobile: async (page) => {
+      await page.waitForTimeout(1000);
+    },
+  },
+  {
+    id: '16_profile_backup',
+    title: 'Profile - Backup Data & Vault Screen',
+    description: 'Zero-knowledge backup status card with pulsing dot, backup trigger simulation, export JSON snapshot CTA, and auto-sync toggle',
+    routeFrontend: '/',
+    routeMobile: '/(tabs)/profile/backup',
+    prepareAuth: true,
+    actionFrontend: async (page) => {
+      const profBtn = page.locator('nav button:has-text("Profile")').first();
+      if (await profBtn.count() > 0) {
+        await profBtn.click();
+        await page.waitForTimeout(600);
+      }
+      const backupRow = page.locator('button:has-text("Backup Data")').first();
+      if (await backupRow.count() > 0) {
+        await backupRow.click();
+        await page.waitForTimeout(800);
+      }
+    },
+    actionMobile: async (page) => {
+      await page.waitForTimeout(1000);
+    },
+  },
+  {
+    id: '17_profile_edit_details',
+    title: 'Profile - Edit Account Details Drawer Open',
+    description: 'Bottom sheet drawer with Full Name, Email Address validation, read-only registered mobile number with lock icon, and Save Changes CTA',
+    routeFrontend: '/',
+    routeMobile: '/(tabs)/profile',
+    prepareAuth: true,
+    actionFrontend: async (page) => {
+      const profBtn = page.locator('nav button:has-text("Profile")').first();
+      if (await profBtn.count() > 0) {
+        await profBtn.click();
+        await page.waitForTimeout(600);
+      }
+      const editBtn = page.locator('button[aria-label="Edit Account Details"]').first();
+      if (await editBtn.count() > 0) {
+        await editBtn.click();
+        await page.waitForTimeout(600);
+      }
+    },
+    actionMobile: async (page) => {
+      await page.waitForTimeout(800);
+      const editBtn = page.locator('[role="button"][aria-label="Edit Account Details"]').first();
+      if (await editBtn.count() > 0) {
+        await editBtn.click();
+        await page.waitForTimeout(600);
+      }
+    },
+  },
 ];
 
 async function bypassLoginIfNecessary(page, targetName) {
@@ -421,10 +541,16 @@ function generateHtmlReport(allResults) {
 
 async function main() {
   console.log('🚀 Starting Visual Parity Crawler...');
+  const filterArg = process.env.SCENARIO_FILTER || process.argv[2];
+  const scenariosToRun = filterArg
+    ? SCENARIOS.filter((s) => s.id.includes(filterArg))
+    : SCENARIOS;
+
+  console.log(`📋 Running ${scenariosToRun.length} scenario(s)...`);
   const browser = await chromium.launch();
   const allResults = [];
 
-  for (const scenario of SCENARIOS) {
+  for (const scenario of scenariosToRun) {
     const res = await captureScenario(browser, scenario, 'mobile');
     allResults.push(res);
   }

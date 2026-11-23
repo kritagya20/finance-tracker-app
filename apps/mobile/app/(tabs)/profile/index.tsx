@@ -1,263 +1,788 @@
-import React, { useState } from 'react';
-import { View, Text, SafeAreaView, ScrollView, Pressable } from 'react-native';
-import { useRouter } from 'expo-router';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
+  View,
+  Text,
+  SafeAreaView,
+  ScrollView,
+  Pressable,
+  Dimensions,
+  Switch,
+  Alert,
+  NativeSyntheticEvent,
+  NativeScrollEvent,
+  Platform,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import * as Haptics from 'expo-haptics';
+import * as SecureStore from 'expo-secure-store';
+import {
+  Pencil,
+  ChevronRight,
   Tag,
   CreditCard,
-  Globe,
-  Database,
+  SlidersHorizontal,
   ShieldCheck,
-  ChevronRight,
   LogOut,
-  Sparkles,
-  Shield,
-  FileText,
-  AlertCircle,
+  LifeBuoy,
+  Info,
+  Sun,
+  Moon,
+  Eye,
+  EyeOff,
+  BellRing,
+  Globe,
+  UserCheck,
+  RotateCcw,
+  KeyRound,
+  Cloud,
 } from '../../../components/icons';
 import { ChangeMpinDrawer } from '../../../components/profile/ChangeMpinDrawer';
 import { ReportBugDrawer } from '../../../components/profile/ReportBugDrawer';
 import { AboutModal } from '../../../components/profile/AboutModal';
 import { SupportModal } from '../../../components/profile/SupportModal';
-import * as SecureStore from 'expo-secure-store';
+import { EditAccountDetailsDrawer } from '../../../components/profile/EditAccountDetailsDrawer';
+import { UserProfile } from '@/domain/models/types';
+
+interface CarouselSlide {
+  id: string;
+  icon: React.ReactNode;
+  title: string;
+  subtitle: string;
+  trailing?: React.ReactNode;
+  action: () => void;
+}
 
 export default function ProfileMainScreen() {
   const router = useRouter();
+  const screenWidth = Dimensions.get('window').width;
+  const containerWidth = Math.min(screenWidth, 500) - 32; // 16px padding on each side
 
-  // Highlight Carousel state
+  // User Profile State
+  const [profile, setProfile] = useState<UserProfile>({
+    id: 'user-default',
+    name: 'Alex',
+    email: 'alex@example.com',
+    mobile: '+91 98765 43210',
+    currency: 'INR',
+    currencySymbol: '₹',
+    monthlyIncome: 8500000,
+    primaryGoal: 'SAVINGS_INVESTING',
+    employmentType: 'SALARIED',
+    savingsTargetPercent: 20,
+    budgetStartDay: 1,
+    onboardingCompleted: true,
+    createdAt: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString(),
+    updatedAt: new Date().toISOString(),
+  });
+
+  // Settings Toggles
+  const [isDarkMode, setIsDarkMode] = useState(true);
+  const [hideBalances, setHideBalances] = useState(false);
+  const [autoDetectSms, setAutoDetectSms] = useState(true);
+  const [isVaultBackedUp, setIsVaultBackedUp] = useState(true);
+
+  // Carousel State & Refs
+  const carouselScrollRef = useRef<ScrollView>(null);
   const [activeSlide, setActiveSlide] = useState(0);
+  const [isAutoScrollActive, setIsAutoScrollActive] = useState(true);
+  const userInteractedRef = useRef(false);
 
-  // Modal / Drawer states
+  // Modal / Drawer States
+  const [isEditAccountOpen, setIsEditAccountOpen] = useState(false);
   const [isMpinDrawerOpen, setIsMpinDrawerOpen] = useState(false);
   const [isBugDrawerOpen, setIsBugDrawerOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [isSupportOpen, setIsSupportOpen] = useState(false);
 
-  const carouselItems = [
-    { title: 'Zero-Knowledge Encrypted', desc: 'All financial data is stored locally in AES-256 encrypted SQLite' },
-    { title: 'Smart Budget Alerts', desc: 'Real-time haptic notifications when spending exceeds 80%' },
-    { title: 'Local-First Privacy', desc: 'Zero data sold or uploaded to third-party ad networks' },
+  // Toast State
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  // Top 3 highest-priority profile management tabs matching below list content
+  const slides: CarouselSlide[] = [
+    {
+      id: 'categories',
+      icon: (
+        <View className="size-9 items-center justify-center rounded-xl bg-orange-500/15 border border-orange-500/30">
+          <Tag size={17} color="#f97316" />
+        </View>
+      ),
+      title: 'Categories',
+      subtitle: 'Manage & Add Categories',
+      action: () => router.push('/(tabs)/profile/categories'),
+    },
+    {
+      id: 'accounts',
+      icon: (
+        <View className="size-9 items-center justify-center rounded-xl bg-purple-500/15 border border-purple-500/30">
+          <CreditCard size={17} color="#a855f7" />
+        </View>
+      ),
+      title: 'Payment Options',
+      subtitle: 'Bank Accounts, Cards & Wallets',
+      action: () => router.push('/(tabs)/profile/accounts'),
+    },
+    {
+      id: 'backup',
+      icon: (
+        <View className="size-9 items-center justify-center rounded-xl bg-indigo-500/15 border border-indigo-500/30">
+          <Cloud size={17} color="#6366f1" />
+        </View>
+      ),
+      title: 'Backup Data',
+      subtitle: 'Zero-Knowledge Encrypted Server Backup',
+      trailing: (
+        <View
+          className={`size-2.5 rounded-full ${
+            isVaultBackedUp ? 'bg-emerald-400' : 'bg-amber-400'
+          }`}
+        />
+      ),
+      action: () => router.push('/(tabs)/profile/backup'),
+    },
   ];
 
+  // Stop auto-scroll permanently when user interacts
+  const stopAutoScroll = useCallback(() => {
+    if (!userInteractedRef.current) {
+      userInteractedRef.current = true;
+      setIsAutoScrollActive(false);
+    }
+  }, []);
+
+  const scrollToSlide = useCallback(
+    (idx: number) => {
+      if (!carouselScrollRef.current) return;
+      carouselScrollRef.current.scrollTo({
+        x: idx * containerWidth,
+        animated: true,
+      });
+      setActiveSlide(idx);
+    },
+    [containerWidth]
+  );
+
+  // Auto-scroll every 4.5 seconds until user scrolls or touches
+  useEffect(() => {
+    if (!isAutoScrollActive) return;
+
+    const timer = setInterval(() => {
+      const nextSlide = (activeSlide + 1) % slides.length;
+      scrollToSlide(nextSlide);
+    }, 4500);
+
+    return () => clearInterval(timer);
+  }, [isAutoScrollActive, activeSlide, slides.length, scrollToSlide]);
+
+  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const x = e.nativeEvent.contentOffset.x;
+    if (containerWidth > 0) {
+      const newIndex = Math.round(x / containerWidth);
+      if (newIndex >= 0 && newIndex < slides.length && newIndex !== activeSlide) {
+        setActiveSlide(newIndex);
+      }
+    }
+  };
+
+  const handleDotClick = (idx: number) => {
+    stopAutoScroll();
+    scrollToSlide(idx);
+  };
+
+  const handleResetSession = () => {
+    Alert.alert(
+      'Reset Demo Session Data',
+      'Are you sure you want to reset demo session data? This clears all local cache and restarts demo state.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Reset Data',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              if (Platform.OS === 'web') {
+                localStorage.clear();
+              }
+              await SecureStore.deleteItemAsync('is_authenticated');
+            } catch {
+              // fallback
+            }
+            showToast('Demo data reset successfully');
+            router.replace('/(auth)');
+          },
+        },
+      ]
+    );
+  };
+
   const handleLogout = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     try {
       await SecureStore.deleteItemAsync('is_authenticated');
+      if (Platform.OS === 'web') {
+        localStorage.removeItem('is_authenticated');
+      }
     } catch {
       // fallback
     }
     router.replace('/(auth)');
   };
 
+  const userInitial = profile.name ? profile.name.charAt(0).toUpperCase() : 'A';
+
   return (
     <SafeAreaView className="flex-1 bg-slate-950">
       <View style={{ flex: 1, width: '100%', maxWidth: 500, alignSelf: 'center' }}>
         {/* Header */}
-      <View className="p-4 border-b border-slate-800">
-        <Text className="text-white text-xl font-bold font-sans">
-          Profile & Settings
-        </Text>
-        <Text className="text-slate-400 text-xs font-sans mt-0.5">
-          Manage accounts, categories, vault, and security
-        </Text>
-      </View>
-
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
-        className="flex-1 space-y-4"
-      >
-        {/* User Profile Summary Card */}
-        <View className="flex-row items-center space-x-3 p-4 rounded-3xl bg-slate-900 border border-slate-800 mb-2">
-          <View className="size-14 rounded-full bg-violet-600/20 border border-violet-500/40 items-center justify-center">
-            <Text className="text-violet-400 font-mono font-bold text-xl">A</Text>
-          </View>
-          <View className="flex-1">
-            <Text className="text-white text-lg font-bold font-sans">Alex</Text>
-            <Text className="text-slate-400 text-xs font-mono">alex@example.com</Text>
-          </View>
-        </View>
-
-        {/* Highlight Carousel with centered pagination dots */}
-        <View className="p-4 rounded-3xl bg-slate-900/80 border border-slate-800 my-1">
-          <View className="flex-row items-center space-x-2 mb-1.5">
-            <Sparkles size={16} color="#8b5cf6" />
-            <Text className="text-violet-300 text-xs font-sans font-bold uppercase tracking-wider">
-              {carouselItems[activeSlide].title}
+        <View className="px-4 py-3 border-b border-slate-800 flex-row items-center justify-between">
+          <View>
+            <Text className="text-white text-xl font-bold font-sans">
+              Profile & Settings
+            </Text>
+            <Text className="text-slate-400 text-xs font-sans mt-0.5">
+              Manage accounts, categories, vault, and security
             </Text>
           </View>
-          <Text className="text-slate-400 text-xs font-sans mb-3">
-            {carouselItems[activeSlide].desc}
-          </Text>
-
-          {/* Centered Pagination Dots Invariant */}
-          <View className="flex-row justify-center space-x-1.5">
-            {carouselItems.map((_, idx) => (
-              <Pressable
-                key={idx}
-                onPress={() => setActiveSlide(idx)}
-                className={`h-1.5 rounded-full ${
-                  activeSlide === idx ? 'w-5 bg-violet-500' : 'w-1.5 bg-slate-700'
-                }`}
-              />
-            ))}
-          </View>
         </View>
 
-        {/* Settings Navigation Options */}
-        <View className="rounded-3xl bg-slate-900 border border-slate-800 divide-y divide-slate-800/80 overflow-hidden my-2">
-          {/* Categories */}
-          <Pressable
-            onPress={() => router.push('/(tabs)/profile/categories')}
-            className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
-          >
-            <View className="flex-row items-center space-x-3">
-              <View className="size-9 rounded-xl bg-violet-500/10 items-center justify-center">
-                <Tag size={18} color="#a7f3d0" />
-              </View>
-              <Text className="text-slate-200 text-sm font-semibold font-sans">
-                Categories & Budgets
-              </Text>
-            </View>
-            <ChevronRight size={16} color="#64748b" />
-          </Pressable>
-
-          {/* Payment Accounts */}
-          <Pressable
-            onPress={() => router.push('/(tabs)/profile/accounts')}
-            className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
-          >
-            <View className="flex-row items-center space-x-3">
-              <View className="size-9 rounded-xl bg-emerald-500/10 items-center justify-center">
-                <CreditCard size={18} color="#34d399" />
-              </View>
-              <Text className="text-slate-200 text-sm font-semibold font-sans">
-                Payment Accounts
-              </Text>
-            </View>
-            <ChevronRight size={16} color="#64748b" />
-          </Pressable>
-
-          {/* Currency Preferences */}
-          <Pressable
-            onPress={() => router.push('/(tabs)/profile/currency')}
-            className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
-          >
-            <View className="flex-row items-center space-x-3">
-              <View className="size-9 rounded-xl bg-sky-500/10 items-center justify-center">
-                <Globe size={18} color="#38bdf8" />
-              </View>
-              <Text className="text-slate-200 text-sm font-semibold font-sans">
-                Currency & Region
-              </Text>
-            </View>
-            <ChevronRight size={16} color="#64748b" />
-          </Pressable>
-
-          {/* Backup Row Signal Invariant:
-              The "Backup Data" row MUST strictly display only an indicator dot
-              (Emerald Green for backed up, Warm Amber for pending). NO text tags or red badges. */}
-          <Pressable
-            onPress={() => router.push('/vault')}
-            className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
-          >
-            <View className="flex-row items-center space-x-3">
-              <View className="size-9 rounded-xl bg-amber-500/10 items-center justify-center">
-                <Database size={18} color="#fbbf24" />
-              </View>
-              <Text className="text-slate-200 text-sm font-semibold font-sans">
-                Backup Data
-              </Text>
-            </View>
-            <View className="flex-row items-center space-x-2">
-              {/* Indicator Dot Only Invariant */}
-              <View className="size-2.5 rounded-full bg-emerald-400 shadow-sm shadow-emerald-500" />
-              <ChevronRight size={16} color="#64748b" />
-            </View>
-          </Pressable>
-
-          {/* Security & Credentials */}
-          <Pressable
-            onPress={() => setIsMpinDrawerOpen(true)}
-            className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
-          >
-            <View className="flex-row items-center space-x-3">
-              <View className="size-9 rounded-xl bg-rose-500/10 items-center justify-center">
-                <ShieldCheck size={18} color="#fb7185" />
-              </View>
-              <Text className="text-slate-200 text-sm font-semibold font-sans">
-                Security & MPIN
-              </Text>
-            </View>
-            <ChevronRight size={16} color="#64748b" />
-          </Pressable>
-
-          {/* Report Bug */}
-          <Pressable
-            onPress={() => setIsBugDrawerOpen(true)}
-            className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
-          >
-            <View className="flex-row items-center space-x-3">
-              <View className="size-9 rounded-xl bg-amber-500/10 items-center justify-center">
-                <AlertCircle size={18} color="#fbbf24" />
-              </View>
-              <Text className="text-slate-200 text-sm font-semibold font-sans">
-                Report an Issue
-              </Text>
-            </View>
-            <ChevronRight size={16} color="#64748b" />
-          </Pressable>
-
-          {/* Help & Support */}
-          <Pressable
-            onPress={() => setIsSupportOpen(true)}
-            className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
-          >
-            <View className="flex-row items-center space-x-3">
-              <View className="size-9 rounded-xl bg-emerald-500/10 items-center justify-center">
-                <FileText size={18} color="#34d399" />
-              </View>
-              <Text className="text-slate-200 text-sm font-semibold font-sans">
-                Help & Support
-              </Text>
-            </View>
-            <ChevronRight size={16} color="#64748b" />
-          </Pressable>
-
-          {/* About */}
-          <Pressable
-            onPress={() => setIsAboutOpen(true)}
-            className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
-          >
-            <View className="flex-row items-center space-x-3">
-              <View className="size-9 rounded-xl bg-purple-500/10 items-center justify-center">
-                <Shield size={18} color="#c084fc" />
-              </View>
-              <Text className="text-slate-200 text-sm font-semibold font-sans">
-                About Application
-              </Text>
-            </View>
-            <ChevronRight size={16} color="#64748b" />
-          </Pressable>
-        </View>
-
-        {/* Logout CTA */}
-        <Pressable
-          onPress={handleLogout}
-          className="h-12 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex-row items-center justify-center space-x-2 active:scale-[0.97] mt-2"
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ padding: 16, paddingBottom: 60 }}
+          className="flex-1 space-y-4"
         >
-          <LogOut size={18} color="#fb7185" />
-          <Text className="text-rose-400 font-semibold font-sans text-sm">
-            Sign Out
-          </Text>
-        </Pressable>
-      </ScrollView>
+          {/* 1. User Hero Section */}
+          <View className="flex-row items-center justify-between p-4 rounded-3xl bg-slate-900 border border-slate-800 shadow-sm mb-2">
+            <View className="flex-row items-center space-x-3.5 flex-1 pr-2">
+              {/* Circular Avatar */}
+              <View className="size-14 rounded-full bg-violet-600/25 border-2 border-violet-500/40 items-center justify-center shadow-md">
+                <Text className="text-violet-300 font-mono font-bold text-xl">
+                  {userInitial}
+                </Text>
+              </View>
+
+              <View className="flex-1">
+                <Text className="text-white text-base font-bold font-sans capitalize">
+                  {profile.name}
+                </Text>
+                <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                  Member since Sep 2026
+                </Text>
+              </View>
+            </View>
+
+            {/* Edit Button */}
+            <Pressable
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                setIsEditAccountOpen(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Edit Account Details"
+              className="size-10 rounded-full bg-slate-800 border border-slate-700 items-center justify-center active:scale-95 shadow-sm"
+              hitSlop={8}
+            >
+              <Pencil size={17} color="#cbd5e1" />
+            </Pressable>
+          </View>
+
+          {/* 2. Highlight Carousel with Auto-Scroll & Swipe Support */}
+          <View className="mb-2">
+            <ScrollView
+              ref={carouselScrollRef}
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              onScroll={handleScroll}
+              onScrollBeginDrag={stopAutoScroll}
+              scrollEventThrottle={16}
+              style={{ width: containerWidth }}
+            >
+              {slides.map((slide) => (
+                <View
+                  key={slide.id}
+                  style={{ width: containerWidth }}
+                  className="px-0.5"
+                >
+                  <Pressable
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                      slide.action();
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${slide.title}: ${slide.subtitle}`}
+                    className="flex-row items-center justify-between p-4 rounded-3xl bg-slate-900/90 border border-slate-800 active:bg-slate-850 shadow-sm"
+                  >
+                    <View className="flex-row items-center space-x-3 flex-1 mr-2">
+                      {slide.icon}
+                      <View className="flex-1">
+                        <Text className="text-white text-sm font-bold font-sans">
+                          {slide.title}
+                        </Text>
+                        <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                          {slide.subtitle}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View className="flex-row items-center space-x-2">
+                      {slide.trailing}
+                      <ChevronRight size={16} color="#64748b" />
+                    </View>
+                  </Pressable>
+                </View>
+              ))}
+            </ScrollView>
+
+            {/* Pagination Dots */}
+            <View className="flex-row justify-center items-center space-x-1.5 pt-2.5">
+              {slides.map((slide, idx) => (
+                <Pressable
+                  key={slide.id}
+                  onPress={() => handleDotClick(idx)}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Go to slide ${idx + 1}: ${slide.title}`}
+                  className={`h-1.5 rounded-full ${
+                    activeSlide === idx ? 'w-5 bg-violet-500' : 'w-1.5 bg-slate-700'
+                  }`}
+                />
+              ))}
+            </View>
+          </View>
+
+          {/* 3. Grouped Section: PREFERENCES & MANAGEMENT */}
+          <View className="space-y-1.5 mb-2">
+            <Text className="text-slate-400 text-[11px] font-bold font-sans uppercase tracking-wider px-1">
+              Preferences & Management
+            </Text>
+
+            <View className="rounded-3xl bg-slate-900 border border-slate-800 divide-y divide-slate-800/80 overflow-hidden shadow-sm">
+              {/* Categories */}
+              <Pressable
+                onPress={() => router.push('/(tabs)/profile/categories')}
+                accessibilityRole="button"
+                accessibilityLabel="Categories"
+                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+              >
+                <View className="flex-row items-center space-x-3">
+                  <View className="size-9 rounded-xl bg-orange-500/15 border border-orange-500/30 items-center justify-center">
+                    <Tag size={18} color="#f97316" />
+                  </View>
+                  <View>
+                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                      Categories
+                    </Text>
+                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                      Manage & Add Categories
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={16} color="#64748b" />
+              </Pressable>
+
+              {/* Payment Options */}
+              <Pressable
+                onPress={() => router.push('/(tabs)/profile/accounts')}
+                accessibilityRole="button"
+                accessibilityLabel="Payment Options"
+                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+              >
+                <View className="flex-row items-center space-x-3">
+                  <View className="size-9 rounded-xl bg-purple-500/15 border border-purple-500/30 items-center justify-center">
+                    <CreditCard size={18} color="#a855f7" />
+                  </View>
+                  <View>
+                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                      Payment Options
+                    </Text>
+                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                      Bank Accounts, Cards & Wallets
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={16} color="#64748b" />
+              </Pressable>
+
+              {/* Financial Baseline */}
+              <Pressable
+                onPress={() => router.push('/(auth)/profile-setup')}
+                accessibilityRole="button"
+                accessibilityLabel="Financial Baseline"
+                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+              >
+                <View className="flex-row items-center space-x-3">
+                  <View className="size-9 rounded-xl bg-sky-500/15 border border-sky-500/30 items-center justify-center">
+                    <SlidersHorizontal size={18} color="#38bdf8" />
+                  </View>
+                  <View>
+                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                      Financial Baseline
+                    </Text>
+                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                      Income, Savings Target & Primary Goal
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={16} color="#64748b" />
+              </Pressable>
+            </View>
+          </View>
+
+          {/* 4. Grouped Section: GENERAL SETTINGS */}
+          <View className="space-y-1.5 mb-2">
+            <Text className="text-slate-400 text-[11px] font-bold font-sans uppercase tracking-wider px-1">
+              General Settings
+            </Text>
+
+            <View className="rounded-3xl bg-slate-900 border border-slate-800 divide-y divide-slate-800/80 overflow-hidden shadow-sm">
+              {/* Theme Toggle */}
+              <View className="flex-row items-center justify-between p-4">
+                <View className="flex-row items-center space-x-3">
+                  <View className="size-9 rounded-xl bg-violet-500/15 border border-violet-500/30 items-center justify-center">
+                    {isDarkMode ? <Moon size={18} color="#a78bfa" /> : <Sun size={18} color="#f59e0b" />}
+                  </View>
+                  <View>
+                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                      Theme
+                    </Text>
+                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                      {isDarkMode ? 'Dark Mode Active' : 'Light Mode Active'}
+                    </Text>
+                  </View>
+                </View>
+                <Switch
+                  value={isDarkMode}
+                  onValueChange={(val) => {
+                    Haptics.selectionAsync().catch(() => {});
+                    setIsDarkMode(val);
+                    showToast(val ? 'Dark mode active' : 'Light mode active');
+                  }}
+                  trackColor={{ false: '#334155', true: '#7c3aed' }}
+                  thumbColor="#ffffff"
+                />
+              </View>
+
+              {/* Privacy Mode */}
+              <View className="flex-row items-center justify-between p-4">
+                <View className="flex-row items-center space-x-3">
+                  <View className="size-9 rounded-xl bg-indigo-500/15 border border-indigo-500/30 items-center justify-center">
+                    {hideBalances ? <EyeOff size={18} color="#818cf8" /> : <Eye size={18} color="#818cf8" />}
+                  </View>
+                  <View>
+                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                      Privacy Mode
+                    </Text>
+                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                      Mask Sensitive Balance Figures
+                    </Text>
+                  </View>
+                </View>
+                <Switch
+                  value={hideBalances}
+                  onValueChange={(val) => {
+                    Haptics.selectionAsync().catch(() => {});
+                    setHideBalances(val);
+                    showToast(val ? 'Privacy mode enabled' : 'Privacy mode disabled');
+                  }}
+                  trackColor={{ false: '#334155', true: '#7c3aed' }}
+                  thumbColor="#ffffff"
+                />
+              </View>
+
+              {/* SMS & Bank Detection */}
+              <View className="flex-row items-center justify-between p-4">
+                <View className="flex-row items-center space-x-3">
+                  <View className="size-9 rounded-xl bg-teal-500/15 border border-teal-500/30 items-center justify-center">
+                    <BellRing size={18} color="#2dd4bf" />
+                  </View>
+                  <View>
+                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                      SMS & Bank Detection
+                    </Text>
+                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                      Parse Financial SMS & Statements Locally
+                    </Text>
+                  </View>
+                </View>
+                <Switch
+                  value={autoDetectSms}
+                  onValueChange={(val) => {
+                    Haptics.selectionAsync().catch(() => {});
+                    setAutoDetectSms(val);
+                    showToast(val ? 'SMS detection active' : 'SMS detection paused');
+                  }}
+                  trackColor={{ false: '#334155', true: '#7c3aed' }}
+                  thumbColor="#ffffff"
+                />
+              </View>
+
+              {/* Currency & Numbering */}
+              <Pressable
+                onPress={() => router.push('/(tabs)/profile/currency')}
+                accessibilityRole="button"
+                accessibilityLabel="Currency & Numbering"
+                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+              >
+                <View className="flex-row items-center space-x-3">
+                  <View className="size-9 rounded-xl bg-amber-500/15 border border-amber-500/30 items-center justify-center">
+                    <Globe size={18} color="#fbbf24" />
+                  </View>
+                  <View>
+                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                      Currency & Numbering
+                    </Text>
+                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                      INR (₹) • Lakhs & Crores
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={16} color="#64748b" />
+              </Pressable>
+            </View>
+          </View>
+
+          {/* 5. Grouped Section: SECURITY & PRIVACY */}
+          <View className="space-y-1.5 mb-2">
+            <Text className="text-slate-400 text-[11px] font-bold font-sans uppercase tracking-wider px-1">
+              Security & Privacy
+            </Text>
+
+            <View className="rounded-3xl bg-slate-900 border border-slate-800 divide-y divide-slate-800/80 overflow-hidden shadow-sm">
+              {/* Security & Data Storage */}
+              <Pressable
+                onPress={() => setIsSupportOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Security & Data Storage"
+                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+              >
+                <View className="flex-row items-center space-x-3">
+                  <View className="size-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 items-center justify-center">
+                    <ShieldCheck size={18} color="#34d399" />
+                  </View>
+                  <View>
+                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                      Security & Data Storage
+                    </Text>
+                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                      Local-First On-Device Encrypted Storage
+                    </Text>
+                  </View>
+                </View>
+                <View className="flex-row items-center space-x-2">
+                  <View className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5">
+                    <Text className="text-emerald-400 font-mono text-[10px] font-semibold">
+                      Active
+                    </Text>
+                  </View>
+                  <ChevronRight size={16} color="#64748b" />
+                </View>
+              </Pressable>
+
+              {/* Change Security MPIN */}
+              <Pressable
+                onPress={() => setIsMpinDrawerOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Change Security MPIN"
+                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+              >
+                <View className="flex-row items-center space-x-3">
+                  <View className="size-9 rounded-xl bg-violet-500/15 border border-violet-500/30 items-center justify-center">
+                    <KeyRound size={18} color="#a78bfa" />
+                  </View>
+                  <View>
+                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                      Change Security MPIN
+                    </Text>
+                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                      Verify With Biometrics Or OTP To Update PIN
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={16} color="#64748b" />
+              </Pressable>
+
+              {/* Backup Data */}
+              <Pressable
+                onPress={() => router.push('/(tabs)/profile/backup')}
+                accessibilityRole="button"
+                accessibilityLabel="Backup Data"
+                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+              >
+                <View className="flex-row items-center space-x-3">
+                  <View className="size-9 rounded-xl bg-indigo-500/15 border border-indigo-500/30 items-center justify-center">
+                    <Cloud size={18} color="#6366f1" />
+                  </View>
+                  <View>
+                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                      Backup Data
+                    </Text>
+                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                      Zero-Knowledge Encrypted Server Backup
+                    </Text>
+                  </View>
+                </View>
+                <View className="flex-row items-center space-x-2">
+                  <View
+                    className={`size-2.5 rounded-full ${
+                      isVaultBackedUp ? 'bg-emerald-400' : 'bg-amber-400'
+                    }`}
+                  />
+                  <ChevronRight size={16} color="#64748b" />
+                </View>
+              </Pressable>
+
+              {/* Support & Guidance */}
+              <Pressable
+                onPress={() => setIsSupportOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Support & Guidance"
+                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+              >
+                <View className="flex-row items-center space-x-3">
+                  <View className="size-9 rounded-xl bg-teal-500/15 border border-teal-500/30 items-center justify-center">
+                    <LifeBuoy size={18} color="#2dd4bf" />
+                  </View>
+                  <View>
+                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                      Support & Guidance
+                    </Text>
+                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                      FAQs, Privacy Architecture & Helpdesk
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={16} color="#64748b" />
+              </Pressable>
+
+              {/* About */}
+              <Pressable
+                onPress={() => setIsAboutOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="About Finance Tracker"
+                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+              >
+                <View className="flex-row items-center space-x-3">
+                  <View className="size-9 rounded-xl bg-violet-500/15 border border-violet-500/30 items-center justify-center">
+                    <Info size={18} color="#a78bfa" />
+                  </View>
+                  <View>
+                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                      About Finance Tracker
+                    </Text>
+                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                      Version 1.0.0 • Local-First Zero-Knowledge
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={16} color="#64748b" />
+              </Pressable>
+            </View>
+          </View>
+
+          {/* 6. Grouped Section: ACCOUNT */}
+          <View className="space-y-1.5 mb-2">
+            <Text className="text-slate-400 text-[11px] font-bold font-sans uppercase tracking-wider px-1">
+              Account
+            </Text>
+
+            <View className="rounded-3xl bg-slate-900 border border-slate-800 divide-y divide-slate-800/80 overflow-hidden shadow-sm">
+              {/* Edit Account Details */}
+              <Pressable
+                onPress={() => setIsEditAccountOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Edit Account Details"
+                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+              >
+                <View className="flex-row items-center space-x-3">
+                  <View className="size-9 rounded-xl bg-violet-500/15 border border-violet-500/30 items-center justify-center">
+                    <UserCheck size={18} color="#a78bfa" />
+                  </View>
+                  <View>
+                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                      Edit Account Details
+                    </Text>
+                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                      Name, Email & Security Credentials
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={16} color="#64748b" />
+              </Pressable>
+
+              {/* Reset Session Data */}
+              <Pressable
+                onPress={handleResetSession}
+                accessibilityRole="button"
+                accessibilityLabel="Reset Session Data"
+                className="flex-row items-center justify-between p-4 active:bg-rose-500/10"
+              >
+                <View className="flex-row items-center space-x-3">
+                  <View className="size-9 rounded-xl bg-rose-500/15 border border-rose-500/30 items-center justify-center">
+                    <RotateCcw size={18} color="#fb7185" />
+                  </View>
+                  <View>
+                    <Text className="text-rose-400 text-sm font-semibold font-sans">
+                      Reset Session Data
+                    </Text>
+                    <Text className="text-rose-400/70 text-xs font-sans mt-0.5">
+                      Clears Local Storage And Reloads Demo State
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={16} color="#fb7185" />
+              </Pressable>
+
+              {/* Sign Out */}
+              <Pressable
+                onPress={handleLogout}
+                accessibilityRole="button"
+                accessibilityLabel="Sign Out"
+                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+              >
+                <View className="flex-row items-center space-x-3">
+                  <View className="size-9 rounded-xl bg-slate-800 items-center justify-center">
+                    <LogOut size={18} color="#94a3b8" />
+                  </View>
+                  <Text className="text-slate-200 text-sm font-semibold font-sans">
+                    Sign Out
+                  </Text>
+                </View>
+                <ChevronRight size={16} color="#64748b" />
+              </Pressable>
+            </View>
+          </View>
+        </ScrollView>
       </View>
 
+      {/* Floating Toast Notification */}
+      {toastMessage && (
+        <View className="absolute bottom-6 left-6 right-6 self-center max-w-sm rounded-2xl border border-violet-500/40 bg-slate-900/95 px-4 py-3 shadow-2xl items-center">
+          <Text className="text-violet-200 text-xs font-sans font-medium text-center">
+            {toastMessage}
+          </Text>
+        </View>
+      )}
+
       {/* Drawers & Modals */}
+      <EditAccountDetailsDrawer
+        isOpen={isEditAccountOpen}
+        onClose={() => setIsEditAccountOpen(false)}
+        profile={profile}
+        onSave={async (updates) => {
+          setProfile((prev) => ({ ...prev, ...updates }));
+          showToast('Account details updated successfully');
+        }}
+      />
+
       <ChangeMpinDrawer
         visible={isMpinDrawerOpen}
         onClose={() => setIsMpinDrawerOpen(false)}
         onSuccess={() => {
-          // MPIN updated
+          showToast('Security MPIN updated successfully');
         }}
       />
 

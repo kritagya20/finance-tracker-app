@@ -548,4 +548,142 @@ export const UtensilsCrossed = Utensils;
 export const ShoppingCart = Box;
 export const Fuel = Car;
 
+export const AlertTriangle = createIcon('AlertTriangle', () => (
+  <>
+    <Path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+    <Line x1="12" x2="12" y1="9" y2="13" />
+    <Line x1="12" x2="12.01" y1="17" y2="17" />
+  </>
+));
+
+export const Info = createIcon('Info', () => (
+  <>
+    <Circle cx="12" cy="12" r="10" />
+    <Path d="M12 16v-4" />
+    <Path d="M12 8h.01" />
+  </>
+));
+
+export const KeyRound = createIcon('KeyRound', () => (
+  <>
+    <Path d="M2 18v3c0 .6.4 1 1 1h4v-3h3v-3h2l1.4-1.4a6.5 6.5 0 1 0-4-4Z" />
+    <Circle cx="16.5" cy="7.5" r=".5" />
+  </>
+));
+
+export const Landmark = createIcon('Landmark', () => (
+  <>
+    <Line x1="3" x2="21" y1="22" y2="22" />
+    <Line x1="6" x2="6" y1="18" />
+    <Line x1="10" x2="10" y1="18" />
+    <Line x1="14" x2="14" y1="18" />
+    <Line x1="18" x2="18" y1="18" />
+    <Path d="m12 2 8 5H4l8-5z" />
+  </>
+));
+
+export const UploadCloud = createIcon('UploadCloud', () => (
+  <>
+    <Path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" />
+    <Path d="M12 12v9" />
+    <Path d="m16 16-4-4-4 4" />
+  </>
+));
+
+export const RefreshCw = createIcon('RefreshCw', () => (
+  <>
+    <Path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+    <Path d="M21 3v5h-5" />
+    <Path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+    <Path d="M8 16H3v5" />
+  </>
+));
+
+export const Cpu = createIcon('Cpu', () => (
+  <>
+    <Rect width="12" height="12" x="6" y="6" rx="2" />
+    <Path d="M9 18v3" />
+    <Path d="M15 18v3" />
+    <Path d="M9 3v3" />
+    <Path d="M15 3v3" />
+    <Path d="M20 9h3" />
+    <Path d="M20 15h3" />
+    <Path d="M1 9h3" />
+    <Path d="M1 15h3" />
+  </>
+));
+
+export const Code2 = createIcon('Code2', () => (
+  <>
+    <Path d="m18 16 4-4-4-4" />
+    <Path d="m6 8-4 4 4 4" />
+    <Path d="m14.5 4-5 16" />
+  </>
+));
+
+export const Bug = createIcon('Bug', () => (
+  <>
+    <Rect width="8" height="14" x="8" y="6" rx="4" />
+    <Path d="M19 7l-3 2" />
+    <Path d="M5 7l3 2" />
+    <Path d="M19 19l-3-2" />
+    <Path d="M5 19l3-2" />
+    <Path d="M20 13h-4" />
+  </>
+));
+
+export const Sun = createIcon('Sun', () => (
+  <>
+    <Circle cx="12" cy="12" r="4" />
+    <Path d="M12 2v2" />
+    <Path d="M12 20v2" />
+    <Path d="m4.93 4.93 1.41 1.41" />
+    <Path d="m17.66 17.66 1.41 1.41" />
+    <Path d="M2 12h2" />
+    <Path d="M20 12h2" />
+    <Path d="m6.34 17.66-1.41 1.41" />
+    <Path d="m19.07 4.93-1.41 1.41" />
+  </>
+));
+
+export const Moon = createIcon('Moon', () => (
+  <Path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+));
+
+export const BellRing = createIcon('BellRing', () => (
+  <>
+    <Path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+    <Path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+    <Path d="M4 2C2.8 3.7 2 5.7 2 8" />
+    <Path d="M22 8c0-2.3-.8-4.3-2-6" />
+  </>
+));
+
+export const Cloud = createIcon('Cloud', () => (
+  <Path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
+));
+
+export const LifeBuoy = createIcon('LifeBuoy', () => (
+  <>
+    <Circle cx="12" cy="12" r="10" />
+    <Path d="m4.93 4.93 4.24 4.24" />
+    <Path d="m14.83 9.17 4.24-4.24" />
+    <Path d="m14.83 14.83 4.24 4.24" />
+    <Path d="m9.17 14.83-4.24 4.24" />
+    <Circle cx="12" cy="12" r="4" />
+  </>
+));
+
+export const UserCheck = createIcon('UserCheck', () => (
+  <>
+    <Path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+    <Circle cx="9" cy="7" r="4" />
+    <Path d="m16 11 2 2 4-4" />
+  </>
+));
+
+export const Loader2 = createIcon('Loader2', () => (
+  <Path d="M21 12a9 9 0 1 1-6.219-8.56" />
+));
+
 

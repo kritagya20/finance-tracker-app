@@ -1,25 +1,42 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, SafeAreaView, ScrollView, Pressable } from 'react-native';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { View, Text, SafeAreaView, ScrollView, Pressable, TextInput } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, CreditCard, Plus, CheckCircle2 } from '../../../components/icons';
+import * as Haptics from 'expo-haptics';
+import {
+  ArrowLeft,
+  CreditCard,
+  Landmark,
+  Wallet,
+  Plus,
+  CheckCircle2,
+  Trash2,
+  Search,
+} from '../../../components/icons';
 import { SqliteFinanceRepository } from '../../../services/SqliteFinanceRepository';
 import { AddAccountDrawer } from '../../../components/profile/AddAccountDrawer';
+import { ConfirmDeleteModal } from '../../../components/common/ConfirmDeleteModal';
+import { EmptyState } from '../../../components/common/EmptyState';
 import { Account } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 
 const DEFAULT_ACCOUNTS: Account[] = [
   { id: 'acc-1', name: 'HDFC Savings Account', type: 'SAVINGS', currency: 'INR', maskNumber: '4102', currentBalance: 11245000, isActive: true },
   { id: 'acc-2', name: 'ICICI Salary Account', type: 'CHECKING', currency: 'INR', maskNumber: '8890', currentBalance: 2450000, isActive: true },
-  { id: 'acc-3', name: 'UPI Pay Wallet', type: 'CASH', currency: 'INR', maskNumber: '7721', currentBalance: 59000, isActive: true },
+  { id: 'acc-3', name: 'Cash Wallet', type: 'CASH', currency: 'INR', maskNumber: '7721', currentBalance: 59000, isActive: true },
   { id: 'acc-4', name: 'Axis Credit Card', type: 'CREDIT_CARD', currency: 'INR', maskNumber: '1094', currentBalance: 0, isActive: true },
 ];
+
+type InstrumentFilter = 'ALL' | 'BANK' | 'CARD' | 'WALLET';
 
 export default function AccountsScreen() {
   const router = useRouter();
   const [accounts, setAccounts] = useState<Account[]>(DEFAULT_ACCOUNTS);
+  const [filter, setFilter] = useState<InstrumentFilter>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
   const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
+  const [accountToDelete, setAccountToDelete] = useState<Account | null>(null);
 
-  const repo = React.useMemo(() => new SqliteFinanceRepository(), []);
+  const repo = useMemo(() => new SqliteFinanceRepository(), []);
 
   const loadAccounts = useCallback(async () => {
     try {
@@ -36,6 +53,71 @@ export default function AccountsScreen() {
     loadAccounts();
   }, [loadAccounts]);
 
+  const filteredAccounts = useMemo(() => {
+    return accounts.filter((acc) => {
+      const t = acc.type?.toUpperCase() || '';
+
+      if (filter === 'BANK' && !['SAVINGS', 'CURRENT', 'CHECKING'].includes(t)) {
+        return false;
+      }
+      if (filter === 'CARD' && !['CREDIT', 'CREDIT_CARD'].includes(t)) {
+        return false;
+      }
+      if (filter === 'WALLET' && !['WALLET', 'CASH'].includes(t)) {
+        return false;
+      }
+
+      if (searchQuery.trim()) {
+        const query = searchQuery.toLowerCase().trim();
+        const nameMatch = acc.name.toLowerCase().includes(query);
+        const typeMatch = (acc.type || '').toLowerCase().includes(query);
+        const maskMatch = (acc.maskNumber || '').includes(query);
+        return nameMatch || typeMatch || maskMatch;
+      }
+
+      return true;
+    });
+  }, [accounts, filter, searchQuery]);
+
+  const getAccountIcon = (type: string) => {
+    const t = type?.toUpperCase() || '';
+    if (t === 'CREDIT' || t === 'CREDIT_CARD') {
+      return (
+        <View className="size-11 rounded-2xl bg-purple-500/15 border border-purple-500/30 items-center justify-center">
+          <CreditCard size={20} color="#a855f7" />
+        </View>
+      );
+    }
+    if (t === 'WALLET' || t === 'CASH') {
+      return (
+        <View className="size-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 items-center justify-center">
+          <Wallet size={20} color="#34d399" />
+        </View>
+      );
+    }
+    return (
+      <View className="size-11 rounded-2xl bg-sky-500/15 border border-sky-500/30 items-center justify-center">
+        <Landmark size={20} color="#38bdf8" />
+      </View>
+    );
+  };
+
+  const getBadgeInfo = (type: string) => {
+    const t = type?.toUpperCase() || '';
+    if (t === 'CREDIT' || t === 'CREDIT_CARD') {
+      return { label: 'Card', bg: 'bg-purple-500/15', border: 'border-purple-500/30', text: 'text-purple-400' };
+    }
+    if (t === 'WALLET' || t === 'CASH') {
+      return { label: 'Wallet', bg: 'bg-emerald-500/15', border: 'border-emerald-500/30', text: 'text-emerald-400' };
+    }
+    return { label: 'Bank', bg: 'bg-sky-500/15', border: 'border-sky-500/30', text: 'text-sky-400' };
+  };
+
+  const isDefaultAccount = (acc: Account) => {
+    const t = acc.type?.toUpperCase() || '';
+    return t === 'CASH' || acc.id === 'acc_cash' || acc.name.toLowerCase().trim() === 'cash wallet';
+  };
+
   const handleAddAccount = async (newAcc: Partial<Account>) => {
     try {
       await repo.addAccount(newAcc as any);
@@ -43,74 +125,244 @@ export default function AccountsScreen() {
     } catch {
       setAccounts((prev) => [...prev, { ...newAcc, id: `acc-${Date.now()}` } as Account]);
     }
+    setIsAddDrawerOpen(false);
   };
+
+  const handleConfirmDelete = async () => {
+    if (!accountToDelete || isDefaultAccount(accountToDelete)) return;
+    try {
+      await repo.deleteAccount(accountToDelete.id);
+      await loadAccounts();
+    } catch {
+      setAccounts((prev) => prev.filter((a) => a.id !== accountToDelete.id));
+    }
+    setAccountToDelete(null);
+  };
+
+  const filterTabs: { id: InstrumentFilter; label: string }[] = [
+    { id: 'ALL', label: 'All' },
+    { id: 'BANK', label: 'Banks' },
+    { id: 'CARD', label: 'Cards' },
+    { id: 'WALLET', label: 'Wallets' },
+  ];
 
   return (
     <SafeAreaView className="flex-1 bg-slate-950">
-      <View className="flex-row items-center justify-between px-4 py-3 border-b border-slate-800">
-        <View className="flex-row items-center space-x-3">
+      <View style={{ flex: 1, width: '100%', maxWidth: 500, alignSelf: 'center' }}>
+        {/* Header Bar */}
+        <View className="flex-row items-center justify-between px-4 py-3 border-b border-slate-800">
+          <View className="flex-row items-center space-x-3">
+            <Pressable
+              onPress={() => router.back()}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              className="size-10 rounded-full bg-slate-900 border border-slate-800 items-center justify-center active:scale-95 shadow-sm"
+              hitSlop={8}
+            >
+              <ArrowLeft size={18} color="#94a3b8" />
+            </Pressable>
+            <View>
+              <Text className="text-white text-lg font-bold font-sans">
+                Payment Options
+              </Text>
+              <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                {accounts.length} linked accounts & wallets
+              </Text>
+            </View>
+          </View>
+
           <Pressable
-            onPress={() => router.back()}
-            className="size-10 rounded-full bg-slate-900 border border-slate-800 items-center justify-center active:scale-95"
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+              setIsAddDrawerOpen(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Add Account"
+            className="size-10 rounded-full bg-violet-600 border border-violet-500 items-center justify-center active:scale-95 shadow-md"
+            hitSlop={8}
           >
-            <ArrowLeft size={18} color="#94a3b8" />
+            <Plus size={20} color="#ffffff" />
           </Pressable>
-          <View>
-            <Text className="text-white text-lg font-bold font-sans">
-              Payment Accounts
-            </Text>
-            <Text className="text-slate-400 text-xs font-sans">
-              {accounts.length} linked accounts & wallets
-            </Text>
+        </View>
+
+        {/* Search & Filter Row */}
+        <View className="px-4 pt-3 pb-1 space-y-2.5">
+          {/* Search Box */}
+          <View className="flex-row items-center px-3.5 py-2.5 rounded-2xl bg-slate-900 border border-slate-800">
+            <Search size={16} color="#64748b" className="mr-2.5" />
+            <TextInput
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="Search payment options..."
+              placeholderTextColor="#64748b"
+              className="flex-1 text-slate-100 font-sans text-xs"
+            />
+          </View>
+
+          {/* Filter Pills */}
+          <View className="flex-row space-x-2 pb-1">
+            {filterTabs.map((tab) => {
+              const isSelected = filter === tab.id;
+              return (
+                <Pressable
+                  key={tab.id}
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    setFilter(tab.id);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Filter ${tab.label}`}
+                  className={`px-3.5 py-1.5 rounded-xl border active:scale-95 ${
+                    isSelected
+                      ? 'bg-violet-600 border-violet-500 shadow-sm'
+                      : 'bg-slate-900 border-slate-800'
+                  }`}
+                >
+                  <Text
+                    className={`text-xs font-sans font-semibold ${
+                      isSelected ? 'text-white font-bold' : 'text-slate-400'
+                    }`}
+                  >
+                    {tab.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
         </View>
 
-        <Pressable
-          onPress={() => setIsAddDrawerOpen(true)}
-          className="size-10 rounded-full bg-violet-600 border border-violet-500 items-center justify-center active:scale-95 shadow-md"
-        >
-          <Plus size={20} color="#ffffff" />
-        </Pressable>
-      </View>
-
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ padding: 16 }}
-        className="flex-1 space-y-3"
-      >
-        {accounts.map((acc) => (
-          <View
-            key={acc.id}
-            className="p-4 rounded-3xl bg-slate-900 border border-slate-800 flex-row items-center justify-between"
-          >
-            <View className="flex-row items-center space-x-3 flex-1 mr-2">
-              <View className="size-11 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 items-center justify-center">
-                <CreditCard size={20} color="#34d399" />
+        {/* Inline Quick-Add Card */}
+        {!searchQuery && (
+          <View className="px-4 pt-1 pb-2">
+            <Pressable
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                setIsAddDrawerOpen(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Link Payment Option"
+              className="p-3.5 rounded-2xl border border-dashed border-violet-500/40 bg-violet-500/5 flex-row items-center space-x-3 active:scale-[0.98]"
+            >
+              <View className="size-9 rounded-xl bg-violet-500/20 items-center justify-center">
+                <Plus size={18} color="#c084fc" />
               </View>
               <View className="flex-1">
-                <View className="flex-row items-center space-x-2">
-                  <Text className="text-white text-sm font-semibold font-sans">
-                    {acc.name}
-                  </Text>
-                  {acc.isActive && <CheckCircle2 size={14} color="#34d399" />}
-                </View>
-                <Text className="text-slate-400 text-xs font-mono mt-0.5">
-                  {acc.maskNumber ? `•••• ${acc.maskNumber} • ` : ''}{acc.type}
+                <Text className="text-xs font-bold text-violet-400">
+                  Link Payment Option
+                </Text>
+                <Text className="text-[10px] text-slate-400">
+                  Add bank account, credit card, or cash wallet
                 </Text>
               </View>
-            </View>
-
-            <Text className="text-white font-bold font-mono text-base">
-              {formatCurrency(acc.currentBalance)}
-            </Text>
+            </Pressable>
           </View>
-        ))}
-      </ScrollView>
+        )}
+
+        {/* Account Cards List */}
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+          className="flex-1 space-y-3"
+        >
+          {filteredAccounts.length === 0 ? (
+            <EmptyState
+              icon={CreditCard}
+              title="No Accounts Found"
+              description="No payment instruments match your search criteria or active filter."
+              actionLabel="Add Account"
+              onAction={() => setIsAddDrawerOpen(true)}
+            />
+          ) : (
+            filteredAccounts.map((acc) => {
+              const badge = getBadgeInfo(acc.type);
+              const isDefault = isDefaultAccount(acc);
+
+              return (
+                <View
+                  key={acc.id}
+                  className="p-4 rounded-3xl bg-slate-900 border border-slate-800 flex-row items-center justify-between shadow-sm"
+                >
+                  <View className="flex-row items-center space-x-3 flex-1 mr-3">
+                    {getAccountIcon(acc.type)}
+                    <View className="flex-1">
+                      <View className="flex-row items-center space-x-2">
+                        <Text className="text-white text-sm font-semibold font-sans capitalize" numberOfLines={1}>
+                          {acc.name}
+                        </Text>
+                        <View className={`px-2 py-0.5 rounded-md border ${badge.bg} ${badge.border}`}>
+                          <Text className={`text-[10px] font-sans font-bold uppercase ${badge.text}`}>
+                            {badge.label}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text className="text-slate-400 text-xs font-mono mt-1">
+                        {acc.maskNumber ? `•••• ${acc.maskNumber} • ` : ''}Active
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View className="items-end space-y-1">
+                    <View className="flex-row items-center space-x-2">
+                      <Text className="text-white font-bold font-mono text-sm">
+                        {formatCurrency(acc.currentBalance)}
+                      </Text>
+                      {!isDefault && (
+                        <Pressable
+                          onPress={() => {
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                            setAccountToDelete(acc);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Delete ${acc.name}`}
+                          className="size-7 rounded-lg bg-rose-500/10 border border-rose-500/20 items-center justify-center active:scale-95"
+                          hitSlop={6}
+                        >
+                          <Trash2 size={13} color="#fb7185" />
+                        </Pressable>
+                      )}
+                    </View>
+                    <Text className="text-slate-400 text-[10px] font-sans">
+                      Balance
+                    </Text>
+                  </View>
+                </View>
+              );
+            })
+          )}
+        </ScrollView>
+
+        {/* Bottom CTA Button matching frontend */}
+        <View className="p-4 border-t border-slate-900 bg-slate-950">
+          <Pressable
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+              setIsAddDrawerOpen(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Link Payment Option"
+            className="h-12 rounded-2xl bg-violet-600 items-center justify-center flex-row space-x-2 active:scale-[0.98] shadow-md shadow-violet-600/30"
+          >
+            <Plus size={18} color="#ffffff" />
+            <Text className="text-white font-bold font-sans text-sm">
+              Link Payment Option
+            </Text>
+          </Pressable>
+        </View>
+      </View>
 
       <AddAccountDrawer
         visible={isAddDrawerOpen}
         onClose={() => setIsAddDrawerOpen(false)}
         onAddAccount={handleAddAccount}
+      />
+
+      <ConfirmDeleteModal
+        visible={!!accountToDelete}
+        title="Delete Payment Account"
+        description={`Are you sure you want to remove "${accountToDelete?.name}"? Transactions associated with this account will remain in your history.`}
+        confirmLabel="Remove Account"
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setAccountToDelete(null)}
       />
     </SafeAreaView>
   );
