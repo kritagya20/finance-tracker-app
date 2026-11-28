@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, Pressable, TextInput } from 'react-native';
+import { View, Text, Pressable, TextInput, Platform } from 'react-native';
 import { Plus, Trash2, Tag, Split } from '../icons';
 import { Category, SplitItem } from '@/domain/models/types';
 
@@ -123,7 +123,8 @@ export const CategorySplitEditor: React.FC<CategorySplitEditorProps> = ({
                 value={(item.amount / 100).toString()}
                 onChangeText={(text) => handleUpdateAmount(index, text)}
                 keyboardType="numeric"
-                className="flex-1 text-white font-mono text-xs font-bold"
+                style={Platform.select({ web: { outlineStyle: 'none' } as any })}
+                className="flex-1 text-white font-mono text-xs font-bold outline-none"
               />
             </View>
 

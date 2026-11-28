@@ -6,6 +6,7 @@ import { Transaction } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { VelocitySpendDrawer } from './VelocitySpendDrawer';
+import { useTheme } from '../../context/ThemeContext';
 
 interface SpendingVelocityCardProps {
   transactions: Transaction[];
@@ -41,6 +42,7 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
   timeframe = 'MONTH',
   onSelectTransaction,
 }) => {
+  const { colors, isDark } = useTheme();
   const [selectedPoint, setSelectedPoint] = useState<DataPoint | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
@@ -275,20 +277,20 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
   }, [timeframe, totalDays, periodStart, plotWidth, paddingLeft]);
 
   return (
-    <View style={styles.cardContainer}>
+    <View style={[styles.cardContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
       {/* Header */}
       <View style={styles.cardHeader}>
         <View style={styles.headerTitleRow}>
-          <View style={styles.headerIconWrapper}>
-            <Activity size={16} color="#8b5cf6" />
+          <View style={[styles.headerIconWrapper, { backgroundColor: colors.primaryBg }]}>
+            <Activity size={16} color={colors.primaryLight || colors.primary} />
           </View>
           <View>
-            <Text style={styles.cardTitle}>Spending Velocity</Text>
-            <Text style={styles.cardSubtitle}>Cumulative trajectory & pace</Text>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Spending Velocity</Text>
+            <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]}>Cumulative trajectory & pace</Text>
           </View>
         </View>
 
-        <Text style={styles.headerAmount}>
+        <Text style={[styles.headerAmount, { color: colors.textPrimary }]}>
           {hideBalances ? '••••••' : formatAdaptiveCardCurrency(totalExpense, true, undefined, true)}
         </Text>
       </View>
@@ -311,14 +313,14 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
                 y1={tick.y}
                 x2={chartWidth - paddingRight}
                 y2={tick.y}
-                stroke="#1e293b"
+                stroke={colors.border}
                 strokeWidth={1}
                 strokeDasharray={idx === yTicks.length - 1 ? undefined : '3,3'}
               />
               <SvgText
                 x={paddingLeft - 8}
                 y={tick.y + 3.5}
-                fill="#64748b"
+                fill={colors.textSecondary}
                 fontSize={10}
                 fontFamily="JetBrainsMono-Bold"
                 textAnchor="end"
@@ -334,7 +336,7 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
               key={`xtick-${idx}`}
               x={xt.x}
               y={chartHeight - 6}
-              fill="#64748b"
+              fill={colors.textSecondary}
               fontSize={10}
               fontFamily="JetBrainsMono-Bold"
               textAnchor="middle"
@@ -363,7 +365,7 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
                   cy={cp.y}
                   r={isSelected ? 6 : 4}
                   fill={isSelected ? '#c4b5fd' : '#8b5cf6'}
-                  stroke="#020617"
+                  stroke={colors.bgCard}
                   strokeWidth={2}
                   onPress={() => setSelectedPoint(isSelected ? null : cp.point)}
                 />
@@ -376,24 +378,24 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
       {/* Selected Day Point Details Banner */}
       {selectedPoint && (
         <Pressable
-          style={styles.selectedBanner}
+          style={[styles.selectedBanner, { backgroundColor: colors.bgApp, borderColor: colors.primary }]}
           onPress={() => setIsDrawerOpen(true)}
         >
           <View style={styles.bannerLeft}>
-            <View style={styles.calendarIconCircle}>
-              <Calendar size={14} color="#8b5cf6" />
+            <View style={[styles.calendarIconCircle, { backgroundColor: colors.primaryBg }]}>
+              <Calendar size={14} color={colors.primaryLight || colors.primary} />
             </View>
             <View>
-              <Text style={styles.bannerDateText}>{selectedPoint.dateStr}</Text>
-              <Text style={styles.bannerSpendText}>
-                Day Spend: {formatAdaptiveCardCurrency(selectedPoint.daily, true, undefined, true)} • Cumulative: {formatAdaptiveCardCurrency(selectedPoint.cumulative, true, undefined, true)}
+              <Text style={[styles.bannerDateText, { color: colors.textPrimary }]}>{selectedPoint.dateStr}</Text>
+              <Text style={[styles.bannerSpendText, { color: colors.textSecondary }]}>
+                Day Spend: {hideBalances ? '••••' : formatAdaptiveCardCurrency(selectedPoint.daily, true, undefined, true)} • Cumulative: {hideBalances ? '••••••' : formatAdaptiveCardCurrency(selectedPoint.cumulative, true, undefined, true)}
               </Text>
             </View>
           </View>
 
           <View style={styles.bannerRight}>
-            <Text style={styles.bannerActionText}>View Day</Text>
-            <ChevronRight size={14} color="#a78bfa" />
+            <Text style={[styles.bannerActionText, { color: colors.primaryLight || colors.primary }]}>View Day</Text>
+            <ChevronRight size={14} color={colors.primaryLight || colors.primary} />
           </View>
         </Pressable>
       )}

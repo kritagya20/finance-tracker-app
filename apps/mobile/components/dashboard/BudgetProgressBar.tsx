@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Platform } from 'react-native';
 import { TrendingUp } from '../icons';
 import { FinanceSummary, Transaction } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
+import { useTheme } from '../../context/ThemeContext';
 
 interface BudgetProgressBarProps {
   summary?: FinanceSummary | { monthlySpent: number; monthlyIncome: number; monthlyBudgetLimit?: number } | null;
@@ -19,6 +20,7 @@ export const BudgetProgressBar: React.FC<BudgetProgressBarProps> = ({
   spentPaise,
   limitPaise,
 }) => {
+  const { colors, isDark } = useTheme();
   const now = new Date();
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth();
@@ -64,29 +66,33 @@ export const BudgetProgressBar: React.FC<BudgetProgressBarProps> = ({
     : formatAdaptiveCardCurrency(monthlySpent, true, undefined, true);
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
       {/* Header with Title & Compact Status Badge */}
       <View style={styles.headerRow}>
         <View style={styles.titleWithIcon}>
-          <View style={styles.iconCircle}>
-            <TrendingUp size={16} color="#c084fc" />
+          <View style={[styles.iconCircle, { backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }]}>
+            <TrendingUp size={16} color={colors.primary} />
           </View>
           <View style={styles.titleCol}>
-            <Text style={styles.titleText}>Spending Pace</Text>
-            <Text style={styles.subtitleText}>Month progress vs burn rate</Text>
+            <Text style={[styles.titleText, { color: colors.textPrimary }]}>Spending Pace</Text>
+            <Text style={[styles.subtitleText, { color: colors.textSecondary }]}>Month progress vs burn rate</Text>
           </View>
         </View>
 
         <View
           style={[
             styles.badge,
-            isPacingHealthy ? styles.healthyBadge : styles.highBadge,
+            isPacingHealthy
+              ? [styles.healthyBadge, !isDark && { backgroundColor: '#dcfce7', borderColor: '#86efac' }]
+              : [styles.highBadge, !isDark && { backgroundColor: '#fef3c7', borderColor: '#fde68a' }],
           ]}
         >
           <Text
             style={[
               styles.badgeText,
-              isPacingHealthy ? styles.healthyBadgeText : styles.highBadgeText,
+              isPacingHealthy
+                ? [styles.healthyBadgeText, !isDark && { color: '#16a34a' }]
+                : [styles.highBadgeText, !isDark && { color: '#d97706' }],
             ]}
           >
             {isPacingHealthy ? 'On Track' : 'Pacing High'}
@@ -95,16 +101,16 @@ export const BudgetProgressBar: React.FC<BudgetProgressBarProps> = ({
       </View>
 
       {/* Key Velocity Metrics Grid */}
-      <View style={styles.metricsGrid}>
-        <View style={styles.metricBox}>
-          <Text style={styles.metricLabel}>Daily Pace</Text>
-          <Text style={styles.metricValue} numberOfLines={1}>
+      <View style={[styles.metricsGrid, { borderTopColor: colors.borderDivider }]}>
+        <View style={[styles.metricBox, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
+          <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>Daily Pace</Text>
+          <Text style={[styles.metricValue, { color: colors.textPrimary }]} numberOfLines={1}>
             {formattedPace}
           </Text>
         </View>
-        <View style={styles.metricBox}>
-          <Text style={styles.metricLabel}>Month Outflow</Text>
-          <Text style={styles.metricValue} numberOfLines={1}>
+        <View style={[styles.metricBox, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
+          <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>Month Outflow</Text>
+          <Text style={[styles.metricValue, { color: colors.textPrimary }]} numberOfLines={1}>
             {formattedSpent}
           </Text>
         </View>
@@ -115,14 +121,14 @@ export const BudgetProgressBar: React.FC<BudgetProgressBarProps> = ({
         {/* Row 1: Month Elapsed Progress Bar */}
         <View style={styles.progressBarRow}>
           <View style={styles.progressInfoRow}>
-            <Text style={styles.progressLabel}>
+            <Text style={[styles.progressLabel, { color: colors.textSecondary }]}>
               Day {currentDay} of {daysInMonth}
             </Text>
-            <Text style={styles.progressValue}>
+            <Text style={[styles.progressValue, { color: colors.textPrimary }]}>
               {monthProgressPercent}% elapsed
             </Text>
           </View>
-          <View style={styles.progressTrack}>
+          <View style={[styles.progressTrack, { backgroundColor: colors.borderSubtle }]}>
             <View
               style={[
                 styles.progressFill,
@@ -135,12 +141,12 @@ export const BudgetProgressBar: React.FC<BudgetProgressBarProps> = ({
         {/* Row 2: Cash Burn Progress Bar */}
         <View style={styles.progressBarRow}>
           <View style={styles.progressInfoRow}>
-            <Text style={styles.progressLabel}>Cash Burn</Text>
-            <Text style={styles.progressValue}>
+            <Text style={[styles.progressLabel, { color: colors.textSecondary }]}>Cash Burn</Text>
+            <Text style={[styles.progressValue, { color: colors.textPrimary }]}>
               {spentPercent}% benchmark
             </Text>
           </View>
-          <View style={styles.progressTrack}>
+          <View style={[styles.progressTrack, { backgroundColor: colors.borderSubtle }]}>
             <View
               style={[
                 styles.progressFill,

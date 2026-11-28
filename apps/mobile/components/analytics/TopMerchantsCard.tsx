@@ -3,6 +3,7 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Store, Wallet, ChevronRight } from '../icons';
 import { IntegerMoney } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
+import { useTheme } from '../../context/ThemeContext';
 
 export interface MerchantSpendItem {
   name: string;
@@ -25,26 +26,27 @@ export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
   hideBalances = false,
   onSelectMerchant,
 }) => {
+  const { colors, isDark } = useTheme();
   const displayTitle = title || (isIncome ? 'Top Income Sources' : 'Top Spending Destinations');
   const HeaderIcon = isIncome ? Wallet : Store;
 
   if (!merchants || merchants.length === 0) {
     return (
-      <View style={styles.cardContainer}>
+      <View style={[styles.cardContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
         <View style={styles.cardHeader}>
           <View style={styles.headerTitleRow}>
             <View
               style={[
                 styles.headerIconWrapper,
-                { backgroundColor: isIncome ? 'rgba(16, 185, 129, 0.15)' : 'rgba(139, 92, 246, 0.15)' },
+                { backgroundColor: isIncome ? colors.incomeBg : colors.primaryBg },
               ]}
             >
-              <HeaderIcon size={16} color={isIncome ? '#34d399' : '#8b5cf6'} />
+              <HeaderIcon size={16} color={isIncome ? colors.income : (colors.primaryLight || colors.primary)} />
             </View>
-            <Text style={styles.cardTitle}>{displayTitle}</Text>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{displayTitle}</Text>
           </View>
         </View>
-        <Text style={styles.emptyText}>
+        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
           {isIncome
             ? 'No income records found for this period.'
             : 'No expense records found for this period.'}
@@ -53,50 +55,42 @@ export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
     );
   }
 
-  const maxAmount = Math.max(...merchants.map((m) => m.amount), 1);
-
   return (
-    <View style={styles.cardContainer}>
+    <View style={[styles.cardContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
       {/* Header */}
       <View style={styles.cardHeader}>
         <View style={styles.headerTitleRow}>
           <View
             style={[
               styles.headerIconWrapper,
-              { backgroundColor: isIncome ? 'rgba(16, 185, 129, 0.15)' : 'rgba(139, 92, 246, 0.15)' },
+              { backgroundColor: isIncome ? colors.incomeBg : colors.primaryBg },
             ]}
           >
-            <HeaderIcon size={16} color={isIncome ? '#34d399' : '#8b5cf6'} />
+            <HeaderIcon size={16} color={isIncome ? colors.income : (colors.primaryLight || colors.primary)} />
           </View>
-          <Text style={styles.cardTitle}>{displayTitle}</Text>
+          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{displayTitle}</Text>
         </View>
-        <Text style={styles.badgeText}>Top {merchants.length}</Text>
+        <Text style={[styles.badgeText, { backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textSecondary }]}>
+          Top {merchants.length}
+        </Text>
       </View>
 
       {/* Ranked Merchants / Sources List */}
-      <View style={styles.listContainer}>
+      <View style={[styles.listContainer, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
         {merchants.map((m, idx) => {
           const rank = idx + 1;
-          const fillWidthPct = Math.min(100, Math.max(4, Math.round((m.amount / maxAmount) * 100)));
           const isLast = idx === merchants.length - 1;
 
           return (
             <Pressable
               key={m.name + idx}
               onPress={() => onSelectMerchant?.(m.name)}
-              style={[styles.merchantRow, isLast && { borderBottomWidth: 0 }]}
+              style={[
+                styles.merchantRow,
+                { borderBottomColor: colors.borderDivider },
+                isLast && { borderBottomWidth: 0 },
+              ]}
             >
-              {/* Proportional Volume Fill Bar */}
-              <View
-                style={[
-                  styles.volumeFillBar,
-                  {
-                    width: `${fillWidthPct}%`,
-                    backgroundColor: isIncome ? 'rgba(16, 185, 129, 0.08)' : 'rgba(139, 92, 246, 0.08)',
-                  },
-                ]}
-              />
-
               {/* Rank Pill + Merchant Info */}
               <View style={styles.merchantLeft}>
                 <View
@@ -104,17 +98,21 @@ export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
                     styles.rankPill,
                     isIncome
                       ? rank === 1
-                        ? styles.rankPillIncome1
-                        : styles.rankPillIncomeOther
+                        ? [styles.rankPillIncome1, !isDark && { backgroundColor: 'rgba(16, 185, 129, 0.12)', borderColor: 'rgba(16, 185, 129, 0.3)' }]
+                        : [styles.rankPillIncomeOther, !isDark && { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]
                       : rank === 1
-                      ? styles.rankPillExpense1
-                      : styles.rankPillExpenseOther,
+                      ? [styles.rankPillExpense1, !isDark && { backgroundColor: 'rgba(124, 58, 237, 0.12)', borderColor: 'rgba(124, 58, 237, 0.3)' }]
+                      : [styles.rankPillExpenseOther, !isDark && { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }],
                   ]}
                 >
                   <Text
                     style={[
                       styles.rankText,
-                      { color: isIncome ? '#34d399' : '#a78bfa' },
+                      {
+                        color: isIncome
+                          ? rank === 1 ? (isDark ? '#34d399' : '#059669') : colors.textSecondary
+                          : rank === 1 ? (isDark ? '#a78bfa' : colors.primary) : colors.textSecondary,
+                      },
                     ]}
                   >
                     {rank}
@@ -122,10 +120,10 @@ export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
                 </View>
 
                 <View style={styles.merchantTextGroup}>
-                  <Text style={styles.merchantName} numberOfLines={1}>
+                  <Text style={[styles.merchantName, { color: colors.textPrimary }]} numberOfLines={1}>
                     {m.name}
                   </Text>
-                  <Text style={styles.merchantCount}>
+                  <Text style={[styles.merchantCount, { color: colors.textSecondary }]}>
                     {m.transactionCount} {m.transactionCount === 1 ? 'transaction' : 'transactions'}
                   </Text>
                 </View>
@@ -136,13 +134,13 @@ export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
                 <Text
                   style={[
                     styles.merchantAmount,
-                    { color: isIncome ? '#34d399' : '#f8fafc' },
+                    { color: isIncome ? colors.income : colors.textPrimary },
                   ]}
                 >
                   {isIncome ? '+ ' : ''}
                   {hideBalances ? '••••••' : formatAdaptiveCardCurrency(m.amount, true, undefined, true)}
                 </Text>
-                <ChevronRight size={14} color="#64748b" />
+                <ChevronRight size={14} color={colors.textMuted} />
               </View>
             </Pressable>
           );
@@ -219,13 +217,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(30, 41, 59, 0.45)',
-  },
-  volumeFillBar: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    borderRadius: 0,
   },
   merchantLeft: {
     flexDirection: 'row',

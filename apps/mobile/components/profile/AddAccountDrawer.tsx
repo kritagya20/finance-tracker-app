@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
-import { ArrowLeft, X, CreditCard, Building2, Wallet } from '../icons';
+import { CreditCard, Building2, Wallet } from '../icons';
 import { Account, AccountType } from '@/domain/models/types';
 import { parseKeypadToPaise } from '@/domain/engine/moneyUtils';
+import { useTheme } from '../../context/ThemeContext';
 
 interface AddAccountDrawerProps {
   visible: boolean;
@@ -21,6 +22,7 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
   onClose,
   onAddAccount,
 }) => {
+  const { colors } = useTheme();
   const [name, setName] = useState('');
   const [type, setType] = useState<AccountType>('SAVINGS');
   const [balanceInput, setBalanceInput] = useState('');
@@ -58,34 +60,24 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.sheetContainer}>
+        <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {/* Pull Handle */}
-          <View className="w-9 h-1 rounded-full bg-slate-700/60 mx-auto my-2.5" />
+          <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto my-2.5" />
 
           {/* Header */}
-          <View className="flex-row items-center justify-between px-5 py-3 border-b border-slate-800">
-            <View className="flex-row items-center gap-x-3">
-              <Pressable
-                onPress={onClose}
-                className="size-10 rounded-full bg-slate-800/80 border border-slate-700 items-center justify-center active:scale-95"
-              >
-                <ArrowLeft size={18} color="#94a3b8" />
-              </Pressable>
-              <View>
-                <Text className="text-white text-lg font-bold font-sans">
-                  Add Payment Account
-                </Text>
-                <Text className="text-slate-400 text-xs font-sans">
-                  Bank, Credit Card or Cash Wallet
-                </Text>
-              </View>
-            </View>
+          <View style={{ borderBottomColor: colors.borderDivider }} className="px-5 py-3.5 border-b">
+            <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
+              Add Payment Account
+            </Text>
+            <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+              Bank, Credit Card or Cash Wallet
+            </Text>
           </View>
 
           <ScrollView className="flex-1 p-5 gap-y-4">
             {/* Account Type Selector */}
             <View className="gap-y-1.5">
-              <Text className="text-xs font-medium text-slate-400 font-sans">
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-medium font-sans">
                 Account Type <Text className="text-rose-500">*</Text>
               </Text>
               <View className="flex-row gap-x-2">
@@ -95,16 +87,17 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
                     <Pressable
                       key={t.type}
                       onPress={() => setType(t.type)}
-                      className={`flex-1 py-3 px-2 rounded-2xl border items-center justify-center gap-y-1 active:scale-95 ${
-                        isSelected
-                          ? 'bg-violet-600/20 border-violet-500/50'
-                          : 'bg-slate-950 border-slate-800'
-                      }`}
+                      style={[
+                        {
+                          backgroundColor: isSelected ? 'rgba(124, 58, 237, 0.2)' : colors.bgApp,
+                          borderColor: isSelected ? colors.primary : colors.border,
+                        },
+                      ]}
+                      className="flex-1 py-3 px-2 rounded-2xl border items-center justify-center gap-y-1 active:scale-95"
                     >
                       <Text
-                        className={`text-xs font-semibold font-sans ${
-                          isSelected ? 'text-violet-400' : 'text-slate-400'
-                        }`}
+                        style={{ color: isSelected ? colors.primaryLight : colors.textSecondary }}
+                        className="text-xs font-semibold font-sans"
                       >
                         {t.label}
                       </Text>
@@ -116,22 +109,23 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
 
             {/* Account Name */}
             <View className="gap-y-1.5">
-              <Text className="text-xs font-medium text-slate-400 font-sans">
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-medium font-sans">
                 Account Name <Text className="text-rose-500">*</Text>
               </Text>
               <TextInput
                 value={name}
                 onChangeText={setName}
                 placeholder="e.g. HDFC Salary Account"
-                placeholderTextColor="#64748b"
-                className="h-12 w-full rounded-2xl border border-slate-800 bg-slate-950 px-4 text-sm font-medium text-white"
+                placeholderTextColor={colors.textMuted}
+                style={[{ backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
+                className="h-12 w-full rounded-2xl border px-4 text-sm font-medium outline-none"
               />
               {error ? <Text className="text-rose-500 text-xs mt-1">{error}</Text> : null}
             </View>
 
             {/* Initial Balance */}
             <View className="gap-y-1.5">
-              <Text className="text-xs font-medium text-slate-400 font-sans">
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-medium font-sans">
                 Opening Balance
               </Text>
               <TextInput
@@ -139,28 +133,30 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
                 onChangeText={setBalanceInput}
                 keyboardType="numeric"
                 placeholder="0.00"
-                placeholderTextColor="#64748b"
-                className="h-12 w-full rounded-2xl border border-slate-800 bg-slate-950 px-4 text-sm font-mono font-medium text-white"
+                placeholderTextColor={colors.textMuted}
+                style={[{ backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
+                className="h-12 w-full rounded-2xl border px-4 text-sm font-mono font-medium outline-none"
               />
             </View>
 
             {/* Bank Institution */}
             <View className="gap-y-1.5">
-              <Text className="text-xs font-medium text-slate-400 font-sans">
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-medium font-sans">
                 Institution Name
               </Text>
               <TextInput
                 value={institution}
                 onChangeText={setInstitution}
                 placeholder="e.g. HDFC Bank"
-                placeholderTextColor="#64748b"
-                className="h-12 w-full rounded-2xl border border-slate-800 bg-slate-950 px-4 text-sm font-medium text-white"
+                placeholderTextColor={colors.textMuted}
+                style={[{ backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
+                className="h-12 w-full rounded-2xl border px-4 text-sm font-medium outline-none"
               />
             </View>
 
             {/* Mask Number */}
             <View className="gap-y-1.5">
-              <Text className="text-xs font-medium text-slate-400 font-sans">
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-medium font-sans">
                 Mask / Last 4 Digits
               </Text>
               <TextInput
@@ -169,8 +165,9 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
                 maxLength={4}
                 keyboardType="numeric"
                 placeholder="e.g. 4321"
-                placeholderTextColor="#64748b"
-                className="h-12 w-full rounded-2xl border border-slate-800 bg-slate-950 px-4 text-sm font-mono font-medium text-white"
+                placeholderTextColor={colors.textMuted}
+                style={[{ backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
+                className="h-12 w-full rounded-2xl border px-4 text-sm font-mono font-medium outline-none"
               />
             </View>
 
@@ -179,7 +176,8 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
               onPress={handleSubmit}
               accessibilityRole="button"
               accessibilityLabel="Create Account"
-              className="h-12 w-full items-center justify-center rounded-2xl bg-violet-600 active:bg-violet-700 shadow-md active:scale-[0.97] mt-4"
+              style={{ backgroundColor: colors.primary }}
+              className="h-12 w-full items-center justify-center rounded-2xl shadow-md active:scale-[0.97] mt-4"
             >
               <Text className="text-sm font-bold text-white font-sans">
                 Create Account

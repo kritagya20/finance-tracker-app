@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, Text, SafeAreaView, ScrollView, Pressable, TextInput, StyleSheet } from 'react-native';
+import { View, Text, SafeAreaView, ScrollView, Pressable, TouchableOpacity, TextInput, StyleSheet, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import {
-  ArrowLeft,
   CreditCard,
   Landmark,
   Wallet,
@@ -18,6 +17,8 @@ import { ConfirmDeleteModal } from '../../../components/common/ConfirmDeleteModa
 import { EmptyState } from '../../../components/common/EmptyState';
 import { Account } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
+import { useTheme } from '../../../context/ThemeContext';
+import { usePrivacy } from '../../../context/PrivacyContext';
 
 const DEFAULT_ACCOUNTS: Account[] = [
   { id: 'acc-1', name: 'HDFC Savings Account', type: 'SAVINGS', currency: 'INR', maskNumber: '4102', currentBalance: 11245000, isActive: true },
@@ -30,6 +31,8 @@ type InstrumentFilter = 'ALL' | 'BANK' | 'CARD' | 'WALLET';
 
 export default function AccountsScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
+  const { hideBalances } = usePrivacy();
   const [accounts, setAccounts] = useState<Account[]>(DEFAULT_ACCOUNTS);
   const [filter, setFilter] = useState<InstrumentFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -147,28 +150,17 @@ export default function AccountsScreen() {
   ];
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-950">
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgApp }}>
       <View style={{ flex: 1, width: '100%', maxWidth: 500, alignSelf: 'center' }}>
-        {/* Header Bar */}
-        <View className="flex-row items-center justify-between px-4 py-3 border-b border-slate-800">
-          <View className="flex-row items-center gap-x-3">
-            <Pressable
-              onPress={() => router.back()}
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-              className="size-10 rounded-full bg-slate-900 border border-slate-800 items-center justify-center active:scale-95 shadow-sm"
-              hitSlop={8}
-            >
-              <ArrowLeft size={18} color="#94a3b8" />
-            </Pressable>
-            <View>
-              <Text className="text-white text-lg font-bold font-sans">
-                Payment Options
-              </Text>
-              <Text className="text-slate-400 text-xs font-sans mt-0.5">
-                {accounts.length} linked accounts & wallets
-              </Text>
-            </View>
+        {/* Header Bar - Clean title without back icon */}
+        <View style={{ borderBottomColor: colors.borderDivider, backgroundColor: colors.bgApp }} className="flex-row items-center justify-between px-4 py-3 border-b">
+          <View>
+            <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
+              Payment Options
+            </Text>
+            <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+              {accounts.length} linked accounts & wallets
+            </Text>
           </View>
 
           <Pressable
@@ -188,14 +180,15 @@ export default function AccountsScreen() {
         {/* Search & Filter Row */}
         <View className="px-4 pt-3 pb-1 gap-y-2.5">
           {/* Search Box */}
-          <View className="flex-row items-center px-4 py-2.5 rounded-full bg-slate-900/90 border border-slate-800/80">
-            <Search size={16} color="#64748b" className="mr-2.5" />
+          <View style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }} className="flex-row items-center px-4 py-2.5 rounded-full border">
+            <Search size={16} color={colors.textMuted} className="mr-2.5" />
             <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
               placeholder="Search payment options..."
-              placeholderTextColor="#64748b"
-              className="flex-1 text-slate-100 font-sans text-xs"
+              placeholderTextColor={colors.textMuted}
+              style={[{ color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
+              className="flex-1 font-sans text-xs outline-none"
             />
           </View>
 
@@ -209,28 +202,31 @@ export default function AccountsScreen() {
             {filterTabs.map((tab) => {
               const isSelected = filter === tab.id;
               return (
-                <Pressable
+                <TouchableOpacity
                   key={tab.id}
                   onPress={() => {
                     Haptics.selectionAsync().catch(() => {});
                     setFilter(tab.id);
                   }}
+                  activeOpacity={0.8}
                   accessibilityRole="button"
                   accessibilityLabel={`Filter ${tab.label}`}
                   style={[
                     styles.filterPill,
-                    isSelected ? styles.filterPillActive : styles.filterPillInactive,
+                    isSelected
+                      ? styles.filterPillActive
+                      : [styles.filterPillInactive, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }],
                   ]}
                 >
                   <Text
                     style={[
                       styles.filterPillText,
-                      isSelected ? styles.filterPillTextActive : styles.filterPillTextInactive,
+                      isSelected ? styles.filterPillTextActive : { color: colors.textSecondary },
                     ]}
                   >
                     {tab.label}
                   </Text>
-                </Pressable>
+                </TouchableOpacity>
               );
             })}
           </ScrollView>
@@ -255,7 +251,7 @@ export default function AccountsScreen() {
                 <Text className="text-xs font-bold text-violet-400">
                   Link Payment Option
                 </Text>
-                <Text className="text-[10px] text-slate-400">
+                <Text style={{ color: colors.textSecondary }} className="text-[10px]">
                   Add bank account, credit card, or cash wallet
                 </Text>
               </View>
@@ -278,21 +274,22 @@ export default function AccountsScreen() {
               onAction={() => setIsAddDrawerOpen(true)}
             />
           ) : (
-            <View className="rounded-3xl bg-slate-900/85 border border-slate-800/80 divide-y divide-slate-800/60 overflow-hidden shadow-sm">
-              {filteredAccounts.map((acc) => {
+            <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border overflow-hidden shadow-sm">
+              {filteredAccounts.map((acc, index) => {
                 const badge = getBadgeInfo(acc.type);
                 const isDefault = isDefaultAccount(acc);
 
                 return (
                   <View
                     key={acc.id}
+                    style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: index === filteredAccounts.length - 1 ? 0 : 1 }}
                     className="p-4 flex-row items-center justify-between"
                   >
                     <View className="flex-row items-center gap-x-3 flex-1 mr-3">
                       {getAccountIcon(acc.type)}
                       <View className="flex-1">
                         <View className="flex-row items-center gap-x-2">
-                          <Text className="text-white text-sm font-semibold font-sans capitalize" numberOfLines={1}>
+                          <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans capitalize" numberOfLines={1}>
                             {acc.name}
                           </Text>
                           <View className={`px-2 py-0.5 rounded-md border ${badge.bg} ${badge.border}`}>
@@ -301,7 +298,7 @@ export default function AccountsScreen() {
                             </Text>
                           </View>
                         </View>
-                        <Text className="text-slate-400 text-xs font-mono mt-1">
+                        <Text style={{ color: colors.textSecondary }} className="text-xs font-mono mt-1">
                           {acc.maskNumber ? `•••• ${acc.maskNumber} • ` : ''}Active
                         </Text>
                       </View>
@@ -309,8 +306,8 @@ export default function AccountsScreen() {
 
                     <View className="items-end gap-y-1">
                       <View className="flex-row items-center gap-x-2">
-                        <Text className="text-white font-bold font-mono text-sm">
-                          {formatCurrency(acc.currentBalance)}
+                        <Text style={{ color: colors.textPrimary }} className="font-bold font-mono text-sm">
+                          {hideBalances ? '••••••' : formatCurrency(acc.currentBalance)}
                         </Text>
                         {!isDefault && (
                           <Pressable
@@ -327,7 +324,7 @@ export default function AccountsScreen() {
                           </Pressable>
                         )}
                       </View>
-                      <Text className="text-slate-400 text-[10px] font-sans">
+                      <Text style={{ color: colors.textSecondary }} className="text-[10px] font-sans">
                         Balance
                       </Text>
                     </View>
@@ -339,7 +336,7 @@ export default function AccountsScreen() {
         </ScrollView>
 
         {/* Bottom CTA Button matching frontend */}
-        <View className="p-4 border-t border-slate-900 bg-slate-950">
+        <View style={{ borderTopColor: colors.borderDivider, backgroundColor: colors.bgApp }} className="p-4 border-t">
           <Pressable
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});

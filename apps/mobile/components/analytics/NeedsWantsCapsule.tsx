@@ -3,6 +3,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { PieChart } from '../icons';
 import { IntegerMoney } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
+import { useTheme } from '../../context/ThemeContext';
 
 interface NeedsWantsCapsuleProps {
   needsAmount?: IntegerMoney;
@@ -19,6 +20,7 @@ export const NeedsWantsCapsule: React.FC<NeedsWantsCapsuleProps> = ({
   totalSpending = 0,
   hideBalances = false,
 }) => {
+  const { colors, isDark } = useTheme();
   const totalAllocated = needsAmount + wantsAmount + savingsAmount;
 
   if (totalAllocated === 0 && totalSpending === 0) {
@@ -57,23 +59,23 @@ export const NeedsWantsCapsule: React.FC<NeedsWantsCapsuleProps> = ({
   }
 
   return (
-    <View style={styles.cardContainer}>
+    <View style={[styles.cardContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
       {/* Header */}
       <View style={styles.cardHeader}>
         <View style={styles.headerTitleRow}>
-          <View style={styles.headerIconWrapper}>
-            <PieChart size={16} color="#8b5cf6" />
+          <View style={[styles.headerIconWrapper, { backgroundColor: colors.primaryBg }]}>
+            <PieChart size={16} color={colors.primaryLight || colors.primary} />
           </View>
-          <Text style={styles.cardTitle}>Needs, Wants & Savings Breakdown</Text>
+          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Needs, Wants & Savings Breakdown</Text>
         </View>
       </View>
 
-      <Text style={styles.benchmarkText}>
+      <Text style={[styles.benchmarkText, { color: colors.textSecondary }]}>
         Recommended benchmark: 50% Needs • 30% Wants • 20% Savings
       </Text>
 
       {/* Segmented Horizontal Pill Bar */}
-      <View style={styles.segmentedBarTrack}>
+      <View style={[styles.segmentedBarTrack, { backgroundColor: colors.bgApp }]}>
         {needsPct > 0 && (
           <View
             style={[
@@ -101,53 +103,53 @@ export const NeedsWantsCapsule: React.FC<NeedsWantsCapsuleProps> = ({
       </View>
 
       {/* 3 Allocation Grouped Columns */}
-      <View style={styles.allocContainer}>
+      <View style={[styles.allocContainer, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
         {/* Needs Col */}
         <View style={styles.allocCol}>
           <View style={styles.allocHeaderRow}>
             <View style={[styles.dot, { backgroundColor: '#38bdf8' }]} />
-            <Text style={styles.allocName}>Needs</Text>
+            <Text style={[styles.allocName, { color: colors.textSecondary }]}>Needs</Text>
           </View>
-          <Text style={styles.allocAmount} numberOfLines={1}>
+          <Text style={[styles.allocAmount, { color: colors.textPrimary }]} numberOfLines={1}>
             {hideBalances ? '••••' : formatAdaptiveCardCurrency(needsAmount, true, undefined, true)}
           </Text>
           <View style={styles.allocFooter}>
             <Text style={[styles.allocPct, { color: '#38bdf8' }]}>{needsPct}%</Text>
-            <Text style={styles.allocTarget}>Target 50%</Text>
+            <Text style={[styles.allocTarget, { color: colors.textMuted }]}>Target 50%</Text>
           </View>
         </View>
 
-        <View style={styles.allocDivider} />
+        <View style={[styles.allocDivider, { backgroundColor: colors.border }]} />
 
         {/* Wants Col */}
         <View style={styles.allocCol}>
           <View style={styles.allocHeaderRow}>
             <View style={[styles.dot, { backgroundColor: '#a78bfa' }]} />
-            <Text style={styles.allocName}>Wants</Text>
+            <Text style={[styles.allocName, { color: colors.textSecondary }]}>Wants</Text>
           </View>
-          <Text style={styles.allocAmount} numberOfLines={1}>
+          <Text style={[styles.allocAmount, { color: colors.textPrimary }]} numberOfLines={1}>
             {hideBalances ? '••••' : formatAdaptiveCardCurrency(wantsAmount, true, undefined, true)}
           </Text>
           <View style={styles.allocFooter}>
             <Text style={[styles.allocPct, { color: '#a78bfa' }]}>{wantsPct}%</Text>
-            <Text style={styles.allocTarget}>Target 30%</Text>
+            <Text style={[styles.allocTarget, { color: colors.textMuted }]}>Target 30%</Text>
           </View>
         </View>
 
-        <View style={styles.allocDivider} />
+        <View style={[styles.allocDivider, { backgroundColor: colors.border }]} />
 
         {/* Savings Col */}
         <View style={styles.allocCol}>
           <View style={styles.allocHeaderRow}>
             <View style={[styles.dot, { backgroundColor: '#34d399' }]} />
-            <Text style={styles.allocName}>Savings</Text>
+            <Text style={[styles.allocName, { color: colors.textSecondary }]}>Savings</Text>
           </View>
-          <Text style={styles.allocAmount} numberOfLines={1}>
+          <Text style={[styles.allocAmount, { color: colors.textPrimary }]} numberOfLines={1}>
             {hideBalances ? '••••' : formatAdaptiveCardCurrency(savingsAmount, true, undefined, true)}
           </Text>
           <View style={styles.allocFooter}>
             <Text style={[styles.allocPct, { color: '#34d399' }]}>{savingsPct}%</Text>
-            <Text style={styles.allocTarget}>Target 20%</Text>
+            <Text style={[styles.allocTarget, { color: colors.textMuted }]}>Target 20%</Text>
           </View>
         </View>
       </View>

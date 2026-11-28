@@ -11,8 +11,10 @@ import {
   Platform,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { X, User, Mail, Phone, Lock, AlertCircle } from '../icons';
+import { User, Mail, Phone, AlertCircle } from '../icons';
 import { UserProfile } from '@/domain/models/types';
+import { useTheme } from '../../context/ThemeContext';
+import { LockedInputField } from '../ui/LockedInputField';
 
 interface EditAccountDetailsDrawerProps {
   isOpen: boolean;
@@ -27,44 +29,33 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
   profile,
   onSave,
 }) => {
+  const { colors } = useTheme();
   const [name, setName] = useState(profile?.name || 'Alex');
-  const [email, setEmail] = useState(profile?.email || 'alex@example.com');
+  const email = profile?.email || 'alex@example.com';
   const phone = profile?.mobile || profile?.phone || '+91 98765 43210';
 
   const [nameTouched, setNameTouched] = useState(false);
-  const [emailTouched, setEmailTouched] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [generalError, setGeneralError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen && profile) {
       setName(profile.name || 'Alex');
-      setEmail(profile.email || 'alex@example.com');
       setNameTouched(false);
-      setEmailTouched(false);
       setGeneralError(null);
       setIsSubmitting(false);
     }
   }, [isOpen, profile]);
 
   const isNameValid = name.trim().length >= 2;
-  const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-
   const showNameError = nameTouched && !isNameValid;
-  const showEmailError = emailTouched && !isEmailValid;
 
   const handleSubmit = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     setNameTouched(true);
-    setEmailTouched(true);
 
     if (!isNameValid) {
       setGeneralError('Please enter a valid full name (at least 2 characters).');
-      return;
-    }
-
-    if (!isEmailValid) {
-      setGeneralError('Please enter a valid email address.');
       return;
     }
 
@@ -74,7 +65,6 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
     try {
       await onSave({
         name: name.trim(),
-        email: email.trim(),
       });
       onClose();
     } catch {
@@ -94,17 +84,14 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
-        <View style={styles.sheetContainer}>
+        <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {/* Pull Handle */}
-          <View className="w-9 h-1 bg-slate-700/60 rounded-full mx-auto mb-4" />
+          <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto mb-4" />
 
           {/* Header Bar */}
-          <View className="pb-4 border-b border-slate-800">
-            <Text className="text-white text-lg font-bold font-sans">
+          <View style={{ borderBottomColor: colors.borderDivider }} className="pb-4 border-b">
+            <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
               Edit Account Details
-            </Text>
-            <Text className="text-slate-400 text-xs font-sans mt-0.5">
-              Update display name and email address
             </Text>
           </View>
 
@@ -118,13 +105,16 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
               </View>
             )}
 
-            {/* Full Name */}
+            {/* Full Name (Editable) */}
             <View className="mb-4">
-              <Text className="text-slate-300 text-xs font-semibold font-sans mb-1.5">
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
                 Full Name <Text className="text-rose-500 ml-0.5">*</Text>
               </Text>
-              <View className="flex-row items-center px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800">
-                <User size={16} color="#64748b" />
+              <View
+                style={{ backgroundColor: colors.bgApp, borderColor: colors.border }}
+                className="flex-row items-center px-3.5 py-2.5 rounded-xl border"
+              >
+                <User size={16} color={colors.textSecondary} />
                 <TextInput
                   value={name}
                   onChangeText={(t) => {
@@ -133,8 +123,9 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
                   }}
                   onBlur={() => setNameTouched(true)}
                   placeholder="Your full name"
-                  placeholderTextColor="#64748b"
-                  className="flex-1 ml-2.5 text-slate-100 font-sans text-sm"
+                  placeholderTextColor={colors.textMuted}
+                  style={[{ color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
+                  className="flex-1 ml-2.5 font-sans text-sm outline-none"
                 />
               </View>
               {showNameError && (
@@ -144,54 +135,20 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
               )}
             </View>
 
-            {/* Email Address */}
-            <View className="mb-4">
-              <Text className="text-slate-300 text-xs font-semibold font-sans mb-1.5">
-                Email Address <Text className="text-rose-500 ml-0.5">*</Text>
-              </Text>
-              <View className="flex-row items-center px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800">
-                <Mail size={16} color="#64748b" />
-                <TextInput
-                  value={email}
-                  onChangeText={(t) => {
-                    setEmail(t);
-                    if (generalError) setGeneralError(null);
-                  }}
-                  onBlur={() => setEmailTouched(true)}
-                  placeholder="your.email@example.com"
-                  placeholderTextColor="#64748b"
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  className="flex-1 ml-2.5 text-slate-100 font-sans text-sm"
-                />
-              </View>
-              {showEmailError && (
-                <Text className="text-rose-400 text-[11px] font-sans mt-1">
-                  Please enter a valid email address.
-                </Text>
-              )}
-            </View>
+            {/* Email Address (Non-Editable with Lock Icon Inside) */}
+            <LockedInputField
+              label="Email Address"
+              value={email}
+              leftIcon={<Mail size={16} color={colors.textSecondary} />}
+            />
 
-            {/* Registered Phone (Read-Only) */}
-            <View className="mb-4">
-              <View className="flex-row items-center justify-between mb-1.5">
-                <Text className="text-slate-300 text-xs font-semibold font-sans">
-                  Registered Mobile
-                </Text>
-                <View className="flex-row items-center gap-x-1">
-                  <Lock size={11} color="#64748b" />
-                  <Text className="text-slate-500 text-[10px] font-sans">
-                    Read-only
-                  </Text>
-                </View>
-              </View>
-              <View className="flex-row items-center px-3.5 py-2.5 rounded-xl bg-slate-950/60 border border-slate-800/60 opacity-80">
-                <Phone size={16} color="#475569" />
-                <Text className="flex-1 ml-2.5 text-slate-400 font-mono text-sm">
-                  {phone}
-                </Text>
-              </View>
-            </View>
+            {/* Registered Phone (Non-Editable with Lock Icon Inside) */}
+            <LockedInputField
+              label="Registered Mobile"
+              value={phone}
+              isMono={true}
+              leftIcon={<Phone size={16} color={colors.textSecondary} />}
+            />
           </ScrollView>
 
           {/* Primary Action Button */}
@@ -200,7 +157,8 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
             disabled={isSubmitting}
             accessibilityRole="button"
             accessibilityLabel="Save Changes"
-            className="h-12 rounded-xl bg-violet-600 active:bg-violet-700 items-center justify-center active:scale-[0.97] mt-2 shadow-lg shadow-violet-600/30"
+            style={{ backgroundColor: colors.primary }}
+            className="h-12 rounded-xl items-center justify-center active:scale-[0.97] mt-2 shadow-lg"
           >
             {isSubmitting ? (
               <ActivityIndicator color="#ffffff" size="small" />
@@ -228,13 +186,11 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 500,
     alignSelf: 'center',
-    backgroundColor: '#0f172a', // Slate-900
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderTopWidth: 1,
     borderLeftWidth: 1,
     borderRightWidth: 1,
-    borderColor: '#1e293b', // Slate-800
     padding: 20,
     maxHeight: '90%',
     ...Platform.select({

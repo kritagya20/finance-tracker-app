@@ -4,6 +4,7 @@ import Svg, { Rect, G, Line, Text as SvgText } from 'react-native-svg';
 import { BarChart3 } from '../icons';
 import { IntegerMoney } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
+import { useTheme } from '../../context/ThemeContext';
 
 export interface MonthlyCashFlowPoint {
   label: string;
@@ -25,6 +26,7 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
   timeframeLabel = 'Monthly Cash Flow',
   subtitle = 'Inflow & Outflow Analysis',
 }) => {
+  const { colors, isDark } = useTheme();
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
   const [viewMode, setViewMode] = useState<'SPLIT' | 'NET'>('SPLIT');
 
@@ -60,24 +62,24 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
   const totalChartWidth = Math.max(320, data.length * groupSpacing + 20);
 
   return (
-    <View style={styles.cardContainer}>
+    <View style={[styles.cardContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
       {/* Header with View Mode Switcher */}
       <View style={styles.cardHeader}>
         <View style={styles.headerTitleRow}>
-          <View style={styles.headerIconWrapper}>
-            <BarChart3 size={16} color="#8b5cf6" />
+          <View style={[styles.headerIconWrapper, { backgroundColor: colors.primaryBg }]}>
+            <BarChart3 size={16} color={colors.primaryLight || colors.primary} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.cardTitle}>{timeframeLabel}</Text>
-            <Text style={styles.cardSubtitle} numberOfLines={1}>{subtitle}</Text>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{timeframeLabel}</Text>
+            <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>{subtitle}</Text>
           </View>
         </View>
 
         {/* Split vs Net Mode Toggle */}
-        <View style={styles.modeToggleContainer}>
+        <View style={[styles.modeToggleContainer, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
           <Pressable
             onPress={() => setViewMode('SPLIT')}
-            style={[styles.toggleBtn, viewMode === 'SPLIT' && styles.toggleBtnActive]}
+            style={[styles.toggleBtn, viewMode === 'SPLIT' && [styles.toggleBtnActive, { backgroundColor: colors.primary }]]}
           >
             <Text style={[styles.toggleText, viewMode === 'SPLIT' && styles.toggleTextActive]}>
               Split
@@ -85,7 +87,7 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
           </Pressable>
           <Pressable
             onPress={() => setViewMode('NET')}
-            style={[styles.toggleBtn, viewMode === 'NET' && styles.toggleBtnActive]}
+            style={[styles.toggleBtn, viewMode === 'NET' && [styles.toggleBtnActive, { backgroundColor: colors.primary }]]}
           >
             <Text style={[styles.toggleText, viewMode === 'NET' && styles.toggleTextActive]}>
               Net
@@ -95,36 +97,36 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
       </View>
 
       {/* Legend & Selected Period Inspection */}
-      <View style={styles.inspectionHeader}>
+      <View style={[styles.inspectionHeader, { borderBottomColor: colors.borderDivider || colors.border }]}>
         <View style={styles.legendRow}>
           {viewMode === 'SPLIT' ? (
             <>
               <View style={styles.legendItem}>
                 <View style={[styles.legendDot, { backgroundColor: '#10b981' }]} />
-                <Text style={styles.legendText}>Inflow</Text>
+                <Text style={[styles.legendText, { color: colors.textSecondary }]}>Inflow</Text>
               </View>
               <View style={styles.legendItem}>
                 <View style={[styles.legendDot, { backgroundColor: '#f43f5e' }]} />
-                <Text style={styles.legendText}>Outflow</Text>
+                <Text style={[styles.legendText, { color: colors.textSecondary }]}>Outflow</Text>
               </View>
             </>
           ) : (
             <>
               <View style={styles.legendItem}>
                 <View style={[styles.legendDot, { backgroundColor: '#10b981' }]} />
-                <Text style={styles.legendText}>Surplus (+Net)</Text>
+                <Text style={[styles.legendText, { color: colors.textSecondary }]}>Surplus (+Net)</Text>
               </View>
               <View style={styles.legendItem}>
                 <View style={[styles.legendDot, { backgroundColor: '#f59e0b' }]} />
-                <Text style={styles.legendText}>Deficit (-Net)</Text>
+                <Text style={[styles.legendText, { color: colors.textSecondary }]}>Deficit (-Net)</Text>
               </View>
             </>
           )}
         </View>
 
         <View style={styles.retentionBadge}>
-          <Text style={styles.retentionLabel}>Retention: </Text>
-          <Text style={[styles.retentionVal, { color: isNetPositive ? '#34d399' : '#fb7185' }]}>
+          <Text style={[styles.retentionLabel, { color: colors.textSecondary }]}>Retention: </Text>
+          <Text style={[styles.retentionVal, { color: isNetPositive ? colors.income : colors.expense }]}>
             {retentionRate}%
           </Text>
         </View>
@@ -140,7 +142,7 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
               y1={chartHeight}
               x2={totalChartWidth - 10}
               y2={chartHeight}
-              stroke="#1e293b"
+              stroke={colors.border}
               strokeWidth={1}
             />
 
@@ -155,18 +157,6 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
 
               return (
                 <G key={item.label + idx} onPress={() => setActiveIdx(idx)}>
-                  {/* Highlight Backdrop */}
-                  {isHovered && (
-                    <Rect
-                      x={groupX - 6}
-                      y={4}
-                      width={viewMode === 'SPLIT' ? barWidth * 2 + 16 : barWidth + 12}
-                      height={chartHeight + 26}
-                      rx={8}
-                      fill="rgba(139, 92, 246, 0.12)"
-                    />
-                  )}
-
                   {viewMode === 'SPLIT' ? (
                     <>
                       {/* Income Bar */}
@@ -178,7 +168,7 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
                           height={incomeH}
                           rx={3}
                           fill="#10b981"
-                          opacity={isHovered ? 1 : 0.75}
+                          opacity={isHovered ? 1 : 0.45}
                         />
                       )}
                       {/* Expense Bar */}
@@ -190,7 +180,7 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
                           height={expenseH}
                           rx={3}
                           fill="#f43f5e"
-                          opacity={isHovered ? 1 : 0.75}
+                          opacity={isHovered ? 1 : 0.45}
                         />
                       )}
                     </>
@@ -204,7 +194,7 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
                         height={netH}
                         rx={3}
                         fill={net >= 0 ? '#10b981' : '#f59e0b'}
-                        opacity={isHovered ? 1 : 0.75}
+                        opacity={isHovered ? 1 : 0.45}
                       />
                     )
                   )}
@@ -213,7 +203,7 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
                   <SvgText
                     x={groupX + (viewMode === 'SPLIT' ? barWidth + 1.5 : (barWidth + 4) / 2)}
                     y={chartHeight + 18}
-                    fill={isHovered ? '#ffffff' : '#64748b'}
+                    fill={isHovered ? (isDark ? '#ffffff' : colors.primary) : colors.textMuted}
                     fontSize={10}
                     fontFamily="JetBrainsMono-Bold"
                     textAnchor="middle"
@@ -228,12 +218,12 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
       </ScrollView>
 
       {/* Active Period Readout Card */}
-      <View style={styles.activeReadoutCard}>
+      <View style={[styles.activeReadoutCard, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
         <View>
-          <Text style={styles.activePeriodLabel}>{activeItem.fullLabel || activeItem.label}</Text>
-          <Text style={styles.activeNetText}>
+          <Text style={[styles.activePeriodLabel, { color: colors.textSecondary }]}>{activeItem.fullLabel || activeItem.label}</Text>
+          <Text style={[styles.activeNetText, { color: colors.textPrimary }]}>
             Net:{' '}
-            <Text style={{ color: isNetPositive ? '#34d399' : '#fb7185', fontFamily: 'JetBrainsMono-Bold' }}>
+            <Text style={{ color: isNetPositive ? colors.income : colors.expense, fontFamily: 'JetBrainsMono-Bold' }}>
               {isNetPositive ? '+' : '-'}
               {hideBalances ? '••••' : formatAdaptiveCardCurrency(Math.abs(activeNet), true, undefined, true)}
             </Text>
@@ -241,11 +231,11 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
         </View>
 
         <View style={styles.inflowOutflowSummary}>
-          <Text style={styles.summaryItemText}>
-            In: <Text style={{ color: '#34d399', fontFamily: 'JetBrainsMono-Bold' }}>{hideBalances ? '••••' : formatAdaptiveCardCurrency(activeItem.income, true, undefined, true)}</Text>
+          <Text style={[styles.summaryItemText, { color: colors.textSecondary }]}>
+            In: <Text style={{ color: colors.income, fontFamily: 'JetBrainsMono-Bold' }}>{hideBalances ? '••••' : formatAdaptiveCardCurrency(activeItem.income, true, undefined, true)}</Text>
           </Text>
-          <Text style={styles.summaryItemText}>
-            Out: <Text style={{ color: '#fb7185', fontFamily: 'JetBrainsMono-Bold' }}>{hideBalances ? '••••' : formatAdaptiveCardCurrency(activeItem.expense, true, undefined, true)}</Text>
+          <Text style={[styles.summaryItemText, { color: colors.textSecondary }]}>
+            Out: <Text style={{ color: colors.expense, fontFamily: 'JetBrainsMono-Bold' }}>{hideBalances ? '••••' : formatAdaptiveCardCurrency(activeItem.expense, true, undefined, true)}</Text>
           </Text>
         </View>
       </View>

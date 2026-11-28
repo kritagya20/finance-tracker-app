@@ -14,7 +14,6 @@ import * as Haptics from 'expo-haptics';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import {
-  ArrowLeft,
   ShieldCheck,
   Cloud,
   Lock,
@@ -27,6 +26,7 @@ import {
 import { SqliteFinanceRepository } from '../../../services/SqliteFinanceRepository';
 import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
+import { useTheme } from '../../../context/ThemeContext';
 
 interface BackupState {
   isBackedUp: boolean;
@@ -38,6 +38,7 @@ interface BackupState {
 
 export default function BackupScreen() {
   const router = useRouter();
+  const { colors, isDark } = useTheme();
 
   const [backupState, setBackupState] = useState<BackupState>({
     isBackedUp: true,
@@ -161,27 +162,16 @@ export default function BackupScreen() {
   ];
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-950">
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgApp }}>
       <View style={{ flex: 1, width: '100%', maxWidth: 500, alignSelf: 'center' }}>
         {/* Header Bar */}
-        <View className="flex-row items-center gap-x-3 px-4 py-3 border-b border-slate-800">
-          <Pressable
-            onPress={() => router.back()}
-            accessibilityRole="button"
-            accessibilityLabel="Back to Profile"
-            className="size-10 rounded-full bg-slate-900 border border-slate-800 items-center justify-center active:scale-95 shadow-sm"
-            hitSlop={8}
-          >
-            <ArrowLeft size={18} color="#94a3b8" />
-          </Pressable>
-          <View>
-            <Text className="text-white text-lg font-bold font-sans">
-              Backup & Vault State
-            </Text>
-            <Text className="text-slate-400 text-xs font-sans mt-0.5">
-              Zero-Knowledge Encrypted Server Backup
-            </Text>
-          </View>
+        <View style={{ borderBottomColor: colors.borderDivider, backgroundColor: colors.bgApp }} className="px-4 py-3 border-b">
+          <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
+            Backup & Vault State
+          </Text>
+          <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+            Zero-Knowledge Encrypted Server Backup
+          </Text>
         </View>
 
         <ScrollView
@@ -191,11 +181,11 @@ export default function BackupScreen() {
         >
           {/* Status Boundary Card */}
           <View
-            className={`p-5 rounded-3xl border shadow-sm ${
-              backupState.isBackedUp
-                ? 'bg-slate-900/90 border-emerald-500/25'
-                : 'bg-slate-900/90 border-amber-500/25'
-            }`}
+            style={{
+              backgroundColor: colors.bgCard,
+              borderColor: backupState.isBackedUp ? '#10b98140' : '#f59e0b40',
+            }}
+            className="p-5 rounded-3xl border shadow-sm"
           >
             <View className="flex-row items-center justify-between mb-3">
               <View className="flex-row items-center gap-x-2.5">
@@ -206,7 +196,7 @@ export default function BackupScreen() {
                 />
                 <Text
                   className={`font-sans font-bold text-sm ${
-                    backupState.isBackedUp ? 'text-emerald-300' : 'text-amber-300'
+                    backupState.isBackedUp ? 'text-emerald-400' : 'text-amber-400'
                   }`}
                 >
                   {backupState.isBackedUp ? 'Cloud Snapshot: Synced' : 'Cloud Snapshot: Pending'}
@@ -230,26 +220,26 @@ export default function BackupScreen() {
               </View>
             </View>
 
-            <Text className="text-slate-300 text-xs font-sans leading-relaxed mb-4">
+            <Text style={{ color: colors.textSecondary }} className="text-xs font-sans leading-relaxed mb-4">
               All financial ledger records are encrypted with zero-knowledge Argon2id key derivation and AES-256-GCM. No unencrypted financial telemetry ever leaves this device.
             </Text>
 
             {/* Metrics Grid */}
-            <View className="flex-row p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80 divide-x divide-slate-800/60">
+            <View style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }} className="flex-row p-3 rounded-2xl border divide-x divide-slate-800/60">
               <View className="flex-1 pr-3">
-                <Text className="text-slate-500 text-[10px] font-sans uppercase font-bold">
+                <Text style={{ color: colors.textSecondary }} className="text-[10px] font-sans uppercase font-bold">
                   Last Backup
                 </Text>
-                <Text className="text-slate-200 text-xs font-mono font-semibold mt-0.5" numberOfLines={1}>
+                <Text style={{ color: colors.textPrimary }} className="text-xs font-mono font-semibold mt-0.5" numberOfLines={1}>
                   {formattedBackupTime}
                 </Text>
               </View>
 
               <View className="flex-1 pl-3">
-                <Text className="text-slate-500 text-[10px] font-sans uppercase font-bold">
+                <Text style={{ color: colors.textSecondary }} className="text-[10px] font-sans uppercase font-bold">
                   Cipher Payload
                 </Text>
-                <Text className="text-slate-200 text-xs font-mono font-semibold mt-0.5">
+                <Text style={{ color: colors.textPrimary }} className="text-xs font-mono font-semibold mt-0.5">
                   {(backupState.payloadSizeBytes / 1024).toFixed(0)} KB Encrypted
                 </Text>
               </View>
@@ -267,18 +257,18 @@ export default function BackupScreen() {
           )}
 
           {/* Settings Section */}
-          <View className="rounded-3xl bg-slate-900/85 border border-slate-800/80 divide-y divide-slate-800/60 overflow-hidden shadow-sm">
+          <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border divide-y overflow-hidden shadow-sm">
             {/* Auto Backup Toggle */}
-            <View className="p-4 flex-row items-center justify-between">
+            <View style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }} className="p-4 flex-row items-center justify-between">
               <View className="flex-row items-center gap-x-3 flex-1 mr-2">
                 <View className="size-9 rounded-xl bg-violet-500/15 border border-violet-500/30 items-center justify-center">
                   <Cloud size={18} color="#a78bfa" />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-white text-sm font-semibold font-sans">
+                  <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
                     Automated Vault Sync
                   </Text>
-                  <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                  <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                     Sync changes when app is backgrounded
                   </Text>
                 </View>
@@ -299,10 +289,10 @@ export default function BackupScreen() {
                   <Lock size={18} color="#34d399" />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-white text-sm font-semibold font-sans">
+                  <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
                     Key Isolation
                   </Text>
-                  <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                  <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                     Private keys stored in OS Secure Enclave
                   </Text>
                 </View>

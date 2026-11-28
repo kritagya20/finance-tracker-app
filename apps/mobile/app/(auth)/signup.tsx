@@ -11,9 +11,11 @@ import {
 import { useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { MpinInput } from '../../components/ui/MpinInput';
+import { useTheme } from '../../context/ThemeContext';
 
 export default function SignupScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
 
   // Step 1: Full Name
@@ -95,81 +97,133 @@ export default function SignupScreen() {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      className="flex-1 bg-slate-950"
+      style={{ flex: 1, backgroundColor: colors.bgApp }}
     >
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between', padding: 24, maxWidth: 500, alignSelf: 'center', width: '100%' }}
+        contentContainerStyle={{
+          flexGrow: 1,
+          justifyContent: 'space-between',
+          padding: 24,
+          maxWidth: 500,
+          alignSelf: 'center',
+          width: '100%',
+        }}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
         {/* Step Indicator Bar */}
-        <View className="flex flex-row items-center justify-between pt-8 pb-4">
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: Platform.OS === 'ios' ? 16 : 24, paddingBottom: 16 }}>
           {[1, 2, 3, 4].map((i) => (
             <View
               key={i}
-              className={`h-1.5 flex-1 rounded-full mx-1 ${
-                step >= i ? 'bg-violet-500' : 'bg-slate-800'
-              }`}
+              style={{
+                height: 6,
+                flex: 1,
+                borderRadius: 3,
+                marginHorizontal: 4,
+                backgroundColor: step >= i ? colors.primary : colors.border,
+              }}
             />
           ))}
         </View>
 
         {/* Wizard Form Body */}
-        <View className="my-auto">
+        <View style={{ marginVertical: 'auto' }}>
           {step === 1 && (
-            <View className="gap-y-4">
-              <Text className="text-2xl font-bold text-white font-sans">
+            <View style={{ gap: 16 }}>
+              <Text style={{ fontSize: 24, fontWeight: '700', color: colors.textPrimary, fontFamily: 'Inter-Bold' }}>
                 What is your name?
               </Text>
-              <Text className="text-xs text-slate-400 font-sans">
+              <Text style={{ fontSize: 13, color: colors.textSecondary, fontFamily: 'Inter-Regular' }}>
                 Your name will be used to personalize your encrypted financial ledger.
               </Text>
-              <View className="gap-y-1.5 pt-2">
-                <Text className="text-xs font-medium text-slate-300 font-sans">
-                  Full Name <Text className="text-rose-500">*</Text>
+              <View style={{ gap: 6, paddingTop: 8 }}>
+                <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
+                  Full Name <Text style={{ color: colors.expense }}>*</Text>
                 </Text>
                 <TextInput
                   value={fullName}
                   onChangeText={setFullName}
                   placeholder="e.g. Alex Morgan"
-                  placeholderTextColor="#64748b"
-                  className="h-12 w-full rounded-xl border border-slate-800 bg-slate-900 px-4 text-sm font-medium text-white"
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    {
+                      height: 48,
+                      width: '100%',
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                      backgroundColor: colors.bgCard,
+                      paddingHorizontal: 16,
+                      fontSize: 14,
+                      fontWeight: '500',
+                      color: colors.textPrimary,
+                      fontFamily: 'Inter-Medium',
+                    },
+                    Platform.select({ web: { outlineStyle: 'none' } as any }),
+                  ]}
+                  className="outline-none"
                 />
               </View>
               <Pressable
                 onPress={handleStep1Submit}
                 accessibilityRole="button"
                 accessibilityLabel="Continue"
-                className="h-12 w-full items-center justify-center rounded-xl bg-violet-600 active:bg-violet-700 shadow-md mt-4"
+                style={{
+                  height: 48,
+                  width: '100%',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 12,
+                  backgroundColor: colors.primary,
+                  marginTop: 16,
+                }}
               >
-                <Text className="text-sm font-semibold text-white font-sans">Continue</Text>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Continue</Text>
               </Pressable>
             </View>
           )}
 
           {step === 2 && (
-            <View className="gap-y-4">
-              <Text className="text-2xl font-bold text-white font-sans">
+            <View style={{ gap: 16 }}>
+              <Text style={{ fontSize: 24, fontWeight: '700', color: colors.textPrimary, fontFamily: 'Inter-Bold' }}>
                 Contact Details
               </Text>
-              <Text className="text-xs text-slate-400 font-sans">
+              <Text style={{ fontSize: 13, color: colors.textSecondary, fontFamily: 'Inter-Regular' }}>
                 Used strictly for account recovery and instant mobile security.
               </Text>
-              <View className="gap-y-1.5 pt-2">
-                <Text className="text-xs font-medium text-slate-300 font-sans">
-                  Mobile Number <Text className="text-rose-500">*</Text>
+              <View style={{ gap: 6, paddingTop: 8 }}>
+                <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
+                  Mobile Number <Text style={{ color: colors.expense }}>*</Text>
                 </Text>
                 <TextInput
                   value={mobile}
                   onChangeText={setMobile}
                   keyboardType="phone-pad"
                   placeholder="10-digit mobile number"
-                  placeholderTextColor="#64748b"
-                  className="h-12 w-full rounded-xl border border-slate-800 bg-slate-900 px-4 text-sm font-medium text-white"
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    {
+                      height: 48,
+                      width: '100%',
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                      backgroundColor: colors.bgCard,
+                      paddingHorizontal: 16,
+                      fontSize: 14,
+                      fontWeight: '500',
+                      color: colors.textPrimary,
+                      fontFamily: 'Inter-Medium',
+                    },
+                    Platform.select({ web: { outlineStyle: 'none' } as any }),
+                  ]}
+                  className="outline-none"
                 />
               </View>
-              <View className="gap-y-1.5">
-                <Text className="text-xs font-medium text-slate-300 font-sans">
-                  Email Address <Text className="text-rose-500">*</Text>
+              <View style={{ gap: 6 }}>
+                <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
+                  Email Address <Text style={{ color: colors.expense }}>*</Text>
                 </Text>
                 <TextInput
                   value={email}
@@ -177,30 +231,54 @@ export default function SignupScreen() {
                   keyboardType="email-address"
                   autoCapitalize="none"
                   placeholder="alex.morgan@example.com"
-                  placeholderTextColor="#64748b"
-                  className="h-12 w-full rounded-xl border border-slate-800 bg-slate-900 px-4 text-sm font-medium text-white"
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    {
+                      height: 48,
+                      width: '100%',
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                      backgroundColor: colors.bgCard,
+                      paddingHorizontal: 16,
+                      fontSize: 14,
+                      fontWeight: '500',
+                      color: colors.textPrimary,
+                      fontFamily: 'Inter-Medium',
+                    },
+                    Platform.select({ web: { outlineStyle: 'none' } as any }),
+                  ]}
+                  className="outline-none"
                 />
               </View>
               <Pressable
                 onPress={handleStep2Submit}
                 accessibilityRole="button"
                 accessibilityLabel="Send OTP Verification"
-                className="h-12 w-full items-center justify-center rounded-xl bg-violet-600 active:bg-violet-700 shadow-md mt-4"
+                style={{
+                  height: 48,
+                  width: '100%',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 12,
+                  backgroundColor: colors.primary,
+                  marginTop: 16,
+                }}
               >
-                <Text className="text-sm font-semibold text-white font-sans">Send OTP Verification</Text>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Send OTP Verification</Text>
               </Pressable>
             </View>
           )}
 
           {step === 3 && (
-            <View className="gap-y-4">
-              <Text className="text-2xl font-bold text-white font-sans">
+            <View style={{ gap: 16 }}>
+              <Text style={{ fontSize: 24, fontWeight: '700', color: colors.textPrimary, fontFamily: 'Inter-Bold' }}>
                 Verify Mobile Number
               </Text>
-              <Text className="text-xs text-slate-400 font-sans">
-                Enter the 4-digit code sent to <Text className="font-mono text-white">{mobile}</Text> (Demo OTP: <Text className="font-mono font-bold text-violet-400">1234</Text>).
+              <Text style={{ fontSize: 13, color: colors.textSecondary, fontFamily: 'Inter-Regular' }}>
+                Enter the 4-digit code sent to <Text style={{ fontFamily: 'JetBrainsMono-Bold', color: colors.textPrimary }}>{mobile}</Text> (Demo OTP: <Text style={{ fontFamily: 'JetBrainsMono-Bold', color: colors.primary }}>1234</Text>).
               </Text>
-              <View className="pt-2">
+              <View style={{ paddingTop: 8 }}>
                 <MpinInput
                   length={4}
                   value={otp}
@@ -209,25 +287,33 @@ export default function SignupScreen() {
                   showValue={true}
                 />
                 {otpError ? (
-                  <Text className="text-xs text-rose-500 text-center mt-2">{otpError}</Text>
+                  <Text style={{ fontSize: 12, color: colors.expense, textAlign: 'center', marginTop: 8 }}>{otpError}</Text>
                 ) : null}
               </View>
               <Pressable
                 onPress={handleStep3VerifyOtp}
                 accessibilityRole="button"
                 accessibilityLabel="Verify OTP"
-                className="h-12 w-full items-center justify-center rounded-xl bg-violet-600 active:bg-violet-700 shadow-md mt-4"
+                style={{
+                  height: 48,
+                  width: '100%',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 12,
+                  backgroundColor: colors.primary,
+                  marginTop: 16,
+                }}
               >
-                <Text className="text-sm font-semibold text-white font-sans">Verify OTP</Text>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Verify OTP</Text>
               </Pressable>
-              <View className="items-center mt-2">
+              <View style={{ alignItems: 'center', marginTop: 8 }}>
                 {resendTimer > 0 ? (
-                  <Text className="text-xs font-mono text-slate-400">
+                  <Text style={{ fontSize: 12, fontFamily: 'JetBrainsMono-Regular', color: colors.textMuted }}>
                     Resend code in {resendTimer}s
                   </Text>
                 ) : (
                   <Pressable onPress={() => setResendTimer(30)}>
-                    <Text className="text-xs font-semibold text-violet-400">
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>
                       Resend OTP Code
                     </Text>
                   </Pressable>
@@ -237,16 +323,16 @@ export default function SignupScreen() {
           )}
 
           {step === 4 && (
-            <View className="gap-y-4">
-              <Text className="text-2xl font-bold text-white font-sans">
+            <View style={{ gap: 16 }}>
+              <Text style={{ fontSize: 24, fontWeight: '700', color: colors.textPrimary, fontFamily: 'Inter-Bold' }}>
                 Set Security MPIN
               </Text>
-              <Text className="text-xs text-slate-400 font-sans">
+              <Text style={{ fontSize: 13, color: colors.textSecondary, fontFamily: 'Inter-Regular' }}>
                 Create a 6-digit PIN used to quickly unlock your application.
               </Text>
-              <View className="gap-y-3 pt-2">
-                <Text className="text-xs font-medium text-slate-300 font-sans">
-                  Enter 6-Digit MPIN <Text className="text-rose-500">*</Text>
+              <View style={{ gap: 12, paddingTop: 8 }}>
+                <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
+                  Enter 6-Digit MPIN <Text style={{ color: colors.expense }}>*</Text>
                 </Text>
                 <MpinInput
                   length={6}
@@ -255,8 +341,8 @@ export default function SignupScreen() {
                   showValue={false}
                 />
 
-                <Text className="text-xs font-medium text-slate-300 font-sans pt-2">
-                  Confirm 6-Digit MPIN <Text className="text-rose-500">*</Text>
+                <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium', paddingTop: 8 }}>
+                  Confirm 6-Digit MPIN <Text style={{ color: colors.expense }}>*</Text>
                 </Text>
                 <MpinInput
                   length={6}
@@ -266,7 +352,7 @@ export default function SignupScreen() {
                 />
 
                 {mpinError ? (
-                  <Text className="text-xs text-rose-500 text-center mt-2">{mpinError}</Text>
+                  <Text style={{ fontSize: 12, color: colors.expense, textAlign: 'center', marginTop: 8 }}>{mpinError}</Text>
                 ) : null}
               </View>
 
@@ -274,20 +360,28 @@ export default function SignupScreen() {
                 onPress={handleStep4Complete}
                 accessibilityRole="button"
                 accessibilityLabel="Complete Signup"
-                className="h-12 w-full items-center justify-center rounded-xl bg-violet-600 active:bg-violet-700 shadow-md mt-4"
+                style={{
+                  height: 48,
+                  width: '100%',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 12,
+                  backgroundColor: colors.primary,
+                  marginTop: 16,
+                }}
               >
-                <Text className="text-sm font-semibold text-white font-sans">Complete Signup</Text>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Complete Signup</Text>
               </Pressable>
             </View>
           )}
         </View>
 
         {/* Back to Login */}
-        <View className="items-center my-4">
+        <View style={{ alignItems: 'center', marginVertical: 16 }}>
           <Pressable onPress={() => router.push('/(auth)')}>
-            <Text className="text-xs text-slate-400 font-sans">
+            <Text style={{ fontSize: 12, color: colors.textSecondary, fontFamily: 'Inter-Regular' }}>
               Already have an account?{' '}
-              <Text className="font-semibold text-violet-400">
+              <Text style={{ fontWeight: '600', color: colors.primary }}>
                 Log In
               </Text>
             </Text>

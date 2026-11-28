@@ -1,10 +1,12 @@
 import React, { useState, useMemo } from 'react';
-import { View, Text, Modal, Pressable, ScrollView, TextInput, StyleSheet } from 'react-native';
+import { View, Text, Modal, Pressable, ScrollView, TextInput, StyleSheet, Platform } from 'react-native';
 import { X, Calendar, Search, ChevronUp, ChevronDown } from '../icons';
 import { Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { TransactionItem } from '../common/TransactionItem';
+import { useTheme } from '../../context/ThemeContext';
+import { usePrivacy } from '../../context/PrivacyContext';
 
 export interface CategorySpendDrawerProps {
   visible: boolean;
@@ -34,11 +36,14 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
   budgetLimit,
   periodLabel = 'Sep 2026',
   transactions,
-  hideBalances = false,
+  hideBalances: hideBalancesProp,
   onSelectTransaction,
   onEditTransaction,
   onDeleteTransaction,
 }) => {
+  const { colors } = useTheme();
+  const { hideBalances: hideBalancesContext } = usePrivacy();
+  const hideBalances = hideBalancesProp ?? hideBalancesContext;
   const [searchQuery, setSearchQuery] = useState('');
   const [sortField, setSortField] = useState<SortField>('date');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
@@ -107,34 +112,34 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
-        <View style={styles.sheetContainer}>
+        <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {/* Pull Handle */}
-          <View style={styles.pullHandle} />
+          <View style={[styles.pullHandle, { backgroundColor: colors.borderSubtle }]} />
 
           {/* Header */}
-          <View style={styles.headerRow}>
+          <View style={[styles.headerRow, { borderBottomColor: colors.borderDivider }]}>
             <View style={styles.headerLeft}>
               <View style={[styles.categoryDot, { backgroundColor: categoryColor }]} />
               <View>
-                <Text style={styles.headerTitle}>{categoryName}</Text>
-                <Text style={styles.headerSubtitle}>{periodLabel} • {matchingTransactions.length} records</Text>
+                <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>{categoryName}</Text>
+                <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>{periodLabel} • {matchingTransactions.length} records</Text>
               </View>
             </View>
           </View>
 
           {/* Summary Metric Card */}
-          <View style={styles.metricCard}>
+          <View style={[styles.metricCard, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
             <View style={styles.metricRow}>
               <View>
-                <Text style={styles.metricLabel}>TOTAL EXPENSE</Text>
-                <Text style={styles.metricValue}>
+                <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>TOTAL EXPENSE</Text>
+                <Text style={[styles.metricValue, { color: colors.textPrimary }]}>
                   {hideBalances ? '••••••' : formatCurrency(computedTotal)}
                 </Text>
               </View>
               {budgetLimit && budgetLimit > 0 ? (
                 <View style={styles.budgetRight}>
-                  <Text style={styles.metricLabel}>BUDGET CEILING</Text>
-                  <Text style={styles.budgetValue}>
+                  <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>BUDGET CEILING</Text>
+                  <Text style={[styles.budgetValue, { color: colors.textSecondary }]}>
                     {hideBalances ? '••••••' : formatCurrency(budgetLimit)}
                   </Text>
                 </View>
@@ -142,8 +147,8 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
             </View>
 
             {budgetLimit && budgetLimit > 0 && budgetUsagePercent !== null ? (
-              <View style={styles.progressContainer}>
-                <View style={styles.progressBarTrack}>
+              <View style={[styles.progressContainer, { borderTopColor: colors.borderDivider }]}>
+                <View style={[styles.progressBarTrack, { backgroundColor: colors.borderSubtle }]}>
                   <View
                     style={[
                       styles.progressBarFill,
@@ -158,8 +163,10 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
                   <Text style={[styles.progressStatusText, { color: isOverBudget ? '#f43f5e' : isNearLimit ? '#f59e0b' : '#10b981' }]}>
                     {isOverBudget ? `Over Budget by ${budgetUsagePercent - 100}%` : `${budgetUsagePercent}% of budget used`}
                   </Text>
-                  <Text style={styles.progressRemainText}>
-                    {isOverBudget
+                  <Text style={[styles.progressRemainText, { color: colors.textSecondary }]}>
+                    {hideBalances
+                      ? '••••••'
+                      : isOverBudget
                       ? `+${formatCurrency(computedTotal - budgetLimit)}`
                       : `${formatCurrency(budgetLimit - computedTotal)} left`}
                   </Text>
@@ -170,12 +177,12 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
 
           {/* Search Bar & Sort Controls */}
           <View style={styles.controlsRow}>
-            <View style={styles.searchBox}>
-              <Search size={14} color="#64748b" style={{ marginRight: 6 }} />
+            <View style={[styles.searchBox, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
+              <Search size={14} color={colors.textMuted} style={{ marginRight: 6 }} />
               <TextInput
-                style={styles.searchInput}
+                style={[styles.searchInput, { color: colors.textPrimary }]}
                 placeholder="Search merchant or notes..."
-                placeholderTextColor="#64748b"
+                placeholderTextColor={colors.textMuted}
                 value={searchQuery}
                 onChangeText={setSearchQuery}
               />
@@ -253,13 +260,11 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 500,
     alignSelf: 'center',
-    backgroundColor: '#0f172a',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderTopWidth: 1,
     borderLeftWidth: 1,
     borderRightWidth: 1,
-    borderColor: '#1e293b',
     padding: 20,
     maxHeight: '90%',
   },
@@ -398,6 +403,11 @@ const styles = StyleSheet.create({
     color: '#f8fafc',
     fontSize: 12,
     paddingVertical: 0,
+    ...Platform.select({
+      web: {
+        outlineStyle: 'none',
+      },
+    }),
   },
   sortButtonsRow: {
     flexDirection: 'row',

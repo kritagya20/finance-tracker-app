@@ -6,6 +6,7 @@ import * as Haptics from 'expo-haptics';
 import { House, Activity, Plus, ChartColumn, User } from '@/components/icons';
 import { AddTransactionDrawer } from '@/components/activity/AddTransactionDrawer';
 import { TransactionType } from '@/domain/models/types';
+import { useTheme } from '../../context/ThemeContext';
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
@@ -22,6 +23,8 @@ export default function TabsLayout() {
     segArray.length > 2 &&
     segArray[1] === 'profile';
 
+  const { colors, isDark } = useTheme();
+
   const handleOpenAdd = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
     setDrawerType('EXPENSE');
@@ -29,8 +32,8 @@ export default function TabsLayout() {
   };
 
   const defaultTabBarStyle = {
-    backgroundColor: '#020617', // Slate-950
-    borderTopColor: '#1e293b', // Slate-800
+    backgroundColor: colors.tabBarBg,
+    borderTopColor: colors.tabBarBorder,
     borderTopWidth: 1,
     height: 58 + bottomInset,
     paddingBottom: bottomInset,
@@ -43,8 +46,8 @@ export default function TabsLayout() {
       <Tabs
         screenOptions={{
           headerShown: false,
-          tabBarActiveTintColor: '#a78bfa', // Violet-400 (Vibrant, high contrast)
-          tabBarInactiveTintColor: '#64748b', // Slate-500
+          tabBarActiveTintColor: colors.tabBarActive,
+          tabBarInactiveTintColor: colors.tabBarInactive,
           tabBarStyle: defaultTabBarStyle,
           tabBarLabelStyle: {
             fontFamily: 'Inter-SemiBold',
@@ -54,7 +57,7 @@ export default function TabsLayout() {
           },
           // @ts-ignore - sceneStyle supported in modern Expo Router Tabs
           sceneStyle: {
-            backgroundColor: '#020617',
+            backgroundColor: colors.bgApp,
           },
         }}
       >

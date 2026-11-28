@@ -11,11 +11,14 @@ import { TransactionDetailDrawer } from '../../components/activity/TransactionDe
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
 import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository';
 import { Transaction, Category, Account } from '@/domain/models/types';
+import { useTheme } from '../../context/ThemeContext';
+import { usePrivacy } from '../../context/PrivacyContext';
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { colors, isDark } = useTheme();
+  const { hideBalances, togglePrivacyMode: toggleHideBalances } = usePrivacy();
   const [refreshing, setRefreshing] = useState(false);
-  const [hideBalances, setHideBalances] = useState(false);
 
   // Modal / Drawer states
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -35,30 +38,6 @@ export default function HomeScreen() {
   });
 
   const repo = useMemo(() => new SqliteFinanceRepository(), []);
-
-  useEffect(() => {
-    async function loadPreference() {
-      try {
-        const val = await SecureStore.getItemAsync('@hide_balances');
-        if (val !== null) {
-          setHideBalances(val === 'true');
-        }
-      } catch {
-        // fallback
-      }
-    }
-    loadPreference();
-  }, []);
-
-  const toggleHideBalances = async () => {
-    const next = !hideBalances;
-    setHideBalances(next);
-    try {
-      await SecureStore.setItemAsync('@hide_balances', String(next));
-    } catch {
-      // fallback
-    }
-  };
 
   const loadData = useCallback(async () => {
     try {
@@ -124,21 +103,21 @@ export default function HomeScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="light-content" backgroundColor="#020617" />
-      <View style={styles.appContainer}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bgApp }]}>
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={colors.bgApp} />
+      <View style={[styles.appContainer, { backgroundColor: colors.bgApp }]}>
         <TopHeader
           userName="Alex"
           hideBalances={hideBalances}
           onToggleHideBalances={toggleHideBalances}
           onProfileClick={() => router.push('/(tabs)/profile')}
-          onNotificationsClick={() => router.push('/(tabs)/profile/security')}
+          onNotificationsClick={() => router.push('/notifications')}
           unreadCount={2}
         />
         <ScrollView
-          style={styles.scrollView}
+          style={[styles.scrollView, { backgroundColor: colors.bgApp }]}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[styles.scrollContent, { backgroundColor: colors.bgApp }]}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -211,14 +190,12 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#020617',
   },
   appContainer: {
     flex: 1,
     width: '100%',
     maxWidth: 500,
     alignSelf: 'center',
-    backgroundColor: '#020617',
   },
   scrollView: {
     flex: 1,

@@ -10,6 +10,7 @@ import {
 import { IntegerMoney, Transaction } from '@/domain/models/types';
 import { formatCurrency, formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
 import { DateSpendDrawer } from './DateSpendDrawer';
+import { useTheme } from '../../context/ThemeContext';
 
 interface SpendingCalendarProps {
   year: number;
@@ -34,6 +35,7 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
   onPrevMonth,
   onNextMonth,
 }) => {
+  const { colors, isDark } = useTheme();
   const [selectedDateStr, setSelectedDateStr] = useState<string | null>(null);
 
   // Month Geometry
@@ -158,34 +160,50 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
 
   const getCellIntensityStyle = (amount: number, isFuture: boolean) => {
     if (isFuture) {
-      return { backgroundColor: 'rgba(15, 23, 42, 0.3)', borderColor: 'rgba(30, 41, 59, 0.3)', opacity: 0.35 };
+      return {
+        backgroundColor: isDark ? 'rgba(15, 23, 42, 0.2)' : 'rgba(241, 245, 249, 0.35)',
+        borderColor: isDark ? 'rgba(30, 41, 59, 0.3)' : 'rgba(226, 232, 240, 0.6)',
+        opacity: 0.25,
+      };
     }
     if (amount === 0) {
-      return { backgroundColor: 'rgba(2, 6, 23, 0.45)', borderColor: 'rgba(30, 41, 59, 0.5)' };
+      return {
+        backgroundColor: isDark ? 'rgba(2, 6, 23, 0.6)' : (colors.bgCardSubtle || '#f8fafc'),
+        borderColor: colors.border,
+      };
     }
     if (amount <= q1) {
-      return { backgroundColor: 'rgba(16, 185, 129, 0.12)', borderColor: 'rgba(16, 185, 129, 0.25)' };
+      return {
+        backgroundColor: isDark ? 'rgba(16, 185, 129, 0.15)' : 'rgba(16, 185, 129, 0.15)',
+        borderColor: isDark ? 'rgba(16, 185, 129, 0.35)' : 'rgba(16, 185, 129, 0.4)',
+      };
     }
     if (amount <= q2) {
-      return { backgroundColor: 'rgba(16, 185, 129, 0.25)', borderColor: 'rgba(16, 185, 129, 0.45)' };
+      return {
+        backgroundColor: isDark ? 'rgba(16, 185, 129, 0.3)' : 'rgba(16, 185, 129, 0.28)',
+        borderColor: isDark ? 'rgba(16, 185, 129, 0.5)' : 'rgba(16, 185, 129, 0.5)',
+      };
     }
-    return { backgroundColor: 'rgba(16, 185, 129, 0.65)', borderColor: '#34d399' };
+    return {
+      backgroundColor: isDark ? 'rgba(16, 185, 129, 0.75)' : '#10b981',
+      borderColor: '#10b981',
+    };
   };
 
   return (
-    <View style={styles.cardContainer} {...panResponder.panHandlers}>
+    <View style={[styles.cardContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]} {...panResponder.panHandlers}>
       {/* Header with Title and Short Month Tag (eg: Nov-26) */}
       <View style={styles.cardHeader}>
         <View style={styles.headerTitleRow}>
-          <View style={styles.headerIconWrapper}>
-            <CalendarIcon size={16} color="#8b5cf6" />
+          <View style={[styles.headerIconWrapper, { backgroundColor: colors.primaryBg }]}>
+            <CalendarIcon size={16} color={colors.primaryLight || colors.primary} />
           </View>
-          <Text style={styles.cardTitle}>Spending Calendar</Text>
+          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Spending Calendar</Text>
         </View>
 
         {/* Short format date tag without < and > buttons */}
-        <View style={styles.monthTag}>
-          <Text style={styles.monthTagText}>{shortDateLabel}</Text>
+        <View style={[styles.monthTag, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
+          <Text style={[styles.monthTagText, { color: colors.textSecondary }]}>{shortDateLabel}</Text>
         </View>
       </View>
 
@@ -193,7 +211,7 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
       <View style={styles.weekdayRow}>
         {WEEKDAYS.map((w, idx) => (
           <View key={`wd-${idx}`} style={styles.weekdayCell}>
-            <Text style={styles.weekdayText}>{w}</Text>
+            <Text style={[styles.weekdayText, { color: colors.textSecondary }]}>{w}</Text>
           </View>
         ))}
       </View>
@@ -228,13 +246,33 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
               <Text
                 style={[
                   styles.dayNumText,
-                  cell.amount > q2 && !cell.isFuture ? styles.dayNumTextHigh : undefined,
+                  {
+                    color: cell.isFuture
+                      ? (isDark ? '#475569' : '#94a3b8')
+                      : cell.amount > q2
+                      ? '#ffffff'
+                      : cell.amount > 0
+                      ? (isDark ? '#e2e8f0' : '#064e3b')
+                      : colors.textPrimary,
+                  },
                 ]}
               >
                 {cell.day}
               </Text>
               {cell.amount > 0 && !cell.isFuture && (
-                <Text style={styles.cellAmountText} numberOfLines={1}>
+                <Text
+                  style={[
+                    styles.cellAmountText,
+                    {
+                      color: cell.amount > q2
+                        ? '#ffffff'
+                        : isDark
+                        ? '#34d399'
+                        : '#047857',
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
                   {hideBalances ? '•' : formatAdaptiveCardCurrency(cell.amount, true, undefined, true).replace('₹', '')}
                 </Text>
               )}
@@ -244,40 +282,42 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
       </View>
 
       {/* Monthly Data Insights Section (Replaces the bottom carousel) */}
-      <View style={styles.insightsContainer}>
+      <View style={[styles.insightsContainer, { borderTopColor: colors.borderDivider || colors.border }]}>
         {/* Row 1: Peak Expense & Zero-Spend Days */}
         <View style={styles.insightsRow}>
           {/* Card 1: Peak Expense with date */}
-          <View style={styles.insightCard}>
+          <View style={[styles.insightCard, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
             <View style={styles.insightHeaderRow}>
               <View style={[styles.insightIconDot, { backgroundColor: 'rgba(251, 113, 133, 0.15)' }]}>
                 <ArrowUpRight size={12} color="#fb7185" />
               </View>
-              <Text style={styles.insightCardLabel}>PEAK EXPENSE</Text>
+              <Text style={[styles.insightCardLabel, { color: colors.textSecondary }]}>PEAK EXPENSE</Text>
             </View>
-            <Text style={styles.insightCardValue}>
-              {maxSpendAmount > 0
+            <Text style={[styles.insightCardValue, { color: colors.textPrimary }]}>
+              {hideBalances
+                ? '••••••'
+                : maxSpendAmount > 0
                 ? formatCurrency(maxSpendAmount, undefined, false)
                 : '₹0'}
             </Text>
-            <Text style={styles.insightCardSubtext} numberOfLines={1}>
+            <Text style={[styles.insightCardSubtext, { color: colors.textMuted }]} numberOfLines={1}>
               {maxSpendDay ? `on ${maxSpendDay} ${monthNames[month]}` : 'No expenses logged'}
             </Text>
           </View>
 
           {/* Card 2: Zero-Spend Days Count */}
-          <View style={styles.insightCard}>
+          <View style={[styles.insightCard, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
             <View style={styles.insightHeaderRow}>
               <View style={[styles.insightIconDot, { backgroundColor: 'rgba(52, 211, 153, 0.15)' }]}>
                 <Sparkles size={12} color="#34d399" />
               </View>
-              <Text style={styles.insightCardLabel}>NO-SPEND DAYS</Text>
+              <Text style={[styles.insightCardLabel, { color: colors.textSecondary }]}>NO-SPEND DAYS</Text>
             </View>
             <Text style={[styles.insightCardValue, { color: '#34d399' }]}>
               {zeroSpendCount}
-              <Text style={styles.insightValueSub}> / {elapsedDays}d</Text>
+              <Text style={[styles.insightValueSub, { color: colors.textMuted }]}> / {elapsedDays}d</Text>
             </Text>
-            <Text style={styles.insightCardSubtext} numberOfLines={1}>
+            <Text style={[styles.insightCardSubtext, { color: colors.textMuted }]} numberOfLines={1}>
               {elapsedDays > 0 ? `${Math.round((zeroSpendCount / elapsedDays) * 100)}% of month disciplined` : '0%'}
             </Text>
           </View>
@@ -286,34 +326,34 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
         {/* Row 2: Active Spend Days & Avg on Spend Days */}
         <View style={styles.insightsRow}>
           {/* Card 3: Active Spend Days & Streak */}
-          <View style={styles.insightCard}>
+          <View style={[styles.insightCard, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
             <View style={styles.insightHeaderRow}>
               <View style={[styles.insightIconDot, { backgroundColor: 'rgba(167, 139, 250, 0.15)' }]}>
                 <CalendarIcon size={12} color="#a78bfa" />
               </View>
-              <Text style={styles.insightCardLabel}>ACTIVE DAYS</Text>
+              <Text style={[styles.insightCardLabel, { color: colors.textSecondary }]}>ACTIVE DAYS</Text>
             </View>
-            <Text style={styles.insightCardValue}>
+            <Text style={[styles.insightCardValue, { color: colors.textPrimary }]}>
               {activeSpendCount}
-              <Text style={styles.insightValueSub}> days</Text>
+              <Text style={[styles.insightValueSub, { color: colors.textMuted }]}> days</Text>
             </Text>
-            <Text style={styles.insightCardSubtext} numberOfLines={1}>
+            <Text style={[styles.insightCardSubtext, { color: colors.textMuted }]} numberOfLines={1}>
               {longestZeroStreak > 1 ? `${longestZeroStreak}d max clean streak` : 'Consistent activity'}
             </Text>
           </View>
 
           {/* Card 4: Avg on Active Spend Days */}
-          <View style={styles.insightCard}>
+          <View style={[styles.insightCard, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
             <View style={styles.insightHeaderRow}>
               <View style={[styles.insightIconDot, { backgroundColor: 'rgba(56, 189, 248, 0.15)' }]}>
                 <TrendingUp size={12} color="#38bdf8" />
               </View>
-              <Text style={styles.insightCardLabel}>AVG ON SPEND DAYS</Text>
+              <Text style={[styles.insightCardLabel, { color: colors.textSecondary }]}>AVG ON SPEND DAYS</Text>
             </View>
             <Text style={[styles.insightCardValue, { color: '#38bdf8' }]}>
-              {formatCurrency(avgOnActiveDays, undefined, false)}
+              {hideBalances ? '••••' : formatCurrency(avgOnActiveDays, undefined, false)}
             </Text>
-            <Text style={styles.insightCardSubtext} numberOfLines={1}>
+            <Text style={[styles.insightCardSubtext, { color: colors.textMuted }]} numberOfLines={1}>
               per active spending day
             </Text>
           </View>
@@ -321,7 +361,7 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
 
         {/* Swipe Hint Footer */}
         <View style={styles.swipeHintRow}>
-          <Text style={styles.swipeHintText}>
+          <Text style={[styles.swipeHintText, { color: colors.textMuted }]}>
             ← Swipe left or right to change month →
           </Text>
         </View>
@@ -431,7 +471,6 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   dayNumText: {
-    color: '#cbd5e1',
     fontSize: 10,
     fontFamily: 'JetBrainsMono-Bold',
   },

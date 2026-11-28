@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { View, Text, TextInput, Pressable, Platform, StyleSheet } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { useTheme } from '../../context/ThemeContext';
 
 export interface MpinInputProps {
   length?: number; // 4 for OTP, 6 for MPIN
@@ -29,6 +30,7 @@ export const MpinInput: React.FC<MpinInputProps> = ({
   cellWidth: customWidth,
   cellHeight: customHeight,
 }) => {
+  const { colors, isDark } = useTheme();
   const [internalVal, setInternalVal] = React.useState('');
   const inputRef = useRef<TextInput>(null);
 
@@ -85,21 +87,21 @@ export const MpinInput: React.FC<MpinInputProps> = ({
           const isFilled = cell.length > 0;
           const isCurrent = idx === currentVal.length;
 
-          let borderColor = 'rgba(51, 65, 85, 0.8)'; // Slate-700
-          let backgroundColor = 'rgba(2, 6, 23, 0.75)'; // Slate-950
+          let borderColor = isDark ? 'rgba(51, 65, 85, 0.8)' : colors.border;
+          let backgroundColor = isDark ? 'rgba(2, 6, 23, 0.75)' : colors.bgCardSubtle;
 
           if (hasError) {
-            borderColor = '#f43f5e';
-            backgroundColor = 'rgba(244, 63, 94, 0.1)';
+            borderColor = colors.expense;
+            backgroundColor = isDark ? 'rgba(244, 63, 94, 0.12)' : 'rgba(244, 63, 94, 0.08)';
           } else if (isSuccess) {
-            borderColor = '#10b981';
-            backgroundColor = 'rgba(16, 185, 129, 0.1)';
+            borderColor = colors.income;
+            backgroundColor = isDark ? 'rgba(16, 185, 129, 0.12)' : 'rgba(16, 185, 129, 0.08)';
           } else if (isCurrent) {
-            borderColor = '#8b5cf6';
-            backgroundColor = 'rgba(139, 92, 246, 0.15)';
+            borderColor = colors.primary;
+            backgroundColor = isDark ? 'rgba(139, 92, 246, 0.18)' : 'rgba(124, 58, 237, 0.08)';
           } else if (isFilled) {
-            borderColor = 'rgba(139, 92, 246, 0.6)';
-            backgroundColor = 'rgba(15, 23, 42, 0.9)';
+            borderColor = isDark ? 'rgba(139, 92, 246, 0.6)' : 'rgba(124, 58, 237, 0.45)';
+            backgroundColor = isDark ? 'rgba(15, 23, 42, 0.9)' : colors.bgCard;
           }
 
           return (
@@ -121,16 +123,25 @@ export const MpinInput: React.FC<MpinInputProps> = ({
             >
               {isFilled ? (
                 showValue ? (
-                  <Text style={styles.digitText}>
+                  <Text style={[styles.digitText, { color: colors.textPrimary }]}>
                     {cell}
                   </Text>
                 ) : (
-                  <View style={styles.filledDot} />
+                  <View style={[styles.filledDot, { backgroundColor: colors.primary }]} />
                 )
               ) : isCurrent ? (
-                <View style={styles.cursorBar} />
+                <View style={[styles.cursorBar, { backgroundColor: colors.primary }]} />
               ) : (
-                <View style={styles.emptyDot} />
+                <View
+                  style={[
+                    styles.emptyDot,
+                    {
+                      backgroundColor: isDark
+                        ? 'rgba(100, 116, 139, 0.45)'
+                        : 'rgba(148, 163, 184, 0.6)',
+                    },
+                  ]}
+                />
               )}
             </View>
           );
@@ -152,6 +163,11 @@ const styles = StyleSheet.create({
     opacity: 0,
     width: 1,
     height: 1,
+    ...Platform.select({
+      web: {
+        outlineStyle: 'none',
+      },
+    }),
   },
   cellsRow: {
     flexDirection: 'row',

@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { SlidersHorizontal, TrendingUp, AlertCircle } from '../icons';
+import { useTheme } from '../../context/ThemeContext';
 
 interface SpendingPaceCardProps {
   monthlyBudget: number;
@@ -21,6 +22,7 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
   timeframeLabel = 'This Month',
   onConfigureBudget,
 }) => {
+  const { colors } = useTheme();
   const remainingBudget = Math.max(0, monthlyBudget - monthToDateSpending);
   const dailySafeToSpendPaise = remainingDays > 0 ? Math.round(remainingBudget / remainingDays) : 0;
 
@@ -30,17 +32,22 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
   const isAhead = monthToDateSpending <= expectedPaceSpending;
 
   return (
-    <View className="rounded-3xl border border-slate-800/80 bg-slate-900/80 p-5 my-2">
-      <View className="flex-row items-center justify-between mb-3">
-        <View className="flex-row items-center gap-x-2.5 flex-1 mr-2">
-          <View className="size-8 rounded-xl bg-violet-500/15 items-center justify-center border border-violet-500/25 shrink-0">
-            <TrendingUp size={16} color="#a78bfa" />
+    <View
+      style={[
+        styles.cardContainer,
+        { backgroundColor: colors.bgCard, borderColor: colors.border },
+      ]}
+    >
+      <View style={styles.headerRow}>
+        <View style={styles.headerTitleRow}>
+          <View style={[styles.iconWrapper, { backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }]}>
+            <TrendingUp size={16} color={colors.primaryLight || colors.primary} />
           </View>
-          <View className="flex-1">
-            <Text className="text-white text-sm font-semibold font-sans">
+          <View style={styles.titleCol}>
+            <Text style={[styles.titleText, { color: colors.textPrimary }]}>
               Daily Safe-to-Spend
             </Text>
-            <Text className="text-slate-400 text-xs font-sans" numberOfLines={1}>
+            <Text style={[styles.subtitleText, { color: colors.textSecondary }]} numberOfLines={1}>
               {timeframeLabel} Pace Gauge
             </Text>
           </View>
@@ -49,39 +56,44 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
         {onConfigureBudget ? (
           <Pressable
             onPress={onConfigureBudget}
-            className="p-2 rounded-xl bg-slate-800/80 border border-slate-700/60 active:scale-95"
+            style={[styles.configureBtn, { backgroundColor: colors.bgApp, borderColor: colors.border }]}
+            className="active:scale-95"
+            hitSlop={6}
           >
-            <SlidersHorizontal size={15} color="#94a3b8" />
+            <SlidersHorizontal size={15} color={colors.textSecondary} />
           </Pressable>
         ) : null}
       </View>
 
       {/* Main Hero Pace Gauge Amount */}
-      <View className="items-center py-2.5">
-        <Text className="text-slate-400 text-[11px] font-sans uppercase tracking-wider mb-1">
+      <View style={styles.amountContainer}>
+        <Text style={[styles.amountLabel, { color: colors.textSecondary }]}>
           Recommended Daily Limit
         </Text>
-        <Text className="text-emerald-400 font-mono text-3xl font-bold tracking-tight">
+        <Text style={[styles.amountValue, { color: colors.income }]}>
           {hideBalances ? '₹ ••••••' : `₹${(dailySafeToSpendPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
         </Text>
-        <Text className="text-slate-400 text-xs font-mono mt-1">
+        <Text style={[styles.amountSubtext, { color: colors.textSecondary }]}>
           for the next {remainingDays} days
         </Text>
       </View>
 
       {/* Pace Status Banner */}
       <View
-        className={`flex-row items-center gap-x-2.5 p-3 rounded-2xl border mt-3 ${
-          isAhead
-            ? 'bg-emerald-500/10 border-emerald-500/20'
-            : 'bg-amber-500/10 border-amber-500/20'
-        }`}
+        style={[
+          styles.statusBanner,
+          {
+            backgroundColor: isAhead ? colors.incomeBg : colors.investmentBg,
+            borderColor: isAhead ? colors.incomeBorder : colors.investmentBorder,
+          },
+        ]}
       >
-        <AlertCircle size={15} color={isAhead ? '#34d399' : '#fbbf24'} />
+        <AlertCircle size={15} color={isAhead ? colors.income : colors.investment} />
         <Text
-          className={`text-xs font-sans font-medium flex-1 ${
-            isAhead ? 'text-emerald-300' : 'text-amber-300'
-          }`}
+          style={[
+            styles.statusBannerText,
+            { color: isAhead ? colors.income : colors.investment },
+          ]}
         >
           {isAhead
             ? 'Great job! Your spending velocity is within budget limits.'
@@ -90,17 +102,17 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
       </View>
 
       {/* Footer Metrics */}
-      <View className="flex-row items-center justify-between border-t border-slate-800/60 mt-3 pt-3">
+      <View style={[styles.footerRow, { borderTopColor: colors.borderDivider || colors.border }]}>
         <View>
-          <Text className="text-slate-400 text-[11px] font-sans">Total Budget</Text>
-          <Text className="text-slate-200 font-mono text-xs font-semibold mt-0.5">
+          <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>Total Budget</Text>
+          <Text style={[styles.metricValue, { color: colors.textPrimary }]}>
             {hideBalances ? '₹ •••' : `₹${(monthlyBudget / 100).toLocaleString('en-IN')}`}
           </Text>
         </View>
 
-        <View className="items-end">
-          <Text className="text-slate-400 text-[11px] font-sans">Spent to Date</Text>
-          <Text className="text-rose-400 font-mono text-xs font-semibold mt-0.5">
+        <View style={styles.metricRightCol}>
+          <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>Spent to Date</Text>
+          <Text style={[styles.metricValue, { color: colors.expense }]}>
             {hideBalances ? '₹ •••' : `₹${(monthToDateSpending / 100).toLocaleString('en-IN')}`}
           </Text>
         </View>
@@ -108,3 +120,109 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
     </View>
   );
 };
+
+const styles = StyleSheet.create({
+  cardContainer: {
+    borderRadius: 24,
+    borderWidth: 1,
+    padding: 18,
+    marginVertical: 8,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+    marginRight: 8,
+  },
+  iconWrapper: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  titleCol: {
+    flex: 1,
+  },
+  titleText: {
+    fontSize: 14,
+    fontFamily: 'Inter-SemiBold',
+    fontWeight: '600',
+  },
+  subtitleText: {
+    fontSize: 11,
+    fontFamily: 'Inter-Regular',
+    marginTop: 1,
+  },
+  configureBtn: {
+    padding: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  amountContainer: {
+    alignItems: 'center',
+    paddingVertical: 10,
+  },
+  amountLabel: {
+    fontSize: 11,
+    fontFamily: 'Inter-Medium',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    marginBottom: 4,
+  },
+  amountValue: {
+    fontFamily: 'JetBrainsMono-Bold',
+    fontSize: 30,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+  },
+  amountSubtext: {
+    fontSize: 12,
+    fontFamily: 'JetBrainsMono-Regular',
+    marginTop: 4,
+  },
+  statusBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginTop: 10,
+  },
+  statusBannerText: {
+    fontSize: 12,
+    fontFamily: 'Inter-Medium',
+    flex: 1,
+    lineHeight: 16,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: 1,
+    marginTop: 12,
+    paddingTop: 12,
+  },
+  metricRightCol: {
+    alignItems: 'flex-end',
+  },
+  metricLabel: {
+    fontSize: 11,
+    fontFamily: 'Inter-Regular',
+  },
+  metricValue: {
+    fontFamily: 'JetBrainsMono-SemiBold',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+});

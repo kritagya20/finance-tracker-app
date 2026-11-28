@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Platform } from 'react-native';
 import { ArrowDownLeft, ArrowUpRight } from '../icons';
 import { FinanceSummary } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
+import { useTheme } from '../../context/ThemeContext';
 
 interface BalanceCardProps {
   summary?: FinanceSummary | { totalBalance: number; monthlyIncome: number; monthlySpent: number } | null;
@@ -19,6 +20,8 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
   monthlyExpensesPaise,
   hideBalances,
 }) => {
+  const { colors, isDark } = useTheme();
+
   const total = totalBalancePaise !== undefined ? totalBalancePaise : (summary?.totalBalance ?? 14285000);
   const income = monthlyIncomePaise !== undefined ? monthlyIncomePaise : (summary?.monthlyIncome ?? 8500000);
   const spent = monthlyExpensesPaise !== undefined ? monthlyExpensesPaise : (summary?.monthlySpent ?? 3215000);
@@ -29,25 +32,65 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
 
   return (
     <View style={styles.outerContainer}>
-      {/* Outer gradient-like border shell */}
-      <View style={styles.borderShell}>
-        {/* Inner Glass Card Container */}
-        <View style={styles.cardInner}>
-          {/* Ambient Glows */}
-          <View style={styles.violetGlow} />
-          <View style={styles.emeraldGlow} />
-
-          {/* Top Hairline Specular Reflection */}
-          <View style={styles.specularHairline} />
+      {/* Outer border shell */}
+      <View
+        style={[
+          styles.borderShell,
+          isDark
+            ? { backgroundColor: 'rgba(139, 92, 246, 0.45)' }
+            : {
+                backgroundColor: 'rgba(139, 92, 246, 0.18)',
+                shadowColor: '#7c3aed',
+                shadowOpacity: 0.12,
+              },
+        ]}
+      >
+        {/* Inner Card Container */}
+        <View
+          style={[
+            styles.cardInner,
+            isDark
+              ? { backgroundColor: '#11121d', borderColor: 'rgba(255, 255, 255, 0.08)' }
+              : { backgroundColor: colors.bgCard, borderColor: colors.border },
+          ]}
+        >
+          {/* Ambient Glows (dark mode accent) */}
+          {isDark ? (
+            <>
+              <View style={styles.violetGlow} />
+              <View style={styles.emeraldGlow} />
+              <View style={styles.specularHairline} />
+            </>
+          ) : (
+            <View
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 3,
+                backgroundColor: '#7c3aed',
+                opacity: 0.8,
+              }}
+            />
+          )}
 
           {/* Header Label */}
-          <Text style={styles.headerLabel}>TOTAL BALANCE</Text>
+          <Text
+            style={[
+              styles.headerLabel,
+              { color: isDark ? '#94a3b8' : colors.textSecondary },
+            ]}
+          >
+            TOTAL BALANCE
+          </Text>
 
           {/* Hero Balance Amount */}
           <View style={styles.heroRow}>
             <Text
               style={[
                 styles.heroAmount,
+                { color: isDark ? '#ffffff' : colors.textPrimary },
                 totalFormatted.length > 14 && styles.heroAmountSmaller,
               ]}
               numberOfLines={1}
@@ -59,16 +102,44 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
           {/* Dual Cash Flow Cards */}
           <View style={styles.cashFlowGrid}>
             {/* 1. Income Card */}
-            <View style={styles.incomeCard}>
+            <View
+              style={[
+                styles.incomeCard,
+                isDark
+                  ? {
+                      backgroundColor: 'rgba(18, 40, 32, 0.92)',
+                      borderColor: 'rgba(26, 67, 54, 0.85)',
+                    }
+                  : {
+                      backgroundColor: '#f0fdf4',
+                      borderColor: '#bbf7d0',
+                    },
+              ]}
+            >
               <View style={styles.subCardHeader}>
-                <Text style={styles.incomeLabel}>Income</Text>
-                <View style={styles.incomeIconBadge}>
-                  <ArrowDownLeft size={15} color="#34d399" />
+                <Text
+                  style={[
+                    styles.incomeLabel,
+                    { color: isDark ? '#34d399' : '#16a34a' },
+                  ]}
+                >
+                  Income
+                </Text>
+                <View
+                  style={[
+                    styles.incomeIconBadge,
+                    {
+                      backgroundColor: isDark ? '#1b4337' : '#dcfce7',
+                    },
+                  ]}
+                >
+                  <ArrowDownLeft size={15} color={isDark ? '#34d399' : '#16a34a'} />
                 </View>
               </View>
               <Text
                 style={[
                   styles.incomeAmount,
+                  { color: isDark ? '#34d399' : '#15803d' },
                   incomeFormatted.length > 11 && styles.subCardAmountSmaller,
                 ]}
                 numberOfLines={1}
@@ -78,16 +149,44 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
             </View>
 
             {/* 2. Spent Card */}
-            <View style={styles.spentCard}>
+            <View
+              style={[
+                styles.spentCard,
+                isDark
+                  ? {
+                      backgroundColor: 'rgba(40, 21, 30, 0.92)',
+                      borderColor: 'rgba(69, 31, 46, 0.85)',
+                    }
+                  : {
+                      backgroundColor: '#fff1f2',
+                      borderColor: '#fecdd3',
+                    },
+              ]}
+            >
               <View style={styles.subCardHeader}>
-                <Text style={styles.spentLabel}>Spent</Text>
-                <View style={styles.spentIconBadge}>
-                  <ArrowUpRight size={15} color="#fb7185" />
+                <Text
+                  style={[
+                    styles.spentLabel,
+                    { color: isDark ? '#fca5a5' : '#e11d48' },
+                  ]}
+                >
+                  Spent
+                </Text>
+                <View
+                  style={[
+                    styles.spentIconBadge,
+                    {
+                      backgroundColor: isDark ? '#3f1c29' : '#ffe4e6',
+                    },
+                  ]}
+                >
+                  <ArrowUpRight size={15} color={isDark ? '#fb7185' : '#e11d48'} />
                 </View>
               </View>
               <Text
                 style={[
                   styles.spentAmount,
+                  { color: isDark ? '#fca5a5' : '#be123c' },
                   spentFormatted.length > 11 && styles.subCardAmountSmaller,
                 ]}
                 numberOfLines={1}

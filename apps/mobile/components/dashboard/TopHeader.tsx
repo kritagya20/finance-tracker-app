@@ -3,6 +3,7 @@ import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Eye, EyeOff, Bell } from '../icons';
+import { useTheme } from '../../context/ThemeContext';
 
 interface TopHeaderProps {
   userName?: string;
@@ -22,6 +23,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   unreadCount = 2,
 }) => {
   const router = useRouter();
+  const { colors } = useTheme();
 
   const formattedUserName = userName
     ? userName.replace(/\b\w/g, (char) => char.toUpperCase())
@@ -43,7 +45,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
     if (onNotificationsClick) {
       onNotificationsClick();
     } else {
-      router.push('/(tabs)/profile/security');
+      router.push('/notifications');
     }
   };
 
@@ -53,7 +55,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   };
 
   return (
-    <View style={styles.header}>
+    <View style={[styles.header, { backgroundColor: colors.bgApp }]}>
       {/* Left: Avatar + "Namaste," + Name */}
       <Pressable
         onPress={handleProfilePress}
@@ -65,8 +67,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           <Text style={styles.avatarText}>{initial}</Text>
         </View>
         <View style={styles.greetingCol}>
-          <Text style={styles.greetingText}>Namaste,</Text>
-          <Text style={styles.userNameText} numberOfLines={1}>
+          <Text style={[styles.greetingText, { color: colors.textSecondary }]}>Namaste,</Text>
+          <Text style={[styles.userNameText, { color: colors.textPrimary }]} numberOfLines={1}>
             {formattedUserName}
           </Text>
         </View>
@@ -78,27 +80,27 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           onPress={handleToggleHide}
           accessibilityRole="button"
           accessibilityLabel={hideBalances ? 'Show balances' : 'Hide balances'}
-          style={styles.iconBtn}
+          style={[styles.iconBtn, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
           className="active:scale-95"
           hitSlop={8}
         >
           {hideBalances ? (
-            <EyeOff size={19} color="#94a3b8" />
+            <EyeOff size={19} color={colors.textSecondary} />
           ) : (
-            <Eye size={19} color="#cbd5e1" />
+            <Eye size={19} color={colors.textSecondary} />
           )}
         </Pressable>
 
         <Pressable
           onPress={handleNotificationsPress}
-          style={styles.iconBtn}
+          style={[styles.iconBtn, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
           className="active:scale-95"
           hitSlop={8}
           accessibilityLabel="Notifications"
         >
-          <Bell size={19} color="#cbd5e1" />
+          <Bell size={19} color={colors.textSecondary} />
           {unreadCount > 0 && (
-            <View style={styles.badge}>
+            <View style={[styles.badge, { borderColor: colors.bgApp }]}>
               <Text style={styles.badgeText}>
                 {unreadCount > 9 ? '9+' : unreadCount}
               </Text>
@@ -117,7 +119,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    backgroundColor: '#020617',
   },
   profileBtn: {
     flexDirection: 'row',

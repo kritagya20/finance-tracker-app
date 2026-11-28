@@ -3,6 +3,8 @@ import { View, Text, Modal, Pressable, ScrollView, StyleSheet, Platform } from '
 import { X, Pencil, Trash2, Tag, Building2, Calendar, FileText } from '../icons';
 import { Transaction, Category, Account } from '@/domain/models/types';
 import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
+import { useTheme } from '../../context/ThemeContext';
+import { usePrivacy } from '../../context/PrivacyContext';
 
 interface TransactionDetailDrawerProps {
   visible: boolean;
@@ -23,6 +25,8 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
   onEdit,
   onDelete,
 }) => {
+  const { colors } = useTheme();
+  const { hideBalances } = usePrivacy();
   if (!transaction) return null;
 
   const isIncome = transaction.type === 'INCOME';
@@ -70,113 +74,130 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
         {/* Sheet Container */}
-        <View style={styles.sheetContainer}>
+        <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {/* Pull Handle */}
-          <View className="w-9 h-1 bg-slate-700/60 rounded-full mx-auto mb-4" />
+          <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto mb-4" />
 
           {/* Clean Title Bar */}
-          <View className="pb-4 border-b border-slate-800">
-            <Text className="text-white text-lg font-bold font-sans">
+          <View style={{ borderBottomColor: colors.borderDivider }} className="pb-4 border-b">
+            <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
               Transaction Details
-            </Text>
-            <Text className="text-slate-400 text-xs font-mono mt-0.5">
-              ID: {transaction.id}
             </Text>
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} className="my-4">
-            {/* Big Amount Card */}
-            <View className="p-4 rounded-2xl bg-slate-950 border border-slate-800 items-center mb-5">
-              <Text className="text-slate-400 text-xs font-sans uppercase tracking-wider mb-1">
-                {transaction.type} AMOUNT
-              </Text>
-              <Text
-                className={`text-3xl font-bold font-mono ${
-                  isIncome ? 'text-emerald-400' : 'text-white'
-                }`}
-              >
-                {isIncome ? '+' : '-'}{formatRupees(transaction.amount)}
-              </Text>
-              <Text className="text-slate-500 text-xs font-mono mt-1">
-                {transaction.merchantName}
-              </Text>
+            {/* Amount Summary Card */}
+            <View style={[styles.amountCard, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
+              <View style={styles.amountLeftCol}>
+                <Text style={[styles.amountLabelText, { color: colors.textPrimary }]}>
+                  {isIncome ? 'Income' : transaction.type === 'TRANSFER' ? 'Transfer' : 'Expense'}
+                </Text>
+              </View>
+              <View style={styles.amountRightCol}>
+                <Text
+                  style={[
+                    styles.amountValueText,
+                    isIncome ? styles.amountIncomeText : { color: colors.textPrimary },
+                  ]}
+                >
+                  {hideBalances
+                    ? '••••••'
+                    : `${isIncome ? '+' : '-'}${formatRupees(transaction.amount)}`}
+                </Text>
+                <Text style={[styles.amountMerchantText, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {transaction.merchantName}
+                </Text>
+              </View>
             </View>
 
             {/* Metadata Rows */}
-            <View style={styles.metadataCard}>
-              <View style={styles.metadataRow}>
+            <View style={[styles.metadataCard, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
+              <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
                 <View style={styles.metadataLabelGroup}>
-                  <Tag size={16} color="#94a3b8" />
-                  <Text style={styles.metadataLabelText}>Category</Text>
+                  <Tag size={16} color={colors.textSecondary} />
+                  <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Category</Text>
                 </View>
-                <Text style={styles.metadataValueText} numberOfLines={1}>
+                <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
                   {getCategoryName()}
                 </Text>
               </View>
 
-              <View style={styles.metadataRow}>
+              <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
                 <View style={styles.metadataLabelGroup}>
-                  <Building2 size={16} color="#94a3b8" />
-                  <Text style={styles.metadataLabelText}>Account</Text>
+                  <Building2 size={16} color={colors.textSecondary} />
+                  <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Account</Text>
                 </View>
-                <Text style={styles.metadataValueText} numberOfLines={1}>
+                <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
                   {getAccountName()}
                 </Text>
               </View>
 
-              <View style={styles.metadataRow}>
+              <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }, !transaction.notes && { borderBottomWidth: 0 }]}>
                 <View style={styles.metadataLabelGroup}>
-                  <Calendar size={16} color="#94a3b8" />
-                  <Text style={styles.metadataLabelText}>Timestamp</Text>
+                  <Calendar size={16} color={colors.textSecondary} />
+                  <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Timestamp</Text>
                 </View>
                 {/* Date display format invariant: DD-MM-YYYY, hh:mm A in font-mono */}
-                <Text style={styles.metadataValueMono}>
+                <Text style={[styles.metadataValueMono, { color: colors.textPrimary }]}>
                   {formatDateTimeDDMMYYYY(transaction.date)}
                 </Text>
               </View>
 
               {transaction.notes ? (
-                <View style={styles.notesRow}>
+                <View style={[styles.metadataRow, { borderBottomWidth: 0 }]}>
                   <View style={styles.metadataLabelGroup}>
-                    <FileText size={16} color="#94a3b8" />
-                    <Text style={styles.metadataLabelText}>Notes</Text>
+                    <FileText size={16} color={colors.textSecondary} />
+                    <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Notes</Text>
                   </View>
-                  <Text style={styles.notesValueText}>
-                    {transaction.notes}
-                  </Text>
+                  <View style={{ flex: 1, paddingLeft: 16, alignItems: 'flex-end' }}>
+                    <Text style={[styles.metadataValueText, { color: colors.textPrimary, maxWidth: '100%', textAlign: 'right' }]} numberOfLines={3}>
+                      {transaction.notes}
+                    </Text>
+                  </View>
                 </View>
               ) : null}
             </View>
 
-            {/* Stepper Timeline & Audit Trail Invariant:
-                Left rail must use strictly uniform dots (size-2.5 rounded-full bg-violet-500 ring-4 ring-slate-800).
-                Top state is strictly titled "Current State". */}
-            <View className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800/80 mb-5">
-              <Text className="text-slate-400 text-xs font-sans font-semibold uppercase tracking-wider mb-3">
+            {/* Stepper Timeline & Audit Trail (Mathematically Centered Rail) */}
+            <View style={[styles.timelineCard, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
+              <Text style={[styles.timelineTitle, { color: colors.textSecondary }]}>
                 Timeline & Audit Trail
               </Text>
               
-              <View className="pl-3 gap-y-4 border-l border-slate-800 relative">
+              <View style={styles.timelineContainer}>
                 {/* Top active state: Current State */}
-                <View className="relative pl-4">
-                  <View className="absolute -left-[17px] top-1 size-2.5 rounded-full bg-violet-500 ring-4 ring-slate-900" />
-                  <Text className="text-white text-xs font-bold font-sans">
-                    Current State
-                  </Text>
-                  <Text className="text-slate-400 text-[11px] font-mono mt-0.5">
-                    {formatDateTimeDDMMYYYY(transaction.updatedAt || transaction.createdAt)}
-                  </Text>
+                <View style={styles.timelineItem}>
+                  <View style={styles.timelineRail}>
+                    <View style={[styles.timelineLine, { backgroundColor: colors.border }]} />
+                    <View style={[styles.timelineDotOuter, { backgroundColor: colors.bgCard }]}>
+                      <View style={styles.timelineDotInnerActive} />
+                    </View>
+                  </View>
+                  <View style={styles.timelineContent}>
+                    <Text style={[styles.timelineStateTitle, { color: colors.textPrimary }]}>
+                      Current State
+                    </Text>
+                    <Text style={[styles.timelineStateTime, { color: colors.textSecondary }]}>
+                      {formatDateTimeDDMMYYYY(transaction.updatedAt || transaction.createdAt)}
+                    </Text>
+                  </View>
                 </View>
 
                 {/* Created state */}
-                <View className="relative pl-4">
-                  <View className="absolute -left-[17px] top-1 size-2.5 rounded-full bg-slate-600 ring-4 ring-slate-900" />
-                  <Text className="text-slate-300 text-xs font-semibold font-sans">
-                    Created via {transaction.source}
-                  </Text>
-                  <Text className="text-slate-500 text-[11px] font-mono mt-0.5">
-                    {formatDateTimeDDMMYYYY(transaction.createdAt)}
-                  </Text>
+                <View style={[styles.timelineItem, { minHeight: 0 }]}>
+                  <View style={styles.timelineRail}>
+                    <View style={[styles.timelineDotOuter, { backgroundColor: colors.bgCard }]}>
+                      <View style={styles.timelineDotInnerPast} />
+                    </View>
+                  </View>
+                  <View style={styles.timelineContent}>
+                    <Text style={[styles.timelineStatePastTitle, { color: colors.textSecondary }]}>
+                      Created via {transaction.source}
+                    </Text>
+                    <Text style={styles.timelineStatePastTime}>
+                      {formatDateTimeDDMMYYYY(transaction.createdAt)}
+                    </Text>
+                  </View>
                 </View>
               </View>
             </View>
@@ -189,10 +210,11 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                 onClose();
                 if (onEdit) onEdit(transaction);
               }}
-              className="flex-1 h-12 rounded-xl bg-slate-800 border border-slate-700 flex-row items-center justify-center gap-x-2 active:scale-[0.98]"
+              style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.borderSubtle }}
+              className="flex-1 h-12 rounded-xl border flex-row items-center justify-center gap-x-2 active:scale-[0.98]"
             >
-              <Pencil size={16} color="#a7f3d0" />
-              <Text className="text-slate-100 font-semibold font-sans text-sm">
+              <Pencil size={16} color={colors.primaryLight} />
+              <Text style={{ color: colors.textPrimary }} className="font-semibold font-sans text-sm">
                 Edit
               </Text>
             </Pressable>
@@ -252,6 +274,52 @@ const styles = StyleSheet.create({
       },
     }),
   },
+  amountCard: {
+    backgroundColor: '#020617', // Slate-950
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#1e293b', // Slate-800
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  amountLeftCol: {
+    justifyContent: 'center',
+  },
+  amountLabelText: {
+    fontSize: 20,
+    fontFamily: 'JetBrainsMono-Bold',
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  amountRightCol: {
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+  },
+  amountValueText: {
+    fontSize: 20,
+    fontFamily: 'JetBrainsMono-Bold',
+    fontWeight: '700',
+    letterSpacing: -0.3,
+    textAlign: 'right',
+  },
+  amountExpenseText: {
+    color: '#ffffff',
+  },
+  amountIncomeText: {
+    color: '#34d399',
+  },
+  amountMerchantText: {
+    fontSize: 12,
+    fontFamily: 'Inter-Medium',
+    fontWeight: '500',
+    color: '#64748b',
+    marginTop: 2,
+    textAlign: 'right',
+  },
   metadataCard: {
     backgroundColor: '#020617',
     borderRadius: 16,
@@ -259,7 +327,7 @@ const styles = StyleSheet.create({
     borderColor: '#1e293b',
     paddingHorizontal: 16,
     paddingVertical: 4,
-    marginBottom: 20,
+    marginBottom: 16,
   },
   metadataRow: {
     flexDirection: 'row',
@@ -293,15 +361,94 @@ const styles = StyleSheet.create({
     color: '#e2e8f0',
     fontFamily: 'JetBrainsMono-Medium',
   },
-  notesRow: {
-    paddingVertical: 12,
+  timelineCard: {
+    backgroundColor: 'rgba(2, 6, 23, 0.6)',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    padding: 16,
+    marginBottom: 20,
   },
-  notesValueText: {
-    fontSize: 13,
+  timelineTitle: {
+    fontSize: 11,
+    fontFamily: 'Inter-SemiBold',
+    fontWeight: '600',
+    color: '#94a3b8',
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+    marginBottom: 14,
+  },
+  timelineContainer: {
+    paddingLeft: 4,
+  },
+  timelineItem: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    minHeight: 46,
+  },
+  timelineRail: {
+    width: 24,
+    alignItems: 'center',
+    height: '100%',
+    position: 'relative',
+  },
+  timelineLine: {
+    position: 'absolute',
+    top: 10,
+    bottom: -10,
+    left: 11,
+    width: 2,
+    zIndex: 1,
+  },
+  timelineDotOuter: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignSelf: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 2,
+    marginTop: 1,
+  },
+  timelineDotInnerActive: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#8b5cf6',
+  },
+  timelineDotInnerPast: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#64748b',
+  },
+  timelineContent: {
+    flex: 1,
+    paddingLeft: 12,
+    paddingBottom: 12,
+  },
+  timelineStateTitle: {
+    fontSize: 12,
+    fontFamily: 'Inter-Bold',
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  timelineStateTime: {
+    fontSize: 11,
+    fontFamily: 'JetBrainsMono-Regular',
+    color: '#94a3b8',
+    marginTop: 2,
+  },
+  timelineStatePastTitle: {
+    fontSize: 12,
+    fontFamily: 'Inter-SemiBold',
+    fontWeight: '600',
     color: '#cbd5e1',
-    fontFamily: 'Inter-Regular',
-    marginTop: 6,
-    paddingLeft: 26,
-    lineHeight: 18,
+  },
+  timelineStatePastTime: {
+    fontSize: 11,
+    fontFamily: 'JetBrainsMono-Regular',
+    color: '#64748b',
+    marginTop: 2,
   },
 });

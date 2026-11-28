@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { Redirect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { View, ActivityIndicator } from 'react-native';
+import { useTheme } from '../context/ThemeContext';
 
 export default function Index() {
+  const { colors } = useTheme();
   const [target, setTarget] = useState<string | null>(null);
 
   useEffect(() => {
@@ -25,7 +27,7 @@ export default function Index() {
 
   if (!target) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#020617', alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ flex: 1, backgroundColor: colors.bgApp, alignItems: 'center', justifyContent: 'center' }}>
         <ActivityIndicator size="large" color="#8b5cf6" />
       </View>
     );

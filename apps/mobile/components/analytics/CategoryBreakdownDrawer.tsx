@@ -1,8 +1,9 @@
 import React from 'react';
 import { View, Text, Modal, Pressable, ScrollView, StyleSheet, Platform } from 'react-native';
-import { ArrowLeft, X } from '../icons';
 import { Category, Budget, Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
+import { useTheme } from '../../context/ThemeContext';
+import { usePrivacy } from '../../context/PrivacyContext';
 
 interface CategoryBreakdownDrawerProps {
   visible: boolean;
@@ -23,6 +24,8 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
   periodLabel = 'Sep 2026',
   onSelectCategory,
 }) => {
+  const { colors } = useTheme();
+  const { hideBalances } = usePrivacy();
   const categoryTotals = categories.map((cat) => {
     const catTxs = transactions.filter(
       (tx) => tx.categoryId === cat.id && tx.type === 'EXPENSE'
@@ -46,40 +49,30 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.sheetContainer}>
+        <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {/* Pull Handle */}
-          <View className="w-9 h-1 rounded-full bg-slate-700/60 mx-auto my-2.5" />
+          <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto my-2.5" />
 
           {/* Header */}
-          <View className="flex-row items-center justify-between px-5 py-3 border-b border-slate-800">
-            <View className="flex-row items-center gap-x-3">
-              <Pressable
-                onPress={onClose}
-                className="size-10 rounded-full bg-slate-800/80 border border-slate-700 items-center justify-center active:scale-95"
-              >
-                <ArrowLeft size={18} color="#94a3b8" />
-              </Pressable>
-              <View>
-                <Text className="text-white text-lg font-bold font-sans">
-                  Categories & Budgets
-                </Text>
-                <Text className="text-slate-400 text-xs font-sans">
-                  {periodLabel} • Outflow Breakdown
-                </Text>
-              </View>
-            </View>
+          <View style={{ borderBottomColor: colors.borderDivider }} className="px-5 py-3.5 border-b">
+            <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
+              Categories & Budgets
+            </Text>
+            <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+              {periodLabel} • Outflow Breakdown
+            </Text>
           </View>
 
           {/* Body List */}
           <ScrollView className="flex-1 p-5 gap-y-4">
             {/* Summary Hero Card */}
-            <View className="p-4 rounded-2xl bg-slate-950 border border-slate-800 flex-row items-center justify-between">
+            <View style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }} className="p-4 rounded-2xl border flex-row items-center justify-between">
               <View>
-                <Text className="text-slate-400 text-xs font-sans font-medium uppercase tracking-wider">
+                <Text style={{ color: colors.textSecondary }} className="text-xs font-sans font-medium uppercase tracking-wider">
                   Total Tracked Expense
                 </Text>
                 <Text className="text-rose-400 font-mono text-2xl font-bold mt-0.5">
-                  {formatCurrency(totalSpent)}
+                  {hideBalances ? '••••••' : formatCurrency(totalSpent)}
                 </Text>
               </View>
               <View className="px-3 py-1 rounded-full bg-rose-500/10 border border-rose-500/20">
@@ -95,7 +88,8 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
                 <Pressable
                   key={category.id}
                   onPress={() => onSelectCategory?.(category)}
-                  className="p-4 rounded-2xl bg-slate-950 border border-slate-800/80 active:bg-slate-800/40 gap-y-2"
+                  style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
+                  className="p-4 rounded-2xl border active:opacity-75 gap-y-2"
                 >
                   <View className="flex-row items-center justify-between">
                     <View className="flex-row items-center gap-x-3">
@@ -108,18 +102,20 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
                         </Text>
                       </View>
                       <View>
-                        <Text className="text-slate-100 font-semibold text-sm font-sans">
+                        <Text style={{ color: colors.textPrimary }} className="font-semibold text-sm font-sans">
                           {category.name}
                         </Text>
-                        <Text className="text-slate-400 text-xs font-sans">
-                          {limitPaise > 0 ? `Budget: ${formatCurrency(limitPaise)}` : 'No budget set'}
+                        <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
+                          {limitPaise > 0
+                            ? `Budget: ${hideBalances ? '••••••' : formatCurrency(limitPaise)}`
+                            : 'No budget set'}
                         </Text>
                       </View>
                     </View>
 
                     <View className="items-end">
-                      <Text className="text-white font-mono font-bold text-sm">
-                        {formatCurrency(spentPaise)}
+                      <Text style={{ color: colors.textPrimary }} className="font-mono font-bold text-sm">
+                        {hideBalances ? '••••••' : formatCurrency(spentPaise)}
                       </Text>
                       {limitPaise > 0 && (
                         <Text
@@ -135,7 +131,7 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
 
                   {/* Progress Bar */}
                   {limitPaise > 0 && (
-                    <View className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden mt-1">
+                    <View style={{ backgroundColor: colors.borderSubtle }} className="h-1.5 w-full rounded-full overflow-hidden mt-1">
                       <View
                         className={`h-full rounded-full ${
                           pct >= 90 ? 'bg-rose-500' : pct >= 75 ? 'bg-amber-500' : 'bg-violet-500'
@@ -167,13 +163,11 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 500,
     alignSelf: 'center',
-    backgroundColor: '#0f172a',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderTopWidth: 1,
     borderLeftWidth: 1,
     borderRightWidth: 1,
-    borderColor: '#1e293b',
     ...Platform.select({
       ios: {
         shadowColor: '#000000',

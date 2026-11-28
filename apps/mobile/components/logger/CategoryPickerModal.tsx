@@ -47,7 +47,8 @@ export const CategoryPickerModal: React.FC<CategoryPickerModalProps> = ({
               onChangeText={setSearch}
               placeholder="Search category name..."
               placeholderTextColor="#64748b"
-              className="flex-1 text-white text-xs font-sans"
+              style={Platform.select({ web: { outlineStyle: 'none' } as any })}
+              className="flex-1 text-white text-xs font-sans outline-none"
             />
           </View>
 

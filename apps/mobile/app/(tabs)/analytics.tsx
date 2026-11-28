@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, Text, SafeAreaView, ScrollView, Pressable, StyleSheet, Modal, Platform } from 'react-native';
+import { View, Text, SafeAreaView, ScrollView, Pressable, TouchableOpacity, StyleSheet, Modal, Platform } from 'react-native';
 import {
   PieChart,
   TrendingUp,
@@ -28,6 +28,8 @@ import { CategorySpendDrawer } from '../../components/analytics/CategorySpendDra
 import { CategoryBreakdownDrawer } from '../../components/analytics/CategoryBreakdownDrawer';
 import { DateSpendDrawer } from '../../components/analytics/DateSpendDrawer';
 import { TopMerchantsDrawer } from '../../components/analytics/TopMerchantsDrawer';
+import { useTheme } from '../../context/ThemeContext';
+import { usePrivacy } from '../../context/PrivacyContext';
 import { VelocitySpendDrawer } from '../../components/analytics/VelocitySpendDrawer';
 import { TransactionDetailDrawer } from '../../components/activity/TransactionDetailDrawer';
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
@@ -101,6 +103,8 @@ function getPeriodDetails(
 }
 
 export default function AnalyticsScreen() {
+  const { colors, isDark } = useTheme();
+  const { hideBalances } = usePrivacy();
   const [activeTab, setActiveTab] = useState<DomainTab>('spending');
   const [timeframe, setTimeframe] = useState<AnalyticsTimeframe>('MONTH');
   const [referenceDate, setReferenceDate] = useState<Date>(() => new Date());
@@ -547,29 +551,30 @@ export default function AnalyticsScreen() {
   ];
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.appContainer}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bgApp }]}>
+      <View style={[styles.appContainer, { backgroundColor: colors.bgApp }]}>
         {/* Screen Header Bar */}
-        <View style={styles.headerBar}>
+        <View style={[styles.headerBar, { borderBottomColor: colors.borderDivider }]}>
           <View style={styles.headerTitleCol}>
-            <Text style={styles.headerTitle}>Analytics</Text>
-            <Text style={styles.headerSubtitle} numberOfLines={1}>
+            <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Analytics</Text>
+            <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
               Financial velocity & cash flow breakdown
             </Text>
           </View>
 
           {activeTab !== 'habits' && (
-            <Pressable
+            <TouchableOpacity
               onPress={() => setIsTimeframeModalOpen(true)}
-              style={styles.timeframeButton}
+              activeOpacity={0.8}
+              style={[styles.timeframeButton, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
               accessibilityRole="button"
               accessibilityLabel={`Select timeframe: currently ${period.label}`}
             >
-              <Text style={styles.timeframeButtonText}>{period.label}</Text>
+              <Text style={[styles.timeframeButtonText, { color: colors.textPrimary }]}>{period.label}</Text>
               <View style={styles.timeframeChevronWrapper}>
-                <ChevronDown size={12} color="#94a3b8" strokeWidth={2.4} />
+                <ChevronDown size={12} color={colors.textSecondary} strokeWidth={2.4} />
               </View>
-            </Pressable>
+            </TouchableOpacity>
           )}
         </View>
 
@@ -604,6 +609,7 @@ export default function AnalyticsScreen() {
                 remainingDays={remainingDays}
                 totalDaysInPeriod={totalDaysInPeriod}
                 timeframeLabel={period.label}
+                hideBalances={hideBalances}
                 onConfigureBudget={() => router.push('/(tabs)/profile')}
               />
 
@@ -614,6 +620,7 @@ export default function AnalyticsScreen() {
                 transactions={periodTransactions}
                 periodLabel={period.label}
                 categoryDeltas={categoryDeltas}
+                hideBalances={hideBalances}
                 onSelectTransaction={(tx) => setInspectingTx(tx)}
                 onEditTransaction={(tx) => setEditingTx(tx)}
                 onDeleteTransaction={async (id) => {
@@ -628,6 +635,7 @@ export default function AnalyticsScreen() {
                 wantsAmount={wantsAmount}
                 savingsAmount={savingsAmount}
                 totalSpending={totalExpense}
+                hideBalances={hideBalances}
               />
 
               {/* Category Budget Envelopes Section */}
@@ -638,6 +646,7 @@ export default function AnalyticsScreen() {
                 transactions={periodTransactions}
                 periodLabel={period.label}
                 categoryDeltas={categoryDeltas}
+                hideBalances={hideBalances}
                 onSelectTransaction={(tx) => setInspectingTx(tx)}
                 onEditTransaction={(tx) => setEditingTx(tx)}
                 onDeleteTransaction={async (id) => {
@@ -656,24 +665,26 @@ export default function AnalyticsScreen() {
                 totalIncome={totalIncome}
                 totalExpense={totalExpense}
                 previousPeriodRate={prevSavingsRate}
+                hideBalances={hideBalances}
               />
 
               {/* Side-by-Side Cash Flow Bar Chart */}
               <CashFlowBarChart
                 data={cashFlowData}
+                hideBalances={hideBalances}
                 timeframeLabel={
                   timeframe === 'WEEK'
                     ? 'Daily Cash Flow'
                     : timeframe === 'MONTH'
-                    ? 'Weekly Cash Flow'
-                    : 'Monthly Cash Flow'
+                      ? 'Weekly Cash Flow'
+                      : 'Monthly Cash Flow'
                 }
                 subtitle={
                   timeframe === 'WEEK'
                     ? 'Inflow & Outflow by Day'
                     : timeframe === 'MONTH'
-                    ? 'Inflow & Outflow by Week'
-                    : 'Inflow & Outflow by Month'
+                      ? 'Inflow & Outflow by Week'
+                      : 'Inflow & Outflow by Month'
                 }
               />
 
@@ -682,6 +693,7 @@ export default function AnalyticsScreen() {
                 title="Top Income Sources"
                 isIncome={true}
                 merchants={topIncomeSources}
+                hideBalances={hideBalances}
                 onSelectMerchant={(sourceName) => {
                   setSelectedMerchantName(sourceName);
                   setSelectedMerchantIsIncome(true);
@@ -702,6 +714,7 @@ export default function AnalyticsScreen() {
                 periodStart={period.start}
                 periodEnd={period.end}
                 timeframe={timeframe}
+                hideBalances={hideBalances}
                 onSelectTransaction={(tx) => setInspectingTx(tx)}
               />
 
@@ -710,6 +723,7 @@ export default function AnalyticsScreen() {
                 title="Top Spending Destinations"
                 isIncome={false}
                 merchants={topMerchants}
+                hideBalances={hideBalances}
                 onSelectMerchant={(merchantName) => {
                   setSelectedMerchantName(merchantName);
                   setSelectedMerchantIsIncome(false);
@@ -723,33 +737,33 @@ export default function AnalyticsScreen() {
           {activeTab === 'habits' && (
             <>
               {/* Spending Velocity Dashboard (Daily Avg | Weekday Avg | Weekend Avg) */}
-              <View style={styles.streaksCard}>
-                <Text style={styles.streaksTitle}>SPENDING VELOCITY DASHBOARD</Text>
+              <View style={[styles.streaksCard, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+                <Text style={[styles.streaksTitle, { color: colors.textSecondary }]}>SPENDING VELOCITY DASHBOARD</Text>
                 <View style={styles.streaksRow}>
                   {/* Metric 1: Daily Avg */}
                   <View style={styles.streakCol}>
                     <Text style={[styles.streakVal, { color: '#38bdf8' }]}>
-                      {formatCurrency(habitsMetrics.dailyAvg, undefined, false)}
+                      {hideBalances ? '••••' : formatCurrency(habitsMetrics.dailyAvg, undefined, false)}
                     </Text>
-                    <Text style={styles.streakLabel}>Daily Avg</Text>
+                    <Text style={[styles.streakLabel, { color: colors.textSecondary }]}>Daily Avg</Text>
                   </View>
-                  <View style={styles.streakDivider} />
+                  <View style={[styles.streakDivider, { backgroundColor: colors.border }]} />
 
                   {/* Metric 2: Weekday Avg */}
                   <View style={styles.streakCol}>
                     <Text style={[styles.streakVal, { color: '#a78bfa' }]}>
-                      {formatCurrency(habitsMetrics.weekdayAvg, undefined, false)}
+                      {hideBalances ? '••••' : formatCurrency(habitsMetrics.weekdayAvg, undefined, false)}
                     </Text>
-                    <Text style={styles.streakLabel}>Weekday Avg</Text>
+                    <Text style={[styles.streakLabel, { color: colors.textSecondary }]}>Weekday Avg</Text>
                   </View>
-                  <View style={styles.streakDivider} />
+                  <View style={[styles.streakDivider, { backgroundColor: colors.border }]} />
 
                   {/* Metric 3: Weekend Avg */}
                   <View style={styles.streakCol}>
                     <Text style={[styles.streakVal, { color: '#fbbf24' }]}>
-                      {formatCurrency(habitsMetrics.weekendAvg, undefined, false)}
+                      {hideBalances ? '••••' : formatCurrency(habitsMetrics.weekendAvg, undefined, false)}
                     </Text>
-                    <Text style={styles.streakLabel}>Weekend Avg</Text>
+                    <Text style={[styles.streakLabel, { color: colors.textSecondary }]}>Weekend Avg</Text>
                   </View>
                 </View>
               </View>
@@ -760,6 +774,7 @@ export default function AnalyticsScreen() {
                 month={period.start.getMonth()}
                 dailySpending={dailySpendingMap}
                 transactions={transactions}
+                hideBalances={hideBalances}
                 onSelectTransaction={(tx) => setInspectingTx(tx)}
                 onLongPressDate={(dateStr) => {
                   setSelectedCalendarDate(dateStr);
@@ -852,13 +867,13 @@ export default function AnalyticsScreen() {
             accessibilityLabel="Dismiss timeframe options"
           />
 
-          <View style={styles.timeframeSheetContainer}>
+          <View style={[styles.timeframeSheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
             {/* Pull Handle */}
-            <View style={styles.handle} />
+            <View style={[styles.handle, { backgroundColor: colors.borderSubtle || colors.border }]} />
 
             {/* Header */}
-            <View style={styles.modalHeaderRow}>
-              <Text style={styles.modalTitle}>Select Timeframe</Text>
+            <View style={[styles.modalHeaderRow, { borderBottomColor: colors.borderDivider || colors.border }]}>
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Select Timeframe</Text>
             </View>
 
             {/* Presets List */}
@@ -885,7 +900,7 @@ export default function AnalyticsScreen() {
                   <Pressable
                     key={preset.key}
                     onPress={() => {
-                      Haptics.selectionAsync().catch(() => {});
+                      Haptics.selectionAsync().catch(() => { });
                       if (preset.key === 'WEEK') {
                         setTimeframe('WEEK');
                         setReferenceDate(now);
@@ -903,29 +918,38 @@ export default function AnalyticsScreen() {
                     }}
                     style={[
                       styles.presetItem,
-                      isSelected && styles.presetItemActive,
+                      { backgroundColor: colors.bgApp, borderColor: colors.border },
+                      isSelected && {
+                        backgroundColor: colors.primaryBg,
+                        borderColor: colors.primaryBorder,
+                      },
                     ]}
                   >
                     <View style={styles.presetTextCol}>
                       <Text
                         style={[
                           styles.presetText,
-                          isSelected && styles.presetTextActive,
+                          {
+                            color: isSelected
+                              ? (isDark ? '#ffffff' : colors.primary)
+                              : colors.textPrimary,
+                            fontFamily: isSelected ? 'Inter-Bold' : 'Inter-SemiBold',
+                          },
                         ]}
                       >
                         {preset.label}
                       </Text>
-                      <Text style={styles.presetDesc}>{preset.desc}</Text>
+                      <Text style={[styles.presetDesc, { color: colors.textSecondary }]}>{preset.desc}</Text>
                     </View>
 
                     {/* Radio Indicator */}
                     <View
                       style={[
                         styles.radioIndicator,
-                        isSelected && styles.radioIndicatorSelected,
+                        { borderColor: isSelected ? colors.primary : (isDark ? '#475569' : colors.border) },
                       ]}
                     >
-                      {isSelected && <View style={styles.radioDot} />}
+                      {isSelected && <View style={[styles.radioDot, { backgroundColor: colors.primary }]} />}
                     </View>
                   </Pressable>
                 );
@@ -1144,7 +1168,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   presetTextActive: {
-    color: '#ffffff',
     fontFamily: 'Inter-Bold',
   },
   presetDesc: {

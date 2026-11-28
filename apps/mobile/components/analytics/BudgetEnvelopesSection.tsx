@@ -5,6 +5,7 @@ import { Budget, Category, Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { CategorySpendItem } from './CategoryDonutDial';
 import { CategorySpendDrawer } from './CategorySpendDrawer';
+import { useTheme } from '../../context/ThemeContext';
 
 export interface BudgetEnvelopesSectionProps {
   categorySpending: CategorySpendItem[];
@@ -41,6 +42,7 @@ export const BudgetEnvelopesSection: React.FC<BudgetEnvelopesSectionProps> = ({
   onEditTransaction,
   onDeleteTransaction,
 }) => {
+  const { colors, isDark } = useTheme();
   const [selectedEnvelope, setSelectedEnvelope] = useState<EnvelopeItem | null>(null);
 
   const envelopes = useMemo<EnvelopeItem[]>(() => {
@@ -98,7 +100,7 @@ export const BudgetEnvelopesSection: React.FC<BudgetEnvelopesSectionProps> = ({
 
   return (
     <View style={styles.container}>
-      <Text style={styles.sectionHeader}>Budget Envelopes</Text>
+      <Text style={[styles.sectionHeader, { color: colors.textPrimary }]}>Budget Envelopes</Text>
 
       <View style={styles.envelopesList}>
         {envelopes.map((env) => {
@@ -106,21 +108,21 @@ export const BudgetEnvelopesSection: React.FC<BudgetEnvelopesSectionProps> = ({
           const isNear = env.status === 'NEAR_LIMIT';
           const isUnset = env.status === 'UNSET';
 
-          let statusColor = '#10b981';
-          let statusBg = 'rgba(16, 185, 129, 0.15)';
+          let statusColor = colors.income;
+          let statusBg = colors.incomeBg;
           let statusText = `${env.percent}%`;
 
           if (isOver) {
-            statusColor = '#f43f5e';
-            statusBg = 'rgba(244, 63, 94, 0.15)';
+            statusColor = colors.expense;
+            statusBg = colors.expenseBg;
             statusText = `Over by ${env.percent - 100}%`;
           } else if (isNear) {
-            statusColor = '#f59e0b';
-            statusBg = 'rgba(245, 158, 11, 0.15)';
+            statusColor = colors.investment;
+            statusBg = colors.investmentBg;
             statusText = `${env.percent}% Near`;
           } else if (isUnset) {
-            statusColor = '#64748b';
-            statusBg = '#1e293b';
+            statusColor = colors.textMuted;
+            statusBg = colors.bgApp;
             statusText = 'Unbudgeted';
           }
 
@@ -128,12 +130,12 @@ export const BudgetEnvelopesSection: React.FC<BudgetEnvelopesSectionProps> = ({
             <Pressable
               key={env.categoryId}
               onPress={() => setSelectedEnvelope(env)}
-              style={styles.envelopeCard}
+              style={[styles.envelopeCard, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
             >
               {/* Header Row */}
               <View style={styles.cardHeaderRow}>
                 <View style={styles.categoryNameRow}>
-                  <Text style={styles.categoryName}>{env.categoryName}</Text>
+                  <Text style={[styles.categoryName, { color: colors.textPrimary }]}>{env.categoryName}</Text>
                   <View style={[styles.statusBadge, { backgroundColor: statusBg }]}>
                     {isOver ? (
                       <AlertTriangle size={11} color={statusColor} />
@@ -149,21 +151,21 @@ export const BudgetEnvelopesSection: React.FC<BudgetEnvelopesSectionProps> = ({
                 </View>
 
                 <View style={styles.amountGroup}>
-                  <Text style={styles.spentAmount}>
+                  <Text style={[styles.spentAmount, { color: colors.textPrimary }]}>
                     {hideBalances ? '••••' : formatCurrency(env.spent)}
                   </Text>
                   {env.limit > 0 && (
-                    <Text style={styles.limitAmount}>
+                    <Text style={[styles.limitAmount, { color: colors.textSecondary }]}>
                       / {hideBalances ? '••••' : formatCurrency(env.limit)}
                     </Text>
                   )}
-                  <ChevronRight size={14} color="#64748b" style={{ marginLeft: 4 }} />
+                  <ChevronRight size={14} color={colors.textMuted} style={{ marginLeft: 4 }} />
                 </View>
               </View>
 
               {/* Progress Bar */}
               {env.limit > 0 && (
-                <View style={styles.progressTrack}>
+                <View style={[styles.progressTrack, { backgroundColor: colors.bgApp }]}>
                   <View
                     style={[
                       styles.progressFill,
@@ -179,7 +181,7 @@ export const BudgetEnvelopesSection: React.FC<BudgetEnvelopesSectionProps> = ({
               {/* Footer text */}
               {env.limit > 0 && (
                 <View style={styles.cardFooter}>
-                  <Text style={styles.footerRemainingText}>
+                  <Text style={[styles.footerRemainingText, { color: colors.textSecondary }]}>
                     {isOver
                       ? `Exceeded by ${formatCurrency(env.overAmount)}`
                       : `${formatCurrency(env.limit - env.spent)} remaining`}

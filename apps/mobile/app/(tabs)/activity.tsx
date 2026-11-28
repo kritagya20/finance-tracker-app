@@ -6,6 +6,7 @@ import {
   SafeAreaView,
   SectionList,
   Pressable,
+  TouchableOpacity,
   ScrollView,
   Platform,
   StyleSheet,
@@ -22,7 +23,6 @@ import {
   Receipt,
   RotateCcw,
   ArrowRight,
-  ArrowLeft,
   ShieldCheck,
   Info,
 } from '../../components/icons';
@@ -48,6 +48,8 @@ import { AddTransactionDrawer } from '../../components/activity/AddTransactionDr
 import { ConfirmDeleteModal } from '../../components/common/ConfirmDeleteModal';
 import { EmptyState } from '../../components/common/EmptyState';
 import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository';
+import { useTheme } from '../../context/ThemeContext';
+import { usePrivacy } from '../../context/PrivacyContext';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -66,10 +68,11 @@ interface MonthSection {
 }
 
 export default function ActivityScreen() {
+  const { colors, isDark } = useTheme();
+  const { hideBalances } = usePrivacy();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [hideBalances] = useState(false);
 
   // Modals & Drawers
   const [inspectingTransaction, setInspectingTransaction] = useState<Transaction | null>(null);
@@ -126,7 +129,7 @@ export default function ActivityScreen() {
     sourceFilter !== 'ALL';
 
   const handleResetFilters = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
     setSearchQuery('');
     setAccountFilter('ALL');
     setCategoryFilter('ALL');
@@ -201,8 +204,10 @@ export default function ActivityScreen() {
               return inRupees > 200 && inRupees <= 500;
             case '500_TO_2000':
               return inRupees > 500 && inRupees <= 2000;
-            case 'ABOVE_2000':
-              return inRupees > 2000;
+            case '2000_TO_5000':
+              return inRupees > 2000 && inRupees <= 5000;
+            case 'ABOVE_5000':
+              return inRupees > 5000;
             default:
               return false;
           }
@@ -347,7 +352,8 @@ export default function ActivityScreen() {
       if (amountBuckets[0] === 'UP_TO_200') return 'Up to ₹200';
       if (amountBuckets[0] === '200_TO_500') return '₹200 - ₹500';
       if (amountBuckets[0] === '500_TO_2000') return '₹500 - ₹2,000';
-      if (amountBuckets[0] === 'ABOVE_2000') return 'Above ₹2,000';
+      if (amountBuckets[0] === '2000_TO_5000') return '₹2,000 - ₹5,000';
+      if (amountBuckets[0] === 'ABOVE_5000') return 'Above ₹5,000';
     }
     return `Amount (${amountBuckets.length})`;
   }, [amountBuckets]);
@@ -378,7 +384,7 @@ export default function ActivityScreen() {
   const displayFilteredTotal = isIncomeFilteredView ? totalFilteredIncome : totalFilteredExpense;
 
   const handleExportCSV = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
     const headers = ['Date', 'Merchant', 'Category', 'Type', 'Amount (INR)', 'Source', 'Notes'];
     const rows = filtered.map((tx) => [
       formatDateDDMMYYYY(tx.date),
@@ -431,16 +437,16 @@ export default function ActivityScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.appContainer}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bgApp }]}>
+      <View style={[styles.appContainer, { backgroundColor: colors.bgApp }]}>
         {/* Top Search Bar (GPay Styled Pill) */}
         <View style={styles.searchContainer}>
-          <View style={styles.searchBar}>
-            <Search size={18} color="#94a3b8" />
+          <View style={[styles.searchBar, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+            <Search size={18} color={colors.textSecondary} />
             <TextInput
-              style={styles.searchInput}
+              style={[styles.searchInput, { color: colors.textPrimary }]}
               placeholder="Search transactions, notes, categories"
-              placeholderTextColor="#64748b"
+              placeholderTextColor={colors.textMuted}
               value={searchQuery}
               onChangeText={setSearchQuery}
               clearButtonMode="while-editing"
@@ -448,26 +454,28 @@ export default function ActivityScreen() {
             {searchQuery.trim().length > 0 ? (
               <Pressable
                 onPress={() => setSearchQuery('')}
-                className="size-7 rounded-full bg-slate-800 items-center justify-center active:scale-90"
+                style={{ backgroundColor: colors.bgCardSubtle }}
+                className="size-7 rounded-full items-center justify-center active:scale-90"
                 hitSlop={6}
               >
-                <X size={14} color="#94a3b8" />
+                <X size={14} color={colors.textSecondary} />
               </Pressable>
             ) : (
               <Pressable
                 onPress={handleExportCSV}
-                className="size-8 rounded-full bg-slate-800/80 items-center justify-center active:scale-95"
+                style={{ backgroundColor: colors.bgCardSubtle }}
+                className="size-8 rounded-full items-center justify-center active:scale-95"
                 hitSlop={6}
                 accessibilityLabel="Export CSV"
               >
-                <Download size={16} color="#cbd5e1" />
+                <Download size={16} color={colors.textSecondary} />
               </Pressable>
             )}
           </View>
         </View>
 
         {/* Filter Chips Horizontal Row (Native Mobile Standard) */}
-        <View style={styles.chipsSection}>
+        <View style={[styles.chipsSection, { borderColor: colors.borderDivider }]}>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -475,23 +483,23 @@ export default function ActivityScreen() {
             contentContainerStyle={styles.filterChipsRow}
           >
             {/* 1. Account Chip */}
-            <Pressable
+            <TouchableOpacity
               onPress={() => {
-                Haptics.selectionAsync().catch(() => {});
+                Haptics.selectionAsync().catch(() => { });
                 setIsAccountSheetOpen(true);
               }}
+              activeOpacity={0.8}
               style={[
                 styles.chipButton,
-                accountFilter !== 'ALL' ? styles.activeChip : styles.inactiveChip,
+                accountFilter !== 'ALL' ? styles.activeChip : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
               ]}
-              className="active:opacity-80 active:scale-95"
               accessibilityRole="button"
               accessibilityLabel={`Filter by account: currently ${accountChipLabel}`}
             >
               <Text
                 style={[
                   styles.chipText,
-                  accountFilter !== 'ALL' ? styles.activeChipText : styles.inactiveChipText,
+                  accountFilter !== 'ALL' ? styles.activeChipText : [styles.inactiveChipText, { color: colors.textPrimary }],
                 ]}
                 numberOfLines={1}
               >
@@ -500,30 +508,30 @@ export default function ActivityScreen() {
               <View style={styles.chevronWrapper}>
                 <ChevronDown
                   size={12}
-                  color={accountFilter !== 'ALL' ? '#ffffff' : '#94a3b8'}
+                  color={accountFilter !== 'ALL' ? '#ffffff' : colors.textSecondary}
                   strokeWidth={2.4}
                 />
               </View>
-            </Pressable>
+            </TouchableOpacity>
 
             {/* 2. Category Chip */}
-            <Pressable
+            <TouchableOpacity
               onPress={() => {
-                Haptics.selectionAsync().catch(() => {});
+                Haptics.selectionAsync().catch(() => { });
                 setIsCategorySheetOpen(true);
               }}
+              activeOpacity={0.8}
               style={[
                 styles.chipButton,
-                categoryFilter !== 'ALL' ? styles.activeChip : styles.inactiveChip,
+                categoryFilter !== 'ALL' ? styles.activeChip : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
               ]}
-              className="active:opacity-80 active:scale-95"
               accessibilityRole="button"
               accessibilityLabel={`Filter by category: currently ${categoryChipLabel}`}
             >
               <Text
                 style={[
                   styles.chipText,
-                  categoryFilter !== 'ALL' ? styles.activeChipText : styles.inactiveChipText,
+                  categoryFilter !== 'ALL' ? styles.activeChipText : [styles.inactiveChipText, { color: colors.textPrimary }],
                 ]}
                 numberOfLines={1}
               >
@@ -532,30 +540,30 @@ export default function ActivityScreen() {
               <View style={styles.chevronWrapper}>
                 <ChevronDown
                   size={12}
-                  color={categoryFilter !== 'ALL' ? '#ffffff' : '#94a3b8'}
+                  color={categoryFilter !== 'ALL' ? '#ffffff' : colors.textSecondary}
                   strokeWidth={2.4}
                 />
               </View>
-            </Pressable>
+            </TouchableOpacity>
 
             {/* 3. Payment Type Chip (Money sent, Money received, Investment, Self transfer) */}
-            <Pressable
+            <TouchableOpacity
               onPress={() => {
-                Haptics.selectionAsync().catch(() => {});
+                Haptics.selectionAsync().catch(() => { });
                 setIsPaymentTypeSheetOpen(true);
               }}
+              activeOpacity={0.8}
               style={[
                 styles.chipButton,
-                paymentTypeFilter !== 'ALL' ? styles.activeChip : styles.inactiveChip,
+                paymentTypeFilter !== 'ALL' ? styles.activeChip : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
               ]}
-              className="active:opacity-80 active:scale-95"
               accessibilityRole="button"
               accessibilityLabel={`Filter by payment type: currently ${paymentTypeChipLabel}`}
             >
               <Text
                 style={[
                   styles.chipText,
-                  paymentTypeFilter !== 'ALL' ? styles.activeChipText : styles.inactiveChipText,
+                  paymentTypeFilter !== 'ALL' ? styles.activeChipText : [styles.inactiveChipText, { color: colors.textPrimary }],
                 ]}
                 numberOfLines={1}
               >
@@ -564,30 +572,30 @@ export default function ActivityScreen() {
               <View style={styles.chevronWrapper}>
                 <ChevronDown
                   size={12}
-                  color={paymentTypeFilter !== 'ALL' ? '#ffffff' : '#94a3b8'}
+                  color={paymentTypeFilter !== 'ALL' ? '#ffffff' : colors.textSecondary}
                   strokeWidth={2.4}
                 />
               </View>
-            </Pressable>
+            </TouchableOpacity>
 
             {/* 4. Amount Chip (Multi-Select) */}
-            <Pressable
+            <TouchableOpacity
               onPress={() => {
-                Haptics.selectionAsync().catch(() => {});
+                Haptics.selectionAsync().catch(() => { });
                 setIsAmountSheetOpen(true);
               }}
+              activeOpacity={0.8}
               style={[
                 styles.chipButton,
-                amountBuckets.length > 0 ? styles.activeChip : styles.inactiveChip,
+                amountBuckets.length > 0 ? styles.activeChip : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
               ]}
-              className="active:opacity-80 active:scale-95"
               accessibilityRole="button"
               accessibilityLabel={`Filter by amount: currently ${amountChipLabel}`}
             >
               <Text
                 style={[
                   styles.chipText,
-                  amountBuckets.length > 0 ? styles.activeChipText : styles.inactiveChipText,
+                  amountBuckets.length > 0 ? styles.activeChipText : [styles.inactiveChipText, { color: colors.textPrimary }],
                 ]}
                 numberOfLines={1}
               >
@@ -596,30 +604,30 @@ export default function ActivityScreen() {
               <View style={styles.chevronWrapper}>
                 <ChevronDown
                   size={12}
-                  color={amountBuckets.length > 0 ? '#ffffff' : '#94a3b8'}
+                  color={amountBuckets.length > 0 ? '#ffffff' : colors.textSecondary}
                   strokeWidth={2.4}
                 />
               </View>
-            </Pressable>
+            </TouchableOpacity>
 
             {/* 5. Date Chip */}
-            <Pressable
+            <TouchableOpacity
               onPress={() => {
-                Haptics.selectionAsync().catch(() => {});
+                Haptics.selectionAsync().catch(() => { });
                 setIsDateSheetOpen(true);
               }}
+              activeOpacity={0.8}
               style={[
                 styles.chipButton,
-                dateFilter !== 'ALL' ? styles.activeChip : styles.inactiveChip,
+                dateFilter !== 'ALL' ? styles.activeChip : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
               ]}
-              className="active:opacity-80 active:scale-95"
               accessibilityRole="button"
               accessibilityLabel={`Filter by date: currently ${dateChipLabel}`}
             >
               <Text
                 style={[
                   styles.chipText,
-                  dateFilter !== 'ALL' ? styles.activeChipText : styles.inactiveChipText,
+                  dateFilter !== 'ALL' ? styles.activeChipText : [styles.inactiveChipText, { color: colors.textPrimary }],
                 ]}
                 numberOfLines={1}
               >
@@ -628,30 +636,30 @@ export default function ActivityScreen() {
               <View style={styles.chevronWrapper}>
                 <ChevronDown
                   size={12}
-                  color={dateFilter !== 'ALL' ? '#ffffff' : '#94a3b8'}
+                  color={dateFilter !== 'ALL' ? '#ffffff' : colors.textSecondary}
                   strokeWidth={2.4}
                 />
               </View>
-            </Pressable>
+            </TouchableOpacity>
 
             {/* 6. Source Chip (SMS vs Manual) */}
-            <Pressable
+            <TouchableOpacity
               onPress={() => {
-                Haptics.selectionAsync().catch(() => {});
+                Haptics.selectionAsync().catch(() => { });
                 setIsSourceSheetOpen(true);
               }}
+              activeOpacity={0.8}
               style={[
                 styles.chipButton,
-                sourceFilter !== 'ALL' ? styles.activeChip : styles.inactiveChip,
+                sourceFilter !== 'ALL' ? styles.activeChip : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
               ]}
-              className="active:opacity-80 active:scale-95"
               accessibilityRole="button"
               accessibilityLabel={`Filter by source: currently ${sourceChipLabel}`}
             >
               <Text
                 style={[
                   styles.chipText,
-                  sourceFilter !== 'ALL' ? styles.activeChipText : styles.inactiveChipText,
+                  sourceFilter !== 'ALL' ? styles.activeChipText : [styles.inactiveChipText, { color: colors.textPrimary }],
                 ]}
                 numberOfLines={1}
               >
@@ -660,24 +668,24 @@ export default function ActivityScreen() {
               <View style={styles.chevronWrapper}>
                 <ChevronDown
                   size={12}
-                  color={sourceFilter !== 'ALL' ? '#ffffff' : '#94a3b8'}
+                  color={sourceFilter !== 'ALL' ? '#ffffff' : colors.textSecondary}
                   strokeWidth={2.4}
                 />
               </View>
-            </Pressable>
+            </TouchableOpacity>
 
             {/* Reset Filters Pill (Visible when any filter is active) */}
             {hasActiveFilters && (
-              <Pressable
+              <TouchableOpacity
                 onPress={handleResetFilters}
+                activeOpacity={0.8}
                 style={styles.resetFilterChip}
-                className="active:opacity-80 active:scale-95"
                 accessibilityRole="button"
                 accessibilityLabel="Reset all filters"
               >
                 <RotateCcw size={13} color="#fb7185" />
                 <Text style={styles.resetFilterText}>Reset</Text>
-              </Pressable>
+              </TouchableOpacity>
             )}
           </ScrollView>
         </View>
@@ -689,11 +697,11 @@ export default function ActivityScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.listContent}
           renderSectionHeader={({ section }) => (
-            <View style={styles.sectionHeader}>
+            <View style={[styles.sectionHeader, { backgroundColor: colors.bgApp }]}>
               {/* Left Column: Year (Small) above Month Name (Big) */}
               <View style={styles.sectionHeaderLeft}>
-                <Text style={styles.sectionYearText}>{section.year}</Text>
-                <Text style={styles.sectionMonthText}>{section.monthName}</Text>
+                <Text style={[styles.sectionYearText, { color: colors.textSecondary }]}>{section.year}</Text>
+                <Text style={[styles.sectionMonthText, { color: colors.textPrimary }]}>{section.monthName}</Text>
               </View>
 
               {/* Right Column: Green for Surplus (+ ₹X), White for Deducted (₹X) */}
@@ -701,17 +709,17 @@ export default function ActivityScreen() {
                 <Text
                   style={[
                     styles.sectionTotalAmount,
-                    section.isSurplus ? styles.surplusText : styles.deductedText,
+                    section.isSurplus ? styles.surplusText : [styles.deductedText, { color: colors.textPrimary }],
                   ]}
                 >
                   {hideBalances
                     ? '••••••'
                     : section.isSurplus
-                    ? `+ ₹${(section.displayAmount / 100).toLocaleString('en-IN', {
+                      ? `+ ₹${(section.displayAmount / 100).toLocaleString('en-IN', {
                         minimumFractionDigits: section.displayAmount % 100 !== 0 ? 2 : 0,
                         maximumFractionDigits: 2,
                       })}`
-                    : `₹${(section.displayAmount / 100).toLocaleString('en-IN', {
+                      : `₹${(section.displayAmount / 100).toLocaleString('en-IN', {
                         minimumFractionDigits: section.displayAmount % 100 !== 0 ? 2 : 0,
                         maximumFractionDigits: 2,
                       })}`}
@@ -751,14 +759,14 @@ export default function ActivityScreen() {
               <View style={styles.footerContainer}>
                 {/* 1. Calm Non-Focusable Metadata Line */}
                 <View style={styles.footerMetadataRow}>
-                  <Text style={styles.footerMetadataText}>
+                  <Text style={[styles.footerMetadataText, { color: colors.textSecondary }]}>
                     Showing{' '}
-                    <Text style={styles.footerMetadataBold}>
+                    <Text style={[styles.footerMetadataBold, { color: colors.textPrimary }]}>
                       {filtered.length} {filtered.length === 1 ? 'transaction' : 'transactions'}
                     </Text>
                     <Text style={styles.footerMetadataDot}> • </Text>
                     {isIncomeFilteredView ? 'Total received: ' : 'Total spent: '}
-                    <Text style={styles.footerMetadataAmount}>
+                    <Text style={[styles.footerMetadataAmount, { color: colors.textPrimary }]}>
                       {hideBalances ? '••••••' : formatCurrency(displayFilteredTotal, undefined, true)}
                     </Text>
                   </Text>
@@ -776,8 +784,8 @@ export default function ActivityScreen() {
                 {/* 4. Zero-Knowledge Ledger Assurance Badge */}
                 <View style={styles.ledgerSecurityBadge}>
                   <Text style={styles.ledgerSecurityText}>
-                     • Swipe left to delete
-                     •  Swipe right to edit
+                    • Swipe left to delete
+                    •  Swipe right to edit
 
                   </Text>
                 </View>
@@ -897,14 +905,12 @@ export default function ActivityScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#020617',
   },
   appContainer: {
     flex: 1,
     width: '100%',
     maxWidth: 500,
     alignSelf: 'center',
-    backgroundColor: '#020617',
   },
   searchContainer: {
     paddingHorizontal: 16,
@@ -942,6 +948,11 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontFamily: 'Inter-Regular',
     paddingVertical: 0,
+    ...Platform.select({
+      web: {
+        outlineStyle: 'none',
+      },
+    }),
   },
   chipsSection: {
     paddingVertical: 6,
@@ -1027,7 +1038,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    backgroundColor: '#020617',
   },
   sectionHeaderLeft: {
     justifyContent: 'flex-end',

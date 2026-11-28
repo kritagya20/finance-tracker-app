@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, TextInput, Pressable, ScrollView, StyleSheet, ActivityIndicator, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { DrawerShell } from '../ui/DrawerShell';
 import { DrawerHeader } from '../ui/DrawerHeader';
 import { Bug, CheckCircle2, AlertCircle } from '../icons';
 import { submitBugReport } from '@/services/BugReportService';
+import { useTheme } from '../../context/ThemeContext';
 
 interface ReportBugDrawerProps {
   visible: boolean;
@@ -12,6 +13,7 @@ interface ReportBugDrawerProps {
 }
 
 export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClose }) => {
+  const { colors } = useTheme();
   const [featureName, setFeatureName] = useState('');
   const [remarks, setRemarks] = useState('');
   const [featureTouched, setFeatureTouched] = useState(false);
@@ -128,7 +130,7 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
 
           {/* Feature / Screen Area */}
           <View className="mb-4">
-            <Text className="text-slate-300 text-xs font-semibold font-sans mb-1.5">
+            <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
               Feature or Screen Name <Text className="text-rose-500 ml-0.5">*</Text>
             </Text>
             <TextInput
@@ -139,9 +141,10 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
               }}
               onBlur={() => setFeatureTouched(true)}
               placeholder="e.g. Activity Filters, MPIN Input, Vault"
-              placeholderTextColor="#64748b"
+              placeholderTextColor={colors.textMuted}
               maxLength={50}
-              className="px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-100 font-sans text-xs"
+              style={[{ backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
+              className="px-3.5 py-2.5 rounded-xl border font-sans text-xs outline-none"
             />
             {showFeatureError && (
               <Text className="text-rose-400 text-[11px] font-sans mt-1">
@@ -153,10 +156,10 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
           {/* Remarks */}
           <View className="mb-6">
             <View className="flex-row items-center justify-between mb-1.5">
-              <Text className="text-slate-300 text-xs font-semibold font-sans">
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
                 Description & Steps <Text className="text-rose-500 ml-0.5">*</Text>
               </Text>
-              <Text className="text-slate-500 text-[10px] font-mono">
+              <Text style={{ color: colors.textMuted }} className="text-[10px] font-mono">
                 {remarks.length}/500
               </Text>
             </View>
@@ -171,9 +174,17 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
               numberOfLines={4}
               maxLength={500}
               placeholder="Describe what went wrong and steps to reproduce..."
-              placeholderTextColor="#64748b"
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3.5 text-slate-100 text-xs font-sans min-h-[110px]"
-              style={{ textAlignVertical: 'top' }}
+              placeholderTextColor={colors.textMuted}
+              style={[
+                {
+                  backgroundColor: colors.bgApp,
+                  borderColor: colors.border,
+                  color: colors.textPrimary,
+                  textAlignVertical: 'top',
+                },
+                Platform.select({ web: { outlineStyle: 'none' } as any }),
+              ]}
+              className="w-full border rounded-xl p-3.5 text-xs font-sans min-h-[110px] outline-none"
             />
             {showRemarksError && (
               <Text className="text-rose-400 text-[11px] font-sans mt-1">
@@ -188,7 +199,8 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
             disabled={isSubmitting}
             accessibilityRole="button"
             accessibilityLabel="Submit Diagnostic Report"
-            className="w-full h-12 rounded-xl bg-violet-600 active:bg-violet-700 items-center justify-center active:scale-[0.97] shadow-lg shadow-violet-600/30"
+            style={{ backgroundColor: colors.primary }}
+            className="w-full h-12 rounded-xl items-center justify-center active:scale-[0.97] shadow-lg"
           >
             {isSubmitting ? (
               <ActivityIndicator color="#ffffff" size="small" />

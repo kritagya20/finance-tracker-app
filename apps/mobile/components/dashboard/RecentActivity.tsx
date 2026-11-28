@@ -6,6 +6,7 @@ import { Receipt } from '../icons';
 import { Transaction } from '@/domain/models/types';
 import { TransactionItem } from '../common/TransactionItem';
 import { EmptyState } from '../common/EmptyState';
+import { useTheme } from '../../context/ThemeContext';
 
 interface RecentActivityProps {
   transactions?: Transaction[];
@@ -23,6 +24,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({
   onOpenAddModal,
 }) => {
   const router = useRouter();
+  const { colors } = useTheme();
 
   const handleSeeAll = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -45,7 +47,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({
     <View style={styles.container}>
       {/* Header Row */}
       <View style={styles.headerRow}>
-        <Text style={styles.title}>Recent Activity</Text>
+        <Text style={[styles.title, { color: colors.textPrimary }]}>Recent Activity</Text>
         {transactions.length > 0 && (
           <Pressable
             onPress={handleSeeAll}
@@ -53,7 +55,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({
             className="active:opacity-70"
             hitSlop={8}
           >
-            <Text style={styles.seeAllText}>See All</Text>
+            <Text style={[styles.seeAllText, { color: colors.primaryLight }]}>See All</Text>
           </Pressable>
         )}
       </View>
@@ -68,7 +70,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({
           onAction={onOpenAddModal}
         />
       ) : (
-        <View style={styles.list}>
+        <View style={[styles.list, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {transactions.slice(0, 5).map((tx) => (
             <TransactionItem
               key={tx.id}
@@ -76,6 +78,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({
               variant="activity"
               hideBalances={hideBalances}
               onClick={handleSelect}
+              containerBg={colors.bgCard}
             />
           ))}
         </View>

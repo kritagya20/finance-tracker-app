@@ -36,6 +36,7 @@ import {
   Pencil,
 } from '../icons';
 import { Account, Category } from '@/domain/models/types';
+import { useTheme } from '../../context/ThemeContext';
 
 // ============================================================================
 // COMMON BOTTOM SHEET CONTAINER (GPay Look & Feel)
@@ -45,7 +46,8 @@ interface GPaySheetWrapperProps {
   title: string;
   onClose: () => void;
   onApply: () => void;
-  onClearAll: () => void;
+  onClearAll?: () => void;
+  showClearAll?: boolean;
   children: React.ReactNode;
 }
 
@@ -55,8 +57,11 @@ export const GPaySheetWrapper: React.FC<GPaySheetWrapperProps> = ({
   onClose,
   onApply,
   onClearAll,
+  showClearAll = false,
   children,
 }) => {
+  const { colors } = useTheme();
+
   return (
     <Modal
       visible={visible}
@@ -67,13 +72,13 @@ export const GPaySheetWrapper: React.FC<GPaySheetWrapperProps> = ({
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
-        <View style={styles.sheetContainer}>
+        <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {/* Pull Handle */}
-          <View style={styles.handle} />
+          <View style={[styles.handle, { backgroundColor: colors.borderSubtle }]} />
 
           {/* Header Row: Title */}
-          <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>
+          <View style={[styles.sheetHeader, { borderBottomColor: colors.borderDivider }]}>
+            <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>
               {title}
             </Text>
           </View>
@@ -88,14 +93,14 @@ export const GPaySheetWrapper: React.FC<GPaySheetWrapperProps> = ({
             {children}
           </ScrollView>
 
-          {/* Fixed Pinned Actions Footer: Apply & Clear All */}
-          <View style={styles.footerActions}>
+          {/* Fixed Pinned Actions Footer: Apply & (Optional Multi-Select Only) Clear All */}
+          <View style={[styles.footerActions, { borderTopColor: colors.borderDivider }]}>
             <Pressable
               onPress={() => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
                 onApply();
               }}
-              style={styles.applyBtn}
+              style={[styles.applyBtn, { backgroundColor: colors.primary }]}
               accessibilityRole="button"
             >
               <Text style={styles.applyBtnText}>
@@ -103,18 +108,23 @@ export const GPaySheetWrapper: React.FC<GPaySheetWrapperProps> = ({
               </Text>
             </Pressable>
 
-            <Pressable
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                onClearAll();
-              }}
-              style={styles.clearBtn}
-              accessibilityRole="button"
-            >
-              <Text style={styles.clearBtnText}>
-                Clear all
-              </Text>
-            </Pressable>
+            {showClearAll && onClearAll ? (
+              <Pressable
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                  onClearAll();
+                }}
+                style={[
+                  styles.clearBtn,
+                  { borderColor: colors.borderSubtle, backgroundColor: colors.bgCardSubtle },
+                ]}
+                accessibilityRole="button"
+              >
+                <Text style={[styles.clearBtnText, { color: colors.textSecondary }]}>
+                  Clear all
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
       </View>
@@ -140,6 +150,7 @@ export const GPayPaymentTypeFilterSheet: React.FC<PaymentTypeFilterSheetProps> =
   onClose,
   onSelect,
 }) => {
+  const { colors } = useTheme();
   const [tempVal, setTempVal] = useState<PaymentTypeOption>(value);
 
   useEffect(() => {
@@ -182,11 +193,6 @@ export const GPayPaymentTypeFilterSheet: React.FC<PaymentTypeFilterSheetProps> =
         onSelect(tempVal);
         onClose();
       }}
-      onClearAll={() => {
-        setTempVal('ALL');
-        onSelect('ALL');
-        onClose();
-      }}
     >
       {/* 2x2 Grid of cards (GPay Pattern) */}
       <View className="flex-row flex-wrap gap-3">
@@ -200,20 +206,25 @@ export const GPayPaymentTypeFilterSheet: React.FC<PaymentTypeFilterSheetProps> =
                 onSelect(card.key);
                 onClose();
               }}
-              style={styles.gridCard}
-              className={`p-3.5 rounded-2xl border active:scale-98 ${
-                isSelected
-                  ? 'bg-violet-950/40 border-violet-500'
-                  : 'bg-slate-950/60 border-slate-800'
-              }`}
+              style={[
+                styles.gridCard,
+                {
+                  backgroundColor: isSelected ? colors.primaryBg : colors.bgCardSubtle,
+                  borderColor: isSelected ? colors.primaryBorder : colors.border,
+                },
+              ]}
+              className="p-3.5 rounded-2xl border active:scale-98"
             >
-              <View className="size-10 rounded-xl bg-slate-900 border border-slate-800 items-center justify-center mb-2">
+              <View
+                style={{ backgroundColor: colors.bgCard, borderColor: colors.borderSubtle }}
+                className="size-10 rounded-xl border items-center justify-center mb-2"
+              >
                 {card.icon}
               </View>
-              <Text className="text-white text-sm font-semibold font-sans">
+              <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
                 {card.label}
               </Text>
-              <Text className="text-slate-400 text-[11px] font-sans mt-0.5">
+              <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
                 {card.desc}
               </Text>
             </Pressable>
@@ -242,6 +253,7 @@ export const GPayCategoryFilterSheet: React.FC<CategoryFilterSheetProps> = ({
   onClose,
   onSelect,
 }) => {
+  const { colors } = useTheme();
   const [tempId, setTempId] = useState<string>(selectedCategoryId);
 
   useEffect(() => {
@@ -257,11 +269,6 @@ export const GPayCategoryFilterSheet: React.FC<CategoryFilterSheetProps> = ({
         onSelect(tempId);
         onClose();
       }}
-      onClearAll={() => {
-        setTempId('ALL');
-        onSelect('ALL');
-        onClose();
-      }}
     >
       <View className="gap-y-2">
         {/* All Categories Option */}
@@ -271,24 +278,31 @@ export const GPayCategoryFilterSheet: React.FC<CategoryFilterSheetProps> = ({
             onSelect('ALL');
             onClose();
           }}
-          className={`flex-row items-center justify-between p-3.5 rounded-2xl active:bg-slate-800/40 ${
-            selectedCategoryId === 'ALL' ? 'bg-violet-950/25 border border-violet-500/30' : ''
-          }`}
+          style={[
+            {
+              backgroundColor: selectedCategoryId === 'ALL' ? colors.primaryBg : colors.bgApp,
+              borderColor: selectedCategoryId === 'ALL' ? colors.primaryBorder : colors.border,
+            },
+          ]}
+          className="flex-row items-center justify-between p-3.5 rounded-2xl border active:opacity-80"
         >
           <View className="flex-row items-center gap-x-3.5">
-            <View className="size-8 rounded-full bg-slate-800 items-center justify-center">
-              <Tag size={16} color="#94a3b8" />
+            <View style={{ backgroundColor: colors.bgCardSubtle }} className="size-8 rounded-full items-center justify-center">
+              <Tag size={16} color={colors.textSecondary} />
             </View>
-            <Text className="text-white text-[15px] font-sans font-medium">
+            <Text style={{ color: colors.textPrimary }} className="text-[15px] font-sans font-medium">
               All Categories
             </Text>
           </View>
           <View
-            className={`size-5 rounded-full border-2 items-center justify-center ${
-              selectedCategoryId === 'ALL' ? 'border-violet-500' : 'border-slate-600'
-            }`}
+            style={{
+              borderColor: selectedCategoryId === 'ALL' ? colors.primary : colors.borderSubtle,
+            }}
+            className="size-5 rounded-full border-2 items-center justify-center"
           >
-            {selectedCategoryId === 'ALL' && <View className="size-2.5 rounded-full bg-violet-400" />}
+            {selectedCategoryId === 'ALL' && (
+              <View style={{ backgroundColor: colors.primary }} className="size-2.5 rounded-full" />
+            )}
           </View>
         </Pressable>
 
@@ -303,28 +317,35 @@ export const GPayCategoryFilterSheet: React.FC<CategoryFilterSheetProps> = ({
                 onSelect(cat.id);
                 onClose();
               }}
-              className={`flex-row items-center justify-between p-3.5 rounded-2xl active:bg-slate-800/40 ${
-                isSelected ? 'bg-violet-950/25 border border-violet-500/30' : ''
-              }`}
+              style={[
+                {
+                  backgroundColor: isSelected ? colors.primaryBg : colors.bgApp,
+                  borderColor: isSelected ? colors.primaryBorder : colors.border,
+                },
+              ]}
+              className="flex-row items-center justify-between p-3.5 rounded-2xl border active:opacity-80"
             >
               <View className="flex-row items-center gap-x-3.5">
                 <View
-                  style={{ backgroundColor: `${cat.colorHex || '#8b5cf6'}25` }}
-                  className="size-8 rounded-full items-center justify-center border border-slate-700/60"
+                  style={{ backgroundColor: `${cat.colorHex || '#8b5cf6'}25`, borderColor: colors.borderSubtle }}
+                  className="size-8 rounded-full items-center justify-center border"
                 >
                   <Tag size={15} color={cat.colorHex || '#8b5cf6'} />
                 </View>
-                <Text className="text-white text-[15px] font-sans font-medium">
+                <Text style={{ color: colors.textPrimary }} className="text-[15px] font-sans font-medium">
                   {cat.name}
                 </Text>
               </View>
 
               <View
-                className={`size-5 rounded-full border-2 items-center justify-center ${
-                  isSelected ? 'border-violet-500' : 'border-slate-600'
-                }`}
+                style={{
+                  borderColor: isSelected ? colors.primary : colors.borderSubtle,
+                }}
+                className="size-5 rounded-full border-2 items-center justify-center"
               >
-                {isSelected && <View className="size-2.5 rounded-full bg-violet-400" />}
+                {isSelected && (
+                  <View style={{ backgroundColor: colors.primary }} className="size-2.5 rounded-full" />
+                )}
               </View>
             </Pressable>
           );
@@ -352,6 +373,7 @@ export const GPaySourceFilterSheet: React.FC<SourceFilterSheetProps> = ({
   onClose,
   onSelect,
 }) => {
+  const { colors } = useTheme();
   const [tempVal, setTempVal] = useState<SourceFilterOption>(value);
 
   useEffect(() => {
@@ -362,19 +384,19 @@ export const GPaySourceFilterSheet: React.FC<SourceFilterSheetProps> = ({
     {
       key: 'ALL',
       label: 'All Sources',
-      desc: 'Both SMS parsed and manually logged',
+      desc: 'All tracked sources',
       icon: <CircleDollarSign size={18} color="#94a3b8" />,
     },
     {
       key: 'AUTO_SMS',
       label: 'SMS Auto-Detected',
-      desc: 'Financial alerts parsed from device inbox',
+      desc: 'Parsed from bank SMS',
       icon: <BellRing size={18} color="#c084fc" />,
     },
     {
       key: 'MANUAL',
       label: 'Manual Entry',
-      desc: 'Manually logged transactions',
+      desc: 'User logged transactions',
       icon: <Pencil size={18} color="#38bdf8" />,
     },
   ];
@@ -386,11 +408,6 @@ export const GPaySourceFilterSheet: React.FC<SourceFilterSheetProps> = ({
       onClose={onClose}
       onApply={() => {
         onSelect(tempVal);
-        onClose();
-      }}
-      onClearAll={() => {
-        setTempVal('ALL');
-        onSelect('ALL');
         onClose();
       }}
     >
@@ -405,30 +422,40 @@ export const GPaySourceFilterSheet: React.FC<SourceFilterSheetProps> = ({
                 onSelect(opt.key);
                 onClose();
               }}
-              className={`flex-row items-center justify-between p-3.5 rounded-2xl active:bg-slate-800/40 ${
-                isSelected ? 'bg-violet-950/25 border border-violet-500/30' : ''
-              }`}
+              style={[
+                {
+                  backgroundColor: isSelected ? colors.primaryBg : colors.bgApp,
+                  borderColor: isSelected ? colors.primaryBorder : colors.border,
+                },
+              ]}
+              className="flex-row items-center justify-between p-3.5 rounded-2xl border active:opacity-80"
             >
               <View className="flex-row items-center gap-x-3.5">
-                <View className="size-8 rounded-full bg-slate-800 items-center justify-center">
+                <View
+                  style={{ backgroundColor: colors.bgCardSubtle }}
+                  className="size-8 rounded-full items-center justify-center"
+                >
                   {opt.icon}
                 </View>
                 <View>
-                  <Text className="text-white text-[15px] font-sans font-medium">
+                  <Text style={{ color: colors.textPrimary }} className="text-[15px] font-sans font-medium">
                     {opt.label}
                   </Text>
-                  <Text className="text-slate-400 text-xs font-sans">
+                  <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
                     {opt.desc}
                   </Text>
                 </View>
               </View>
 
               <View
-                className={`size-5 rounded-full border-2 items-center justify-center ${
-                  isSelected ? 'border-violet-500' : 'border-slate-600'
-                }`}
+                style={{
+                  borderColor: isSelected ? colors.primary : colors.borderSubtle,
+                }}
+                className="size-5 rounded-full border-2 items-center justify-center"
               >
-                {isSelected && <View className="size-2.5 rounded-full bg-violet-400" />}
+                {isSelected && (
+                  <View style={{ backgroundColor: colors.primary }} className="size-2.5 rounded-full" />
+                )}
               </View>
             </Pressable>
           );
@@ -462,6 +489,7 @@ export const GPayDateFilterSheet: React.FC<DateFilterSheetProps> = ({
   onClose,
   onSelect,
 }) => {
+  const { colors } = useTheme();
   const [tempVal, setTempVal] = useState<DateFilterOption>(value);
 
   useEffect(() => {
@@ -486,11 +514,6 @@ export const GPayDateFilterSheet: React.FC<DateFilterSheetProps> = ({
         onSelect(tempVal);
         onClose();
       }}
-      onClearAll={() => {
-        setTempVal('ALL');
-        onSelect('ALL');
-        onClose();
-      }}
     >
       <View className="gap-y-2">
         {OPTIONS.map((opt) => {
@@ -503,21 +526,28 @@ export const GPayDateFilterSheet: React.FC<DateFilterSheetProps> = ({
                 onSelect(opt.key);
                 onClose();
               }}
-              className={`flex-row items-center justify-between p-3.5 rounded-2xl active:bg-slate-800/40 ${
-                isSelected ? 'bg-violet-950/25 border border-violet-500/30' : ''
-              }`}
+              style={[
+                {
+                  backgroundColor: isSelected ? colors.primaryBg : colors.bgApp,
+                  borderColor: isSelected ? colors.primaryBorder : colors.border,
+                },
+              ]}
+              className="flex-row items-center justify-between p-3.5 rounded-2xl border active:opacity-80"
             >
-              <Text className="text-white text-[15px] font-sans font-medium">
+              <Text style={{ color: colors.textPrimary }} className="text-[15px] font-sans font-medium">
                 {opt.label}
               </Text>
 
               {/* Radio Indicator */}
               <View
-                className={`size-5 rounded-full border-2 items-center justify-center ${
-                  isSelected ? 'border-violet-500' : 'border-slate-600'
-                }`}
+                style={{
+                  borderColor: isSelected ? colors.primary : colors.borderSubtle,
+                }}
+                className="size-5 rounded-full border-2 items-center justify-center"
               >
-                {isSelected && <View className="size-2.5 rounded-full bg-violet-400" />}
+                {isSelected && (
+                  <View style={{ backgroundColor: colors.primary }} className="size-2.5 rounded-full" />
+                )}
               </View>
             </Pressable>
           );
@@ -530,7 +560,12 @@ export const GPayDateFilterSheet: React.FC<DateFilterSheetProps> = ({
 // ============================================================================
 // 5. AMOUNT FILTER SHEET (MULTI-SELECT CHECKBOXES)
 // ============================================================================
-export type AmountBucket = 'UP_TO_200' | '200_TO_500' | '500_TO_2000' | 'ABOVE_2000';
+export type AmountBucket =
+  | 'UP_TO_200'
+  | '200_TO_500'
+  | '500_TO_2000'
+  | '2000_TO_5000'
+  | 'ABOVE_5000';
 
 interface AmountFilterSheetProps {
   visible: boolean;
@@ -545,6 +580,7 @@ export const GPayAmountFilterSheet: React.FC<AmountFilterSheetProps> = ({
   onClose,
   onApply,
 }) => {
+  const { colors } = useTheme();
   const [tempBuckets, setTempBuckets] = useState<AmountBucket[]>(selectedBuckets);
 
   useEffect(() => {
@@ -555,7 +591,8 @@ export const GPayAmountFilterSheet: React.FC<AmountFilterSheetProps> = ({
     { key: 'UP_TO_200', label: 'Up to ₹200' },
     { key: '200_TO_500', label: '₹200 - ₹500' },
     { key: '500_TO_2000', label: '₹500 - ₹2,000' },
-    { key: 'ABOVE_2000', label: 'Above ₹2,000' },
+    { key: '2000_TO_5000', label: '₹2,000 - ₹5,000' },
+    { key: 'ABOVE_5000', label: 'Above ₹5,000' },
   ];
 
   const toggleBucket = (bucket: AmountBucket) => {
@@ -574,6 +611,7 @@ export const GPayAmountFilterSheet: React.FC<AmountFilterSheetProps> = ({
         onApply(tempBuckets);
         onClose();
       }}
+      showClearAll={true}
       onClearAll={() => {
         setTempBuckets([]);
         onApply([]);
@@ -587,21 +625,25 @@ export const GPayAmountFilterSheet: React.FC<AmountFilterSheetProps> = ({
             <Pressable
               key={opt.key}
               onPress={() => toggleBucket(opt.key)}
-              className={`flex-row items-center justify-between p-3.5 rounded-2xl active:bg-slate-800/40 ${
-                isChecked ? 'bg-violet-950/25 border border-violet-500/30' : ''
-              }`}
+              style={[
+                {
+                  backgroundColor: isChecked ? colors.primaryBg : colors.bgApp,
+                  borderColor: isChecked ? colors.primaryBorder : colors.border,
+                },
+              ]}
+              className="flex-row items-center justify-between p-3.5 rounded-2xl border active:opacity-80"
             >
-              <Text className="text-white text-[15px] font-sans font-medium">
+              <Text style={{ color: colors.textPrimary }} className="text-[15px] font-sans font-medium">
                 {opt.label}
               </Text>
 
-              {/* Square Checkbox Indicator (GPay Style) */}
+              {/* Square Checkbox Indicator */}
               <View
-                className={`size-5 rounded-md border-2 items-center justify-center ${
-                  isChecked
-                    ? 'bg-violet-600 border-violet-500'
-                    : 'border-slate-600 bg-transparent'
-                }`}
+                style={{
+                  backgroundColor: isChecked ? colors.primary : 'transparent',
+                  borderColor: isChecked ? colors.primary : colors.borderSubtle,
+                }}
+                className="size-5 rounded-md border-2 items-center justify-center"
               >
                 {isChecked && <Check size={13} color="#ffffff" strokeWidth={3} />}
               </View>
@@ -631,6 +673,7 @@ export const GPayAccountFilterSheet: React.FC<AccountFilterSheetProps> = ({
   onClose,
   onSelect,
 }) => {
+  const { colors } = useTheme();
   const [tempId, setTempId] = useState<string>(selectedAccountId);
 
   useEffect(() => {
@@ -646,11 +689,6 @@ export const GPayAccountFilterSheet: React.FC<AccountFilterSheetProps> = ({
         onSelect(tempId);
         onClose();
       }}
-      onClearAll={() => {
-        setTempId('ALL');
-        onSelect('ALL');
-        onClose();
-      }}
     >
       <View className="gap-y-2">
         {/* All Accounts Option */}
@@ -660,24 +698,31 @@ export const GPayAccountFilterSheet: React.FC<AccountFilterSheetProps> = ({
             onSelect('ALL');
             onClose();
           }}
-          className={`flex-row items-center justify-between p-3.5 rounded-2xl active:bg-slate-800/40 ${
-            selectedAccountId === 'ALL' ? 'bg-violet-950/25 border border-violet-500/30' : ''
-          }`}
+          style={[
+            {
+              backgroundColor: selectedAccountId === 'ALL' ? colors.primaryBg : colors.bgApp,
+              borderColor: selectedAccountId === 'ALL' ? colors.primaryBorder : colors.border,
+            },
+          ]}
+          className="flex-row items-center justify-between p-3.5 rounded-2xl border active:opacity-80"
         >
           <View className="flex-row items-center gap-x-3.5">
-            <View className="size-8 rounded-full bg-slate-800 items-center justify-center">
-              <Wallet size={16} color="#94a3b8" />
+            <View style={{ backgroundColor: colors.bgCardSubtle }} className="size-8 rounded-full items-center justify-center">
+              <Wallet size={16} color={colors.textSecondary} />
             </View>
-            <Text className="text-white text-[15px] font-sans font-medium">
+            <Text style={{ color: colors.textPrimary }} className="text-[15px] font-sans font-medium">
               All Accounts
             </Text>
           </View>
           <View
-            className={`size-5 rounded-full border-2 items-center justify-center ${
-              selectedAccountId === 'ALL' ? 'border-violet-500' : 'border-slate-600'
-            }`}
+            style={{
+              borderColor: selectedAccountId === 'ALL' ? colors.primary : colors.borderSubtle,
+            }}
+            className="size-5 rounded-full border-2 items-center justify-center"
           >
-            {selectedAccountId === 'ALL' && <View className="size-2.5 rounded-full bg-violet-400" />}
+            {selectedAccountId === 'ALL' && (
+              <View style={{ backgroundColor: colors.primary }} className="size-2.5 rounded-full" />
+            )}
           </View>
         </Pressable>
 
@@ -693,30 +738,40 @@ export const GPayAccountFilterSheet: React.FC<AccountFilterSheetProps> = ({
                 onSelect(acc.id);
                 onClose();
               }}
-              className={`flex-row items-center justify-between p-3.5 rounded-2xl active:bg-slate-800/40 ${
-                isSelected ? 'bg-violet-950/25 border border-violet-500/30' : ''
-              }`}
+              style={[
+                {
+                  backgroundColor: isSelected ? colors.primaryBg : colors.bgApp,
+                  borderColor: isSelected ? colors.primaryBorder : colors.border,
+                },
+              ]}
+              className="flex-row items-center justify-between p-3.5 rounded-2xl border active:opacity-80"
             >
               <View className="flex-row items-center gap-x-3.5">
-                <View className="size-8 rounded-full bg-violet-950/60 border border-violet-500/30 items-center justify-center">
-                  <Building2 size={16} color="#a78bfa" />
+                <View
+                  style={{ backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }}
+                  className="size-8 rounded-full border items-center justify-center"
+                >
+                  <Building2 size={16} color={colors.primaryLight} />
                 </View>
                 <View>
-                  <Text className="text-white text-[15px] font-sans font-medium">
+                  <Text style={{ color: colors.textPrimary }} className="text-[15px] font-sans font-medium">
                     {acc.institutionName || acc.name} {maskDisplay}
                   </Text>
-                  <Text className="text-slate-400 text-xs font-sans">
+                  <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
                     {acc.type}
                   </Text>
                 </View>
               </View>
 
               <View
-                className={`size-5 rounded-full border-2 items-center justify-center ${
-                  isSelected ? 'border-violet-500' : 'border-slate-600'
-                }`}
+                style={{
+                  borderColor: isSelected ? colors.primary : colors.borderSubtle,
+                }}
+                className="size-5 rounded-full border-2 items-center justify-center"
               >
-                {isSelected && <View className="size-2.5 rounded-full bg-violet-400" />}
+                {isSelected && (
+                  <View style={{ backgroundColor: colors.primary }} className="size-2.5 rounded-full" />
+                )}
               </View>
             </Pressable>
           );

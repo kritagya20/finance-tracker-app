@@ -5,6 +5,7 @@ import {
   SafeAreaView,
   ScrollView,
   Pressable,
+  TouchableOpacity,
   TextInput,
   StyleSheet,
   Platform,
@@ -12,7 +13,6 @@ import {
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import {
-  ArrowLeft,
   Plus,
   Tag,
   Search,
@@ -25,6 +25,7 @@ import { ConfirmDeleteModal } from '../../../components/common/ConfirmDeleteModa
 import { EmptyState } from '../../../components/common/EmptyState';
 import { Category, Budget } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
+import { useTheme } from '../../../context/ThemeContext';
 
 const DEFAULT_CATEGORIES: Category[] = [
   { id: '1', name: 'Groceries', iconName: 'ShoppingBag', colorHex: '#fb7185', bgClass: 'bg-rose-500/10', textClass: 'text-rose-400', isIncome: false, isDefault: true },
@@ -57,6 +58,7 @@ export function getCategoryKind(cat: Category): 'EXPENSE' | 'INCOME' | 'INVESTME
 
 export default function CategoriesScreen() {
   const router = useRouter();
+  const { colors, isDark } = useTheme();
   const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [filter, setFilter] = useState<CategoryFilter>('ALL');
@@ -136,40 +138,29 @@ export default function CategoriesScreen() {
   ];
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bgApp }]}>
       <View style={styles.container}>
-        {/* Header Bar - Removed + icon from header */}
-        <View style={styles.headerBar}>
-          <View style={styles.headerLeft}>
-            <Pressable
-              onPress={() => router.back()}
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-              style={styles.backButton}
-              hitSlop={8}
-            >
-              <ArrowLeft size={18} color="#94a3b8" />
-            </Pressable>
-            <View>
-              <Text style={styles.headerTitle}>Categories</Text>
-              <Text style={styles.headerSubtitle}>
-                {categories.length} active categories
-              </Text>
-            </View>
+        {/* Header Bar - Clean title without back icon */}
+        <View style={[styles.headerBar, { borderBottomColor: colors.borderDivider, backgroundColor: colors.bgApp }]}>
+          <View>
+            <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Categories</Text>
+            <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
+              {categories.length} active categories
+            </Text>
           </View>
         </View>
 
         {/* Search & Filter Row */}
         <View style={styles.searchAndFilterSection}>
           {/* Compact Search Box with controlled height */}
-          <View style={styles.searchContainer}>
-            <Search size={15} color="#64748b" />
+          <View style={[styles.searchContainer, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
+            <Search size={15} color={colors.textMuted} />
             <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
               placeholder="Search categories..."
-              placeholderTextColor="#64748b"
-              style={styles.searchInput}
+              placeholderTextColor={colors.textMuted}
+              style={[styles.searchInput, { color: colors.textPrimary }]}
               clearButtonMode="while-editing"
             />
           </View>
@@ -184,28 +175,31 @@ export default function CategoriesScreen() {
             {filterTabs.map((tab) => {
               const isSelected = filter === tab.id;
               return (
-                <Pressable
+                <TouchableOpacity
                   key={tab.id}
                   onPress={() => {
                     Haptics.selectionAsync().catch(() => {});
                     setFilter(tab.id);
                   }}
+                  activeOpacity={0.8}
                   accessibilityRole="button"
                   accessibilityLabel={`Filter ${tab.label}`}
                   style={[
                     styles.filterPill,
-                    isSelected ? styles.filterPillActive : styles.filterPillInactive,
+                    isSelected
+                      ? styles.filterPillActive
+                      : [styles.filterPillInactive, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }],
                   ]}
                 >
                   <Text
                     style={[
                       styles.filterPillText,
-                      isSelected ? styles.filterPillTextActive : styles.filterPillTextInactive,
+                      isSelected ? styles.filterPillTextActive : { color: colors.textSecondary },
                     ]}
                   >
                     {tab.label}
                   </Text>
-                </Pressable>
+                </TouchableOpacity>
               );
             })}
           </ScrollView>
@@ -234,6 +228,10 @@ export default function CategoriesScreen() {
                 const isIncome = kind === 'INCOME';
                 const isInvestment = kind === 'INVESTMENT';
 
+                // Selected category color chosen when adding/editing or semantic fallback
+                const categoryColor = cat.colorHex || (cat as any).color || (isExpense ? '#fb7185' : isIncome ? '#34d399' : '#fbbf24');
+                const hasCustomColor = !!(cat.colorHex || (cat as any).color);
+
                 return (
                   <Pressable
                     key={cat.id}
@@ -255,19 +253,21 @@ export default function CategoriesScreen() {
                           isExpense && styles.categoryIconBoxExpense,
                           isIncome && styles.categoryIconBoxIncome,
                           isInvestment && styles.categoryIconBoxInvestment,
+                          hasCustomColor && {
+                            backgroundColor: `${categoryColor}20`,
+                            borderColor: `${categoryColor}40`,
+                          },
                         ]}
                       >
                         <Tag
                           size={18}
-                          color={
-                            isExpense ? '#fb7185' : isIncome ? '#34d399' : '#fbbf24'
-                          }
+                          color={categoryColor}
                         />
                       </View>
 
                       <View style={styles.categoryInfoCol}>
                         <View style={styles.categoryNameRow}>
-                          <Text style={styles.categoryNameText}>
+                          <Text style={[styles.categoryNameText, { color: colors.textPrimary }]}>
                             {cat.name}
                           </Text>
                           {!cat.isDefault && (
@@ -292,7 +292,7 @@ export default function CategoriesScreen() {
         </ScrollView>
 
         {/* Bottom CTA Button pinned to the bottom of the screen */}
-        <View style={styles.bottomCtaContainer}>
+        <View style={[styles.bottomCtaContainer, { borderTopColor: colors.borderDivider, backgroundColor: colors.bgApp }]}>
           <Pressable
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -429,6 +429,11 @@ const styles = StyleSheet.create({
     color: '#f8fafc',
     fontSize: 13,
     fontFamily: 'Inter-Regular',
+    ...Platform.select({
+      web: {
+        outlineStyle: 'none',
+      },
+    }),
   },
   filterScrollView: {
     flexGrow: 0,

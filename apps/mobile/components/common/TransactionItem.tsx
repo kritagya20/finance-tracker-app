@@ -21,6 +21,7 @@ import { Transaction, Category } from '@/domain/models/types';
 import { getCategoryById } from '@/domain/engine/categories';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
+import { useTheme } from '../../context/ThemeContext';
 
 const CATEGORY_ICON_MAP: Record<string, IconComponent> = {
   UtensilsCrossed: Coffee,
@@ -55,6 +56,7 @@ export interface TransactionItemProps {
   onDelete?: (id: string) => void;
   onEdit?: (tx: Transaction) => void;
   onClick?: (tx: Transaction) => void;
+  containerBg?: string;
 }
 
 function formatTimestamp(
@@ -123,11 +125,14 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
   onDelete,
   onEdit,
   onClick,
+  containerBg,
 }) => {
+  const { colors } = useTheme();
   const [isAccordionOpen, setIsAccordionOpen] = useState(false);
   const category = propCategory || getCategoryById(tx.categoryId);
   const isIncome = tx.type === 'INCOME';
   const isGPay = variant === 'activity';
+  const itemBg = containerBg || (isGPay ? colors.bgApp : colors.bgCard);
   const avatarLetter = (tx.merchantName.trim().charAt(0) || '₹').toUpperCase();
   const gpayAvatarBg = getAvatarColor(tx.merchantName);
   const gpayDateStr = formatGPayDate(tx.date);
@@ -183,7 +188,7 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
   };
 
   return (
-    <View style={isGPay ? styles.gpayCardContainer : styles.cardContainer}>
+    <View style={[isGPay ? styles.gpayCardContainer : styles.cardContainer, { backgroundColor: itemBg }]}>
       {/* Swipe Action Backgrounds */}
       {isSwipeEnabled && (
         <View style={StyleSheet.absoluteFill}>
@@ -208,7 +213,9 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
       {/* Foreground Interactive Card */}
       <Animated.View
         style={[
-          isGPay ? styles.gpayAnimatedCard : styles.animatedCard,
+          isGPay
+            ? [styles.gpayAnimatedCard, { backgroundColor: itemBg, borderBottomColor: colors.borderDivider }]
+            : [styles.animatedCard, { backgroundColor: itemBg, borderColor: colors.border }],
           { transform: [{ translateX }] },
         ]}
         {...(isSwipeEnabled ? panResponder.panHandlers : {})}
@@ -218,7 +225,7 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
           accessibilityRole="button"
           accessibilityLabel={`Transaction ${tx.merchantName}`}
           style={isGPay ? styles.gpayCardInner : styles.cardInner}
-          className="active:bg-slate-800/40"
+          className="active:opacity-80"
         >
           {isGPay ? (
             /* GPay Modern Item Row */
@@ -230,10 +237,10 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
 
               {/* Merchant Title & Clean Date Subtitle */}
               <View style={styles.metaContainer}>
-                <Text style={styles.gpayMerchantName} numberOfLines={1}>
+                <Text style={[styles.gpayMerchantName, { color: colors.textPrimary }]} numberOfLines={1}>
                   {tx.merchantName}
                 </Text>
-                <Text style={styles.gpayDateSubtitle}>{gpayDateStr}</Text>
+                <Text style={[styles.gpayDateSubtitle, { color: colors.textSecondary }]}>{gpayDateStr}</Text>
               </View>
 
               {/* Amount Display: Green +₹ for Income/Surplus, Clean White for Deducted (No Minus) */}
@@ -241,7 +248,7 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
                 <Text
                   style={[
                     styles.gpayAmountText,
-                    isIncome ? styles.gpayIncomeText : styles.gpayExpenseText,
+                    isIncome ? styles.gpayIncomeText : [styles.gpayExpenseText, { color: colors.textPrimary }],
                   ]}
                 >
                   {hideBalances
@@ -273,12 +280,12 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
 
               {/* Title & Metadata */}
               <View style={styles.metaContainer}>
-                <Text style={styles.merchantName} numberOfLines={1}>
+                <Text style={[styles.merchantName, { color: colors.textPrimary }]} numberOfLines={1}>
                   {tx.merchantName}
                 </Text>
                 <View style={styles.metaSubRow}>
                   {showCategory && (
-                    <Text style={styles.categoryName} numberOfLines={1}>
+                    <Text style={[styles.categoryName, { color: colors.textSecondary }]} numberOfLines={1}>
                       {category?.name || 'General'}
                     </Text>
                   )}
@@ -332,14 +339,14 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
                 <Text
                   style={[
                     styles.amountText,
-                    isIncome ? styles.incomeText : styles.expenseText,
+                    isIncome ? styles.incomeText : [styles.expenseText, { color: colors.textPrimary }],
                   ]}
                 >
                   {hideBalances
                     ? '••••••'
                     : `${isIncome ? '+' : '-'}${formatCurrency(tx.amount)}`}
                 </Text>
-                <Text style={styles.timestampText}>{timestampStr}</Text>
+                <Text style={[styles.timestampText, { color: colors.textMuted }]}>{timestampStr}</Text>
               </View>
             </View>
           )}

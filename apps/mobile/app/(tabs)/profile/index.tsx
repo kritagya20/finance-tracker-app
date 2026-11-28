@@ -11,7 +11,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import * as SecureStore from 'expo-secure-store';
 import {
@@ -41,7 +41,14 @@ import { AboutModal } from '../../../components/profile/AboutModal';
 import { SupportModal } from '../../../components/profile/SupportModal';
 import { EditAccountDetailsDrawer } from '../../../components/profile/EditAccountDetailsDrawer';
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
+import { useTheme } from '../../../context/ThemeContext';
+import { usePrivacy } from '../../../context/PrivacyContext';
 import { UserProfile } from '@/domain/models/types';
+import {
+  getActiveCurrencyCode,
+  getActiveCurrencySymbol,
+  getActiveNumberingSystem,
+} from '@/domain/engine/moneyUtils';
 
 interface CarouselSlide {
   id: string;
@@ -75,11 +82,42 @@ export default function ProfileMainScreen() {
     updatedAt: new Date().toISOString(),
   });
 
-  // Settings Toggles
-  const [isDarkMode, setIsDarkMode] = useState(true);
-  const [hideBalances, setHideBalances] = useState(false);
+  // Theme & Privacy from central contexts
+  const { isDark: isDarkMode, toggleTheme, colors } = useTheme();
+  const { hideBalances, setPrivacyMode } = usePrivacy();
   const [autoDetectSms, setAutoDetectSms] = useState(true);
   const [isVaultBackedUp, setIsVaultBackedUp] = useState(true);
+  const [currencySubtitle, setCurrencySubtitle] = useState('INR (₹) • Lakhs & Crores');
+
+  useFocusEffect(
+    useCallback(() => {
+      let isMounted = true;
+      (async () => {
+        try {
+          let curr: string | null = null;
+          let num: string | null = null;
+          if (Platform.OS === 'web') {
+            curr = (typeof localStorage !== 'undefined' ? localStorage.getItem('app_currency_code') : null) || getActiveCurrencyCode();
+            num = (typeof localStorage !== 'undefined' ? localStorage.getItem('app_numbering_system') : null) || getActiveNumberingSystem();
+          } else {
+            curr = (await SecureStore.getItemAsync('app_currency_code')) || getActiveCurrencyCode();
+            num = (await SecureStore.getItemAsync('app_numbering_system')) || getActiveNumberingSystem();
+          }
+          if (isMounted) {
+            const sym = getActiveCurrencySymbol();
+            const sysLabel = num === 'international' ? 'Millions & Billions' : 'Lakhs & Crores';
+            setCurrencySubtitle(`${curr} (${sym}) • ${sysLabel}`);
+          }
+        } catch {
+          // fallback
+        }
+      })();
+
+      return () => {
+        isMounted = false;
+      };
+    }, [])
+  );
 
   // Carousel State & Continuous Auto-Scroll
   const carouselScrollRef = useRef<ScrollView>(null);
@@ -103,29 +141,29 @@ export default function ProfileMainScreen() {
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  // Top 3 highest-priority profile management tabs matching below list content
+  // Top 3 highest-priority profile management highlights without duplicating lists below
   const slides: CarouselSlide[] = useMemo(() => [
     {
-      id: 'categories',
+      id: 'baseline',
       icon: (
-        <View className="size-9 items-center justify-center rounded-xl bg-orange-500/15 border border-orange-500/30">
-          <Tag size={17} color="#f97316" />
+        <View className="size-9 items-center justify-center rounded-xl bg-sky-500/15 border border-sky-500/30">
+          <SlidersHorizontal size={17} color="#38bdf8" />
         </View>
       ),
-      title: 'Categories',
-      subtitle: 'Manage & Add Categories',
-      action: () => router.push('/(tabs)/profile/categories'),
+      title: 'Financial Baseline',
+      subtitle: 'Income, Savings Target & Goals',
+      action: () => router.push('/(auth)/profile-setup'),
     },
     {
-      id: 'accounts',
+      id: 'security',
       icon: (
-        <View className="size-9 items-center justify-center rounded-xl bg-purple-500/15 border border-purple-500/30">
-          <CreditCard size={17} color="#a855f7" />
+        <View className="size-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30">
+          <ShieldCheck size={17} color="#34d399" />
         </View>
       ),
-      title: 'Payment Options',
-      subtitle: 'Bank Accounts, Cards & Wallets',
-      action: () => router.push('/(tabs)/profile/accounts'),
+      title: 'Security & MPIN',
+      subtitle: 'Biometrics & 6-Digit Protection',
+      action: () => router.push('/(tabs)/profile/security'),
     },
     {
       id: 'backup',
@@ -135,12 +173,11 @@ export default function ProfileMainScreen() {
         </View>
       ),
       title: 'Backup Data',
-      subtitle: 'Zero-Knowledge Encrypted Server Backup',
+      subtitle: 'Zero-Knowledge Encrypted Backup',
       trailing: (
         <View
-          className={`size-2.5 rounded-full ${
-            isVaultBackedUp ? 'bg-emerald-400' : 'bg-amber-400'
-          }`}
+          className={`size-2.5 rounded-full ${isVaultBackedUp ? 'bg-emerald-400' : 'bg-amber-400'
+            }`}
         />
       ),
       action: () => router.push('/(tabs)/profile/backup'),
@@ -226,7 +263,11 @@ export default function ProfileMainScreen() {
           onPress: async () => {
             try {
               if (Platform.OS === 'web') {
+                const savedTheme = typeof localStorage !== 'undefined' ? localStorage.getItem('app_theme_preference') : null;
                 localStorage.clear();
+                if (savedTheme) {
+                  localStorage.setItem('app_theme_preference', savedTheme);
+                }
               }
               await SecureStore.deleteItemAsync('is_authenticated');
             } catch {
@@ -241,7 +282,7 @@ export default function ProfileMainScreen() {
   };
 
   const handleLogout = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
     try {
       await SecureStore.deleteItemAsync('is_authenticated');
       if (Platform.OS === 'web') {
@@ -256,16 +297,13 @@ export default function ProfileMainScreen() {
   const userInitial = profile.name ? profile.name.charAt(0).toUpperCase() : 'A';
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-950">
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgApp }}>
       <View style={{ flex: 1, width: '100%', maxWidth: 500, alignSelf: 'center' }}>
         {/* Header */}
-        <View className="px-4 py-3 border-b border-slate-800 flex-row items-center justify-between">
+        <View style={{ borderBottomColor: colors.border }} className="px-4 py-3 border-b flex-row items-center justify-between">
           <View>
-            <Text className="text-white text-xl font-bold font-sans">
+            <Text style={{ color: colors.textPrimary }} className="text-xl font-bold font-sans">
               Profile & Settings
-            </Text>
-            <Text className="text-slate-400 text-xs font-sans mt-0.5">
-              Manage accounts, categories, vault, and security
             </Text>
           </View>
         </View>
@@ -276,20 +314,20 @@ export default function ProfileMainScreen() {
           className="flex-1 gap-y-4"
         >
           {/* 1. User Hero Section */}
-          <View className="flex-row items-center justify-between p-4 rounded-3xl bg-slate-900 border border-slate-800 shadow-sm mb-2">
+          <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="flex-row items-center justify-between p-4 rounded-3xl border shadow-sm mb-2">
             <View className="flex-row items-center gap-x-3.5 flex-1 pr-2">
               {/* Circular Avatar */}
               <View className="size-14 rounded-full bg-violet-600/25 border-2 border-violet-500/40 items-center justify-center shadow-md">
-                <Text className="text-violet-300 font-mono font-bold text-xl">
+                <Text className="text-violet-500 font-mono font-bold text-xl">
                   {userInitial}
                 </Text>
               </View>
 
               <View className="flex-1">
-                <Text className="text-white text-base font-bold font-sans capitalize">
+                <Text style={{ color: colors.textPrimary }} className="text-base font-bold font-sans capitalize">
                   {profile.name}
                 </Text>
-                <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                   Member since Sep 2026
                 </Text>
               </View>
@@ -298,15 +336,16 @@ export default function ProfileMainScreen() {
             {/* Edit Button */}
             <Pressable
               onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
                 setIsEditAccountOpen(true);
               }}
               accessibilityRole="button"
               accessibilityLabel="Edit Account Details"
-              className="size-10 rounded-full bg-slate-800 border border-slate-700 items-center justify-center active:scale-95 shadow-sm"
+              style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.borderSubtle }}
+              className="size-10 rounded-full border items-center justify-center active:scale-95 shadow-sm"
               hitSlop={8}
             >
-              <Pencil size={17} color="#cbd5e1" />
+              <Pencil size={17} color={colors.textSecondary} />
             </Pressable>
           </View>
 
@@ -332,20 +371,21 @@ export default function ProfileMainScreen() {
                 >
                   <Pressable
                     onPress={() => {
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
                       slide.action();
                     }}
                     accessibilityRole="button"
                     accessibilityLabel={`${slide.title}: ${slide.subtitle}`}
-                    className="flex-row items-center justify-between p-4 rounded-3xl bg-slate-900/90 border border-slate-800 active:bg-slate-850 shadow-sm"
+                    style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
+                    className="flex-row items-center justify-between p-4 rounded-3xl border shadow-sm"
                   >
                     <View className="flex-row items-center gap-x-3 flex-1 mr-2">
                       {slide.icon}
                       <View className="flex-1">
-                        <Text className="text-white text-sm font-bold font-sans">
+                        <Text style={{ color: colors.textPrimary }} className="text-sm font-bold font-sans">
                           {slide.title}
                         </Text>
-                        <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                        <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                           {slide.subtitle}
                         </Text>
                       </View>
@@ -353,7 +393,7 @@ export default function ProfileMainScreen() {
 
                     <View className="flex-row items-center gap-x-2">
                       {slide.trailing}
-                      <ChevronRight size={16} color="#64748b" />
+                      <ChevronRight size={16} color={colors.textMuted} />
                     </View>
                   </Pressable>
                 </View>
@@ -369,9 +409,9 @@ export default function ProfileMainScreen() {
                   hitSlop={6}
                   accessibilityRole="button"
                   accessibilityLabel={`Go to slide ${idx + 1}: ${slide.title}`}
-                  className={`h-1.5 rounded-full ${
-                    activeSlide === idx ? 'w-5 bg-violet-500' : 'w-1.5 bg-slate-700'
-                  }`}
+                  className={`h-1.5 rounded-full ${activeSlide === idx ? 'w-5 bg-violet-500' : 'w-1.5'
+                    }`}
+                  style={activeSlide !== idx ? { backgroundColor: colors.borderSubtle } : undefined}
                 />
               ))}
             </View>
@@ -379,32 +419,33 @@ export default function ProfileMainScreen() {
 
           {/* 3. Grouped Section: PREFERENCES & MANAGEMENT */}
           <View className="gap-y-1.5 mb-2">
-            <Text className="text-slate-400 text-[11px] font-bold font-sans uppercase tracking-wider px-1">
+            <Text style={{ color: colors.textSecondary }} className="text-[11px] font-bold font-sans uppercase tracking-wider px-1">
               Preferences & Management
             </Text>
 
-            <View className="rounded-3xl bg-slate-900 border border-slate-800 divide-y divide-slate-800/80 overflow-hidden shadow-sm">
+            <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border overflow-hidden shadow-sm">
               {/* Categories */}
               <Pressable
                 onPress={() => router.push('/(tabs)/profile/categories')}
                 accessibilityRole="button"
                 accessibilityLabel="Categories"
-                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+                style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
+                className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-orange-500/15 border border-orange-500/30 items-center justify-center">
                     <Tag size={18} color="#f97316" />
                   </View>
                   <View>
-                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
                       Categories
                     </Text>
-                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                       Manage & Add Categories
                     </Text>
                   </View>
                 </View>
-                <ChevronRight size={16} color="#64748b" />
+                <ChevronRight size={16} color={colors.textMuted} />
               </Pressable>
 
               {/* Payment Options */}
@@ -412,22 +453,23 @@ export default function ProfileMainScreen() {
                 onPress={() => router.push('/(tabs)/profile/accounts')}
                 accessibilityRole="button"
                 accessibilityLabel="Payment Options"
-                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+                style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
+                className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-purple-500/15 border border-purple-500/30 items-center justify-center">
                     <CreditCard size={18} color="#a855f7" />
                   </View>
                   <View>
-                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
                       Payment Options
                     </Text>
-                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                       Bank Accounts, Cards & Wallets
                     </Text>
                   </View>
                 </View>
-                <ChevronRight size={16} color="#64748b" />
+                <ChevronRight size={16} color={colors.textMuted} />
               </Pressable>
 
               {/* Financial Baseline */}
@@ -435,88 +477,98 @@ export default function ProfileMainScreen() {
                 onPress={() => router.push('/(auth)/profile-setup')}
                 accessibilityRole="button"
                 accessibilityLabel="Financial Baseline"
-                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+                className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-sky-500/15 border border-sky-500/30 items-center justify-center">
                     <SlidersHorizontal size={18} color="#38bdf8" />
                   </View>
                   <View>
-                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
                       Financial Baseline
                     </Text>
-                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                       Income, Savings Target & Primary Goal
                     </Text>
                   </View>
                 </View>
-                <ChevronRight size={16} color="#64748b" />
+                <ChevronRight size={16} color={colors.textMuted} />
               </Pressable>
             </View>
           </View>
 
           {/* 4. Grouped Section: GENERAL SETTINGS */}
           <View className="gap-y-1.5 mb-2">
-            <Text className="text-slate-400 text-[11px] font-bold font-sans uppercase tracking-wider px-1">
+            <Text style={{ color: colors.textSecondary }} className="text-[11px] font-bold font-sans uppercase tracking-wider px-1">
               General Settings
             </Text>
 
-            <View className="rounded-3xl bg-slate-900 border border-slate-800 divide-y divide-slate-800/80 overflow-hidden shadow-sm">
+            <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border overflow-hidden shadow-sm">
               {/* Theme Toggle */}
-              <View className="flex-row items-center justify-between p-4">
+              <View style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }} className="flex-row items-center justify-between p-4">
                 <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-violet-500/15 border border-violet-500/30 items-center justify-center">
                     {isDarkMode ? <Moon size={18} color="#a78bfa" /> : <Sun size={18} color="#f59e0b" />}
                   </View>
                   <View>
-                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
                       Theme
                     </Text>
-                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                       {isDarkMode ? 'Dark Mode' : 'Light Mode'}
                     </Text>
                   </View>
                 </View>
                 <ToggleSwitch
                   value={isDarkMode}
-                  onValueChange={(val) => setIsDarkMode(val)}
+                  onValueChange={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
+                    toggleTheme();
+                  }}
+                  inactiveTrackColor={colors.borderSubtle}
+                  inactiveBorderColor={colors.border}
                   accessibilityLabel="Toggle Dark Mode"
                 />
               </View>
 
               {/* Privacy Mode */}
-              <View className="flex-row items-center justify-between p-4">
+              <View style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }} className="flex-row items-center justify-between p-4">
                 <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-indigo-500/15 border border-indigo-500/30 items-center justify-center">
                     {hideBalances ? <EyeOff size={18} color="#818cf8" /> : <Eye size={18} color="#818cf8" />}
                   </View>
                   <View>
-                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
                       Privacy Mode
                     </Text>
-                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                       Mask Sensitive Balance Figures
                     </Text>
                   </View>
                 </View>
                 <ToggleSwitch
                   value={hideBalances}
-                  onValueChange={(val) => setHideBalances(val)}
+                  onValueChange={(val) => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
+                    setPrivacyMode(val);
+                  }}
+                  inactiveTrackColor={colors.borderSubtle}
+                  inactiveBorderColor={colors.border}
                   accessibilityLabel="Toggle Privacy Mode"
                 />
               </View>
 
               {/* SMS & Bank Detection */}
-              <View className="flex-row items-center justify-between p-4">
+              <View style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }} className="flex-row items-center justify-between p-4">
                 <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-teal-500/15 border border-teal-500/30 items-center justify-center">
                     <BellRing size={18} color="#2dd4bf" />
                   </View>
                   <View>
-                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
                       SMS & Bank Detection
                     </Text>
-                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                       Parse Financial SMS & Statements Locally
                     </Text>
                   </View>
@@ -533,49 +585,50 @@ export default function ProfileMainScreen() {
                 onPress={() => router.push('/(tabs)/profile/currency')}
                 accessibilityRole="button"
                 accessibilityLabel="Currency & Numbering"
-                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+                className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-amber-500/15 border border-amber-500/30 items-center justify-center">
                     <Globe size={18} color="#fbbf24" />
                   </View>
                   <View>
-                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
                       Currency & Numbering
                     </Text>
-                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
-                      INR (₹) • Lakhs & Crores
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+                      {currencySubtitle}
                     </Text>
                   </View>
                 </View>
-                <ChevronRight size={16} color="#64748b" />
+                <ChevronRight size={16} color={colors.textMuted} />
               </Pressable>
             </View>
           </View>
 
           {/* 5. Grouped Section: SECURITY & PRIVACY */}
           <View className="gap-y-1.5 mb-2">
-            <Text className="text-slate-400 text-[11px] font-bold font-sans uppercase tracking-wider px-1">
+            <Text style={{ color: colors.textSecondary }} className="text-[11px] font-bold font-sans uppercase tracking-wider px-1">
               Security & Privacy
             </Text>
 
-            <View className="rounded-3xl bg-slate-900 border border-slate-800 divide-y divide-slate-800/80 overflow-hidden shadow-sm">
+            <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border overflow-hidden shadow-sm">
               {/* Security & Data Storage */}
               <Pressable
                 onPress={() => router.push('/(tabs)/profile/security')}
                 accessibilityRole="button"
                 accessibilityLabel="Security & Data Storage"
-                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+                style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
+                className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 items-center justify-center">
                     <ShieldCheck size={18} color="#34d399" />
                   </View>
                   <View>
-                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
                       Security & Data Storage
                     </Text>
-                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                       Local-First On-Device Encrypted Storage
                     </Text>
                   </View>
@@ -586,7 +639,7 @@ export default function ProfileMainScreen() {
                       Active
                     </Text>
                   </View>
-                  <ChevronRight size={16} color="#64748b" />
+                  <ChevronRight size={16} color={colors.textMuted} />
                 </View>
               </Pressable>
 
@@ -595,22 +648,23 @@ export default function ProfileMainScreen() {
                 onPress={() => setIsMpinDrawerOpen(true)}
                 accessibilityRole="button"
                 accessibilityLabel="Change Security MPIN"
-                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+                style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
+                className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-violet-500/15 border border-violet-500/30 items-center justify-center">
                     <KeyRound size={18} color="#a78bfa" />
                   </View>
                   <View>
-                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
                       Change Security MPIN
                     </Text>
-                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                       Verify With Biometrics Or OTP To Update PIN
                     </Text>
                   </View>
                 </View>
-                <ChevronRight size={16} color="#64748b" />
+                <ChevronRight size={16} color={colors.textMuted} />
               </Pressable>
 
               {/* Backup Data */}
@@ -618,28 +672,28 @@ export default function ProfileMainScreen() {
                 onPress={() => router.push('/(tabs)/profile/backup')}
                 accessibilityRole="button"
                 accessibilityLabel="Backup Data"
-                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+                style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
+                className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-indigo-500/15 border border-indigo-500/30 items-center justify-center">
                     <Cloud size={18} color="#6366f1" />
                   </View>
                   <View>
-                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
                       Backup Data
                     </Text>
-                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                       Zero-Knowledge Encrypted Server Backup
                     </Text>
                   </View>
                 </View>
                 <View className="flex-row items-center gap-x-2">
                   <View
-                    className={`size-2.5 rounded-full ${
-                      isVaultBackedUp ? 'bg-emerald-400' : 'bg-amber-400'
-                    }`}
+                    className={`size-2.5 rounded-full ${isVaultBackedUp ? 'bg-emerald-400' : 'bg-amber-400'
+                      }`}
                   />
-                  <ChevronRight size={16} color="#64748b" />
+                  <ChevronRight size={16} color={colors.textMuted} />
                 </View>
               </Pressable>
 
@@ -648,22 +702,23 @@ export default function ProfileMainScreen() {
                 onPress={() => setIsSupportOpen(true)}
                 accessibilityRole="button"
                 accessibilityLabel="Support & Guidance"
-                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+                style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
+                className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-teal-500/15 border border-teal-500/30 items-center justify-center">
                     <LifeBuoy size={18} color="#2dd4bf" />
                   </View>
                   <View>
-                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
                       Support & Guidance
                     </Text>
-                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                       FAQs, Privacy Architecture & Helpdesk
                     </Text>
                   </View>
                 </View>
-                <ChevronRight size={16} color="#64748b" />
+                <ChevronRight size={16} color={colors.textMuted} />
               </Pressable>
 
               {/* About */}
@@ -671,54 +726,55 @@ export default function ProfileMainScreen() {
                 onPress={() => setIsAboutOpen(true)}
                 accessibilityRole="button"
                 accessibilityLabel="About Finance Tracker"
-                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+                className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-violet-500/15 border border-violet-500/30 items-center justify-center">
                     <Info size={18} color="#a78bfa" />
                   </View>
                   <View>
-                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
                       About Finance Tracker
                     </Text>
-                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                       Version 1.0.0 • Local-First Zero-Knowledge
                     </Text>
                   </View>
                 </View>
-                <ChevronRight size={16} color="#64748b" />
+                <ChevronRight size={16} color={colors.textMuted} />
               </Pressable>
             </View>
           </View>
 
           {/* 6. Grouped Section: ACCOUNT */}
           <View className="gap-y-1.5 mb-2">
-            <Text className="text-slate-400 text-[11px] font-bold font-sans uppercase tracking-wider px-1">
+            <Text style={{ color: colors.textSecondary }} className="text-[11px] font-bold font-sans uppercase tracking-wider px-1">
               Account
             </Text>
 
-            <View className="rounded-3xl bg-slate-900 border border-slate-800 divide-y divide-slate-800/80 overflow-hidden shadow-sm">
+            <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border overflow-hidden shadow-sm">
               {/* Edit Account Details */}
               <Pressable
                 onPress={() => setIsEditAccountOpen(true)}
                 accessibilityRole="button"
                 accessibilityLabel="Edit Account Details"
-                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+                style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
+                className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-violet-500/15 border border-violet-500/30 items-center justify-center">
                     <UserCheck size={18} color="#a78bfa" />
                   </View>
                   <View>
-                    <Text className="text-slate-200 text-sm font-semibold font-sans">
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
                       Edit Account Details
                     </Text>
-                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                       Name, Email & Security Credentials
                     </Text>
                   </View>
                 </View>
-                <ChevronRight size={16} color="#64748b" />
+                <ChevronRight size={16} color={colors.textMuted} />
               </Pressable>
 
               {/* Reset Session Data */}
@@ -726,6 +782,7 @@ export default function ProfileMainScreen() {
                 onPress={handleResetSession}
                 accessibilityRole="button"
                 accessibilityLabel="Reset Session Data"
+                style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
                 className="flex-row items-center justify-between p-4 active:bg-rose-500/10"
               >
                 <View className="flex-row items-center gap-x-3">
@@ -749,17 +806,17 @@ export default function ProfileMainScreen() {
                 onPress={handleLogout}
                 accessibilityRole="button"
                 accessibilityLabel="Sign Out"
-                className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
+                className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
-                  <View className="size-9 rounded-xl bg-slate-800 items-center justify-center">
-                    <LogOut size={18} color="#94a3b8" />
+                  <View style={{ backgroundColor: colors.bgCardSubtle }} className="size-9 rounded-xl items-center justify-center">
+                    <LogOut size={18} color={colors.textSecondary} />
                   </View>
-                  <Text className="text-slate-200 text-sm font-semibold font-sans">
+                  <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
                     Sign Out
                   </Text>
                 </View>
-                <ChevronRight size={16} color="#64748b" />
+                <ChevronRight size={16} color={colors.textMuted} />
               </Pressable>
             </View>
           </View>
@@ -768,8 +825,8 @@ export default function ProfileMainScreen() {
 
       {/* Floating Toast Notification */}
       {toastMessage && (
-        <View className="absolute bottom-6 left-6 right-6 self-center max-w-sm rounded-2xl border border-violet-500/40 bg-slate-900/95 px-4 py-3 shadow-2xl items-center">
-          <Text className="text-violet-200 text-xs font-sans font-medium text-center">
+        <View style={{ backgroundColor: colors.bgElevated, borderColor: colors.primaryBorder }} className="absolute bottom-6 left-6 right-6 self-center max-w-sm rounded-2xl border px-4 py-3 shadow-2xl items-center">
+          <Text style={{ color: colors.textPrimary }} className="text-xs font-sans font-medium text-center">
             {toastMessage}
           </Text>
         </View>

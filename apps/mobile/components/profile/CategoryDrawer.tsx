@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Lock, Trash2, Tag } from '../icons';
+import { Trash2, Tag } from '../icons';
 import { Category, Budget } from '@/domain/models/types';
+import { useTheme } from '../../context/ThemeContext';
+import { LockedInputField } from '../ui/LockedInputField';
 
 export interface CategoryDrawerProps {
   visible: boolean;
@@ -28,6 +30,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
   onSaveCategory,
   onDeleteCategory,
 }) => {
+  const { colors } = useTheme();
   const isEditing = !!category;
   const isDefaultCategory = Boolean(
     category &&
@@ -65,6 +68,8 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
     }
   }, [category, existingBudget, visible]);
 
+  const categoryColor = category?.colorHex || (category as any)?.color || (isIncome ? '#34d399' : '#fb7185');
+
   const handleSave = async () => {
     if (!name.trim()) {
       setNameError('Please enter a category name');
@@ -93,19 +98,19 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
-        <View style={styles.sheetContainer}>
-          <View className="w-9 h-1 bg-slate-700/60 rounded-full mx-auto mb-4" />
+        <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+          <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto mb-4" />
 
           {/* Header without system default tag or cross button */}
-          <View className="pb-4 border-b border-slate-800">
-            <Text className="text-white text-lg font-bold font-sans">
+          <View style={{ borderBottomColor: colors.borderDivider }} className="pb-4 border-b">
+            <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
               {isEditing ? 'Edit Category' : 'Add Category'}
             </Text>
           </View>
 
           <ScrollView className="my-4 gap-y-4" showsVerticalScrollIndicator={false}>
             {/* Type Badges: Expense is Rose, Income is Emerald */}
-            <View className="flex-row p-1 rounded-xl bg-slate-950 border border-slate-800 mb-2">
+            <View style={{ backgroundColor: colors.bgApp, borderColor: colors.border }} className="flex-row p-1 rounded-xl border mb-2">
               <Pressable
                 disabled={isDefaultCategory}
                 onPress={() => {
@@ -138,49 +143,50 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
             </View>
 
             {/* Category Name (Locked with right lock icon for system defaults) */}
-            <View className="mb-2">
-              <Text className="text-slate-300 text-xs font-semibold font-sans mb-1.5">
-                Category Name
-                <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
-              </Text>
-              <View style={[styles.inputRow, isDefaultCategory && styles.inputRowLocked]}>
-                <TextInput
-                  value={name}
-                  onChangeText={(text) => {
-                    setName(text);
-                    if (text.trim()) setNameError('');
-                  }}
-                  editable={!isDefaultCategory}
-                  placeholder="e.g. Subscriptions, Gaming"
-                  placeholderTextColor="#64748b"
-                  style={[styles.inputField, isDefaultCategory && styles.inputFieldLocked]}
-                />
-                {isDefaultCategory && (
-                  <View style={styles.lockIconWrapper}>
-                    <Lock size={16} color="#94a3b8" />
-                  </View>
-                )}
-              </View>
-              {nameError.length > 0 && (
-                <Text className="text-rose-400 text-xs font-sans mt-1">{nameError}</Text>
-              )}
-            </View>
+            <LockedInputField
+              label="Category Name"
+              required={true}
+              value={name}
+              editable={!isDefaultCategory}
+              onChangeText={(text) => {
+                setName(text);
+                if (text.trim()) setNameError('');
+              }}
+              placeholder="e.g. Subscriptions, Gaming"
+              placeholderTextColor={colors.textMuted}
+              error={nameError}
+              leftIcon={
+                <View
+                  style={[
+                    styles.tagBadge,
+                    {
+                      backgroundColor: `${categoryColor}1A`,
+                      borderColor: `${categoryColor}40`,
+                    },
+                  ]}
+                >
+                  <Tag size={16} color={categoryColor} />
+                </View>
+              }
+              style={{ marginBottom: 8 }}
+            />
 
             {/* Monthly Budget Limit */}
             <View className="mb-2">
-              <Text className="text-slate-300 text-xs font-semibold font-sans mb-1.5">
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
                 Monthly Budget Limit (₹)
               </Text>
               <TextInput
                 value={budgetInput}
                 onChangeText={setBudgetInput}
                 placeholder="5000"
-                placeholderTextColor="#64748b"
+                placeholderTextColor={colors.textMuted}
                 keyboardType="decimal-pad"
-                className="px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-100 font-mono text-sm focus:border-violet-500"
+                style={[{ backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
+                className="px-4 py-3 rounded-xl border font-mono text-sm outline-none"
               />
 
-              {/* Quick Preset Badges (50,000 removed) */}
+              {/* Quick Preset Badges */}
               <View className="flex-row flex-wrap gap-2 mt-2">
                 {BUDGET_PRESETS.map((p) => (
                   <Pressable
@@ -189,16 +195,22 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
                       Haptics.selectionAsync().catch(() => {});
                       setBudgetInput(p.value.toString());
                     }}
-                    className={`px-2.5 py-1 rounded-lg border ${
-                      budgetInput === p.value.toString()
-                        ? 'bg-violet-600/20 border-violet-500 text-violet-300'
-                        : 'bg-slate-800/60 border-slate-700/60'
-                    }`}
+                    style={[
+                      {
+                        backgroundColor:
+                          budgetInput === p.value.toString() ? 'rgba(124, 58, 237, 0.2)' : colors.bgApp,
+                        borderColor:
+                          budgetInput === p.value.toString() ? colors.primary : colors.border,
+                      },
+                    ]}
+                    className="px-2.5 py-1 rounded-lg border"
                   >
                     <Text
-                      className={`text-xs font-mono ${
-                        budgetInput === p.value.toString() ? 'text-violet-300 font-bold' : 'text-slate-400'
-                      }`}
+                      style={{
+                        color:
+                          budgetInput === p.value.toString() ? colors.primaryLight : colors.textSecondary,
+                      }}
+                      className="text-xs font-mono"
                     >
                       {p.label}
                     </Text>
@@ -209,11 +221,12 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
           </ScrollView>
 
           {/* Action CTAs */}
-          <View className="gap-y-2 pt-2 border-t border-slate-800">
+          <View style={{ borderTopColor: colors.borderDivider }} className="gap-y-2 pt-2 border-t">
             <Pressable
               onPress={handleSave}
               disabled={isSubmitting}
-              className="h-12 rounded-xl bg-violet-600 items-center justify-center active:scale-[0.97]"
+              style={{ backgroundColor: colors.primary }}
+              className="h-12 rounded-xl items-center justify-center active:scale-[0.97]"
             >
               <Text className="text-white font-bold font-sans text-base">
                 {isSubmitting ? 'Saving...' : 'Save Category'}
@@ -292,6 +305,15 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(2, 6, 23, 0.5)',
     borderColor: 'rgba(30, 41, 59, 0.6)',
   },
+  tagBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
   inputField: {
     flex: 1,
     height: '100%',
@@ -299,6 +321,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: 'Inter',
     color: '#f8fafc',
+    ...Platform.select({
+      web: {
+        outlineStyle: 'none',
+      },
+    }),
   },
   inputFieldLocked: {
     color: '#94a3b8',

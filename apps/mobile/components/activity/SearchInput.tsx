@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, TextInput, Pressable } from 'react-native';
+import { View, TextInput, Pressable, Platform } from 'react-native';
 import { Search, X } from '../icons';
 
 interface SearchInputProps {
@@ -21,7 +21,8 @@ export const SearchInput: React.FC<SearchInputProps> = ({
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor="#64748b"
-        className="flex-1 ml-2.5 text-slate-100 font-sans text-sm p-0"
+        style={Platform.select({ web: { outlineStyle: 'none' } as any })}
+        className="flex-1 ml-2.5 text-slate-100 font-sans text-sm p-0 outline-none"
         autoCapitalize="none"
         autoCorrect={false}
       />

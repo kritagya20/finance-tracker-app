@@ -4,9 +4,39 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Universal outline reset for web: removes browser-default blue focus outlines on all inputs and interactive elements */
+input,
+textarea,
+select,
+button,
+[contenteditable="true"],
+[role="textbox"],
+[data-focusable="true"] {
+  outline: none !important;
+  outline-style: none !important;
+  outline-width: 0px !important;
+  box-shadow: none !important;
+  -webkit-tap-highlight-color: transparent !important;
+}
+
+input:focus,
+textarea:focus,
+select:focus,
+button:focus,
+[contenteditable="true"]:focus,
+[role="textbox"]:focus,
+[data-focusable="true"]:focus,
+*:focus,
+*:focus-visible {
+  outline: none !important;
+  outline-style: none !important;
+  outline-width: 0px !important;
+  box-shadow: none !important;
+}
+
 html, body, #root {
-  background-color: #020617 !important;
-  color: #f8fafc;
+  background-color: var(--bg-app) !important;
+  color: var(--text-primary);
   margin: 0;
   padding: 0;
   height: 100%;
@@ -27,4 +57,18 @@ html, body, #root {
   --text-muted: #64748b;
   --border-subtle: #1e293b;
   --border-divider: #172033;
+}
+
+:root[data-theme="light"], :root.light {
+  --bg-app: #f8fafc;
+  --bg-card: #ffffff;
+  --bg-card-subtle: #f1f5f9;
+  --bg-card-hover: #e2e8f0;
+  --bg-input: #ffffff;
+  --bg-elevated: #ffffff;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+  --border-subtle: #e2e8f0;
+  --border-divider: #f1f5f9;
 }

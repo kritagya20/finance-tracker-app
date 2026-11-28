@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import Svg, { Path, G, Circle } from 'react-native-svg';
 import { ChevronRight, PieChart } from '../icons';
+import { useTheme } from '../../context/ThemeContext';
 import { Transaction } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
 import { CategorySpendDrawer } from './CategorySpendDrawer';
@@ -121,6 +122,7 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
   onEditTransaction,
   onDeleteTransaction,
 }) => {
+  const { colors, isDark } = useTheme();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drawerCategory, setDrawerCategory] = useState<DonutArcPath | null>(null);
 
@@ -219,31 +221,33 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
 
   if (categorySpending.length === 0 || totalExpense === 0) {
     return (
-      <View style={styles.cardContainer}>
+      <View style={[styles.cardContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
         <View style={styles.cardHeader}>
           <View style={styles.headerTitleRow}>
-            <View style={styles.headerIconWrapper}>
-              <PieChart size={16} color="#8b5cf6" />
+            <View style={[styles.headerIconWrapper, { backgroundColor: colors.primaryBg }]}>
+              <PieChart size={16} color={colors.primaryLight || colors.primary} />
             </View>
-            <Text style={styles.cardTitle}>Category Breakdown</Text>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Category Breakdown</Text>
           </View>
         </View>
-        <Text style={styles.emptyText}>No categorized expenses in this period.</Text>
+        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No categorized expenses in this period.</Text>
       </View>
     );
   }
 
   return (
-    <View style={styles.cardContainer}>
+    <View style={[styles.cardContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
       {/* Header */}
       <View style={styles.cardHeader}>
         <View style={styles.headerTitleRow}>
-          <View style={styles.headerIconWrapper}>
-            <PieChart size={16} color="#8b5cf6" />
+          <View style={[styles.headerIconWrapper, { backgroundColor: colors.primaryBg }]}>
+            <PieChart size={16} color={colors.primaryLight || colors.primary} />
           </View>
-          <Text style={styles.cardTitle}>Category Breakdown</Text>
+          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Category Breakdown</Text>
         </View>
-        <Text style={styles.headerBadge}>{periodLabel}</Text>
+        <Text style={[styles.headerBadge, { backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textSecondary }]}>
+          {periodLabel}
+        </Text>
       </View>
 
       {/* 2D Donut Dial with Interactive Pop-Out Geometry */}
@@ -270,7 +274,10 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
 
         {/* Center Spotlight Readout */}
         <Pressable
-          style={styles.centerSpotlight}
+          style={[
+            styles.centerSpotlight,
+            { backgroundColor: isDark ? '#020617' : '#ffffff', borderColor: colors.border },
+          ]}
           onPress={() => setSelectedId(null)}
         >
           {activeArc ? (
@@ -278,25 +285,25 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
               <View style={[styles.centerColorPill, { backgroundColor: activeArc.color }]}>
                 <Text style={styles.centerPillText}>{activeArc.percent}%</Text>
               </View>
-              <Text style={styles.centerCategoryName} numberOfLines={1}>
+              <Text style={[styles.centerCategoryName, { color: colors.textPrimary }]} numberOfLines={1}>
                 {activeArc.name}
               </Text>
-              <Text style={styles.centerAmount}>
+              <Text style={[styles.centerAmount, { color: colors.primaryLight || colors.primary }]}>
                 {hideBalances ? '••••' : formatAdaptiveCardCurrency(activeArc.total, true, undefined, true)}
               </Text>
             </View>
           ) : (
             <View style={styles.centerContent}>
-              <Text style={styles.centerOutflowLabel}>TOTAL OUTFLOW</Text>
-              <Text style={styles.centerMainAmount}>{formattedTotal}</Text>
-              <Text style={styles.centerSubLabel}>{arcs.length} categories</Text>
+              <Text style={[styles.centerOutflowLabel, { color: colors.textSecondary }]}>TOTAL OUTFLOW</Text>
+              <Text style={[styles.centerMainAmount, { color: colors.textPrimary }]}>{formattedTotal}</Text>
+              <Text style={[styles.centerSubLabel, { color: colors.textMuted }]}>{arcs.length} categories</Text>
             </View>
           )}
         </Pressable>
       </View>
 
       {/* Category List Rows with Percentage Pills & MoM Deltas */}
-      <View style={styles.categoryRowsContainer}>
+      <View style={[styles.categoryRowsContainer, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
         {arcs.map((arc, idx) => {
           const isSelected = selectedId === arc.id;
           const delta = categoryDeltas?.get(arc.id);
@@ -308,7 +315,8 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
               style={[
                 styles.categoryRow,
                 isLast && { borderBottomWidth: 0 },
-                isSelected && styles.categoryRowSelected,
+                { borderBottomColor: colors.borderDivider || colors.border },
+                isSelected && { backgroundColor: isDark ? 'rgba(139, 92, 246, 0.15)' : 'rgba(124, 58, 237, 0.08)' },
               ]}
               onPress={() => {
                 setSelectedId(arc.id);
@@ -319,12 +327,12 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
               <View style={styles.categoryLeft}>
                 <View style={[styles.colorDot, { backgroundColor: arc.color }]} />
                 <View>
-                  <Text style={styles.categoryRowName}>{arc.name}</Text>
+                  <Text style={[styles.categoryRowName, { color: colors.textPrimary }]}>{arc.name}</Text>
                   {delta && (
                     <Text
                       style={[
                         styles.categoryDeltaText,
-                        { color: delta.isIncrease ? '#fb7185' : '#34d399' },
+                        { color: delta.isIncrease ? colors.expense : colors.income },
                       ]}
                     >
                       {delta.isNew ? 'New this month' : `${delta.isIncrease ? '+' : ''}${delta.deltaPercent}% MoM`}
@@ -335,13 +343,13 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
 
               {/* Right Column: Amount + Percent Pill + Chevron */}
               <View style={styles.categoryRight}>
-                <Text style={styles.categoryRowAmount}>
+                <Text style={[styles.categoryRowAmount, { color: colors.textPrimary }]}>
                   {hideBalances ? '••••••' : formatAdaptiveCardCurrency(arc.total, true, undefined, true)}
                 </Text>
-                <View style={styles.percentagePill}>
-                  <Text style={styles.percentagePillText}>{arc.percent}%</Text>
+                <View style={[styles.percentagePill, { backgroundColor: colors.bgCard, borderColor: colors.border, borderWidth: 1 }]}>
+                  <Text style={[styles.percentagePillText, { color: colors.textSecondary }]}>{arc.percent}%</Text>
                 </View>
-                <ChevronRight size={14} color="#64748b" />
+                <ChevronRight size={14} color={colors.textMuted} />
               </View>
             </Pressable>
           );

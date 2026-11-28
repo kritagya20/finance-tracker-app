@@ -3,6 +3,7 @@ import {
   View,
   Text,
   Pressable,
+  TouchableOpacity,
   Modal,
   ScrollView,
   StyleSheet,
@@ -50,7 +51,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
   };
 
   const handleOpen = () => {
-    Haptics.selectionAsync().catch(() => {});
+    Haptics.selectionAsync().catch(() => { });
     setIsOpen(true);
   };
 
@@ -59,15 +60,15 @@ export const Dropdown: React.FC<DropdownProps> = ({
 
   return (
     <>
-      <Pressable
+      <TouchableOpacity
         onPress={handleOpen}
         accessibilityRole="button"
         accessibilityLabel={ariaLabel || label}
+        activeOpacity={0.85}
         style={[
           styles.trigger,
           isActive ? styles.triggerActive : styles.triggerInactive,
         ]}
-        className="active:scale-95 active:opacity-85"
         hitSlop={6}
       >
         {icon && <View style={styles.iconWrapper}>{icon}</View>}
@@ -87,7 +88,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
             strokeWidth={2.4}
           />
         </View>
-      </Pressable>
+      </TouchableOpacity>
 
       <Modal
         visible={isDropdownOpen}
@@ -125,7 +126,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
                   <Pressable
                     key={opt.value}
                     onPress={() => {
-                      Haptics.selectionAsync().catch(() => {});
+                      Haptics.selectionAsync().catch(() => { });
                       onSelect(opt.value);
                       setIsOpen(false);
                     }}
@@ -323,7 +324,6 @@ const styles = StyleSheet.create({
     color: '#94a3b8',
   },
   optionLabelSelected: {
-    color: '#ffffff',
     fontFamily: 'Inter-Bold',
   },
   radioIndicator: {

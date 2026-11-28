@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
-import { ArrowLeft, X, Tag } from '../icons';
+import * as Haptics from 'expo-haptics';
+import { Tag, Check } from '../icons';
 import { Category } from '@/domain/models/types';
+import { useTheme } from '../../context/ThemeContext';
 
 interface AddCategoryDrawerProps {
   visible: boolean;
@@ -21,6 +23,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
   onClose,
   onAddCategory,
 }) => {
+  const { colors } = useTheme();
   const [name, setName] = useState('');
   const [isIncome, setIsIncome] = useState(false);
   const [selectedColor, setSelectedColor] = useState(COLOR_PALETTE[0]);
@@ -31,6 +34,8 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
       setError('Please enter a category name');
       return;
     }
+
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
 
     onAddCategory({
       name: name.trim(),
@@ -53,88 +58,140 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.sheetContainer}>
+        <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {/* Pull Handle */}
-          <View className="w-9 h-1 rounded-full bg-slate-700/60 mx-auto my-2.5" />
+          <View style={[styles.pullHandle, { backgroundColor: colors.borderSubtle || '#334155' }]} />
 
           {/* Header */}
-          <View className="flex-row items-center justify-between px-5 py-3 border-b border-slate-800">
-            <View className="flex-row items-center gap-x-3">
-              <Pressable
-                onPress={onClose}
-                className="size-10 rounded-full bg-slate-800/80 border border-slate-700 items-center justify-center active:scale-95"
-              >
-                <ArrowLeft size={18} color="#94a3b8" />
-              </Pressable>
-              <View>
-                <Text className="text-white text-lg font-bold font-sans">
-                  Add New Category
-                </Text>
-                <Text className="text-slate-400 text-xs font-sans">
-                  Custom Expense or Income Category
-                </Text>
-              </View>
-            </View>
+          <View style={[styles.headerContainer, { borderBottomColor: colors.borderDivider || colors.border }]}>
+            <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
+              Add New Category
+            </Text>
+            <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
+              Custom Expense or Income Category
+            </Text>
           </View>
 
-          <ScrollView className="flex-1 p-5 gap-y-4">
-            {/* Type Segment */}
-            <View className="flex-row p-1 rounded-2xl bg-slate-950 border border-slate-800">
+          <ScrollView className="flex-1 p-5 gap-y-4" showsVerticalScrollIndicator={false}>
+            {/* Type Segment: Expense vs Income */}
+            <View style={[styles.segmentContainer, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
               <Pressable
-                onPress={() => setIsIncome(false)}
-                className={`flex-1 py-2.5 rounded-xl items-center active:scale-95 ${
-                  !isIncome ? 'bg-rose-500/20 border border-rose-500/40' : ''
-                }`}
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setIsIncome(false);
+                }}
+                style={[
+                  styles.segmentButton,
+                  !isIncome && styles.segmentButtonExpenseActive,
+                ]}
               >
-                <Text className={`text-xs font-bold font-sans ${!isIncome ? 'text-rose-400' : 'text-slate-400'}`}>
-                  Expense Category
+                <Text
+                  style={[
+                    styles.segmentText,
+                    !isIncome ? styles.segmentTextExpenseActive : { color: colors.textSecondary },
+                  ]}
+                >
+                  Expense
                 </Text>
               </Pressable>
 
               <Pressable
-                onPress={() => setIsIncome(true)}
-                className={`flex-1 py-2.5 rounded-xl items-center active:scale-95 ${
-                  isIncome ? 'bg-emerald-500/20 border border-emerald-500/40' : ''
-                }`}
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setIsIncome(true);
+                }}
+                style={[
+                  styles.segmentButton,
+                  isIncome && styles.segmentButtonIncomeActive,
+                ]}
               >
-                <Text className={`text-xs font-bold font-sans ${isIncome ? 'text-emerald-400' : 'text-slate-400'}`}>
-                  Income Category
+                <Text
+                  style={[
+                    styles.segmentText,
+                    isIncome ? styles.segmentTextIncomeActive : { color: colors.textSecondary },
+                  ]}
+                >
+                  Income
                 </Text>
               </Pressable>
             </View>
 
-            {/* Category Name Input */}
+            {/* Category Name Input with Live Tag Color Icon */}
             <View className="gap-y-1.5">
-              <Text className="text-xs font-medium text-slate-400 font-sans">
-                Category Name <Text className="text-rose-500">*</Text>
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                Category Name <Text style={{ color: '#f43f5e' }}>*</Text>
               </Text>
-              <TextInput
-                value={name}
-                onChangeText={setName}
-                placeholder="e.g. Subscriptions, Pet Care"
-                placeholderTextColor="#64748b"
-                className="h-12 w-full rounded-2xl border border-slate-800 bg-slate-950 px-4 text-sm font-medium text-white"
-              />
-              {error ? <Text className="text-rose-500 text-xs mt-1">{error}</Text> : null}
+
+              <View
+                style={[
+                  styles.inputWrapper,
+                  {
+                    backgroundColor: colors.bgApp,
+                    borderColor: error ? '#f43f5e' : colors.border,
+                  },
+                ]}
+              >
+                {/* Live Tag Icon Preview displaying selected color */}
+                <View
+                  style={[
+                    styles.tagBadge,
+                    {
+                      backgroundColor: `${selectedColor}1A`,
+                      borderColor: `${selectedColor}40`,
+                    },
+                  ]}
+                >
+                  <Tag size={18} color={selectedColor} />
+                </View>
+
+                <TextInput
+                  value={name}
+                  onChangeText={(text) => {
+                    setName(text);
+                    if (text.trim()) setError('');
+                  }}
+                  placeholder="e.g. Subscriptions, Pet Care"
+                  placeholderTextColor={colors.textMuted || '#64748b'}
+                  style={[styles.textInput, { color: colors.textPrimary }]}
+                />
+              </View>
+              {error ? <Text style={styles.errorText}>{error}</Text> : null}
             </View>
 
             {/* Color Palette Selector */}
-            <View className="gap-y-2">
-              <Text className="text-xs font-medium text-slate-400 font-sans">
-                Category Theme Color
-              </Text>
+            <View className="gap-y-2.5">
+              <View className="flex-row items-center justify-between">
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                  Category Theme Color
+                </Text>
+                <View className="flex-row items-center gap-1.5">
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: selectedColor }} />
+                  <Text style={[styles.colorPreviewHint, { color: selectedColor }]}>
+                    Active Color
+                  </Text>
+                </View>
+              </View>
+
               <View className="flex-row flex-wrap gap-2.5">
                 {COLOR_PALETTE.map((color) => {
                   const isSelected = selectedColor === color;
                   return (
                     <Pressable
                       key={color}
-                      onPress={() => setSelectedColor(color)}
-                      style={{ backgroundColor: color }}
-                      className={`size-8 rounded-full items-center justify-center active:scale-90 ${
-                        isSelected ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-900' : ''
-                      }`}
-                    />
+                      onPress={() => {
+                        Haptics.selectionAsync().catch(() => {});
+                        setSelectedColor(color);
+                      }}
+                      style={[
+                        styles.colorCircle,
+                        { backgroundColor: color },
+                        isSelected && styles.colorCircleSelected,
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Select color ${color}`}
+                    >
+                      {isSelected && <Check size={14} color="#ffffff" strokeWidth={3} />}
+                    </Pressable>
                   );
                 })}
               </View>
@@ -145,9 +202,10 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
               onPress={handleSubmit}
               accessibilityRole="button"
               accessibilityLabel="Create Category"
-              className="h-12 w-full items-center justify-center rounded-2xl bg-violet-600 active:bg-violet-700 shadow-md active:scale-[0.97] mt-4"
+              style={[styles.submitButton, { backgroundColor: colors.primary }]}
+              className="active:opacity-90 active:scale-[0.98]"
             >
-              <Text className="text-sm font-bold text-white font-sans">
+              <Text style={styles.submitButtonText}>
                 Create Category
               </Text>
             </Pressable>
@@ -171,13 +229,11 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 500,
     alignSelf: 'center',
-    backgroundColor: '#0f172a',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderTopWidth: 1,
     borderLeftWidth: 1,
     borderRightWidth: 1,
-    borderColor: '#1e293b',
     ...Platform.select({
       ios: {
         shadowColor: '#000000',
@@ -193,5 +249,163 @@ const styles = StyleSheet.create({
       },
     }),
     flexDirection: 'column',
+  },
+  pullHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginTop: 10,
+    marginBottom: 6,
+  },
+  headerContainer: {
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontFamily: 'Inter-Bold',
+    fontWeight: '700',
+  },
+  headerSubtitle: {
+    fontSize: 12,
+    fontFamily: 'Inter-Regular',
+    marginTop: 2,
+  },
+  segmentContainer: {
+    flexDirection: 'row',
+    padding: 4,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  segmentButton: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentButtonExpenseActive: {
+    backgroundColor: 'rgba(244, 63, 94, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(244, 63, 94, 0.35)',
+  },
+  segmentButtonIncomeActive: {
+    backgroundColor: 'rgba(52, 211, 153, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(52, 211, 153, 0.35)',
+  },
+  segmentText: {
+    fontSize: 12,
+    fontFamily: 'Inter-SemiBold',
+    fontWeight: '600',
+  },
+  segmentTextExpenseActive: {
+    color: '#fb7185',
+    fontWeight: '700',
+  },
+  segmentTextIncomeActive: {
+    color: '#34d399',
+    fontWeight: '700',
+  },
+  inputLabel: {
+    fontSize: 12,
+    fontFamily: 'Inter-Medium',
+    fontWeight: '500',
+  },
+  inputWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    gap: 8,
+  },
+  tagBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  textInput: {
+    flex: 1,
+    height: '100%',
+    fontSize: 14,
+    fontFamily: 'Inter-Medium',
+    fontWeight: '500',
+    ...Platform.select({
+      web: {
+        outlineStyle: 'none',
+      },
+    }),
+  },
+  errorText: {
+    color: '#f43f5e',
+    fontSize: 11,
+    fontFamily: 'Inter-Medium',
+    marginTop: 2,
+  },
+  colorPreviewHint: {
+    fontSize: 11,
+    fontFamily: 'Inter-Medium',
+    fontWeight: '600',
+  },
+  colorCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  colorCircleSelected: {
+    borderWidth: 2.5,
+    borderColor: '#ffffff',
+    transform: [{ scale: 1.1 }],
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.35,
+        shadowRadius: 3,
+      },
+      android: {
+        elevation: 4,
+      },
+      web: {
+        boxShadow: '0 2px 6px rgba(0, 0, 0, 0.35)',
+      },
+    }),
+  },
+  submitButton: {
+    height: 48,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 16,
+    marginTop: 16,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#7c3aed',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 6,
+      },
+      android: {
+        elevation: 4,
+      },
+      web: {
+        boxShadow: '0 4px 12px rgba(124, 58, 237, 0.3)',
+      },
+    }),
+  },
+  submitButtonText: {
+    fontSize: 14,
+    fontFamily: 'Inter-Bold',
+    fontWeight: '700',
+    color: '#ffffff',
   },
 });

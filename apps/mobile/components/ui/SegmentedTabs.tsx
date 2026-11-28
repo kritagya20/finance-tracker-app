@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { useTheme } from '../../context/ThemeContext';
 
 export interface TabItem {
   key: string;
@@ -24,11 +25,16 @@ export const SegmentedTabs: React.FC<SegmentedTabsProps> = ({
   size = 'md',
   showIcons = false,
 }) => {
+  const { colors } = useTheme();
   const isSm = size === 'sm';
 
   return (
     <View
-      style={[styles.container, isSm ? styles.containerSm : styles.containerMd]}
+      style={[
+        styles.container,
+        isSm ? styles.containerSm : styles.containerMd,
+        { backgroundColor: colors.bgCardSubtle, borderColor: colors.border },
+      ]}
       accessibilityRole="tablist"
     >
       {tabs.map((tab) => {
@@ -36,7 +42,7 @@ export const SegmentedTabs: React.FC<SegmentedTabsProps> = ({
         const Icon = tab.icon;
 
         return (
-          <Pressable
+          <TouchableOpacity
             key={tab.key}
             onPress={() => {
               Haptics.selectionAsync().catch(() => {});
@@ -45,18 +51,18 @@ export const SegmentedTabs: React.FC<SegmentedTabsProps> = ({
             accessibilityRole="tab"
             accessibilityLabel={tab.label}
             accessibilityState={{ selected: isActive }}
+            activeOpacity={0.85}
             style={[
               styles.tabButton,
               isSm ? styles.tabButtonSm : styles.tabButtonMd,
               isActive ? styles.tabButtonActive : styles.tabButtonInactive,
             ]}
-            className="active:opacity-85"
           >
             {showIcons && Icon && (
               <View style={styles.iconWrapper}>
                 <Icon
                   size={isSm ? 12 : 13}
-                  color={isActive ? '#ffffff' : '#94a3b8'}
+                  color={isActive ? '#ffffff' : colors.textSecondary}
                 />
               </View>
             )}
@@ -65,7 +71,7 @@ export const SegmentedTabs: React.FC<SegmentedTabsProps> = ({
               style={[
                 styles.tabText,
                 isSm ? styles.tabTextSm : styles.tabTextMd,
-                isActive ? styles.tabTextActive : styles.tabTextInactive,
+                isActive ? styles.tabTextActive : [styles.tabTextInactive, { color: colors.textSecondary }],
               ]}
               numberOfLines={1}
             >
@@ -73,18 +79,18 @@ export const SegmentedTabs: React.FC<SegmentedTabsProps> = ({
             </Text>
 
             {tab.badge !== undefined && (
-              <View style={[styles.badge, isActive && styles.badgeActive]}>
+              <View style={[styles.badge, isActive ? styles.badgeActive : { backgroundColor: colors.bgCard }]}>
                 <Text
                   style={[
                     styles.badgeText,
-                    isActive ? styles.badgeTextActive : styles.badgeTextInactive,
+                    isActive ? styles.badgeTextActive : [styles.badgeTextInactive, { color: colors.textPrimary }],
                   ]}
                 >
                   {tab.badge}
                 </Text>
               </View>
             )}
-          </Pressable>
+          </TouchableOpacity>
         );
       })}
     </View>

@@ -21,6 +21,7 @@ import {
   ChevronDown,
 } from '../icons';
 import { ReportBugDrawer } from './ReportBugDrawer';
+import { useTheme } from '../../context/ThemeContext';
 
 interface SupportModalProps {
   visible: boolean;
@@ -35,6 +36,7 @@ interface FaqItem {
 }
 
 export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) => {
+  const { colors } = useTheme();
   const [isReportBugOpen, setIsReportBugOpen] = useState(false);
   const [expandedFaq, setExpandedFaq] = useState<string | null>('faq-1');
 
@@ -89,30 +91,24 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
             accessibilityLabel="Dismiss Support Modal"
           />
 
-          <View style={styles.sheetContainer}>
+          <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
             {/* Pull Handle */}
             <View style={styles.handleContainer}>
-              <View style={styles.handle} />
+              <View style={[styles.handle, { backgroundColor: colors.borderSubtle }]} />
             </View>
 
             {/* Header Bar */}
-            <View className="flex-row items-center px-5 pb-3 border-b border-slate-800/80">
+            <View style={{ borderBottomColor: colors.borderDivider }} className="flex-row items-center px-5 pb-3 border-b">
               <View className="flex-row items-center gap-x-3">
                 <View className="size-9 rounded-xl bg-teal-500/15 border border-teal-500/30 items-center justify-center">
                   <ShieldCheck size={19} color="#2dd4bf" />
                 </View>
                 <View>
                   <Text
-                    style={{ fontFamily: 'Inter-Bold' }}
-                    className="text-white text-base font-bold"
+                    style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
+                    className="text-base font-bold"
                   >
                     Support & Guidelines
-                  </Text>
-                  <Text
-                    style={{ fontFamily: 'Inter-Medium' }}
-                    className="text-teal-400 text-[11px]"
-                  >
-                    Ledger Help, FAQs & Issue Reporting
                   </Text>
                 </View>
               </View>
@@ -125,21 +121,24 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
               className="flex-1 gap-y-4"
             >
               {/* Privacy & Security Banner */}
-              <View className="p-4 rounded-2xl bg-teal-950/30 border border-teal-500/30">
+              <View
+                style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
+                className="p-4 rounded-2xl border"
+              >
                 <View className="flex-row items-start gap-x-3">
                   <View className="size-8 rounded-xl bg-teal-500/20 items-center justify-center mt-0.5">
                     <ShieldCheck size={16} color="#2dd4bf" />
                   </View>
                   <View className="flex-1">
                     <Text
-                      style={{ fontFamily: 'Inter-Bold' }}
-                      className="text-white text-xs font-bold"
+                      style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
+                      className="text-xs font-bold"
                     >
                       Strict Local Device Isolation
                     </Text>
                     <Text
-                      style={{ fontFamily: 'Inter-Regular' }}
-                      className="text-slate-300 text-[11px] mt-1 leading-relaxed"
+                      style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
+                      className="text-[11px] mt-1 leading-relaxed"
                     >
                       Finance Tracker will never ask for your banking credentials, PINs, or cloud logins. All calculations and SMS parsing are conducted 100% on your local processor.
                     </Text>
@@ -150,34 +149,40 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
               {/* FAQs Section */}
               <View className="gap-y-2">
                 <Text
-                  style={{ fontFamily: 'Inter-Bold' }}
-                  className="text-slate-400 text-[10px] uppercase tracking-wider px-1"
+                  style={{ fontFamily: 'Inter-Bold', color: colors.textSecondary }}
+                  className="text-[10px] uppercase tracking-wider px-1"
                 >
                   Frequently Asked Questions
                 </Text>
 
-                <View className="rounded-2xl bg-slate-900 border border-slate-800 divide-y divide-slate-800/80 overflow-hidden">
+                <View
+                  style={{ backgroundColor: colors.bgApp, borderColor: colors.border }}
+                  className="rounded-2xl border divide-y overflow-hidden"
+                >
                   {faqs.map((faq) => {
                     const isExpanded = expandedFaq === faq.id;
                     return (
                       <Pressable
                         key={faq.id}
                         onPress={() => toggleFaq(faq.id)}
-                        className="p-3.5 active:bg-slate-800/40"
+                        className="p-3.5 active:opacity-80"
                       >
                         <View className="flex-row items-center justify-between">
                           <View className="flex-1 pr-2">
                             <Text
-                              style={{ fontFamily: 'Inter-SemiBold' }}
-                              className="text-white text-xs font-semibold"
+                              style={{ fontFamily: 'Inter-SemiBold', color: colors.textPrimary }}
+                              className="text-xs font-semibold"
                             >
                               {faq.question}
                             </Text>
                             {faq.badge && (
-                              <View className="self-start mt-1 px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700/80">
+                              <View
+                                style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.borderSubtle }}
+                                className="self-start mt-1 px-2 py-0.5 rounded-full border"
+                              >
                                 <Text
-                                  style={{ fontFamily: 'Inter-Medium' }}
-                                  className="text-slate-400 text-[10px]"
+                                  style={{ fontFamily: 'Inter-Medium', color: colors.textSecondary }}
+                                  className="text-[10px]"
                                 >
                                   {faq.badge}
                                 </Text>
@@ -186,19 +191,20 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                           </View>
 
                           <View
-                            className={`size-6 rounded-full bg-slate-800 items-center justify-center transition-transform ${
+                            style={{ backgroundColor: colors.bgCardSubtle }}
+                            className={`size-6 rounded-full items-center justify-center transition-transform ${
                               isExpanded ? 'rotate-180' : ''
                             }`}
                           >
-                            <ChevronDown size={14} color="#94a3b8" />
+                            <ChevronDown size={14} color={colors.textSecondary} />
                           </View>
                         </View>
 
                         {isExpanded && (
-                          <View className="mt-2.5 pt-2 border-t border-slate-800/60">
+                          <View style={{ borderTopColor: colors.borderDivider }} className="mt-2.5 pt-2 border-t">
                             <Text
-                              style={{ fontFamily: 'Inter-Regular' }}
-                              className="text-slate-300 text-[11px] leading-relaxed"
+                              style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
+                              className="text-[11px] leading-relaxed"
                             >
                               {faq.answer}
                             </Text>
@@ -215,7 +221,8 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                 onPress={() => setIsReportBugOpen(true)}
                 accessibilityRole="button"
                 accessibilityLabel="Report a Bug or Issue"
-                className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex-row items-center justify-between active:scale-[0.98]"
+                style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
+                className="p-4 rounded-2xl border flex-row items-center justify-between active:scale-[0.98]"
               >
                 <View className="flex-row items-center gap-x-3 flex-1 mr-2">
                   <View className="size-9 rounded-xl bg-amber-500/20 items-center justify-center">
@@ -223,14 +230,14 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                   </View>
                   <View className="flex-1">
                     <Text
-                      style={{ fontFamily: 'Inter-Bold' }}
-                      className="text-white text-xs font-bold"
+                      style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
+                      className="text-xs font-bold"
                     >
                       Report a Bug or Defect
                     </Text>
                     <Text
-                      style={{ fontFamily: 'Inter-Regular' }}
-                      className="text-slate-400 text-[11px] mt-0.5"
+                      style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
+                      className="text-[11px] mt-0.5"
                     >
                       Submit reproducible steps with sanitized logs
                     </Text>
@@ -246,12 +253,13 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                 }}
                 accessibilityRole="button"
                 accessibilityLabel="Email Customer Support"
-                className="h-11 rounded-xl bg-slate-800 border border-slate-700 flex-row items-center justify-center gap-x-2 active:scale-95"
+                style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.borderSubtle }}
+                className="h-11 rounded-xl border flex-row items-center justify-center gap-x-2 active:scale-95"
               >
-                <Mail size={15} color="#cbd5e1" />
+                <Mail size={15} color={colors.textSecondary} />
                 <Text
-                  style={{ fontFamily: 'Inter-Bold' }}
-                  className="text-slate-200 text-xs font-bold"
+                  style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
+                  className="text-xs font-bold"
                 >
                   Email Technical Support
                 </Text>
@@ -262,11 +270,12 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                 onPress={onClose}
                 accessibilityRole="button"
                 accessibilityLabel="Dismiss Support Modal"
-                className="h-12 rounded-2xl bg-slate-800 border border-slate-700 items-center justify-center active:scale-[0.98]"
+                style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.borderSubtle }}
+                className="h-12 rounded-2xl border items-center justify-center active:scale-[0.98]"
               >
                 <Text
-                  style={{ fontFamily: 'Inter-Bold' }}
-                  className="text-slate-200 text-sm font-bold"
+                  style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
+                  className="text-sm font-bold"
                 >
                   Close
                 </Text>

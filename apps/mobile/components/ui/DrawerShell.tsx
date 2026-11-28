@@ -1,5 +1,6 @@
 import React from 'react';
 import { Modal, View, Pressable, KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-native';
+import { useTheme } from '../../context/ThemeContext';
 
 interface DrawerShellProps {
   visible: boolean;
@@ -16,6 +17,8 @@ export const DrawerShell: React.FC<DrawerShellProps> = ({
   header,
   footer,
 }) => {
+  const { colors } = useTheme();
+
   return (
     <Modal
       visible={visible}
@@ -35,10 +38,10 @@ export const DrawerShell: React.FC<DrawerShellProps> = ({
         />
 
         {/* Bottom Sheet Container */}
-        <View style={styles.sheetContainer}>
+        <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {/* Pull Handle */}
-          <View className="py-2.5 items-center bg-slate-900">
-            <View className="w-9 h-1 rounded-full bg-slate-700" />
+          <View style={{ backgroundColor: colors.bgCard }} className="py-2.5 items-center">
+            <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full" />
           </View>
 
           {header}
@@ -50,7 +53,11 @@ export const DrawerShell: React.FC<DrawerShellProps> = ({
             {children}
           </ScrollView>
 
-          {footer ? <View className="p-4 border-t border-slate-800 bg-slate-900">{footer}</View> : null}
+          {footer ? (
+            <View style={{ borderTopColor: colors.borderDivider, backgroundColor: colors.bgCard }} className="p-4 border-t">
+              {footer}
+            </View>
+          ) : null}
         </View>
       </KeyboardAvoidingView>
     </Modal>

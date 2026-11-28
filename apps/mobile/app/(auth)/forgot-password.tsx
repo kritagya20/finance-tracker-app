@@ -10,10 +10,13 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
+import { ArrowLeft } from '../../components/icons';
 import { MpinInput } from '../../components/ui/MpinInput';
+import { useTheme } from '../../context/ThemeContext';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
   const [step, setStep] = useState<1 | 2>(1);
   const [identifier, setIdentifier] = useState('');
   const [otp, setOtp] = useState('');
@@ -56,74 +59,129 @@ export default function ForgotPasswordScreen() {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      className="flex-1 bg-slate-950"
+      style={{ flex: 1, backgroundColor: colors.bgApp }}
     >
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between', padding: 24, maxWidth: 500, alignSelf: 'center', width: '100%' }}
+        contentContainerStyle={{
+          flexGrow: 1,
+          justifyContent: 'space-between',
+          padding: 24,
+          maxWidth: 500,
+          alignSelf: 'center',
+          width: '100%',
+        }}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        <View className="pt-8 flex flex-row items-center">
-          <Pressable onPress={() => router.back()}>
-            <Text className="text-sm font-semibold text-violet-400 font-sans">Back</Text>
+        <View style={{ paddingTop: Platform.OS === 'ios' ? 16 : 24 }}>
+          <Pressable
+            onPress={() => router.back()}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 12,
+              backgroundColor: colors.bgCard,
+              borderWidth: 1,
+              borderColor: colors.border,
+              alignItems: 'center',
+              justifyContent: 'center',
+              marginBottom: 16,
+            }}
+          >
+            <ArrowLeft size={18} color={colors.textPrimary} />
           </Pressable>
         </View>
 
-        <View className="my-auto gap-y-4">
-          <Text className="text-2xl font-bold text-white font-sans">
+        <View style={{ marginVertical: 'auto', gap: 16 }}>
+          <Text style={{ fontSize: 24, fontWeight: '700', color: colors.textPrimary, fontFamily: 'Inter-Bold' }}>
             Reset Security MPIN
           </Text>
-          <Text className="text-xs text-slate-400 font-sans">
+          <Text style={{ fontSize: 13, color: colors.textSecondary, fontFamily: 'Inter-Regular' }}>
             Verify your registered identity to reset your lock screen PIN.
           </Text>
 
           {step === 1 ? (
-            <View className="gap-y-3 pt-2">
-              <Text className="text-xs font-medium text-slate-300 font-sans">
-                Mobile Number or Email <Text className="text-rose-500">*</Text>
+            <View style={{ gap: 12, paddingTop: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
+                Mobile Number or Email <Text style={{ color: colors.expense }}>*</Text>
               </Text>
               <TextInput
                 value={identifier}
                 onChangeText={setIdentifier}
                 placeholder="Enter registered mobile or email"
-                placeholderTextColor="#64748b"
-                className="h-12 w-full rounded-xl border border-slate-800 bg-slate-900 px-4 text-sm font-medium text-white"
+                placeholderTextColor={colors.textMuted}
+                style={[
+                  {
+                    height: 48,
+                    width: '100%',
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    backgroundColor: colors.bgCard,
+                    paddingHorizontal: 16,
+                    fontSize: 14,
+                    fontWeight: '500',
+                    color: colors.textPrimary,
+                    fontFamily: 'Inter-Medium',
+                  },
+                  Platform.select({ web: { outlineStyle: 'none' } as any }),
+                ]}
+                className="outline-none"
               />
-              {error ? <Text className="text-xs text-rose-500">{error}</Text> : null}
+              {error ? <Text style={{ fontSize: 12, color: colors.expense }}>{error}</Text> : null}
               <Pressable
                 onPress={handleSendOtp}
                 accessibilityRole="button"
                 accessibilityLabel="Send Reset OTP"
-                className="h-12 w-full items-center justify-center rounded-xl bg-violet-600 active:bg-violet-700 shadow-md mt-3"
+                style={{
+                  height: 48,
+                  width: '100%',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 12,
+                  backgroundColor: colors.primary,
+                  marginTop: 12,
+                }}
               >
-                <Text className="text-sm font-semibold text-white font-sans">Send Reset OTP</Text>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Send Reset OTP</Text>
               </Pressable>
             </View>
           ) : (
-            <View className="gap-y-4 pt-2">
-              <Text className="text-xs font-medium text-slate-300 font-sans">
-                Enter 4-Digit OTP Code (Demo: <Text className="font-mono text-violet-400">1234</Text>) <Text className="text-rose-500">*</Text>
+            <View style={{ gap: 16, paddingTop: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
+                Enter 4-Digit OTP Code (Demo: <Text style={{ fontFamily: 'JetBrainsMono-Bold', color: colors.primary }}>1234</Text>) <Text style={{ color: colors.expense }}>*</Text>
               </Text>
               <MpinInput length={4} value={otp} onChange={setOtp} showValue={true} />
 
-              <Text className="text-xs font-medium text-slate-300 font-sans pt-2">
-                New 6-Digit MPIN <Text className="text-rose-500">*</Text>
+              <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium', paddingTop: 8 }}>
+                New 6-Digit MPIN <Text style={{ color: colors.expense }}>*</Text>
               </Text>
               <MpinInput length={6} value={newMpin} onChange={setNewMpin} showValue={false} />
 
-              <Text className="text-xs font-medium text-slate-300 font-sans pt-2">
-                Confirm New 6-Digit MPIN <Text className="text-rose-500">*</Text>
+              <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium', paddingTop: 8 }}>
+                Confirm New 6-Digit MPIN <Text style={{ color: colors.expense }}>*</Text>
               </Text>
               <MpinInput length={6} value={confirmMpin} onChange={setConfirmMpin} showValue={false} />
 
-              {error ? <Text className="text-xs text-rose-500 text-center">{error}</Text> : null}
+              {error ? <Text style={{ fontSize: 12, color: colors.expense, textAlign: 'center' }}>{error}</Text> : null}
 
               <Pressable
                 onPress={handleResetComplete}
                 accessibilityRole="button"
                 accessibilityLabel="Save New MPIN and Log In"
-                className="h-12 w-full items-center justify-center rounded-xl bg-violet-600 active:bg-violet-700 shadow-md mt-4"
+                style={{
+                  height: 48,
+                  width: '100%',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 12,
+                  backgroundColor: colors.primary,
+                  marginTop: 16,
+                }}
               >
-                <Text className="text-sm font-semibold text-white font-sans">Save New MPIN & Log In</Text>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Save New MPIN & Log In</Text>
               </Pressable>
             </View>
           )}

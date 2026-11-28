@@ -32,13 +32,44 @@ export function normalizeCurrencyCode(currency?: string): string {
   return getActiveCurrencyCode();
 }
 
+let cachedCurrencyCode = 'INR';
+let cachedNumberingSystem = 'indian';
+
+export function setActiveCurrencyCode(code: string): void {
+  cachedCurrencyCode = code;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('app_currency_code', code);
+    }
+  } catch {}
+}
+
+export function setActiveNumberingSystem(sys: string): void {
+  cachedNumberingSystem = sys;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('app_numbering_system', sys);
+    }
+  } catch {}
+}
+
+export function getActiveNumberingSystem(): string {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      return localStorage.getItem('app_numbering_system') || cachedNumberingSystem;
+    }
+  } catch {}
+  return cachedNumberingSystem;
+}
+
  // Returns the currently active currency ISO code (defaults to 'INR')
 export function getActiveCurrencyCode(): string {
   try {
-    return localStorage.getItem('app_currency_code') || 'INR';
-  } catch {
-    return 'INR';
-  }
+    if (typeof localStorage !== 'undefined') {
+      return localStorage.getItem('app_currency_code') || cachedCurrencyCode;
+    }
+  } catch {}
+  return cachedCurrencyCode;
 }
 
  // Returns the currently active currency symbol (defaults to '₹')
@@ -62,13 +93,17 @@ export function formatCurrency(
   showDecimals: boolean | 'auto' = 'auto'
 ): string {
   const effectiveCurrency = normalizeCurrencyCode(currency);
-  let numbering = 'indian';
+  let numbering = cachedNumberingSystem;
   try {
-    numbering =
-      localStorage.getItem('app_numbering_system') ||
-      (effectiveCurrency === 'INR' ? 'indian' : 'international');
+    if (typeof localStorage !== 'undefined') {
+      numbering =
+        localStorage.getItem('app_numbering_system') ||
+        (effectiveCurrency === 'INR' ? 'indian' : 'international');
+    } else {
+      numbering = cachedNumberingSystem;
+    }
   } catch {
-    numbering = effectiveCurrency === 'INR' ? 'indian' : 'international';
+    numbering = cachedNumberingSystem;
   }
 
   const isNegative = amount < 0;
@@ -152,13 +187,17 @@ export function formatAdaptiveCardCurrency(
   trimDecimals = false
 ): string {
   const effectiveCurrency = normalizeCurrencyCode(currency);
-  let numbering = 'indian';
+  let numbering = cachedNumberingSystem;
   try {
-    numbering =
-      localStorage.getItem('app_numbering_system') ||
-      (effectiveCurrency === 'INR' ? 'indian' : 'international');
+    if (typeof localStorage !== 'undefined') {
+      numbering =
+        localStorage.getItem('app_numbering_system') ||
+        (effectiveCurrency === 'INR' ? 'indian' : 'international');
+    } else {
+      numbering = cachedNumberingSystem;
+    }
   } catch {
-    numbering = effectiveCurrency === 'INR' ? 'indian' : 'international';
+    numbering = cachedNumberingSystem;
   }
 
   const isNegative = amount < 0;

@@ -12,6 +12,8 @@ import { Calendar } from '../icons';
 import { Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
+import { useTheme } from '../../context/ThemeContext';
+import { usePrivacy } from '../../context/PrivacyContext';
 
 interface DateSpendDrawerProps {
   visible: boolean;
@@ -28,6 +30,8 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
   transactions,
   onSelectTransaction,
 }) => {
+  const { colors } = useTheme();
+  const { hideBalances } = usePrivacy();
   const dayTransactions = useMemo(() => {
     if (!visible || !dateStr) return [];
     const targetYMD = dateStr.slice(0, 10);
@@ -58,33 +62,33 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
     >
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.sheetContainer}>
+        <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {/* Pull Handle */}
-          <View className="w-9 h-1 rounded-full bg-slate-700/60 mx-auto my-2.5" />
+          <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto my-2.5" />
 
           {/* Clean Header Bar: No back icon and no cross icon */}
-          <View className="px-5 py-3.5 border-b border-slate-800">
-            <Text className="text-white text-lg font-bold font-sans">
+          <View style={{ borderBottomColor: colors.borderDivider }} className="px-5 py-3.5 border-b">
+            <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
               Daily Activity
             </Text>
-            <Text className="text-slate-400 text-xs font-mono mt-0.5">
+            <Text style={{ color: colors.textSecondary }} className="text-xs font-mono mt-0.5">
               {formattedDate}
             </Text>
           </View>
 
           {/* Summary Cards: ONLY displayed when transactions exist */}
           {hasTransactions && (
-            <View className="p-4 flex-row gap-x-3 border-b border-slate-800/60">
+            <View style={{ borderBottomColor: colors.borderDivider }} className="p-4 flex-row gap-x-3 border-b">
               <View className="flex-1 p-3 rounded-2xl bg-rose-500/10 border border-rose-500/20">
                 <Text className="text-rose-400 text-xs font-sans font-medium">Daily Outflow</Text>
                 <Text className="text-rose-400 font-mono text-lg font-bold mt-0.5">
-                  {formatCurrency(totalExpense)}
+                  {hideBalances ? '••••••' : formatCurrency(totalExpense)}
                 </Text>
               </View>
               <View className="flex-1 p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
                 <Text className="text-emerald-400 text-xs font-sans font-medium">Daily Inflow</Text>
                 <Text className="text-emerald-400 font-mono text-lg font-bold mt-0.5">
-                  {formatCurrency(totalIncome)}
+                  {hideBalances ? '••••••' : formatCurrency(totalIncome)}
                 </Text>
               </View>
             </View>
@@ -98,12 +102,12 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
             {!hasTransactions ? (
               <View style={styles.emptyContent}>
                 {/* Normal Static Graphic */}
-                <View style={styles.staticGraphicContainer}>
-                  <Calendar size={36} color="#94a3b8" />
+                <View style={[styles.staticGraphicContainer, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
+                  <Calendar size={36} color={colors.textSecondary} />
                 </View>
 
                 {/* Single Text Message */}
-                <Text className="text-slate-300 text-sm font-sans text-center mt-3 font-medium">
+                <Text style={{ color: colors.textSecondary }} className="text-sm font-sans text-center mt-3 font-medium">
                   No entry logged for this date
                 </Text>
               </View>
@@ -113,25 +117,27 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
                   <Pressable
                     key={tx.id}
                     onPress={() => onSelectTransaction?.(tx)}
-                    className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 flex-row items-center justify-between active:bg-slate-800/40"
+                    style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
+                    className="p-3.5 rounded-2xl border flex-row items-center justify-between active:opacity-75"
                   >
                     <View className="flex-1 mr-3">
-                      <Text className="text-slate-100 font-semibold text-sm font-sans">
+                      <Text style={{ color: colors.textPrimary }} className="font-semibold text-sm font-sans">
                         {tx.merchantName}
                       </Text>
-                      <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                      <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                         {tx.categoryId} • {tx.source || 'MANUAL'}
                       </Text>
                     </View>
                     <View className="items-end">
                       <Text
-                        className={`text-sm font-bold font-mono ${
-                          tx.type === 'INCOME' ? 'text-emerald-400' : 'text-slate-100'
-                        }`}
+                        style={{
+                          color: tx.type === 'INCOME' ? '#34d399' : colors.textPrimary,
+                        }}
+                        className="text-sm font-bold font-mono"
                       >
-                        {tx.type === 'INCOME' ? '+' : ''}{formatCurrency(tx.amount)}
+                        {hideBalances ? '••••••' : (tx.type === 'INCOME' ? '+' : '') + formatCurrency(tx.amount)}
                       </Text>
-                      <Text className="text-slate-500 text-[10px] font-mono mt-0.5">
+                      <Text style={{ color: colors.textMuted }} className="text-[10px] font-mono mt-0.5">
                         {tx.date.slice(11, 16) || '12:00'}
                       </Text>
                     </View>
@@ -159,13 +165,11 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 500,
     alignSelf: 'center',
-    backgroundColor: '#0f172a',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderTopWidth: 1,
     borderLeftWidth: 1,
     borderRightWidth: 1,
-    borderColor: '#1e293b',
     ...Platform.select({
       ios: {
         shadowColor: '#000000',

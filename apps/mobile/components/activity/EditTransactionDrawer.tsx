@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
 import { X } from '../icons';
 import { Transaction, TransactionType } from '@/domain/models/types';
+import { useTheme } from '../../context/ThemeContext';
 
 interface EditTransactionDrawerProps {
   visible: boolean;
@@ -19,6 +20,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
   onClose,
   onSave,
 }) => {
+  const { colors } = useTheme();
   const [type, setType] = useState<TransactionType>('EXPENSE');
   const [merchantName, setMerchantName] = useState('');
   const [amountInput, setAmountInput] = useState('');
@@ -96,20 +98,20 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
-        <View style={styles.sheetContainer}>
+        <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {/* Pull Handle */}
-          <View className="w-9 h-1 bg-slate-700/60 rounded-full mx-auto mb-4" />
+          <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto mb-4" />
 
           {/* Clean Title Bar */}
-          <View className="pb-4 border-b border-slate-800">
-            <Text className="text-white text-lg font-bold font-sans">
+          <View style={{ borderBottomColor: colors.borderDivider }} className="pb-4 border-b">
+            <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
               Edit Transaction
             </Text>
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} className="my-4 gap-y-4">
             {/* Transaction Type Segment Selector */}
-            <View className="flex-row p-1 rounded-xl bg-slate-950 border border-slate-800 mb-2">
+            <View style={{ backgroundColor: colors.bgApp, borderColor: colors.border }} className="flex-row p-1 rounded-xl border mb-2">
               <Pressable
                 onPress={() => setType('EXPENSE')}
                 className={`flex-1 py-2.5 rounded-lg items-center active:scale-95 ${
@@ -156,7 +158,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
 
             {/* Merchant / Description */}
             <View className="mb-2">
-              <Text className="text-slate-300 text-xs font-semibold font-sans mb-1.5">
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
                 Merchant / Description
                 <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
               </Text>
@@ -165,8 +167,9 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                 onChangeText={setMerchantName}
                 onBlur={validateMerchant}
                 placeholder="Merchant name"
-                placeholderTextColor="#64748b"
-                className="px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-100 font-sans text-sm focus:border-violet-500"
+                placeholderTextColor={colors.textMuted}
+                style={[{ backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
+                className="px-4 py-3 rounded-xl border font-sans text-sm outline-none"
               />
               {merchantError.length > 0 && (
                 <Text className="text-rose-400 text-xs font-sans mt-1">
@@ -177,7 +180,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
 
             {/* Amount Input */}
             <View className="mb-2">
-              <Text className="text-slate-300 text-xs font-semibold font-sans mb-1.5">
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
                 Amount (₹)
                 <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
               </Text>
@@ -186,9 +189,10 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                 onChangeText={setAmountInput}
                 onBlur={validateAmount}
                 placeholder="0.00"
-                placeholderTextColor="#64748b"
+                placeholderTextColor={colors.textMuted}
                 keyboardType="decimal-pad"
-                className="px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-100 font-mono text-base font-bold focus:border-violet-500"
+                style={[{ backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
+                className="px-4 py-3 rounded-xl border font-mono text-base font-bold outline-none"
               />
               {amountError.length > 0 && (
                 <Text className="text-rose-400 text-xs font-sans mt-1">
@@ -199,7 +203,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
 
             {/* Category Selector Grid */}
             <View className="mb-2">
-              <Text className="text-slate-300 text-xs font-semibold font-sans mb-1.5">
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
                 Category
                 <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
               </Text>
@@ -210,16 +214,17 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                     <Pressable
                       key={cat}
                       onPress={() => setCategory(cat)}
-                      className={`mr-2 px-3 py-2 rounded-xl border active:scale-95 ${
-                        isSelected
-                          ? 'bg-violet-600/30 border-violet-500'
-                          : 'bg-slate-950 border-slate-800'
-                      }`}
+                      style={[
+                        {
+                          backgroundColor: isSelected ? 'rgba(124, 58, 237, 0.2)' : colors.bgApp,
+                          borderColor: isSelected ? colors.primary : colors.border,
+                        },
+                      ]}
+                      className="mr-2 px-3 py-2 rounded-xl border active:scale-95"
                     >
                       <Text
-                        className={`text-xs font-sans ${
-                          isSelected ? 'text-violet-300 font-bold' : 'text-slate-400'
-                        }`}
+                        style={{ color: isSelected ? colors.primaryLight : colors.textSecondary }}
+                        className="text-xs font-sans font-medium"
                       >
                         {cat}
                       </Text>
@@ -231,7 +236,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
 
             {/* Account Selector */}
             <View className="mb-2">
-              <Text className="text-slate-300 text-xs font-semibold font-sans mb-1.5">
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
                 Account
                 <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
               </Text>
@@ -242,16 +247,17 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                     <Pressable
                       key={acc}
                       onPress={() => setAccount(acc)}
-                      className={`mr-2 px-3 py-2 rounded-xl border active:scale-95 ${
-                        isSelected
-                          ? 'bg-emerald-600/30 border-emerald-500'
-                          : 'bg-slate-950 border-slate-800'
-                      }`}
+                      style={[
+                        {
+                          backgroundColor: isSelected ? 'rgba(16, 185, 129, 0.2)' : colors.bgApp,
+                          borderColor: isSelected ? '#10b981' : colors.border,
+                        },
+                      ]}
+                      className="mr-2 px-3 py-2 rounded-xl border active:scale-95"
                     >
                       <Text
-                        className={`text-xs font-sans ${
-                          isSelected ? 'text-emerald-300 font-bold' : 'text-slate-400'
-                        }`}
+                        style={{ color: isSelected ? '#34d399' : colors.textSecondary }}
+                        className="text-xs font-sans font-medium"
                       >
                         {acc}
                       </Text>
@@ -263,17 +269,18 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
 
             {/* Notes */}
             <View className="mb-2">
-              <Text className="text-slate-300 text-xs font-semibold font-sans mb-1.5">
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
                 Notes
               </Text>
               <TextInput
                 value={notes}
                 onChangeText={setNotes}
                 placeholder="Remarks..."
-                placeholderTextColor="#64748b"
+                placeholderTextColor={colors.textMuted}
                 multiline
                 numberOfLines={2}
-                className="px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-100 font-sans text-sm focus:border-violet-500 h-16"
+                style={[{ backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
+                className="px-4 py-3 rounded-xl border font-sans text-sm h-16 outline-none"
               />
             </View>
           </ScrollView>
@@ -283,7 +290,8 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
             onPress={handleSave}
             accessibilityRole="button"
             accessibilityLabel="Update Changes"
-            className="h-12 rounded-xl bg-violet-600 active:bg-violet-700 items-center justify-center active:scale-[0.97] mt-2 shadow-lg shadow-violet-600/30"
+            style={{ backgroundColor: colors.primary }}
+            className="h-12 rounded-xl items-center justify-center active:scale-[0.97] mt-2 shadow-lg"
           >
             <Text className="text-white font-bold font-sans text-base">
               Update Changes

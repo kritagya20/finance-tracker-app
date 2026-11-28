@@ -1,9 +1,11 @@
 import React from 'react';
 import { View, Text, Modal, Pressable, ScrollView, StyleSheet, Platform } from 'react-native';
-import { ArrowLeft, X, Store } from '../icons';
+import { Store } from '../icons';
 import { Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
+import { useTheme } from '../../context/ThemeContext';
+import { usePrivacy } from '../../context/PrivacyContext';
 
 interface TopMerchantsDrawerProps {
   visible: boolean;
@@ -22,6 +24,8 @@ export const TopMerchantsDrawer: React.FC<TopMerchantsDrawerProps> = ({
   transactions,
   onSelectTransaction,
 }) => {
+  const { colors } = useTheme();
+  const { hideBalances } = usePrivacy();
   const matchingTxList = React.useMemo(() => {
     if (!visible || !merchantName) return [];
     const target = merchantName.trim().toLowerCase();
@@ -38,46 +42,36 @@ export const TopMerchantsDrawer: React.FC<TopMerchantsDrawerProps> = ({
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.sheetContainer}>
+        <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {/* Pull Handle */}
-          <View className="w-9 h-1 rounded-full bg-slate-700/60 mx-auto my-2.5" />
+          <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto my-2.5" />
 
           {/* Header */}
-          <View className="flex-row items-center justify-between px-5 py-3 border-b border-slate-800">
-            <View className="flex-row items-center gap-x-3">
-              <Pressable
-                onPress={onClose}
-                className="size-10 rounded-full bg-slate-800/80 border border-slate-700 items-center justify-center active:scale-95"
-              >
-                <ArrowLeft size={18} color="#94a3b8" />
-              </Pressable>
-              <View>
-                <Text className="text-white text-lg font-bold font-sans">
-                  {merchantName || 'Merchant Details'}
-                </Text>
-                <Text className="text-slate-400 text-xs font-sans">
-                  {matchingTxList.length} Transactions • {isIncome ? 'Income Source' : 'Spending Destination'}
-                </Text>
-              </View>
-            </View>
+          <View style={{ borderBottomColor: colors.borderDivider }} className="px-5 py-3.5 border-b">
+            <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
+              {merchantName || 'Merchant Details'}
+            </Text>
+            <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+              {matchingTxList.length} Transactions • {isIncome ? 'Income Source' : 'Spending Destination'}
+            </Text>
           </View>
 
           {/* Hero Metrics */}
-          <View className="p-4 flex-row gap-x-3 border-b border-slate-800/60">
-            <View className="flex-1 p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
-              <Text className="text-slate-400 text-xs font-sans font-medium uppercase tracking-wider">
+          <View style={{ borderBottomColor: colors.borderDivider }} className="p-4 flex-row gap-x-3 border-b">
+            <View style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }} className="flex-1 p-3.5 rounded-2xl border">
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-sans font-medium uppercase tracking-wider">
                 Total Outflow
               </Text>
               <Text className="text-rose-400 font-mono text-xl font-bold mt-0.5">
-                {formatCurrency(totalAmount)}
+                {hideBalances ? '••••••' : formatCurrency(totalAmount)}
               </Text>
             </View>
-            <View className="flex-1 p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
-              <Text className="text-slate-400 text-xs font-sans font-medium uppercase tracking-wider">
+            <View style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }} className="flex-1 p-3.5 rounded-2xl border">
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-sans font-medium uppercase tracking-wider">
                 Avg per Order
               </Text>
-              <Text className="text-violet-400 font-mono text-xl font-bold mt-0.5">
-                {formatCurrency(avgAmount)}
+              <Text style={{ color: colors.primaryLight }} className="font-mono text-xl font-bold mt-0.5">
+                {hideBalances ? '••••••' : formatCurrency(avgAmount)}
               </Text>
             </View>
           </View>
@@ -86,8 +80,8 @@ export const TopMerchantsDrawer: React.FC<TopMerchantsDrawerProps> = ({
           <ScrollView className="flex-1 p-4 gap-y-2">
             {matchingTxList.length === 0 ? (
               <View className="items-center justify-center py-12">
-                <Store size={32} color="#64748b" />
-                <Text className="text-slate-400 text-sm font-medium font-sans mt-3">
+                <Store size={32} color={colors.textMuted} />
+                <Text style={{ color: colors.textSecondary }} className="text-sm font-medium font-sans mt-3">
                   No records found for this merchant
                 </Text>
               </View>
@@ -96,18 +90,19 @@ export const TopMerchantsDrawer: React.FC<TopMerchantsDrawerProps> = ({
                 <Pressable
                   key={tx.id}
                   onPress={() => onSelectTransaction?.(tx)}
-                  className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 flex-row items-center justify-between active:bg-slate-800/40"
+                  style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
+                  className="p-3.5 rounded-2xl border flex-row items-center justify-between active:opacity-75"
                 >
                   <View className="flex-1 mr-3">
-                    <Text className="text-slate-100 font-semibold text-sm font-sans">
+                    <Text style={{ color: colors.textPrimary }} className="font-semibold text-sm font-sans">
                       {tx.merchantName}
                     </Text>
-                    <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                       {formatDateDDMMYYYY(tx.date)} • {tx.categoryId}
                     </Text>
                   </View>
-                  <Text className="text-white font-mono text-sm font-bold">
-                    {formatCurrency(tx.amount)}
+                  <Text style={{ color: colors.textPrimary }} className="font-mono text-sm font-bold">
+                    {hideBalances ? '••••••' : formatCurrency(tx.amount)}
                   </Text>
                 </Pressable>
               ))
@@ -132,13 +127,11 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 500,
     alignSelf: 'center',
-    backgroundColor: '#0f172a',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderTopWidth: 1,
     borderLeftWidth: 1,
     borderRightWidth: 1,
-    borderColor: '#1e293b',
     ...Platform.select({
       ios: {
         shadowColor: '#000000',

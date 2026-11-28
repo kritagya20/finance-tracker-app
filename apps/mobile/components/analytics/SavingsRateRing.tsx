@@ -4,6 +4,7 @@ import Svg, { Circle, G } from 'react-native-svg';
 import { TrendingUp, TrendingDown, Info, Wallet } from '../icons';
 import { IntegerMoney } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
+import { useTheme } from '../../context/ThemeContext';
 
 interface SavingsRateRingProps {
   totalIncome: IntegerMoney;
@@ -20,18 +21,19 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
   previousPeriodRate,
   hideBalances = false,
 }) => {
+  const { colors, isDark } = useTheme();
   const hasIncome = totalIncome > 0;
 
   if (!hasIncome) {
     return (
-      <View style={styles.cardContainer}>
+      <View style={[styles.cardContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
         <View style={styles.emptyContainer}>
-          <View style={styles.emptyIconCircle}>
-            <Info size={20} color="#8b5cf6" />
+          <View style={[styles.emptyIconCircle, { backgroundColor: colors.primaryBg }]}>
+            <Info size={20} color={colors.primaryLight || colors.primary} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.emptyTitle}>Savings Rate</Text>
-            <Text style={styles.emptySubtitle}>
+            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>Savings Rate</Text>
+            <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
               Log income transactions for this period to see how much of your earnings you retained.
             </Text>
           </View>
@@ -59,11 +61,11 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
   const targetMarkerX = size / 2 + radius * Math.cos(targetRad);
   const targetMarkerY = size / 2 + radius * Math.sin(targetRad);
 
-  let ringStrokeColor = '#8b5cf6';
+  let ringStrokeColor = colors.primary;
   if (isNetNegative) {
-    ringStrokeColor = '#f59e0b';
+    ringStrokeColor = colors.expense;
   } else if (savingsRate >= targetPct) {
-    ringStrokeColor = '#10b981';
+    ringStrokeColor = colors.income;
   }
 
   const hasTrend = previousPeriodRate !== null && previousPeriodRate !== undefined;
@@ -75,16 +77,18 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
     : formatAdaptiveCardCurrency(Math.abs(netSaved), true, undefined, true);
 
   return (
-    <View style={styles.cardContainer}>
+    <View style={[styles.cardContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
       {/* Header */}
       <View style={styles.cardHeader}>
         <View style={styles.headerTitleRow}>
-          <View style={styles.headerIconWrapper}>
-            <TrendingUp size={16} color="#34d399" />
+          <View style={[styles.headerIconWrapper, { backgroundColor: colors.incomeBg }]}>
+            <TrendingUp size={16} color={colors.income} />
           </View>
-          <Text style={styles.cardTitle}>Savings Rate</Text>
+          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Savings Rate</Text>
         </View>
-        <Text style={styles.targetBadge}>Target: {targetPct}%</Text>
+        <Text style={[styles.targetBadge, { backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textSecondary }]}>
+          Target: {targetPct}%
+        </Text>
       </View>
 
       <View style={styles.bodyRow}>
@@ -97,7 +101,7 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
                 cx={size / 2}
                 cy={size / 2}
                 r={radius}
-                stroke="#1e293b"
+                stroke={colors.border}
                 strokeWidth={strokeWidth}
                 fill="none"
               />
@@ -120,7 +124,7 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
               cy={targetMarkerY}
               r={3.5}
               fill="#ffffff"
-              stroke="#020617"
+              stroke={colors.bgCard}
               strokeWidth={1.5}
             />
           </Svg>
@@ -130,15 +134,15 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
             <Text style={[styles.ringPercentText, { color: ringStrokeColor }]}>
               {savingsRate}%
             </Text>
-            <Text style={styles.ringSubText}>RETAINED</Text>
+            <Text style={[styles.ringSubText, { color: colors.textSecondary }]}>RETAINED</Text>
           </View>
         </View>
 
         {/* Right Details Block */}
         <View style={styles.detailsBlock}>
-          <View style={styles.detailCard}>
-            <Text style={styles.detailLabel}>RETAINED SURPLUS</Text>
-            <Text style={[styles.detailValue, { color: isNetNegative ? '#fb7185' : '#34d399' }]}>
+          <View style={[styles.detailCard, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
+            <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>RETAINED SURPLUS</Text>
+            <Text style={[styles.detailValue, { color: isNetNegative ? colors.expense : colors.income }]}>
               {isNetNegative ? '-' : '+'}{formattedSaved}
             </Text>
           </View>
@@ -146,14 +150,14 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
           {hasTrend && (
             <View style={styles.trendRow}>
               {isImproving ? (
-                <TrendingUp size={13} color="#34d399" />
+                <TrendingUp size={13} color={colors.income} />
               ) : (
-                <TrendingDown size={13} color="#fb7185" />
+                <TrendingDown size={13} color={colors.expense} />
               )}
               <Text
                 style={[
                   styles.trendText,
-                  { color: isImproving ? '#34d399' : '#fb7185' },
+                  { color: isImproving ? colors.income : colors.expense },
                 ]}
               >
                 {trendDiff > 0 ? `+${trendDiff}%` : `${trendDiff}%`} vs previous
@@ -161,7 +165,7 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
             </View>
           )}
 
-          <Text style={styles.guidanceText}>
+          <Text style={[styles.guidanceText, { color: colors.textSecondary }]}>
             {savingsRate >= targetPct
               ? 'Exceeding target rate! High savings discipline.'
               : `Aim for ${targetPct}% retention of monthly earnings.`}

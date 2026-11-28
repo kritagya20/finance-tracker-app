@@ -17,6 +17,7 @@ import {
   X,
   CheckCircle2,
 } from '../icons';
+import { useTheme } from '../../context/ThemeContext';
 
 interface AboutModalProps {
   visible: boolean;
@@ -24,6 +25,8 @@ interface AboutModalProps {
 }
 
 export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
+  const { colors } = useTheme();
+
   return (
     <Modal
       visible={visible}
@@ -39,30 +42,24 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
           accessibilityLabel="Dismiss About Modal"
         />
 
-        <View style={styles.sheetContainer}>
+        <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {/* Pull Handle */}
           <View style={styles.handleContainer}>
-            <View style={styles.handle} />
+            <View style={[styles.handle, { backgroundColor: colors.borderSubtle }]} />
           </View>
 
           {/* Header Bar */}
-          <View className="flex-row items-center px-5 pb-3 border-b border-slate-800/80">
+          <View style={{ borderBottomColor: colors.borderDivider }} className="flex-row items-center px-5 pb-3 border-b">
             <View className="flex-row items-center gap-x-3">
               <View className="size-9 rounded-xl bg-violet-500/15 border border-violet-500/30 items-center justify-center">
                 <ShieldCheck size={19} color="#a78bfa" />
               </View>
               <View>
                 <Text
-                  style={{ fontFamily: 'Inter-Bold' }}
-                  className="text-white text-base font-bold"
+                  style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
+                  className="text-base font-bold"
                 >
                   About Application
-                </Text>
-                <Text
-                  style={{ fontFamily: 'Inter-Medium' }}
-                  className="text-violet-400 text-[11px]"
-                >
-                  Zero-Knowledge Financial Enclave
                 </Text>
               </View>
             </View>
@@ -81,8 +78,8 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
               </View>
 
               <Text
-                style={{ fontFamily: 'Inter-Bold' }}
-                className="text-white text-lg font-bold"
+                style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
+                className="text-lg font-bold"
               >
                 Finance Tracker Mobile
               </Text>
@@ -91,7 +88,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                 <View className="px-2.5 py-0.5 rounded-full bg-violet-500/15 border border-violet-500/30">
                   <Text
                     style={{ fontFamily: 'JetBrainsMono-Medium' }}
-                    className="text-violet-300 text-[11px]"
+                    className="text-violet-400 text-[11px]"
                   >
                     v1.0.0 (Release 52)
                   </Text>
@@ -100,7 +97,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                   <View className="size-1.5 rounded-full bg-emerald-400" />
                   <Text
                     style={{ fontFamily: 'Inter-Medium' }}
-                    className="text-emerald-300 text-[11px]"
+                    className="text-emerald-400 text-[11px]"
                   >
                     Zero-Knowledge
                   </Text>
@@ -108,8 +105,8 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
               </View>
 
               <Text
-                style={{ fontFamily: 'Inter-Regular' }}
-                className="text-slate-400 text-xs text-center mt-3 leading-relaxed max-w-[320px]"
+                style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
+                className="text-xs text-center mt-3 leading-relaxed max-w-[320px]"
               >
                 Engineered for strict financial sovereignty. All ledger data, banking SMS parses, and analytics remain strictly encrypted on your physical device.
               </Text>
@@ -118,67 +115,70 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
             {/* Core Architectural Pillars */}
             <View className="gap-y-2">
               <Text
-                style={{ fontFamily: 'Inter-Bold' }}
-                className="text-slate-400 text-[10px] uppercase tracking-wider px-1"
+                style={{ fontFamily: 'Inter-Bold', color: colors.textSecondary }}
+                className="text-[10px] uppercase tracking-wider px-1"
               >
                 Cryptographic & Core Foundations
               </Text>
 
-              <View className="rounded-2xl bg-slate-900 border border-slate-800 divide-y divide-slate-800/80 overflow-hidden">
-                <View className="flex-row items-start gap-x-3 p-3.5">
+              <View
+                style={{ backgroundColor: colors.bgApp, borderColor: colors.border }}
+                className="rounded-2xl border divide-y overflow-hidden"
+              >
+                <View style={{ borderBottomColor: colors.borderDivider }} className="flex-row items-start gap-x-3 p-3.5 border-b">
                   <View className="size-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 items-center justify-center mt-0.5">
                     <Lock size={15} color="#34d399" />
                   </View>
                   <View className="flex-1">
                     <Text
-                      style={{ fontFamily: 'Inter-SemiBold' }}
-                      className="text-white text-xs font-semibold"
+                      style={{ fontFamily: 'Inter-SemiBold', color: colors.textPrimary }}
+                      className="text-xs font-semibold"
                     >
                       On-Device Hardware Enclave
                     </Text>
                     <Text
-                      style={{ fontFamily: 'Inter-Regular' }}
-                      className="text-slate-400 text-[11px] mt-0.5 leading-relaxed"
+                      style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
+                      className="text-[11px] mt-0.5 leading-relaxed"
                     >
                       Master keys derived via Argon2id. SQLite database protected with AES-256-GCM authenticated cipher. Zero server telemetry.
                     </Text>
                   </View>
                 </View>
 
-                <View className="flex-row items-start gap-x-3 p-3.5">
+                <View style={{ borderBottomColor: colors.borderDivider }} className="flex-row items-start gap-x-3 p-3.5 border-b">
                   <View className="size-8 rounded-xl bg-violet-500/15 border border-violet-500/30 items-center justify-center mt-0.5">
                     <Cpu size={15} color="#a78bfa" />
                   </View>
                   <View className="flex-1">
                     <Text
-                      style={{ fontFamily: 'Inter-SemiBold' }}
-                      className="text-white text-xs font-semibold"
+                      style={{ fontFamily: 'Inter-SemiBold', color: colors.textPrimary }}
+                      className="text-xs font-semibold"
                     >
                       Paise-Precision Integer Engine
                     </Text>
                     <Text
-                      style={{ fontFamily: 'Inter-Regular' }}
-                      className="text-slate-400 text-[11px] mt-0.5 leading-relaxed"
+                      style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
+                      className="text-[11px] mt-0.5 leading-relaxed"
                     >
                       Every balance, split, and velocity metric uses 64-bit integer minor currency units, completely eliminating IEEE-754 float drift.
                     </Text>
                   </View>
                 </View>
 
-                <View className="flex-row items-start gap-x-3 p-3.5">
+                <View style={{ borderBottomColor: colors.borderDivider }} className="flex-row items-start gap-x-3 p-3.5 border-b">
                   <View className="size-8 rounded-xl bg-sky-500/15 border border-sky-500/30 items-center justify-center mt-0.5">
                     <Sparkles size={15} color="#38bdf8" />
                   </View>
                   <View className="flex-1">
                     <Text
-                      style={{ fontFamily: 'Inter-SemiBold' }}
-                      className="text-white text-xs font-semibold"
+                      style={{ fontFamily: 'Inter-SemiBold', color: colors.textPrimary }}
+                      className="text-xs font-semibold"
                     >
                       Local-First Banking SMS Parser
                     </Text>
                     <Text
-                      style={{ fontFamily: 'Inter-Regular' }}
-                      className="text-slate-400 text-[11px] mt-0.5 leading-relaxed"
+                      style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
+                      className="text-[11px] mt-0.5 leading-relaxed"
                     >
                       Instant regex classification for HDFC, SBI, ICICI, Axis & UPI transactions without transmitting raw messages outside your phone.
                     </Text>
@@ -191,76 +191,16 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                   </View>
                   <View className="flex-1">
                     <Text
-                      style={{ fontFamily: 'Inter-SemiBold' }}
-                      className="text-white text-xs font-semibold"
+                      style={{ fontFamily: 'Inter-SemiBold', color: colors.textPrimary }}
+                      className="text-xs font-semibold"
                     >
                       React Native 0.76 & Expo SDK 52
                     </Text>
                     <Text
-                      style={{ fontFamily: 'Inter-Regular' }}
-                      className="text-slate-400 text-[11px] mt-0.5 leading-relaxed"
+                      style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
+                      className="text-[11px] mt-0.5 leading-relaxed"
                     >
                       New Architecture Fabric renderer, TurboModules, and Hermes bytecode compilation for smooth 60/120 FPS performance.
-                    </Text>
-                  </View>
-                </View>
-              </View>
-            </View>
-
-            {/* Platform Specifications */}
-            <View className="gap-y-2">
-              <Text
-                style={{ fontFamily: 'Inter-Bold' }}
-                className="text-slate-400 text-[10px] uppercase tracking-wider px-1"
-              >
-                Runtime & Environment
-              </Text>
-
-              <View className="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 gap-y-2">
-                <View className="flex-row justify-between items-center py-0.5">
-                  <Text
-                    style={{ fontFamily: 'Inter-Regular' }}
-                    className="text-slate-400 text-xs"
-                  >
-                    Platform Runtime
-                  </Text>
-                  <Text
-                    style={{ fontFamily: 'JetBrainsMono-Medium' }}
-                    className="text-slate-200 text-xs"
-                  >
-                    {Platform.OS.toUpperCase()} ({Platform.select({ ios: 'Hermes Engine', android: 'Hermes / Fabric', default: 'Web React' })})
-                  </Text>
-                </View>
-
-                <View className="flex-row justify-between items-center py-0.5 border-t border-slate-800/80 pt-2">
-                  <Text
-                    style={{ fontFamily: 'Inter-Regular' }}
-                    className="text-slate-400 text-xs"
-                  >
-                    Ledger Storage
-                  </Text>
-                  <Text
-                    style={{ fontFamily: 'Inter-Medium' }}
-                    className="text-slate-200 text-xs"
-                  >
-                    expo-sqlite (Local WAL)
-                  </Text>
-                </View>
-
-                <View className="flex-row justify-between items-center py-0.5 border-t border-slate-800/80 pt-2">
-                  <Text
-                    style={{ fontFamily: 'Inter-Regular' }}
-                    className="text-slate-400 text-xs"
-                  >
-                    Security Model
-                  </Text>
-                  <View className="flex-row items-center gap-x-1.5">
-                    <CheckCircle2 size={13} color="#34d399" />
-                    <Text
-                      style={{ fontFamily: 'Inter-Medium' }}
-                      className="text-emerald-400 text-xs"
-                    >
-                      Zero-Knowledge Enclave
                     </Text>
                   </View>
                 </View>
@@ -272,11 +212,12 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel="Dismiss About Modal"
-              className="h-12 rounded-2xl bg-slate-800 border border-slate-700 items-center justify-center active:scale-[0.98]"
+              style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.borderSubtle }}
+              className="h-12 rounded-2xl border items-center justify-center active:scale-[0.98]"
             >
               <Text
-                style={{ fontFamily: 'Inter-Bold' }}
-                className="text-slate-200 text-sm font-bold"
+                style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
+                className="text-sm font-bold"
               >
                 Close
               </Text>

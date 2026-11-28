@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TextInput, Pressable } from 'react-native';
+import { View, Text, TextInput, Pressable, Platform } from 'react-native';
 import { Tag, CreditCard, Calendar, FileText, Pencil } from '../icons';
 
 interface TransactionFormFieldsProps {
@@ -68,7 +68,8 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
             onBlur={() => onBlurField?.('merchantName')}
             placeholder="e.g. Supermarket, Coffee Shop"
             placeholderTextColor="#64748b"
-            className="flex-1 text-white text-sm font-sans font-medium"
+            style={Platform.select({ web: { outlineStyle: 'none' } as any })}
+            className="flex-1 text-white text-sm font-sans font-medium outline-none"
           />
         </View>
         {errors.merchantName ? (
@@ -147,7 +148,8 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
             onChangeText={onNotesChange}
             placeholder="Add notes or tags"
             placeholderTextColor="#64748b"
-            className="flex-1 text-white text-sm font-sans font-medium"
+            style={Platform.select({ web: { outlineStyle: 'none' } as any })}
+            className="flex-1 text-white text-sm font-sans font-medium outline-none"
           />
         </View>
       </View>
