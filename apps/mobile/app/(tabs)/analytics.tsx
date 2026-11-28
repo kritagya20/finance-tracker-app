@@ -34,6 +34,7 @@ import { TransactionDetailDrawer } from '../../components/activity/TransactionDe
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
 import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository';
 import { Category, Budget, Transaction, IntegerMoney } from '@/domain/models/types';
+import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { formatDateDDMMYYYY, formatDateRangeDDMMYYYY } from '@/domain/engine/dateUtils';
 import { router } from 'expo-router';
 
@@ -142,10 +143,10 @@ export default function AnalyticsScreen() {
     loadData();
   }, [loadData]);
 
-  // Period details
+  // Period details (Habits domain displays current year spending month-wise)
   const period = useMemo(
-    () => getPeriodDetails(timeframe, referenceDate),
-    [timeframe, referenceDate]
+    () => getPeriodDetails(activeTab === 'habits' ? 'MONTH' : timeframe, referenceDate),
+    [timeframe, referenceDate, activeTab]
   );
 
   // Period transactions
@@ -490,6 +491,55 @@ export default function AnalyticsScreen() {
     return map;
   }, [periodTransactions]);
 
+  // Habits Metrics: Daily Avg, Weekday Avg, Weekend Avg for selected calendar month
+  const habitsMetrics = useMemo(() => {
+    const start = new Date(period.start);
+    const year = start.getFullYear();
+    const month = start.getMonth();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+    const today = new Date();
+    const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
+    const isPastMonth = today > new Date(year, month + 1, 0);
+    const elapsedDays = isPastMonth ? daysInMonth : isCurrentMonth ? Math.min(daysInMonth, today.getDate()) : 1;
+
+    let weekdayTotal = 0;
+    let weekdayCount = 0;
+    let weekendTotal = 0;
+    let weekendCount = 0;
+    let totalMonthExpense = 0;
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const isFuture = isCurrentMonth && d > today.getDate();
+      if (isFuture) continue;
+
+      const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const amount = dailySpendingMap.get(dateKey) || 0;
+      totalMonthExpense += amount;
+
+      const dayOfWeek = (new Date(year, month, d).getDay() + 6) % 7; // 0 = Mon, 5 = Sat, 6 = Sun
+      const isWeekend = dayOfWeek >= 5;
+
+      if (isWeekend) {
+        weekendTotal += amount;
+        weekendCount++;
+      } else {
+        weekdayTotal += amount;
+        weekdayCount++;
+      }
+    }
+
+    const dailyAvg = elapsedDays > 0 ? Math.round(totalMonthExpense / elapsedDays) : 0;
+    const weekdayAvg = weekdayCount > 0 ? Math.round(weekdayTotal / weekdayCount) : 0;
+    const weekendAvg = weekendCount > 0 ? Math.round(weekendTotal / weekendCount) : 0;
+
+    return {
+      dailyAvg,
+      weekdayAvg,
+      weekendAvg,
+    };
+  }, [period.start, dailySpendingMap]);
+
   const domainTabs: Array<{ id: DomainTab; label: string; icon: any }> = [
     { id: 'spending', label: 'Spending', icon: PieChart },
     { id: 'income', label: 'Income', icon: TrendingUp },
@@ -509,15 +559,17 @@ export default function AnalyticsScreen() {
             </Text>
           </View>
 
-          <Pressable
-            onPress={() => setIsTimeframeModalOpen(true)}
-            style={styles.timeframeButton}
-            accessibilityRole="button"
-            accessibilityLabel={`Select timeframe: currently ${period.label}`}
-          >
-            <Text style={styles.timeframeButtonText}>{period.label}</Text>
-            <ChevronDown size={14} color="#94a3b8" />
-          </Pressable>
+          {activeTab !== 'habits' && (
+            <Pressable
+              onPress={() => setIsTimeframeModalOpen(true)}
+              style={styles.timeframeButton}
+              accessibilityRole="button"
+              accessibilityLabel={`Select timeframe: currently ${period.label}`}
+            >
+              <Text style={styles.timeframeButtonText}>{period.label}</Text>
+              <ChevronDown size={14} color="#94a3b8" />
+            </Pressable>
+          )}
         </View>
 
         {/* 4 In-Page Domain Segmented Tabs (Spending | Income | Trends | Habits) */}
@@ -669,34 +721,39 @@ export default function AnalyticsScreen() {
           {/* TAB 4: HABITS DOMAIN */}
           {activeTab === 'habits' && (
             <>
-              {/* Spending Streaks & Consistency Header Card */}
+              {/* Spending Velocity Dashboard (Daily Avg | Weekday Avg | Weekend Avg) */}
               <View style={styles.streaksCard}>
-                <Text style={styles.streaksTitle}>SPENDING STREAKS & CONSISTENCY</Text>
+                <Text style={styles.streaksTitle}>SPENDING VELOCITY DASHBOARD</Text>
                 <View style={styles.streaksRow}>
+                  {/* Metric 1: Daily Avg */}
                   <View style={styles.streakCol}>
-                    <Text style={[styles.streakVal, { color: '#a78bfa' }]}>
-                      {totalDaysInPeriod - dailySpendingMap.size}
-                    </Text>
-                    <Text style={styles.streakLabel}>No-Spend Days</Text>
-                  </View>
-                  <View style={styles.streakDivider} />
-                  <View style={styles.streakCol}>
-                    <Text style={[styles.streakVal, { color: '#34d399' }]}>
-                      ₹{Math.ceil(totalExpense / 100 / Math.max(1, totalDaysInPeriod)).toLocaleString('en-IN')}
+                    <Text style={[styles.streakVal, { color: '#38bdf8' }]}>
+                      {formatCurrency(habitsMetrics.dailyAvg, undefined, false)}
                     </Text>
                     <Text style={styles.streakLabel}>Daily Avg</Text>
                   </View>
                   <View style={styles.streakDivider} />
+
+                  {/* Metric 2: Weekday Avg */}
+                  <View style={styles.streakCol}>
+                    <Text style={[styles.streakVal, { color: '#a78bfa' }]}>
+                      {formatCurrency(habitsMetrics.weekdayAvg, undefined, false)}
+                    </Text>
+                    <Text style={styles.streakLabel}>Weekday Avg</Text>
+                  </View>
+                  <View style={styles.streakDivider} />
+
+                  {/* Metric 3: Weekend Avg */}
                   <View style={styles.streakCol}>
                     <Text style={[styles.streakVal, { color: '#fbbf24' }]}>
-                      ₹{Math.ceil((totalExpense * 1.4) / 100 / Math.max(1, totalDaysInPeriod)).toLocaleString('en-IN')}
+                      {formatCurrency(habitsMetrics.weekendAvg, undefined, false)}
                     </Text>
                     <Text style={styles.streakLabel}>Weekend Avg</Text>
                   </View>
                 </View>
               </View>
 
-              {/* Monthly Spending Heatmap Calendar */}
+              {/* Monthly Spending Heatmap Calendar with Swipe Gestures & Highlights */}
               <SpendingCalendar
                 year={period.start.getFullYear()}
                 month={period.start.getMonth()}
@@ -706,25 +763,22 @@ export default function AnalyticsScreen() {
                   setIsDateDrawerOpen(true);
                 }}
                 onPrevMonth={() => {
-                  setReferenceDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
+                  setReferenceDate((prev) => {
+                    const curYear = new Date().getFullYear();
+                    const prevMonth = prev.getMonth() - 1;
+                    if (prevMonth < 0) return prev;
+                    return new Date(curYear, prevMonth, 1);
+                  });
                 }}
                 onNextMonth={() => {
-                  setReferenceDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
+                  setReferenceDate((prev) => {
+                    const curYear = new Date().getFullYear();
+                    const nextMonth = prev.getMonth() + 1;
+                    if (nextMonth > 11) return prev;
+                    return new Date(curYear, nextMonth, 1);
+                  });
                 }}
               />
-
-              {/* Behavioral Insights Banner */}
-              <View style={styles.habitBanner}>
-                <View style={styles.habitIconCircle}>
-                  <TrendingUp size={16} color="#34d399" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.habitBannerTitle}>Financial Habit Rhythm</Text>
-                  <Text style={styles.habitBannerDesc}>
-                    Maintaining zero-spend days allows your daily spending pace to adjust higher on weekends.
-                  </Text>
-                </View>
-              </View>
             </>
           )}
         </ScrollView>
@@ -991,36 +1045,6 @@ const styles = StyleSheet.create({
     width: 1,
     height: 32,
     backgroundColor: '#1e293b',
-  },
-  habitBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: '#0f172a',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#1e293b',
-    padding: 16,
-    marginVertical: 8,
-  },
-  habitIconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  habitBannerTitle: {
-    color: '#f8fafc',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  habitBannerDesc: {
-    color: '#94a3b8',
-    fontSize: 11,
-    marginTop: 2,
-    lineHeight: 15,
   },
   modalBackdrop: {
     flex: 1,

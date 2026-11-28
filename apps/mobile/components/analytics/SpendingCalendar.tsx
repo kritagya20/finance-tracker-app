@@ -1,9 +1,14 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from '../icons';
+import React, { useState, useRef, useMemo } from 'react';
+import { View, Text, Pressable, StyleSheet, PanResponder } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import {
+  Calendar as CalendarIcon,
+  ArrowUpRight,
+  Sparkles,
+  TrendingUp,
+} from '../icons';
 import { IntegerMoney } from '@/domain/models/types';
 import { formatCurrency, formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
-import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { DateSpendDrawer } from './DateSpendDrawer';
 
 interface SpendingCalendarProps {
@@ -26,63 +31,83 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
   onNextMonth,
 }) => {
   const [selectedDateStr, setSelectedDateStr] = useState<string | null>(null);
-  const [carouselIndex, setCarouselIndex] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
 
-  // Calendar Geometry
+  // Month Geometry
   const firstDayOfMonth = new Date(year, month, 1);
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const startDayOfWeek = (firstDayOfMonth.getDay() + 6) % 7; // Monday = 0, Sunday = 6
 
   const today = new Date();
   const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
+  const isPastMonth = today > new Date(year, month + 1, 0);
   const currentDay = today.getDate();
+  const elapsedDays = isPastMonth ? daysInMonth : isCurrentMonth ? Math.min(daysInMonth, currentDay) : 1;
 
-  // Compute stats and quartiles for past days
-  const pastDaySpends: number[] = [];
-  let zeroSpendCount = 0;
-  let weekdayTotal = 0;
-  let weekdayCount = 0;
-  let weekendTotal = 0;
-  let weekendCount = 0;
+  // Compute stats and quartiles for elapsed days in the month
+  const {
+    pastDaySpends,
+    q1,
+    q2,
+    maxSpendAmount,
+    maxSpendDay,
+    zeroSpendCount,
+    activeSpendCount,
+    totalMonthExpense,
+    longestZeroStreak,
+    avgOnActiveDays,
+  } = useMemo(() => {
+    const spends: number[] = [];
+    let zeroCount = 0;
+    let activeCount = 0;
+    let maxAmt = 0;
+    let maxDay: number | null = null;
+    let totalExpense = 0;
+    let currentStreak = 0;
+    let longestStreak = 0;
 
-  for (let d = 1; d <= daysInMonth; d++) {
-    const isFuture = isCurrentMonth && d > currentDay;
-    if (isFuture) continue;
+    for (let d = 1; d <= daysInMonth; d++) {
+      const isFuture = isCurrentMonth && d > currentDay;
+      if (isFuture) continue;
 
-    const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-    const amount = dailySpending.get(dateKey) || 0;
+      const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const amount = dailySpending.get(dateKey) || 0;
+      totalExpense += amount;
 
-    const dayOfWeek = (startDayOfWeek + d - 1) % 7;
-    const isWeekend = dayOfWeek === 5 || dayOfWeek === 6;
-
-    if (amount === 0) {
-      zeroSpendCount++;
-    } else {
-      pastDaySpends.push(amount);
+      if (amount === 0) {
+        zeroCount++;
+        currentStreak++;
+        if (currentStreak > longestStreak) {
+          longestStreak = currentStreak;
+        }
+      } else {
+        activeCount++;
+        currentStreak = 0;
+        spends.push(amount);
+        if (amount > maxAmt) {
+          maxAmt = amount;
+          maxDay = d;
+        }
+      }
     }
 
-    if (isWeekend) {
-      weekendTotal += amount;
-      weekendCount++;
-    } else {
-      weekdayTotal += amount;
-      weekdayCount++;
-    }
-  }
+    spends.sort((a, b) => a - b);
+    const firstQuartile = spends.length > 0 ? spends[Math.floor(spends.length * 0.25)] : 0;
+    const secondQuartile = spends.length > 0 ? spends[Math.floor(spends.length * 0.6)] : 0;
+    const avgActive = activeCount > 0 ? Math.round(totalExpense / activeCount) : 0;
 
-  pastDaySpends.sort((a, b) => a - b);
-  const q1 = pastDaySpends.length > 0 ? pastDaySpends[Math.floor(pastDaySpends.length * 0.25)] : 0;
-  const q2 = pastDaySpends.length > 0 ? pastDaySpends[Math.floor(pastDaySpends.length * 0.6)] : 0;
-
-  const weekdayRupees = weekdayCount > 0 ? Math.ceil(weekdayTotal / 100 / weekdayCount) : 0;
-  const weekendRupees = weekendCount > 0 ? Math.ceil(weekendTotal / 100 / weekendCount) : 0;
-  const totalPastDays = weekdayCount + weekendCount;
-  const dailyRupees = totalPastDays > 0 ? Math.ceil((weekdayTotal + weekendTotal) / 100 / totalPastDays) : 0;
-
-  const weekdayAvg = weekdayRupees * 100;
-  const weekendAvg = weekendRupees * 100;
-  const dailyAvg = dailyRupees * 100;
+    return {
+      pastDaySpends: spends,
+      q1: firstQuartile,
+      q2: secondQuartile,
+      maxSpendAmount: maxAmt,
+      maxSpendDay: maxDay,
+      zeroSpendCount: zeroCount,
+      activeSpendCount: activeCount,
+      totalMonthExpense: totalExpense,
+      longestZeroStreak: longestStreak,
+      avgOnActiveDays: avgActive,
+    };
+  }, [year, month, daysInMonth, isCurrentMonth, currentDay, dailySpending]);
 
   const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
@@ -90,38 +115,30 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
     'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
   ];
-  const monthLabel = `${monthNames[month]} ${year}`;
+  const shortYear = String(year).slice(-2);
+  const shortDateLabel = `${monthNames[month]}-${shortYear}`;
 
-  const baseSlides = [
-    {
-      id: 'daily',
-      label: 'Daily Avg',
-      color: '#c4b5fd',
-      value: hideBalances ? '••••' : formatCurrency(dailyAvg, undefined, false),
-    },
-    {
-      id: 'weekday',
-      label: 'Weekday Avg',
-      color: '#8b5cf6',
-      value: hideBalances ? '••••' : formatCurrency(weekdayAvg, undefined, false),
-    },
-    {
-      id: 'weekend',
-      label: 'Weekend Avg',
-      color: '#f59e0b',
-      value: hideBalances ? '••••' : formatCurrency(weekendAvg, undefined, false),
-    },
-  ];
-
-  useEffect(() => {
-    if (isPaused) return;
-    const interval = setInterval(() => {
-      setCarouselIndex((prev) => (prev + 1) % baseSlides.length);
-    }, 4000);
-    return () => clearInterval(interval);
-  }, [isPaused, baseSlides.length]);
-
-  const activeSlide = baseSlides[carouselIndex];
+  // Horizontal Swipe Gesture Detection for Month Switching
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, gestureState) => {
+        // Only capture distinct horizontal drags, allowing vertical screen scroll
+        return Math.abs(gestureState.dx) > 22 && Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.5;
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        if (gestureState.dx < -40) {
+          // Swiped left -> Next Month
+          Haptics.selectionAsync().catch(() => {});
+          onNextMonth?.();
+        } else if (gestureState.dx > 40) {
+          // Swiped right -> Previous Month
+          Haptics.selectionAsync().catch(() => {});
+          onPrevMonth?.();
+        }
+      },
+    })
+  ).current;
 
   // Calendar Days Matrix
   const calendarCells: Array<{ day: number | null; dateKey: string | null; amount: number; isFuture: boolean }> = [];
@@ -152,12 +169,8 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
   };
 
   return (
-    <View
-      style={styles.cardContainer}
-      onTouchStart={() => setIsPaused(true)}
-      onTouchEnd={() => setIsPaused(false)}
-    >
-      {/* Header with Month Navigation */}
+    <View style={styles.cardContainer} {...panResponder.panHandlers}>
+      {/* Header with Title and Short Month Tag (eg: Nov-26) */}
       <View style={styles.cardHeader}>
         <View style={styles.headerTitleRow}>
           <View style={styles.headerIconWrapper}>
@@ -166,14 +179,9 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
           <Text style={styles.cardTitle}>Spending Calendar</Text>
         </View>
 
-        <View style={styles.monthSwitcher}>
-          <Pressable onPress={onPrevMonth} style={styles.navArrow} hitSlop={8}>
-            <ChevronLeft size={16} color="#94a3b8" />
-          </Pressable>
-          <Text style={styles.monthLabelText}>{monthLabel}</Text>
-          <Pressable onPress={onNextMonth} style={styles.navArrow} hitSlop={8}>
-            <ChevronRight size={16} color="#94a3b8" />
-          </Pressable>
+        {/* Short format date tag without < and > buttons */}
+        <View style={styles.monthTag}>
+          <Text style={styles.monthTagText}>{shortDateLabel}</Text>
         </View>
       </View>
 
@@ -231,30 +239,89 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
         })}
       </View>
 
-      {/* 3-Slide Cycling Averages Carousel Footer */}
-      <Pressable
-        onPress={() => setCarouselIndex((prev) => (prev + 1) % baseSlides.length)}
-        style={styles.carouselFooter}
-      >
-        <View style={styles.carouselInfoLeft}>
-          <View style={styles.carouselIndicators}>
-            {baseSlides.map((_, idx) => (
-              <View
-                key={`ind-${idx}`}
-                style={[
-                  styles.dotIndicator,
-                  carouselIndex === idx ? styles.dotIndicatorActive : undefined,
-                ]}
-              />
-            ))}
+      {/* Monthly Data Insights Section (Replaces the bottom carousel) */}
+      <View style={styles.insightsContainer}>
+        {/* Row 1: Peak Expense & Zero-Spend Days */}
+        <View style={styles.insightsRow}>
+          {/* Card 1: Peak Expense with date */}
+          <View style={styles.insightCard}>
+            <View style={styles.insightHeaderRow}>
+              <View style={[styles.insightIconDot, { backgroundColor: 'rgba(251, 113, 133, 0.15)' }]}>
+                <ArrowUpRight size={12} color="#fb7185" />
+              </View>
+              <Text style={styles.insightCardLabel}>PEAK EXPENSE</Text>
+            </View>
+            <Text style={styles.insightCardValue}>
+              {maxSpendAmount > 0
+                ? formatCurrency(maxSpendAmount, undefined, false)
+                : '₹0'}
+            </Text>
+            <Text style={styles.insightCardSubtext} numberOfLines={1}>
+              {maxSpendDay ? `on ${maxSpendDay} ${monthNames[month]}` : 'No expenses logged'}
+            </Text>
           </View>
-          <Text style={styles.carouselLabel}>{activeSlide.label}</Text>
+
+          {/* Card 2: Zero-Spend Days Count */}
+          <View style={styles.insightCard}>
+            <View style={styles.insightHeaderRow}>
+              <View style={[styles.insightIconDot, { backgroundColor: 'rgba(52, 211, 153, 0.15)' }]}>
+                <Sparkles size={12} color="#34d399" />
+              </View>
+              <Text style={styles.insightCardLabel}>NO-SPEND DAYS</Text>
+            </View>
+            <Text style={[styles.insightCardValue, { color: '#34d399' }]}>
+              {zeroSpendCount}
+              <Text style={styles.insightValueSub}> / {elapsedDays}d</Text>
+            </Text>
+            <Text style={styles.insightCardSubtext} numberOfLines={1}>
+              {elapsedDays > 0 ? `${Math.round((zeroSpendCount / elapsedDays) * 100)}% of month disciplined` : '0%'}
+            </Text>
+          </View>
         </View>
 
-        <Text style={[styles.carouselValue, { color: activeSlide.color }]}>
-          {activeSlide.value}
-        </Text>
-      </Pressable>
+        {/* Row 2: Active Spend Days & Avg on Spend Days */}
+        <View style={styles.insightsRow}>
+          {/* Card 3: Active Spend Days & Streak */}
+          <View style={styles.insightCard}>
+            <View style={styles.insightHeaderRow}>
+              <View style={[styles.insightIconDot, { backgroundColor: 'rgba(167, 139, 250, 0.15)' }]}>
+                <CalendarIcon size={12} color="#a78bfa" />
+              </View>
+              <Text style={styles.insightCardLabel}>ACTIVE DAYS</Text>
+            </View>
+            <Text style={styles.insightCardValue}>
+              {activeSpendCount}
+              <Text style={styles.insightValueSub}> days</Text>
+            </Text>
+            <Text style={styles.insightCardSubtext} numberOfLines={1}>
+              {longestZeroStreak > 1 ? `${longestZeroStreak}d max clean streak` : 'Consistent activity'}
+            </Text>
+          </View>
+
+          {/* Card 4: Avg on Active Spend Days */}
+          <View style={styles.insightCard}>
+            <View style={styles.insightHeaderRow}>
+              <View style={[styles.insightIconDot, { backgroundColor: 'rgba(56, 189, 248, 0.15)' }]}>
+                <TrendingUp size={12} color="#38bdf8" />
+              </View>
+              <Text style={styles.insightCardLabel}>AVG ON SPEND DAYS</Text>
+            </View>
+            <Text style={[styles.insightCardValue, { color: '#38bdf8' }]}>
+              {formatCurrency(avgOnActiveDays, undefined, false)}
+            </Text>
+            <Text style={styles.insightCardSubtext} numberOfLines={1}>
+              per active spending day
+            </Text>
+          </View>
+        </View>
+
+        {/* Swipe Hint Footer */}
+        <View style={styles.swipeHintRow}>
+          <Text style={styles.swipeHintText}>
+            ← Swipe left or right to change month →
+          </Text>
+        </View>
+      </View>
 
       {/* Date Spend Drawer when date cell clicked */}
       {selectedDateStr && (
@@ -271,11 +338,11 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: 'rgba(15, 23, 42, 0.75)',
+    backgroundColor: '#0f172a',
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: 'rgba(30, 41, 59, 0.7)',
-    padding: 18,
+    borderColor: '#1e293b',
+    padding: 16,
     marginVertical: 8,
   },
   cardHeader: {
@@ -300,27 +367,24 @@ const styles = StyleSheet.create({
   cardTitle: {
     color: '#f8fafc',
     fontSize: 15,
+    fontFamily: 'Inter-Bold',
     fontWeight: '700',
     letterSpacing: -0.3,
   },
-  monthSwitcher: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  monthTag: {
     backgroundColor: '#020617',
     borderRadius: 12,
-    paddingHorizontal: 6,
-    paddingVertical: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderWidth: 1,
     borderColor: '#1e293b',
-    gap: 6,
   },
-  navArrow: {
-    padding: 2,
-  },
-  monthLabelText: {
+  monthTagText: {
     color: '#cbd5e1',
-    fontSize: 11,
+    fontSize: 12,
     fontFamily: 'JetBrainsMono-Bold',
+    fontWeight: '700',
+    letterSpacing: 0.2,
   },
   weekdayRow: {
     flexDirection: 'row',
@@ -376,45 +440,75 @@ const styles = StyleSheet.create({
     fontFamily: 'JetBrainsMono-Bold',
     marginTop: 1,
   },
-  carouselFooter: {
+  insightsContainer: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#1e293b',
+    gap: 8,
+  },
+  insightsRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 8,
+  },
+  insightCard: {
+    flex: 1,
     backgroundColor: '#020617',
     borderRadius: 14,
     borderWidth: 1,
     borderColor: '#1e293b',
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 10,
-    marginTop: 10,
+    justifyContent: 'space-between',
   },
-  carouselInfoLeft: {
+  insightHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
+    marginBottom: 4,
   },
-  carouselIndicators: {
-    flexDirection: 'row',
-    gap: 4,
+  insightIconDot: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  dotIndicator: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
-    backgroundColor: '#334155',
-  },
-  dotIndicatorActive: {
-    backgroundColor: '#8b5cf6',
-    width: 12,
-  },
-  carouselLabel: {
-    color: '#94a3b8',
-    fontSize: 11,
+  insightCardLabel: {
+    color: '#64748b',
+    fontSize: 9,
+    fontFamily: 'Inter-SemiBold',
     fontWeight: '600',
+    letterSpacing: 0.5,
   },
-  carouselValue: {
-    fontSize: 13,
-    fontWeight: '700',
+  insightCardValue: {
+    color: '#f8fafc',
+    fontSize: 14,
     fontFamily: 'JetBrainsMono-Bold',
+    fontWeight: '700',
+    letterSpacing: -0.2,
+  },
+  insightValueSub: {
+    fontSize: 10,
+    fontFamily: 'JetBrainsMono-Regular',
+    color: '#64748b',
+    fontWeight: '400',
+  },
+  insightCardSubtext: {
+    color: '#94a3b8',
+    fontSize: 10,
+    fontFamily: 'Inter-Regular',
+    marginTop: 2,
+  },
+  swipeHintRow: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 4,
+  },
+  swipeHintText: {
+    color: '#475569',
+    fontSize: 10,
+    fontFamily: 'Inter-Medium',
+    letterSpacing: 0.2,
   },
 });
