@@ -7,7 +7,7 @@ import {
   Sparkles,
   TrendingUp,
 } from '../icons';
-import { IntegerMoney } from '@/domain/models/types';
+import { IntegerMoney, Transaction } from '@/domain/models/types';
 import { formatCurrency, formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
 import { DateSpendDrawer } from './DateSpendDrawer';
 
@@ -16,6 +16,8 @@ interface SpendingCalendarProps {
   month: number; // 0-indexed (0 = Jan, 11 = Dec)
   dailySpending: Map<string, IntegerMoney>;
   hideBalances?: boolean;
+  transactions?: Transaction[];
+  onSelectTransaction?: (tx: Transaction) => void;
   onLongPressDate?: (dateStr: string) => void;
   onPrevMonth?: () => void;
   onNextMonth?: () => void;
@@ -26,6 +28,8 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
   month,
   dailySpending,
   hideBalances = false,
+  transactions = [],
+  onSelectTransaction,
   onLongPressDate,
   onPrevMonth,
   onNextMonth,
@@ -329,7 +333,8 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
           visible={!!selectedDateStr}
           onClose={() => setSelectedDateStr(null)}
           dateStr={selectedDateStr}
-          transactions={[]}
+          transactions={transactions}
+          onSelectTransaction={onSelectTransaction}
         />
       )}
     </View>

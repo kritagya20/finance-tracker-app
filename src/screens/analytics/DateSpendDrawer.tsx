@@ -103,36 +103,38 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
       }
     >
       <div className="space-y-4">
-        {/* Date Hero Summary Card */}
-        <div className="rounded-2xl border border-theme-border/60 bg-theme-card p-4 sm:p-5 shadow-sm relative overflow-hidden select-none">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <div className="text-[10px] font-medium text-theme-muted uppercase tracking-wider">
-                Total Outflow
-              </div>
-              <div className="text-2xl sm:text-3xl font-bold font-mono text-theme-primary tracking-tight mt-1">
-                {hideBalances
-                  ? '••••••'
-                  : formatAdaptiveCardCurrency(totalExpense, true, undefined, true)}
-              </div>
-              {totalIncome > 0 && (
-                <div className="text-xs font-mono font-medium text-emerald-500 dark:text-emerald-400 mt-1">
-                  + {hideBalances ? '••••••' : formatAdaptiveCardCurrency(totalIncome, true, undefined, true)} Inflow
+        {/* Date Hero Summary Card (Hidden when no transactions logged) */}
+        {dayTransactions.length > 0 && (
+          <div className="rounded-2xl border border-theme-border/60 bg-theme-card p-4 sm:p-5 shadow-sm relative overflow-hidden select-none">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[10px] font-medium text-theme-muted uppercase tracking-wider">
+                  Total Outflow
                 </div>
-              )}
-            </div>
-
-            {/* Total Transaction Count Badge */}
-            <div className="flex flex-col items-end px-3 py-2 rounded-xl border border-theme-border/60 bg-theme-card-subtle/80 text-right shrink-0">
-              <div className="text-xs font-mono font-bold text-theme-primary">
-                {dayTransactions.length} {dayTransactions.length === 1 ? 'tx' : 'txs'}
+                <div className="text-2xl sm:text-3xl font-bold font-mono text-theme-primary tracking-tight mt-1">
+                  {hideBalances
+                    ? '••••••'
+                    : formatAdaptiveCardCurrency(totalExpense, true, undefined, true)}
+                </div>
+                {totalIncome > 0 && (
+                  <div className="text-xs font-mono font-medium text-emerald-500 dark:text-emerald-400 mt-1">
+                    + {hideBalances ? '••••••' : formatAdaptiveCardCurrency(totalIncome, true, undefined, true)} Inflow
+                  </div>
+                )}
               </div>
-              <div className="text-[10px] font-mono text-theme-muted mt-0.5">
-                {formattedDate}
+
+              {/* Total Transaction Count Badge */}
+              <div className="flex flex-col items-end px-3 py-2 rounded-xl border border-theme-border/60 bg-theme-card-subtle/80 text-right shrink-0">
+                <div className="text-xs font-mono font-bold text-theme-primary">
+                  {dayTransactions.length} {dayTransactions.length === 1 ? 'tx' : 'txs'}
+                </div>
+                <div className="text-[10px] font-mono text-theme-muted mt-0.5">
+                  {formattedDate}
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        )}
 
         {/* Search & Sort Bar */}
         {dayTransactions.length > 0 && (

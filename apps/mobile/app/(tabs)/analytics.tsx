@@ -758,6 +758,8 @@ export default function AnalyticsScreen() {
                 year={period.start.getFullYear()}
                 month={period.start.getMonth()}
                 dailySpending={dailySpendingMap}
+                transactions={transactions}
+                onSelectTransaction={(tx) => setInspectingTx(tx)}
                 onLongPressDate={(dateStr) => {
                   setSelectedCalendarDate(dateStr);
                   setIsDateDrawerOpen(true);
