@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Platform } from 'react-native';
 import { ArrowDownLeft, ArrowUpRight } from '../icons';
 import { FinanceSummary } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
@@ -111,11 +111,20 @@ const styles = StyleSheet.create({
     padding: 1.5,
     borderRadius: 32,
     backgroundColor: 'rgba(139, 92, 246, 0.45)',
-    shadowColor: '#4c1d95',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.25,
-    shadowRadius: 16,
-    elevation: 8,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#4c1d95',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.25,
+        shadowRadius: 16,
+      },
+      android: {
+        elevation: 8,
+      },
+      web: {
+        boxShadow: '0 8px 16px rgba(76, 29, 149, 0.25)',
+      },
+    }),
   },
   cardInner: {
     borderRadius: 30.5,

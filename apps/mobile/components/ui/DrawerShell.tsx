@@ -78,10 +78,19 @@ const styles = StyleSheet.create({
     maxHeight: '90%',
     overflow: 'hidden',
     zIndex: 50,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -10 },
-    shadowOpacity: 0.5,
-    shadowRadius: 20,
-    elevation: 24,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: -10 },
+        shadowOpacity: 0.5,
+        shadowRadius: 20,
+      },
+      android: {
+        elevation: 24,
+      },
+      web: {
+        boxShadow: '0 -10px 20px rgba(0, 0, 0, 0.5)',
+      },
+    }),
   },
 });

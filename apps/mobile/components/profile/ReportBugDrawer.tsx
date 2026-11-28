@@ -188,7 +188,7 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
             disabled={isSubmitting}
             accessibilityRole="button"
             accessibilityLabel="Submit Diagnostic Report"
-            className="w-full h-12 rounded-xl bg-gradient-to-r from-violet-600 to-violet-500 items-center justify-center active:scale-[0.97] shadow-lg shadow-violet-600/30"
+            className="w-full h-12 rounded-xl bg-violet-600 active:bg-violet-700 items-center justify-center active:scale-[0.97] shadow-lg shadow-violet-600/30"
           >
             {isSubmitting ? (
               <ActivityIndicator color="#ffffff" size="small" />

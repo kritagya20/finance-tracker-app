@@ -32,7 +32,7 @@ export const SortBar: React.FC<SortBarProps> = ({
   ];
 
   return (
-    <View className="space-y-2 py-2">
+    <View className="gap-y-2 py-2">
       {/* Type Selector Tabs + Sort Direction Toggle */}
       <View className="flex-row items-center justify-between">
         <View className="flex-row p-1 rounded-xl bg-slate-900 border border-slate-800">
@@ -61,7 +61,7 @@ export const SortBar: React.FC<SortBarProps> = ({
         {/* Directional Arrow Invariant: Ascending uses ArrowUp, Descending uses ArrowDown */}
         <Pressable
           onPress={onToggleSort}
-          className="flex-row items-center space-x-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 active:scale-95"
+          className="flex-row items-center gap-x-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 active:scale-95"
         >
           <Text className="text-slate-400 text-xs font-sans font-medium">
             Sort

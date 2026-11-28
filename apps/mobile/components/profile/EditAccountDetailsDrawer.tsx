@@ -8,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { X, User, Mail, Phone, Lock, AlertCircle } from '../icons';
@@ -188,7 +189,7 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
                 <Text className="text-slate-300 text-xs font-semibold font-sans">
                   Registered Mobile
                 </Text>
-                <View className="flex-row items-center space-x-1">
+                <View className="flex-row items-center gap-x-1">
                   <Lock size={11} color="#64748b" />
                   <Text className="text-slate-500 text-[10px] font-sans">
                     Read-only
@@ -208,7 +209,9 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
           <Pressable
             onPress={handleSubmit}
             disabled={isSubmitting}
-            className="h-12 rounded-xl bg-gradient-to-r from-violet-600 to-violet-500 items-center justify-center active:scale-[0.97] mt-2 shadow-lg shadow-violet-600/30"
+            accessibilityRole="button"
+            accessibilityLabel="Save Changes"
+            className="h-12 rounded-xl bg-violet-600 active:bg-violet-700 items-center justify-center active:scale-[0.97] mt-2 shadow-lg shadow-violet-600/30"
           >
             {isSubmitting ? (
               <ActivityIndicator color="#ffffff" size="small" />
@@ -245,10 +248,19 @@ const styles = StyleSheet.create({
     borderColor: '#1e293b', // Slate-800
     padding: 20,
     maxHeight: '90%',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -10 },
-    shadowOpacity: 0.5,
-    shadowRadius: 20,
-    elevation: 24,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: -10 },
+        shadowOpacity: 0.5,
+        shadowRadius: 20,
+      },
+      android: {
+        elevation: 24,
+      },
+      web: {
+        boxShadow: '0 -10px 20px rgba(0, 0, 0, 0.5)',
+      },
+    }),
   },
 });

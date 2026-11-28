@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Modal, View, Text, Pressable, ScrollView, StyleSheet, Platform } from 'react-native';
 import { CreditCard, Check, X } from '../icons';
 import { Account } from '@/domain/models/types';
 
@@ -25,7 +25,7 @@ export const AccountPickerModal: React.FC<AccountPickerModalProps> = ({
 
         <View style={styles.sheetContainer}>
           <View className="flex-row items-center justify-between pb-3 border-b border-slate-800 mb-4">
-            <View className="flex-row items-center space-x-2">
+            <View className="flex-row items-center gap-x-2">
               <CreditCard size={20} color="#38bdf8" />
               <Text className="text-white text-lg font-bold font-sans">
                 Select Payment Account
@@ -52,7 +52,7 @@ export const AccountPickerModal: React.FC<AccountPickerModalProps> = ({
                       : 'bg-slate-950/60 border-slate-800'
                   }`}
                 >
-                  <View className="flex-row items-center space-x-3">
+                  <View className="flex-row items-center gap-x-3">
                     <View className="size-10 rounded-xl bg-slate-800 items-center justify-center border border-slate-700">
                       <CreditCard size={20} color="#38bdf8" />
                     </View>
@@ -98,10 +98,19 @@ const styles = StyleSheet.create({
     borderColor: '#1e293b',
     padding: 20,
     maxHeight: '80%',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -10 },
-    shadowOpacity: 0.5,
-    shadowRadius: 20,
-    elevation: 24,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: -10 },
+        shadowOpacity: 0.5,
+        shadowRadius: 20,
+      },
+      android: {
+        elevation: 24,
+      },
+      web: {
+        boxShadow: '0 -10px 20px rgba(0, 0, 0, 0.5)',
+      },
+    }),
   },
 });

@@ -63,7 +63,7 @@ export const AmountKeypad: React.FC<AmountKeypadProps> = ({
       </View>
 
       {/* Quick Addition Chips */}
-      <View className="flex-row justify-center space-x-2 mb-4">
+      <View className="flex-row justify-center gap-x-2 mb-4">
         {[100, 500, 1000, 2000].map((val) => (
           <Pressable
             key={val}
@@ -108,7 +108,9 @@ export const AmountKeypad: React.FC<AmountKeypadProps> = ({
       {/* Next CTA */}
       <Pressable
         onPress={onNext}
-        className="w-full h-14 rounded-2xl bg-gradient-to-r from-violet-600 to-violet-500 items-center justify-center shadow-lg shadow-violet-600/30 active:scale-97 mt-4"
+        accessibilityRole="button"
+        accessibilityLabel="Continue to Details"
+        className="w-full h-14 rounded-2xl bg-violet-600 active:bg-violet-700 items-center justify-center shadow-lg shadow-violet-600/30 active:scale-97 mt-4"
       >
         <Text className="text-white text-base font-bold font-sans">
           Continue to Details

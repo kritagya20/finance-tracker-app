@@ -1,17 +1,16 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
-  SafeAreaView,
   ScrollView,
   Pressable,
   Dimensions,
-  Switch,
   Alert,
   NativeSyntheticEvent,
   NativeScrollEvent,
   Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import * as SecureStore from 'expo-secure-store';
@@ -41,6 +40,7 @@ import { ReportBugDrawer } from '../../../components/profile/ReportBugDrawer';
 import { AboutModal } from '../../../components/profile/AboutModal';
 import { SupportModal } from '../../../components/profile/SupportModal';
 import { EditAccountDetailsDrawer } from '../../../components/profile/EditAccountDetailsDrawer';
+import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { UserProfile } from '@/domain/models/types';
 
 interface CarouselSlide {
@@ -81,11 +81,12 @@ export default function ProfileMainScreen() {
   const [autoDetectSms, setAutoDetectSms] = useState(true);
   const [isVaultBackedUp, setIsVaultBackedUp] = useState(true);
 
-  // Carousel State & Refs
+  // Carousel State & Continuous Auto-Scroll
   const carouselScrollRef = useRef<ScrollView>(null);
   const [activeSlide, setActiveSlide] = useState(0);
   const [isAutoScrollActive, setIsAutoScrollActive] = useState(true);
-  const userInteractedRef = useRef(false);
+  const isProgrammaticScrollRef = useRef(false);
+  const pauseTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Modal / Drawer States
   const [isEditAccountOpen, setIsEditAccountOpen] = useState(false);
@@ -103,7 +104,7 @@ export default function ProfileMainScreen() {
   };
 
   // Top 3 highest-priority profile management tabs matching below list content
-  const slides: CarouselSlide[] = [
+  const slides: CarouselSlide[] = useMemo(() => [
     {
       id: 'categories',
       icon: (
@@ -144,39 +145,56 @@ export default function ProfileMainScreen() {
       ),
       action: () => router.push('/(tabs)/profile/backup'),
     },
-  ];
+  ], [isVaultBackedUp, router]);
 
-  // Stop auto-scroll permanently when user interacts
-  const stopAutoScroll = useCallback(() => {
-    if (!userInteractedRef.current) {
-      userInteractedRef.current = true;
-      setIsAutoScrollActive(false);
-    }
+  // Pause auto-scroll temporarily on user interaction, then resume after 5 seconds
+  const pauseAutoScrollTemporarily = useCallback(() => {
+    setIsAutoScrollActive(false);
+    if (pauseTimerRef.current) clearTimeout(pauseTimerRef.current);
+    pauseTimerRef.current = setTimeout(() => {
+      setIsAutoScrollActive(true);
+    }, 5000);
   }, []);
 
   const scrollToSlide = useCallback(
     (idx: number) => {
       if (!carouselScrollRef.current) return;
+      isProgrammaticScrollRef.current = true;
       carouselScrollRef.current.scrollTo({
         x: idx * containerWidth,
         animated: true,
       });
       setActiveSlide(idx);
+      setTimeout(() => {
+        isProgrammaticScrollRef.current = false;
+      }, 500);
     },
     [containerWidth]
   );
 
-  // Auto-scroll every 4.5 seconds until user scrolls or touches
+  // Auto-scroll continuously every 4.5 seconds
   useEffect(() => {
     if (!isAutoScrollActive) return;
 
     const timer = setInterval(() => {
-      const nextSlide = (activeSlide + 1) % slides.length;
-      scrollToSlide(nextSlide);
+      setActiveSlide((prev) => {
+        const next = (prev + 1) % slides.length;
+        if (carouselScrollRef.current) {
+          isProgrammaticScrollRef.current = true;
+          carouselScrollRef.current.scrollTo({
+            x: next * containerWidth,
+            animated: true,
+          });
+          setTimeout(() => {
+            isProgrammaticScrollRef.current = false;
+          }, 500);
+        }
+        return next;
+      });
     }, 4500);
 
     return () => clearInterval(timer);
-  }, [isAutoScrollActive, activeSlide, slides.length, scrollToSlide]);
+  }, [isAutoScrollActive, containerWidth, slides.length]);
 
   const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const x = e.nativeEvent.contentOffset.x;
@@ -186,10 +204,13 @@ export default function ProfileMainScreen() {
         setActiveSlide(newIndex);
       }
     }
+    if (!isProgrammaticScrollRef.current) {
+      pauseAutoScrollTemporarily();
+    }
   };
 
   const handleDotClick = (idx: number) => {
-    stopAutoScroll();
+    pauseAutoScrollTemporarily();
     scrollToSlide(idx);
   };
 
@@ -252,11 +273,11 @@ export default function ProfileMainScreen() {
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ padding: 16, paddingBottom: 60 }}
-          className="flex-1 space-y-4"
+          className="flex-1 gap-y-4"
         >
           {/* 1. User Hero Section */}
           <View className="flex-row items-center justify-between p-4 rounded-3xl bg-slate-900 border border-slate-800 shadow-sm mb-2">
-            <View className="flex-row items-center space-x-3.5 flex-1 pr-2">
+            <View className="flex-row items-center gap-x-3.5 flex-1 pr-2">
               {/* Circular Avatar */}
               <View className="size-14 rounded-full bg-violet-600/25 border-2 border-violet-500/40 items-center justify-center shadow-md">
                 <Text className="text-violet-300 font-mono font-bold text-xl">
@@ -289,15 +310,17 @@ export default function ProfileMainScreen() {
             </Pressable>
           </View>
 
-          {/* 2. Highlight Carousel with Auto-Scroll & Swipe Support */}
+          {/* 2. Highlight Carousel with Continuous Auto-Scroll & Swipe Support */}
           <View className="mb-2">
             <ScrollView
               ref={carouselScrollRef}
               horizontal
               pagingEnabled
+              snapToInterval={containerWidth}
+              decelerationRate="fast"
               showsHorizontalScrollIndicator={false}
               onScroll={handleScroll}
-              onScrollBeginDrag={stopAutoScroll}
+              onScrollBeginDrag={pauseAutoScrollTemporarily}
               scrollEventThrottle={16}
               style={{ width: containerWidth }}
             >
@@ -316,7 +339,7 @@ export default function ProfileMainScreen() {
                     accessibilityLabel={`${slide.title}: ${slide.subtitle}`}
                     className="flex-row items-center justify-between p-4 rounded-3xl bg-slate-900/90 border border-slate-800 active:bg-slate-850 shadow-sm"
                   >
-                    <View className="flex-row items-center space-x-3 flex-1 mr-2">
+                    <View className="flex-row items-center gap-x-3 flex-1 mr-2">
                       {slide.icon}
                       <View className="flex-1">
                         <Text className="text-white text-sm font-bold font-sans">
@@ -328,7 +351,7 @@ export default function ProfileMainScreen() {
                       </View>
                     </View>
 
-                    <View className="flex-row items-center space-x-2">
+                    <View className="flex-row items-center gap-x-2">
                       {slide.trailing}
                       <ChevronRight size={16} color="#64748b" />
                     </View>
@@ -338,7 +361,7 @@ export default function ProfileMainScreen() {
             </ScrollView>
 
             {/* Pagination Dots */}
-            <View className="flex-row justify-center items-center space-x-1.5 pt-2.5">
+            <View className="flex-row justify-center items-center gap-x-1.5 pt-2.5">
               {slides.map((slide, idx) => (
                 <Pressable
                   key={slide.id}
@@ -355,7 +378,7 @@ export default function ProfileMainScreen() {
           </View>
 
           {/* 3. Grouped Section: PREFERENCES & MANAGEMENT */}
-          <View className="space-y-1.5 mb-2">
+          <View className="gap-y-1.5 mb-2">
             <Text className="text-slate-400 text-[11px] font-bold font-sans uppercase tracking-wider px-1">
               Preferences & Management
             </Text>
@@ -368,7 +391,7 @@ export default function ProfileMainScreen() {
                 accessibilityLabel="Categories"
                 className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
               >
-                <View className="flex-row items-center space-x-3">
+                <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-orange-500/15 border border-orange-500/30 items-center justify-center">
                     <Tag size={18} color="#f97316" />
                   </View>
@@ -391,7 +414,7 @@ export default function ProfileMainScreen() {
                 accessibilityLabel="Payment Options"
                 className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
               >
-                <View className="flex-row items-center space-x-3">
+                <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-purple-500/15 border border-purple-500/30 items-center justify-center">
                     <CreditCard size={18} color="#a855f7" />
                   </View>
@@ -414,7 +437,7 @@ export default function ProfileMainScreen() {
                 accessibilityLabel="Financial Baseline"
                 className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
               >
-                <View className="flex-row items-center space-x-3">
+                <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-sky-500/15 border border-sky-500/30 items-center justify-center">
                     <SlidersHorizontal size={18} color="#38bdf8" />
                   </View>
@@ -433,7 +456,7 @@ export default function ProfileMainScreen() {
           </View>
 
           {/* 4. Grouped Section: GENERAL SETTINGS */}
-          <View className="space-y-1.5 mb-2">
+          <View className="gap-y-1.5 mb-2">
             <Text className="text-slate-400 text-[11px] font-bold font-sans uppercase tracking-wider px-1">
               General Settings
             </Text>
@@ -441,7 +464,7 @@ export default function ProfileMainScreen() {
             <View className="rounded-3xl bg-slate-900 border border-slate-800 divide-y divide-slate-800/80 overflow-hidden shadow-sm">
               {/* Theme Toggle */}
               <View className="flex-row items-center justify-between p-4">
-                <View className="flex-row items-center space-x-3">
+                <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-violet-500/15 border border-violet-500/30 items-center justify-center">
                     {isDarkMode ? <Moon size={18} color="#a78bfa" /> : <Sun size={18} color="#f59e0b" />}
                   </View>
@@ -450,25 +473,20 @@ export default function ProfileMainScreen() {
                       Theme
                     </Text>
                     <Text className="text-slate-400 text-xs font-sans mt-0.5">
-                      {isDarkMode ? 'Dark Mode Active' : 'Light Mode Active'}
+                      {isDarkMode ? 'Dark Mode' : 'Light Mode'}
                     </Text>
                   </View>
                 </View>
-                <Switch
+                <ToggleSwitch
                   value={isDarkMode}
-                  onValueChange={(val) => {
-                    Haptics.selectionAsync().catch(() => {});
-                    setIsDarkMode(val);
-                    showToast(val ? 'Dark mode active' : 'Light mode active');
-                  }}
-                  trackColor={{ false: '#334155', true: '#7c3aed' }}
-                  thumbColor="#ffffff"
+                  onValueChange={(val) => setIsDarkMode(val)}
+                  accessibilityLabel="Toggle Dark Mode"
                 />
               </View>
 
               {/* Privacy Mode */}
               <View className="flex-row items-center justify-between p-4">
-                <View className="flex-row items-center space-x-3">
+                <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-indigo-500/15 border border-indigo-500/30 items-center justify-center">
                     {hideBalances ? <EyeOff size={18} color="#818cf8" /> : <Eye size={18} color="#818cf8" />}
                   </View>
@@ -481,21 +499,16 @@ export default function ProfileMainScreen() {
                     </Text>
                   </View>
                 </View>
-                <Switch
+                <ToggleSwitch
                   value={hideBalances}
-                  onValueChange={(val) => {
-                    Haptics.selectionAsync().catch(() => {});
-                    setHideBalances(val);
-                    showToast(val ? 'Privacy mode enabled' : 'Privacy mode disabled');
-                  }}
-                  trackColor={{ false: '#334155', true: '#7c3aed' }}
-                  thumbColor="#ffffff"
+                  onValueChange={(val) => setHideBalances(val)}
+                  accessibilityLabel="Toggle Privacy Mode"
                 />
               </View>
 
               {/* SMS & Bank Detection */}
               <View className="flex-row items-center justify-between p-4">
-                <View className="flex-row items-center space-x-3">
+                <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-teal-500/15 border border-teal-500/30 items-center justify-center">
                     <BellRing size={18} color="#2dd4bf" />
                   </View>
@@ -508,15 +521,10 @@ export default function ProfileMainScreen() {
                     </Text>
                   </View>
                 </View>
-                <Switch
+                <ToggleSwitch
                   value={autoDetectSms}
-                  onValueChange={(val) => {
-                    Haptics.selectionAsync().catch(() => {});
-                    setAutoDetectSms(val);
-                    showToast(val ? 'SMS detection active' : 'SMS detection paused');
-                  }}
-                  trackColor={{ false: '#334155', true: '#7c3aed' }}
-                  thumbColor="#ffffff"
+                  onValueChange={(val) => setAutoDetectSms(val)}
+                  accessibilityLabel="Toggle SMS and Bank Detection"
                 />
               </View>
 
@@ -527,7 +535,7 @@ export default function ProfileMainScreen() {
                 accessibilityLabel="Currency & Numbering"
                 className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
               >
-                <View className="flex-row items-center space-x-3">
+                <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-amber-500/15 border border-amber-500/30 items-center justify-center">
                     <Globe size={18} color="#fbbf24" />
                   </View>
@@ -546,7 +554,7 @@ export default function ProfileMainScreen() {
           </View>
 
           {/* 5. Grouped Section: SECURITY & PRIVACY */}
-          <View className="space-y-1.5 mb-2">
+          <View className="gap-y-1.5 mb-2">
             <Text className="text-slate-400 text-[11px] font-bold font-sans uppercase tracking-wider px-1">
               Security & Privacy
             </Text>
@@ -554,12 +562,12 @@ export default function ProfileMainScreen() {
             <View className="rounded-3xl bg-slate-900 border border-slate-800 divide-y divide-slate-800/80 overflow-hidden shadow-sm">
               {/* Security & Data Storage */}
               <Pressable
-                onPress={() => setIsSupportOpen(true)}
+                onPress={() => router.push('/(tabs)/profile/security')}
                 accessibilityRole="button"
                 accessibilityLabel="Security & Data Storage"
                 className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
               >
-                <View className="flex-row items-center space-x-3">
+                <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 items-center justify-center">
                     <ShieldCheck size={18} color="#34d399" />
                   </View>
@@ -572,7 +580,7 @@ export default function ProfileMainScreen() {
                     </Text>
                   </View>
                 </View>
-                <View className="flex-row items-center space-x-2">
+                <View className="flex-row items-center gap-x-2">
                   <View className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5">
                     <Text className="text-emerald-400 font-mono text-[10px] font-semibold">
                       Active
@@ -589,7 +597,7 @@ export default function ProfileMainScreen() {
                 accessibilityLabel="Change Security MPIN"
                 className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
               >
-                <View className="flex-row items-center space-x-3">
+                <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-violet-500/15 border border-violet-500/30 items-center justify-center">
                     <KeyRound size={18} color="#a78bfa" />
                   </View>
@@ -612,7 +620,7 @@ export default function ProfileMainScreen() {
                 accessibilityLabel="Backup Data"
                 className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
               >
-                <View className="flex-row items-center space-x-3">
+                <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-indigo-500/15 border border-indigo-500/30 items-center justify-center">
                     <Cloud size={18} color="#6366f1" />
                   </View>
@@ -625,7 +633,7 @@ export default function ProfileMainScreen() {
                     </Text>
                   </View>
                 </View>
-                <View className="flex-row items-center space-x-2">
+                <View className="flex-row items-center gap-x-2">
                   <View
                     className={`size-2.5 rounded-full ${
                       isVaultBackedUp ? 'bg-emerald-400' : 'bg-amber-400'
@@ -642,7 +650,7 @@ export default function ProfileMainScreen() {
                 accessibilityLabel="Support & Guidance"
                 className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
               >
-                <View className="flex-row items-center space-x-3">
+                <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-teal-500/15 border border-teal-500/30 items-center justify-center">
                     <LifeBuoy size={18} color="#2dd4bf" />
                   </View>
@@ -665,7 +673,7 @@ export default function ProfileMainScreen() {
                 accessibilityLabel="About Finance Tracker"
                 className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
               >
-                <View className="flex-row items-center space-x-3">
+                <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-violet-500/15 border border-violet-500/30 items-center justify-center">
                     <Info size={18} color="#a78bfa" />
                   </View>
@@ -684,7 +692,7 @@ export default function ProfileMainScreen() {
           </View>
 
           {/* 6. Grouped Section: ACCOUNT */}
-          <View className="space-y-1.5 mb-2">
+          <View className="gap-y-1.5 mb-2">
             <Text className="text-slate-400 text-[11px] font-bold font-sans uppercase tracking-wider px-1">
               Account
             </Text>
@@ -697,7 +705,7 @@ export default function ProfileMainScreen() {
                 accessibilityLabel="Edit Account Details"
                 className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
               >
-                <View className="flex-row items-center space-x-3">
+                <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-violet-500/15 border border-violet-500/30 items-center justify-center">
                     <UserCheck size={18} color="#a78bfa" />
                   </View>
@@ -720,7 +728,7 @@ export default function ProfileMainScreen() {
                 accessibilityLabel="Reset Session Data"
                 className="flex-row items-center justify-between p-4 active:bg-rose-500/10"
               >
-                <View className="flex-row items-center space-x-3">
+                <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-rose-500/15 border border-rose-500/30 items-center justify-center">
                     <RotateCcw size={18} color="#fb7185" />
                   </View>
@@ -743,7 +751,7 @@ export default function ProfileMainScreen() {
                 accessibilityLabel="Sign Out"
                 className="flex-row items-center justify-between p-4 active:bg-slate-800/40"
               >
-                <View className="flex-row items-center space-x-3">
+                <View className="flex-row items-center gap-x-3">
                   <View className="size-9 rounded-xl bg-slate-800 items-center justify-center">
                     <LogOut size={18} color="#94a3b8" />
                   </View>

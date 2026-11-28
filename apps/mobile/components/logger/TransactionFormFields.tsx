@@ -36,7 +36,7 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
   onBlurField,
 }) => {
   return (
-    <View className="space-y-4">
+    <View className="gap-y-4">
       {/* Hero Amount Display Row */}
       <View className="items-center justify-center p-4 rounded-3xl bg-slate-900 border border-slate-800 mb-2">
         <Text className="text-slate-400 text-xs font-sans font-medium uppercase tracking-wider mb-1">
@@ -47,7 +47,7 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
         </Text>
         <Pressable
           onPress={onEditAmountPress}
-          className="flex-row items-center space-x-1.5 px-3 py-1 rounded-full bg-slate-800 border border-slate-700 active:scale-95"
+          className="flex-row items-center gap-x-1.5 px-3 py-1 rounded-full bg-slate-800 border border-slate-700 active:scale-95"
         >
           <Pencil size={12} color="#8b5cf6" />
           <Text className="text-violet-400 text-xs font-medium font-sans">
@@ -87,7 +87,7 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
           onPress={onCategoryPress}
           className="h-12 rounded-xl bg-slate-900 border border-slate-800 px-3.5 flex-row items-center justify-between active:scale-98"
         >
-          <View className="flex-row items-center space-x-2.5">
+          <View className="flex-row items-center gap-x-2.5">
             <Tag size={18} color="#8b5cf6" />
             <Text className="text-white text-sm font-sans font-medium">
               {categoryName || 'Select Category'}
@@ -97,7 +97,7 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
       </View>
 
       {/* Account & Date 2-Column Grid Row */}
-      <View className="flex-row space-x-3">
+      <View className="flex-row gap-x-3">
         {/* Account Selector (Mandatory *) */}
         <View className="flex-1">
           <Text className="text-slate-300 text-xs font-medium font-sans mb-1.5">
@@ -107,7 +107,7 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
             onPress={onAccountPress}
             className="h-12 rounded-xl bg-slate-900 border border-slate-800 px-3 flex-row items-center justify-between active:scale-98"
           >
-            <View className="flex-row items-center space-x-2">
+            <View className="flex-row items-center gap-x-2">
               <CreditCard size={16} color="#38bdf8" />
               <Text className="text-white text-xs font-sans font-medium truncate">
                 {accountName || 'Account'}
@@ -125,7 +125,7 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
             onPress={onDatePress}
             className="h-12 rounded-xl bg-slate-900 border border-slate-800 px-3 flex-row items-center justify-between active:scale-98"
           >
-            <View className="flex-row items-center space-x-2">
+            <View className="flex-row items-center gap-x-2">
               <Calendar size={16} color="#34d399" />
               <Text className="text-white font-mono text-xs font-medium">
                 {dateStr || 'DD-MM-YYYY'}

@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { View, Text, Pressable, StyleSheet, Animated, PanResponder } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Animated, PanResponder, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import {
   Pencil,
@@ -83,6 +83,35 @@ function formatTimestamp(
   return `${datePart} • ${timePart}`;
 }
 
+export function getAvatarColor(name: string): string {
+  const colors = [
+    '#0284c7', // Sky-600
+    '#16a34a', // Emerald-600
+    '#d97706', // Amber-600
+    '#7c3aed', // Violet-600
+    '#e11d48', // Rose-600
+    '#0d9488', // Teal-600
+    '#4f46e5', // Indigo-600
+    '#ea580c', // Orange-600
+  ];
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = (hash << 5) - hash + name.charCodeAt(i);
+    hash |= 0;
+  }
+  return colors[Math.abs(hash) % colors.length];
+}
+
+export function formatGPayDate(dateStr: string): string {
+  const d = new Date(dateStr);
+  const day = d.getDate();
+  const months = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ];
+  return `${day} ${months[d.getMonth()]}`;
+}
+
 export const TransactionItem: React.FC<TransactionItemProps> = ({
   transaction: tx,
   category: propCategory,
@@ -98,6 +127,10 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
   const [isAccordionOpen, setIsAccordionOpen] = useState(false);
   const category = propCategory || getCategoryById(tx.categoryId);
   const isIncome = tx.type === 'INCOME';
+  const isGPay = variant === 'activity';
+  const avatarLetter = (tx.merchantName.trim().charAt(0) || '₹').toUpperCase();
+  const gpayAvatarBg = getAvatarColor(tx.merchantName);
+  const gpayDateStr = formatGPayDate(tx.date);
 
   const IconComp = (category?.iconName && CATEGORY_ICON_MAP[category.iconName]) || CircleDollarSign;
   const colorScheme = (category?.id && CATEGORY_COLOR_MAP[category.id]) || {
@@ -150,7 +183,7 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
   };
 
   return (
-    <View style={styles.cardContainer}>
+    <View style={isGPay ? styles.gpayCardContainer : styles.cardContainer}>
       {/* Swipe Action Backgrounds */}
       {isSwipeEnabled && (
         <View style={StyleSheet.absoluteFill}>
@@ -175,7 +208,7 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
       {/* Foreground Interactive Card */}
       <Animated.View
         style={[
-          styles.animatedCard,
+          isGPay ? styles.gpayAnimatedCard : styles.animatedCard,
           { transform: [{ translateX }] },
         ]}
         {...(isSwipeEnabled ? panResponder.panHandlers : {})}
@@ -184,92 +217,132 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
           onPress={handlePress}
           accessibilityRole="button"
           accessibilityLabel={`Transaction ${tx.merchantName}`}
-          style={styles.cardInner}
-          className="active:bg-slate-800/60"
+          style={isGPay ? styles.gpayCardInner : styles.cardInner}
+          className="active:bg-slate-800/40"
         >
-          {/* Primary Row */}
-          <View style={styles.primaryRow}>
-            {/* Category Icon Container */}
-            <View
-              style={[
-                styles.iconBox,
-                { backgroundColor: colorScheme.bg, borderColor: colorScheme.border },
-              ]}
-            >
-              <IconComp size={18} color={colorScheme.text} />
-            </View>
+          {isGPay ? (
+            /* GPay Modern Item Row */
+            <View style={styles.primaryRow}>
+              {/* Vibrant Circular Avatar with Initial Letter */}
+              <View style={[styles.gpayAvatar, { backgroundColor: gpayAvatarBg }]}>
+                <Text style={styles.gpayAvatarLetter}>{avatarLetter}</Text>
+              </View>
 
-            {/* Title & Metadata */}
-            <View style={styles.metaContainer}>
-              <Text style={styles.merchantName} numberOfLines={1}>
-                {tx.merchantName}
-              </Text>
-              <View style={styles.metaSubRow}>
-                {showCategory && (
-                  <Text style={styles.categoryName} numberOfLines={1}>
-                    {category?.name || 'General'}
-                  </Text>
-                )}
+              {/* Merchant Title & Clean Date Subtitle */}
+              <View style={styles.metaContainer}>
+                <Text style={styles.gpayMerchantName} numberOfLines={1}>
+                  {tx.merchantName}
+                </Text>
+                <Text style={styles.gpayDateSubtitle}>{gpayDateStr}</Text>
+              </View>
 
-                {showCategory && showSourceBadge && (
-                  <View style={styles.dotSeparator} />
-                )}
-
-                {showSourceBadge && (
-                  <View
-                    style={[
-                      styles.sourceBadge,
-                      tx.source === 'AUTO_SMS' ? styles.smsBadge : styles.manualBadge,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.sourceBadgeText,
-                        tx.source === 'AUTO_SMS' ? styles.smsText : styles.manualText,
-                      ]}
-                    >
-                      {tx.source === 'AUTO_SMS' ? 'SMS' : 'MANUAL'}
-                    </Text>
-                  </View>
-                )}
-
-                {/* Split Accordion Toggle Pill */}
-                {tx.isSplit && tx.splits && tx.splits.length > 0 && (
-                  <Pressable
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                      setIsAccordionOpen((prev) => !prev);
-                    }}
-                    style={styles.splitPill}
-                  >
-                    <Split size={10} color="#c084fc" />
-                    <Text style={styles.splitPillText}>Split ({tx.splits.length})</Text>
-                    <ChevronDown
-                      size={10}
-                      color="#c084fc"
-                      style={{ transform: [{ rotate: isAccordionOpen ? '180deg' : '0deg' }] }}
-                    />
-                  </Pressable>
-                )}
+              {/* Amount Display: Green +₹ for Income/Surplus, Clean White for Deducted (No Minus) */}
+              <View style={styles.amountContainer}>
+                <Text
+                  style={[
+                    styles.gpayAmountText,
+                    isIncome ? styles.gpayIncomeText : styles.gpayExpenseText,
+                  ]}
+                >
+                  {hideBalances
+                    ? '••••••'
+                    : isIncome
+                    ? `+ ₹${(tx.amount / 100).toLocaleString('en-IN', {
+                        minimumFractionDigits: tx.amount % 100 !== 0 ? 2 : 0,
+                        maximumFractionDigits: 2,
+                      })}`
+                    : `₹${(tx.amount / 100).toLocaleString('en-IN', {
+                        minimumFractionDigits: tx.amount % 100 !== 0 ? 2 : 0,
+                        maximumFractionDigits: 2,
+                      })}`}
+                </Text>
               </View>
             </View>
-
-            {/* Amount Display */}
-            <View style={styles.amountContainer}>
-              <Text
+          ) : (
+            /* Standard Non-Activity Variant */
+            <View style={styles.primaryRow}>
+              {/* Category Icon Container */}
+              <View
                 style={[
-                  styles.amountText,
-                  isIncome ? styles.incomeText : styles.expenseText,
+                  styles.iconBox,
+                  { backgroundColor: colorScheme.bg, borderColor: colorScheme.border },
                 ]}
               >
-                {hideBalances
-                  ? '••••••'
-                  : `${isIncome ? '+' : '-'}${formatCurrency(tx.amount)}`}
-              </Text>
-              <Text style={styles.timestampText}>{timestampStr}</Text>
+                <IconComp size={18} color={colorScheme.text} />
+              </View>
+
+              {/* Title & Metadata */}
+              <View style={styles.metaContainer}>
+                <Text style={styles.merchantName} numberOfLines={1}>
+                  {tx.merchantName}
+                </Text>
+                <View style={styles.metaSubRow}>
+                  {showCategory && (
+                    <Text style={styles.categoryName} numberOfLines={1}>
+                      {category?.name || 'General'}
+                    </Text>
+                  )}
+
+                  {showCategory && showSourceBadge && (
+                    <View style={styles.dotSeparator} />
+                  )}
+
+                  {showSourceBadge && (
+                    <View
+                      style={[
+                        styles.sourceBadge,
+                        tx.source === 'AUTO_SMS' ? styles.smsBadge : styles.manualBadge,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.sourceBadgeText,
+                          tx.source === 'AUTO_SMS' ? styles.smsText : styles.manualText,
+                        ]}
+                      >
+                        {tx.source === 'AUTO_SMS' ? 'SMS' : 'MANUAL'}
+                      </Text>
+                    </View>
+                  )}
+
+                  {/* Split Accordion Toggle Pill */}
+                  {tx.isSplit && tx.splits && tx.splits.length > 0 && (
+                    <Pressable
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                        setIsAccordionOpen((prev) => !prev);
+                      }}
+                      style={styles.splitPill}
+                    >
+                      <Split size={10} color="#c084fc" />
+                      <Text style={styles.splitPillText}>Split ({tx.splits.length})</Text>
+                      <ChevronDown
+                        size={10}
+                        color="#c084fc"
+                        style={{ transform: [{ rotate: isAccordionOpen ? '180deg' : '0deg' }] }}
+                      />
+                    </Pressable>
+                  )}
+                </View>
+              </View>
+
+              {/* Amount Display */}
+              <View style={styles.amountContainer}>
+                <Text
+                  style={[
+                    styles.amountText,
+                    isIncome ? styles.incomeText : styles.expenseText,
+                  ]}
+                >
+                  {hideBalances
+                    ? '••••••'
+                    : `${isIncome ? '+' : '-'}${formatCurrency(tx.amount)}`}
+                </Text>
+                <Text style={styles.timestampText}>{timestampStr}</Text>
+              </View>
             </View>
-          </View>
+          )}
 
           {/* Accordion Content for Split Categories */}
           {isAccordionOpen && tx.isSplit && tx.splits && tx.splits.length > 0 && (
@@ -312,6 +385,64 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
 };
 
 const styles = StyleSheet.create({
+  gpayCardContainer: {
+    width: '100%',
+    marginBottom: 0,
+    overflow: 'hidden',
+    position: 'relative',
+    backgroundColor: '#020617',
+  },
+  gpayAnimatedCard: {
+    width: '100%',
+    backgroundColor: '#020617',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(51, 65, 85, 0.4)',
+  },
+  gpayCardInner: {
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+  },
+  gpayAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
+    flexShrink: 0,
+  },
+  gpayAvatarLetter: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
+  },
+  gpayMerchantName: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#ffffff',
+    letterSpacing: -0.2,
+    fontFamily: 'Inter-SemiBold',
+  },
+  gpayDateSubtitle: {
+    fontSize: 12,
+    fontWeight: '400',
+    color: '#94a3b8',
+    marginTop: 2.5,
+    fontFamily: 'Inter',
+  },
+  gpayAmountText: {
+    fontSize: 16,
+    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
+    letterSpacing: -0.3,
+  },
+  gpayIncomeText: {
+    color: '#4ade80', // Emerald-400 (GPay vibrant surplus green)
+  },
+  gpayExpenseText: {
+    color: '#ffffff', // Crisp white (GPay deducted)
+  },
   cardContainer: {
     width: '100%',
     marginBottom: 8,
@@ -326,11 +457,20 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1,
     borderColor: 'rgba(30, 41, 59, 0.8)',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 2,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.25,
+        shadowRadius: 4,
+      },
+      android: {
+        elevation: 2,
+      },
+      web: {
+        boxShadow: '0 2px 4px rgba(0, 0, 0, 0.25)',
+      },
+    }),
   },
   cardInner: {
     padding: 14,

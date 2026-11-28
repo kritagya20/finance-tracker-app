@@ -48,18 +48,13 @@ export default function CurrencyScreen() {
   const handleSelectNumbering = (sys: NumberingSystem) => {
     Haptics.selectionAsync().catch(() => {});
     setNumberingSystem(sys);
-    showToast(
-      sys === 'indian'
-        ? 'Numbering set to Indian System (Lakhs & Crores)'
-        : 'Numbering set to International System (Millions & Billions)'
-    );
   };
 
   return (
     <SafeAreaView className="flex-1 bg-slate-950">
       <View style={{ flex: 1, width: '100%', maxWidth: 500, alignSelf: 'center' }}>
         {/* Header Bar */}
-        <View className="flex-row items-center space-x-3 px-4 py-3 border-b border-slate-800">
+        <View className="flex-row items-center gap-x-3 px-4 py-3 border-b border-slate-800">
           <Pressable
             onPress={() => router.back()}
             accessibilityRole="button"
@@ -82,10 +77,10 @@ export default function CurrencyScreen() {
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
-          className="flex-1 space-y-5"
+          className="flex-1 gap-y-5"
         >
           {/* Section 1: Numbering & Grouping Format */}
-          <View className="space-y-2">
+          <View className="gap-y-2">
             <Text className="text-slate-400 text-[11px] font-bold font-sans uppercase tracking-wider px-1">
               Numbering & Grouping Format
             </Text>
@@ -138,13 +133,13 @@ export default function CurrencyScreen() {
           </View>
 
           {/* Section 2: Display Currency */}
-          <View className="space-y-2.5">
+          <View className="gap-y-2.5">
             <Text className="text-slate-400 text-[11px] font-bold font-sans uppercase tracking-wider px-1">
               Display Currency
             </Text>
 
             {/* Search Box */}
-            <View className="flex-row items-center px-3.5 py-2.5 rounded-2xl bg-slate-900 border border-slate-800">
+            <View className="flex-row items-center px-4 py-2.5 rounded-full bg-slate-900/90 border border-slate-800/80">
               <Search size={16} color="#64748b" className="mr-2.5" />
               <TextInput
                 value={searchQuery}
@@ -155,8 +150,8 @@ export default function CurrencyScreen() {
               />
             </View>
 
-            {/* Currencies List */}
-            <View className="space-y-2">
+            {/* Currencies Grouped Card List */}
+            <View className="rounded-3xl bg-slate-900/85 border border-slate-800/80 divide-y divide-slate-800/60 overflow-hidden shadow-sm">
               {filteredCurrencies.map((c) => {
                 const isSelected = selectedCurrency === c.code;
                 return (
@@ -165,14 +160,12 @@ export default function CurrencyScreen() {
                     onPress={() => handleSelectCurrency(c.code)}
                     accessibilityRole="button"
                     accessibilityLabel={`${c.name} (${c.code})`}
-                    className={`p-3.5 rounded-2xl border flex-row items-center justify-between active:scale-[0.98] shadow-sm ${
-                      isSelected
-                        ? 'bg-violet-600/15 border-violet-500/50'
-                        : 'bg-slate-900 border-slate-800'
+                    className={`p-3.5 flex-row items-center justify-between active:bg-slate-800/40 ${
+                      isSelected ? 'bg-violet-600/10' : ''
                     }`}
                   >
-                    <View className="flex-row items-center space-x-3 flex-1 mr-2">
-                      <View className="size-10 rounded-xl bg-slate-800/90 items-center justify-center border border-slate-700">
+                    <View className="flex-row items-center gap-x-3 flex-1 mr-2">
+                      <View className="size-10 rounded-xl bg-slate-800/90 items-center justify-center border border-slate-700/60">
                         <Text className="text-white font-mono font-bold text-sm">
                           {c.symbol}
                         </Text>

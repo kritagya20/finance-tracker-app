@@ -297,14 +297,19 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
 
       {/* Category List Rows with Percentage Pills & MoM Deltas */}
       <View style={styles.categoryRowsContainer}>
-        {arcs.map((arc) => {
+        {arcs.map((arc, idx) => {
           const isSelected = selectedId === arc.id;
           const delta = categoryDeltas?.get(arc.id);
+          const isLast = idx === arcs.length - 1;
 
           return (
             <Pressable
               key={arc.id}
-              style={[styles.categoryRow, isSelected && styles.categoryRowSelected]}
+              style={[
+                styles.categoryRow,
+                isLast && { borderBottomWidth: 0 },
+                isSelected && styles.categoryRowSelected,
+              ]}
               onPress={() => {
                 setSelectedId(arc.id);
                 setDrawerCategory(arc);
@@ -366,10 +371,10 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: '#0f172a',
+    backgroundColor: 'rgba(15, 23, 42, 0.75)',
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: 'rgba(30, 41, 59, 0.7)',
     padding: 18,
     marginVertical: 8,
   },
@@ -478,23 +483,24 @@ const styles = StyleSheet.create({
     fontFamily: 'JetBrainsMono-Bold',
   },
   categoryRowsContainer: {
-    gap: 8,
-    marginTop: 6,
+    backgroundColor: 'rgba(2, 6, 23, 0.45)',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(30, 41, 59, 0.6)',
+    overflow: 'hidden',
+    marginTop: 10,
   },
   categoryRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(2, 6, 23, 0.6)',
-    borderWidth: 1,
-    borderColor: 'rgba(30, 41, 59, 0.8)',
-    borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(30, 41, 59, 0.45)',
   },
   categoryRowSelected: {
-    borderColor: '#8b5cf6',
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+    backgroundColor: 'rgba(139, 92, 246, 0.15)',
   },
   categoryLeft: {
     flexDirection: 'row',

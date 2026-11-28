@@ -17,15 +17,31 @@ import * as Sharing from 'expo-sharing';
 import {
   Search,
   Download,
+  X,
+  ChevronDown,
+  Receipt,
+  RotateCcw,
   ArrowRight,
   ArrowLeft,
-  Receipt,
+  ShieldCheck,
+  Info,
 } from '../../components/icons';
-import { Transaction, Category, Account, DatePreset } from '@/domain/models/types';
+import { Transaction, Category, Account } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { TransactionItem } from '../../components/common/TransactionItem';
-import { Dropdown } from '../../components/ui/Dropdown';
+import {
+  GPayDateFilterSheet,
+  GPayAmountFilterSheet,
+  GPayPaymentTypeFilterSheet,
+  GPayAccountFilterSheet,
+  GPayCategoryFilterSheet,
+  GPaySourceFilterSheet,
+  DateFilterOption,
+  AmountBucket,
+  PaymentTypeOption,
+  SourceFilterOption,
+} from '../../components/activity/GPayFilterSheets';
 import { TransactionDetailDrawer } from '../../components/activity/TransactionDetailDrawer';
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
 import { AddTransactionDrawer } from '../../components/activity/AddTransactionDrawer';
@@ -33,9 +49,21 @@ import { ConfirmDeleteModal } from '../../components/common/ConfirmDeleteModal';
 import { EmptyState } from '../../components/common/EmptyState';
 import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository';
 
-type TypeFilter = 'ALL' | 'EXPENSE' | 'INCOME' | 'TRANSFER';
-type DateFilter = DatePreset;
-type SourceFilter = 'ALL' | 'AUTO_SMS' | 'MANUAL';
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+interface MonthSection {
+  year: number;
+  monthName: string;
+  key: string;
+  data: Transaction[];
+  totalExpense: number;
+  totalIncome: number;
+  isSurplus: boolean;
+  displayAmount: number;
+}
 
 export default function ActivityScreen() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -49,15 +77,22 @@ export default function ActivityScreen() {
   const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
 
-  // Filters
+  // GPay Filters State aligned with finance ledger dataset
   const [searchQuery, setSearchQuery] = useState('');
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
-  const [dateFilter, setDateFilter] = useState<DateFilter>('LAST_7_DAYS');
-  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('ALL');
-  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
+  const [accountFilter, setAccountFilter] = useState<string>('ALL'); // 'ALL' or accountId
+  const [categoryFilter, setCategoryFilter] = useState<string>('ALL'); // 'ALL' or categoryId
+  const [dateFilter, setDateFilter] = useState<DateFilterOption>('ALL');
+  const [amountBuckets, setAmountBuckets] = useState<AmountBucket[]>([]); // Multi-select
+  const [paymentTypeFilter, setPaymentTypeFilter] = useState<PaymentTypeOption>('ALL');
+  const [sourceFilter, setSourceFilter] = useState<SourceFilterOption>('ALL');
 
-  // Active Dropdown state
-  const [activeDropdown, setActiveDropdown] = useState<'type' | 'date' | 'source' | 'category' | null>(null);
+  // Filter Sheet Visibility States
+  const [isAccountSheetOpen, setIsAccountSheetOpen] = useState(false);
+  const [isCategorySheetOpen, setIsCategorySheetOpen] = useState(false);
+  const [isDateSheetOpen, setIsDateSheetOpen] = useState(false);
+  const [isAmountSheetOpen, setIsAmountSheetOpen] = useState(false);
+  const [isPaymentTypeSheetOpen, setIsPaymentTypeSheetOpen] = useState(false);
+  const [isSourceSheetOpen, setIsSourceSheetOpen] = useState(false);
 
   const repo = useMemo(() => new SqliteFinanceRepository(), []);
 
@@ -80,67 +115,74 @@ export default function ActivityScreen() {
     loadData();
   }, [loadData]);
 
+  // Check if any filter is active
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
-    typeFilter !== 'ALL' ||
-    dateFilter !== 'LAST_7_DAYS' ||
-    sourceFilter !== 'ALL' ||
-    categoryFilter !== 'ALL';
+    accountFilter !== 'ALL' ||
+    categoryFilter !== 'ALL' ||
+    dateFilter !== 'ALL' ||
+    amountBuckets.length > 0 ||
+    paymentTypeFilter !== 'ALL' ||
+    sourceFilter !== 'ALL';
 
   const handleResetFilters = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setSearchQuery('');
-    setTypeFilter('ALL');
-    setDateFilter('LAST_7_DAYS');
-    setSourceFilter('ALL');
+    setAccountFilter('ALL');
     setCategoryFilter('ALL');
+    setDateFilter('ALL');
+    setAmountBuckets([]);
+    setPaymentTypeFilter('ALL');
+    setSourceFilter('ALL');
   };
 
-  // Filtered transactions
+  // Filtered transactions matching all active GPay filters
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const now = new Date();
 
     return transactions.filter((tx) => {
-      // Search
+      // 1. Search Query
       if (q) {
         const matchMerchant = tx.merchantName.toLowerCase().includes(q);
         const matchNotes = tx.notes ? tx.notes.toLowerCase().includes(q) : false;
-        if (!matchMerchant && !matchNotes) return false;
+        const cat = categories.find((c) => c.id === tx.categoryId);
+        const matchCategory = cat ? cat.name.toLowerCase().includes(q) : false;
+        if (!matchMerchant && !matchNotes && !matchCategory) return false;
       }
 
-      // Type
-      if (typeFilter !== 'ALL' && tx.type !== typeFilter) return false;
+      // 2. Bank Account Filter
+      if (accountFilter !== 'ALL' && tx.accountId !== accountFilter) {
+        return false;
+      }
 
-      // Source
-      if (sourceFilter !== 'ALL' && tx.source !== sourceFilter) return false;
+      // 3. Category Filter
+      if (categoryFilter !== 'ALL' && tx.categoryId !== categoryFilter) {
+        return false;
+      }
 
-      // Category
-      if (categoryFilter !== 'ALL' && tx.categoryId !== categoryFilter) return false;
+      // 4. Source Filter (AUTO_SMS vs MANUAL)
+      if (sourceFilter !== 'ALL' && tx.source !== sourceFilter) {
+        return false;
+      }
 
-      // Date Filtering
+      // 5. Date Filter
       const txDate = new Date(tx.date);
-      if (dateFilter === 'LAST_7_DAYS') {
-        const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-        sevenDaysAgo.setHours(0, 0, 0, 0);
-        const endToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-        if (txDate < sevenDaysAgo || txDate > endToday) return false;
-      } else if (dateFilter === 'LAST_15_DAYS') {
-        const fifteenDaysAgo = new Date(now.getTime() - 15 * 24 * 60 * 60 * 1000);
-        fifteenDaysAgo.setHours(0, 0, 0, 0);
-        const endToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-        if (txDate < fifteenDaysAgo || txDate > endToday) return false;
-      } else if (dateFilter === 'LAST_30_DAYS') {
-        const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-        thirtyDaysAgo.setHours(0, 0, 0, 0);
-        const endToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-        if (txDate < thirtyDaysAgo || txDate > endToday) return false;
+      if (dateFilter === 'LAST_30_DAYS') {
+        const limit = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+        limit.setHours(0, 0, 0, 0);
+        if (txDate < limit) return false;
+      } else if (dateFilter === 'LAST_3_MONTHS') {
+        const limit = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+        limit.setHours(0, 0, 0, 0);
+        if (txDate < limit) return false;
+      } else if (dateFilter === 'LAST_6_MONTHS') {
+        const limit = new Date(now.getTime() - 180 * 24 * 60 * 60 * 1000);
+        limit.setHours(0, 0, 0, 0);
+        if (txDate < limit) return false;
       } else if (dateFilter === 'THIS_MONTH') {
         const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
         const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
-        if (txDate < start || txDate > end) return false;
-      } else if (dateFilter === 'LAST_MONTH') {
-        const start = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0, 0);
-        const end = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
         if (txDate < start || txDate > end) return false;
       } else if (dateFilter === 'THIS_YEAR') {
         const start = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0);
@@ -148,129 +190,192 @@ export default function ActivityScreen() {
         if (txDate < start || txDate > end) return false;
       }
 
+      // 6. Amount Multi-Select Filter (satisfies ANY selected bucket)
+      if (amountBuckets.length > 0) {
+        const inRupees = tx.amount / 100;
+        const matchesAny = amountBuckets.some((bucket) => {
+          switch (bucket) {
+            case 'UP_TO_200':
+              return inRupees <= 200;
+            case '200_TO_500':
+              return inRupees > 200 && inRupees <= 500;
+            case '500_TO_2000':
+              return inRupees > 500 && inRupees <= 2000;
+            case 'ABOVE_2000':
+              return inRupees > 2000;
+            default:
+              return false;
+          }
+        });
+        if (!matchesAny) return false;
+      }
+
+      // 7. Payment Type Filter (Money sent, Money received, Investment, Self transfer)
+      if (paymentTypeFilter === 'MONEY_SENT') {
+        if (tx.type !== 'EXPENSE') return false;
+      } else if (paymentTypeFilter === 'MONEY_RECEIVED') {
+        if (tx.type !== 'INCOME') return false;
+      } else if (paymentTypeFilter === 'INVESTMENT') {
+        const isInvestment =
+          tx.categoryId === 'cat_investment' ||
+          tx.merchantName.toLowerCase().includes('invest') ||
+          tx.merchantName.toLowerCase().includes('sip') ||
+          tx.merchantName.toLowerCase().includes('zerodha') ||
+          tx.merchantName.toLowerCase().includes('groww') ||
+          (tx.notes || '').toLowerCase().includes('mutual fund') ||
+          (tx.notes || '').toLowerCase().includes('stock');
+        if (!isInvestment) return false;
+      } else if (paymentTypeFilter === 'SELF_TRANSFER') {
+        if (tx.type !== 'TRANSFER') return false;
+      }
+
       return true;
     });
-  }, [transactions, searchQuery, typeFilter, dateFilter, sourceFilter, categoryFilter]);
+  }, [
+    transactions,
+    categories,
+    searchQuery,
+    accountFilter,
+    categoryFilter,
+    sourceFilter,
+    dateFilter,
+    amountBuckets,
+    paymentTypeFilter,
+  ]);
 
-  const totalSpent = useMemo(() => {
-    return filtered
-      .filter((t) => t.type === 'EXPENSE')
-      .reduce((sum, t) => sum + t.amount, 0);
-  }, [filtered]);
+  // Group transactions into Month & Year Sections (GPay Pattern)
+  const monthlySections: MonthSection[] = useMemo(() => {
+    // Sort transactions descending by date
+    const sorted = [...filtered].sort(
+      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+    );
 
-  const totalIncome = useMemo(() => {
-    return filtered
-      .filter((t) => t.type === 'INCOME')
-      .reduce((sum, t) => sum + t.amount, 0);
-  }, [filtered]);
+    const groupMap = new Map<string, { year: number; month: number; data: Transaction[] }>();
 
-  // Group into sections by date
-  const groupedSections = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const yesterday = new Date(today.getTime() - 86400000);
-
-    const map = new Map<string, { title: string; data: Transaction[]; totalSpent: number }>();
-
-    filtered.forEach((tx) => {
+    sorted.forEach((tx) => {
       const d = new Date(tx.date);
-      d.setHours(0, 0, 0, 0);
+      const year = d.getFullYear();
+      const month = d.getMonth();
+      const key = `${year}-${month}`;
 
-      let groupKey: string;
-      let groupTitle: string;
-
-      if (d.getTime() === today.getTime()) {
-        groupKey = 'today';
-        groupTitle = `Today (${formatDateDDMMYYYY(d)})`;
-      } else if (d.getTime() === yesterday.getTime()) {
-        groupKey = 'yesterday';
-        groupTitle = `Yesterday (${formatDateDDMMYYYY(d)})`;
-      } else {
-        groupKey = d.toISOString();
-        groupTitle = formatDateDDMMYYYY(d);
+      if (!groupMap.has(key)) {
+        groupMap.set(key, { year, month, data: [] });
       }
-
-      if (!map.has(groupKey)) {
-        map.set(groupKey, { title: groupTitle, data: [], totalSpent: 0 });
-      }
-
-      const grp = map.get(groupKey)!;
-      grp.data.push(tx);
-      if (tx.type === 'EXPENSE') {
-        grp.totalSpent += tx.amount;
-      }
+      groupMap.get(key)!.data.push(tx);
     });
 
-    return Array.from(map.values());
+    const sections: MonthSection[] = [];
+
+    groupMap.forEach(({ year, month, data }, key) => {
+      let totalExpense = 0;
+      let totalIncome = 0;
+
+      data.forEach((tx) => {
+        if (tx.type === 'EXPENSE') {
+          totalExpense += tx.amount;
+        } else if (tx.type === 'INCOME') {
+          totalIncome += tx.amount;
+        }
+      });
+
+      let isSurplus = false;
+      let displayAmount = 0;
+
+      if (paymentTypeFilter === 'MONEY_RECEIVED') {
+        isSurplus = true;
+        displayAmount = totalIncome;
+      } else if (paymentTypeFilter === 'MONEY_SENT') {
+        isSurplus = false;
+        displayAmount = totalExpense;
+      } else {
+        // Default GPay: If total income > total expense, show surplus in green (+ ₹X)
+        // If total expense >= total income, show total deducted in crisp white (₹X)
+        if (totalIncome > totalExpense) {
+          isSurplus = true;
+          displayAmount = totalIncome - totalExpense;
+        } else {
+          isSurplus = false;
+          displayAmount = totalExpense;
+        }
+      }
+
+      sections.push({
+        year,
+        monthName: MONTH_NAMES[month],
+        key,
+        data,
+        totalExpense,
+        totalIncome,
+        isSurplus,
+        displayAmount,
+      });
+    });
+
+    return sections;
+  }, [filtered, paymentTypeFilter]);
+
+  // Selected Chip Label Helpers
+  const selectedAccount = useMemo(() => {
+    if (accountFilter === 'ALL') return null;
+    return accounts.find((a) => a.id === accountFilter);
+  }, [accountFilter, accounts]);
+
+  const accountChipLabel = useMemo(() => {
+    if (!selectedAccount) return 'Account';
+    const mask = selectedAccount.maskNumber ? ` ••${selectedAccount.maskNumber}` : '';
+    return `${selectedAccount.institutionName || selectedAccount.name}${mask}`;
+  }, [selectedAccount]);
+
+  const categoryChipLabel = useMemo(() => {
+    if (categoryFilter === 'ALL') return 'Category';
+    const cat = categories.find((c) => c.id === categoryFilter);
+    return cat ? cat.name : 'Category';
+  }, [categoryFilter, categories]);
+
+  const dateChipLabel = useMemo(() => {
+    if (dateFilter === 'LAST_30_DAYS') return 'Last 30 days';
+    if (dateFilter === 'LAST_3_MONTHS') return 'Last 3 months';
+    if (dateFilter === 'LAST_6_MONTHS') return 'Last 6 months';
+    if (dateFilter === 'THIS_MONTH') return 'This Month';
+    if (dateFilter === 'THIS_YEAR') return 'This Year';
+    return 'Date';
+  }, [dateFilter]);
+
+  const amountChipLabel = useMemo(() => {
+    if (amountBuckets.length === 0) return 'Amount';
+    if (amountBuckets.length === 1) {
+      if (amountBuckets[0] === 'UP_TO_200') return 'Up to ₹200';
+      if (amountBuckets[0] === '200_TO_500') return '₹200 - ₹500';
+      if (amountBuckets[0] === '500_TO_2000') return '₹500 - ₹2,000';
+      if (amountBuckets[0] === 'ABOVE_2000') return 'Above ₹2,000';
+    }
+    return `Amount (${amountBuckets.length})`;
+  }, [amountBuckets]);
+
+  const paymentTypeChipLabel = useMemo(() => {
+    if (paymentTypeFilter === 'MONEY_SENT') return 'Money sent';
+    if (paymentTypeFilter === 'MONEY_RECEIVED') return 'Money received';
+    if (paymentTypeFilter === 'INVESTMENT') return 'Investment';
+    if (paymentTypeFilter === 'SELF_TRANSFER') return 'Self transfer';
+    return 'Payment type';
+  }, [paymentTypeFilter]);
+
+  const sourceChipLabel = useMemo(() => {
+    if (sourceFilter === 'AUTO_SMS') return 'SMS Auto';
+    if (sourceFilter === 'MANUAL') return 'Manual';
+    return 'Source';
+  }, [sourceFilter]);
+
+  const totalFilteredExpense = useMemo(() => {
+    return filtered.filter((t) => t.type === 'EXPENSE').reduce((sum, t) => sum + t.amount, 0);
   }, [filtered]);
 
-  // Filter option sets
-  const TYPE_OPTIONS = [
-    { label: 'All', value: 'ALL' },
-    { label: 'Debit', value: 'EXPENSE' },
-    { label: 'Credit', value: 'INCOME' },
-    { label: 'Transfer', value: 'TRANSFER' },
-  ];
+  const totalFilteredIncome = useMemo(() => {
+    return filtered.filter((t) => t.type === 'INCOME').reduce((sum, t) => sum + t.amount, 0);
+  }, [filtered]);
 
-  const DATE_OPTIONS = [
-    { label: '7 Days', value: 'LAST_7_DAYS' },
-    { label: '15 Days', value: 'LAST_15_DAYS' },
-    { label: '30 Days', value: 'LAST_30_DAYS' },
-    { label: 'This Month', value: 'THIS_MONTH' },
-    { label: 'Last Month', value: 'LAST_MONTH' },
-    { label: 'This Year', value: 'THIS_YEAR' },
-  ];
-
-  const SOURCE_OPTIONS = [
-    { label: 'All', value: 'ALL' },
-    { label: 'Manual', value: 'MANUAL' },
-    { label: 'SMS', value: 'AUTO_SMS' },
-  ];
-
-  const categoryOptions = useMemo(
-    () => [
-      { label: 'All', value: 'ALL' },
-      ...categories.map((c) => ({ label: c.name, value: c.id })),
-    ],
-    [categories]
-  );
-
-  const typeLabel =
-    typeFilter === 'EXPENSE'
-      ? 'Type: Debit'
-      : typeFilter === 'INCOME'
-      ? 'Type: Credit'
-      : typeFilter === 'TRANSFER'
-      ? 'Type: Transfer'
-      : 'Type: All';
-
-  const dateLabel =
-    dateFilter === 'LAST_7_DAYS'
-      ? 'Last: 7 Days'
-      : dateFilter === 'LAST_15_DAYS'
-      ? 'Last: 15 Days'
-      : dateFilter === 'LAST_30_DAYS'
-      ? 'Last: 30 Days'
-      : dateFilter === 'THIS_MONTH'
-      ? 'This Month'
-      : dateFilter === 'LAST_MONTH'
-      ? 'Last Month'
-      : 'Last: 7 Days';
-
-  const sourceLabel =
-    sourceFilter === 'AUTO_SMS'
-      ? 'Source: SMS'
-      : sourceFilter === 'MANUAL'
-      ? 'Source: Manual'
-      : 'Source: All';
-
-  const categoryLabel =
-    categoryFilter === 'ALL'
-      ? 'Category: All'
-      : `Category: ${categories.find((c) => c.id === categoryFilter)?.name || 'Other'}`;
-
-  const isIncomeView = typeFilter === 'INCOME';
-  const displayTotal = isIncomeView ? totalIncome : totalSpent;
+  const isIncomeFilteredView = paymentTypeFilter === 'MONEY_RECEIVED';
+  const displayFilteredTotal = isIncomeFilteredView ? totalFilteredIncome : totalFilteredExpense;
 
   const handleExportCSV = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -328,155 +433,306 @@ export default function ActivityScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.appContainer}>
-        {/* Header Bar */}
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Activity</Text>
-          <Pressable
-            onPress={handleExportCSV}
-            style={styles.exportBtn}
-            className="active:scale-95"
-            hitSlop={8}
-            accessibilityLabel="Export as CSV"
-          >
-            <Download size={19} color="#cbd5e1" />
-          </Pressable>
-        </View>
-
-        {/* Search Bar & Filter Chips */}
-        <View style={styles.filterSection}>
-          {/* Search Input */}
-          <View style={styles.searchBox}>
-            <Search size={16} color="#64748b" style={styles.searchIcon} />
+        {/* Top Search Bar (GPay Styled Pill) */}
+        <View style={styles.searchContainer}>
+          <View style={styles.searchBar}>
+            <Search size={18} color="#94a3b8" />
             <TextInput
               style={styles.searchInput}
-              placeholder="Search merchant, category, or note..."
+              placeholder="Search transactions, notes, categories"
               placeholderTextColor="#64748b"
               value={searchQuery}
               onChangeText={setSearchQuery}
               clearButtonMode="while-editing"
             />
+            {searchQuery.trim().length > 0 ? (
+              <Pressable
+                onPress={() => setSearchQuery('')}
+                className="size-7 rounded-full bg-slate-800 items-center justify-center active:scale-90"
+                hitSlop={6}
+              >
+                <X size={14} color="#94a3b8" />
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={handleExportCSV}
+                className="size-8 rounded-full bg-slate-800/80 items-center justify-center active:scale-95"
+                hitSlop={6}
+                accessibilityLabel="Export CSV"
+              >
+                <Download size={16} color="#cbd5e1" />
+              </Pressable>
+            )}
           </View>
+        </View>
 
-          {/* Filter Chips Horizontal Row */}
+        {/* Filter Chips Horizontal Row (GPay Pattern with Finance App Dataset) */}
+        <View style={styles.chipsSection}>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.filterChipsRow}
           >
-            <Dropdown
-              label={typeLabel}
-              options={TYPE_OPTIONS}
-              selectedValue={typeFilter}
-              onSelect={(val) => setTypeFilter(val as TypeFilter)}
-              isActive={typeFilter !== 'ALL'}
-              isOpen={activeDropdown === 'type'}
-              onOpenChange={(open) => setActiveDropdown(open ? 'type' : null)}
-              align="left"
-              ariaLabel="Filter by transaction type"
-            />
+            {/* 1. Account Chip */}
+            <Pressable
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                setIsAccountSheetOpen(true);
+              }}
+              style={({ pressed }) => [
+                styles.chipButton,
+                accountFilter !== 'ALL' ? styles.activeChip : styles.inactiveChip,
+                pressed && styles.chipPressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={`Filter by account: currently ${accountChipLabel}`}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  accountFilter !== 'ALL' ? styles.activeChipText : styles.inactiveChipText,
+                ]}
+                numberOfLines={1}
+              >
+                {accountChipLabel}
+              </Text>
+              <View style={[styles.chevronPill, accountFilter !== 'ALL' && styles.activeChevronPill]}>
+                <ChevronDown
+                  size={11}
+                  color={accountFilter !== 'ALL' ? '#ffffff' : '#94a3b8'}
+                  strokeWidth={2.5}
+                />
+              </View>
+            </Pressable>
 
-            <Dropdown
-              label={dateLabel}
-              options={DATE_OPTIONS}
-              selectedValue={dateFilter}
-              onSelect={(val) => setDateFilter(val as DateFilter)}
-              isActive={dateFilter !== 'LAST_7_DAYS'}
-              isOpen={activeDropdown === 'date'}
-              onOpenChange={(open) => setActiveDropdown(open ? 'date' : null)}
-              align="auto"
-              ariaLabel="Filter by date range"
-            />
+            {/* 2. Category Chip */}
+            <Pressable
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                setIsCategorySheetOpen(true);
+              }}
+              style={({ pressed }) => [
+                styles.chipButton,
+                categoryFilter !== 'ALL' ? styles.activeChip : styles.inactiveChip,
+                pressed && styles.chipPressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={`Filter by category: currently ${categoryChipLabel}`}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  categoryFilter !== 'ALL' ? styles.activeChipText : styles.inactiveChipText,
+                ]}
+                numberOfLines={1}
+              >
+                {categoryChipLabel}
+              </Text>
+              <View style={[styles.chevronPill, categoryFilter !== 'ALL' && styles.activeChevronPill]}>
+                <ChevronDown
+                  size={11}
+                  color={categoryFilter !== 'ALL' ? '#ffffff' : '#94a3b8'}
+                  strokeWidth={2.5}
+                />
+              </View>
+            </Pressable>
 
-            <Dropdown
-              label={sourceLabel}
-              options={SOURCE_OPTIONS}
-              selectedValue={sourceFilter}
-              onSelect={(val) => setSourceFilter(val as SourceFilter)}
-              isActive={sourceFilter !== 'ALL'}
-              isOpen={activeDropdown === 'source'}
-              onOpenChange={(open) => setActiveDropdown(open ? 'source' : null)}
-              align="right"
-              ariaLabel="Filter by source"
-            />
+            {/* 3. Payment Type Chip (Money sent, Money received, Investment, Self transfer) */}
+            <Pressable
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                setIsPaymentTypeSheetOpen(true);
+              }}
+              style={({ pressed }) => [
+                styles.chipButton,
+                paymentTypeFilter !== 'ALL' ? styles.activeChip : styles.inactiveChip,
+                pressed && styles.chipPressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={`Filter by payment type: currently ${paymentTypeChipLabel}`}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  paymentTypeFilter !== 'ALL' ? styles.activeChipText : styles.inactiveChipText,
+                ]}
+                numberOfLines={1}
+              >
+                {paymentTypeChipLabel}
+              </Text>
+              <View style={[styles.chevronPill, paymentTypeFilter !== 'ALL' && styles.activeChevronPill]}>
+                <ChevronDown
+                  size={11}
+                  color={paymentTypeFilter !== 'ALL' ? '#ffffff' : '#94a3b8'}
+                  strokeWidth={2.5}
+                />
+              </View>
+            </Pressable>
 
-            <Dropdown
-              label={categoryLabel}
-              options={categoryOptions}
-              selectedValue={categoryFilter}
-              onSelect={(val) => setCategoryFilter(val)}
-              isActive={categoryFilter !== 'ALL'}
-              isOpen={activeDropdown === 'category'}
-              onOpenChange={(open) => setActiveDropdown(open ? 'category' : null)}
-              align="right"
-              ariaLabel="Filter by category"
-            />
+            {/* 4. Amount Chip (Multi-Select) */}
+            <Pressable
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                setIsAmountSheetOpen(true);
+              }}
+              style={({ pressed }) => [
+                styles.chipButton,
+                amountBuckets.length > 0 ? styles.activeChip : styles.inactiveChip,
+                pressed && styles.chipPressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={`Filter by amount: currently ${amountChipLabel}`}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  amountBuckets.length > 0 ? styles.activeChipText : styles.inactiveChipText,
+                ]}
+                numberOfLines={1}
+              >
+                {amountChipLabel}
+              </Text>
+              <View style={[styles.chevronPill, amountBuckets.length > 0 && styles.activeChevronPill]}>
+                <ChevronDown
+                  size={11}
+                  color={amountBuckets.length > 0 ? '#ffffff' : '#94a3b8'}
+                  strokeWidth={2.5}
+                />
+              </View>
+            </Pressable>
+
+            {/* 5. Date Chip */}
+            <Pressable
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                setIsDateSheetOpen(true);
+              }}
+              style={({ pressed }) => [
+                styles.chipButton,
+                dateFilter !== 'ALL' ? styles.activeChip : styles.inactiveChip,
+                pressed && styles.chipPressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={`Filter by date: currently ${dateChipLabel}`}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  dateFilter !== 'ALL' ? styles.activeChipText : styles.inactiveChipText,
+                ]}
+                numberOfLines={1}
+              >
+                {dateChipLabel}
+              </Text>
+              <View style={[styles.chevronPill, dateFilter !== 'ALL' && styles.activeChevronPill]}>
+                <ChevronDown
+                  size={11}
+                  color={dateFilter !== 'ALL' ? '#ffffff' : '#94a3b8'}
+                  strokeWidth={2.5}
+                />
+              </View>
+            </Pressable>
+
+            {/* 6. Source Chip (SMS vs Manual) */}
+            <Pressable
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                setIsSourceSheetOpen(true);
+              }}
+              style={({ pressed }) => [
+                styles.chipButton,
+                sourceFilter !== 'ALL' ? styles.activeChip : styles.inactiveChip,
+                pressed && styles.chipPressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={`Filter by source: currently ${sourceChipLabel}`}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  sourceFilter !== 'ALL' ? styles.activeChipText : styles.inactiveChipText,
+                ]}
+                numberOfLines={1}
+              >
+                {sourceChipLabel}
+              </Text>
+              <View style={[styles.chevronPill, sourceFilter !== 'ALL' && styles.activeChevronPill]}>
+                <ChevronDown
+                  size={11}
+                  color={sourceFilter !== 'ALL' ? '#ffffff' : '#94a3b8'}
+                  strokeWidth={2.5}
+                />
+              </View>
+            </Pressable>
+
+            {/* Reset Filters Pill (Visible when any filter is active) */}
+            {hasActiveFilters && (
+              <Pressable
+                onPress={handleResetFilters}
+                style={({ pressed }) => [
+                  styles.resetFilterChip,
+                  pressed && styles.chipPressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Reset all filters"
+              >
+                <RotateCcw size={13} color="#fb7185" />
+                <Text style={styles.resetFilterText}>Reset</Text>
+              </Pressable>
+            )}
           </ScrollView>
         </View>
 
-        {/* Metadata & Symmetrical Swipe Hint Pill */}
-        {filtered.length > 0 && (
-          <View style={styles.metadataContainer}>
-            <Text style={styles.metadataText}>
-              Showing{' '}
-              <Text style={styles.metadataHighlight}>
-                {filtered.length} {filtered.length === 1 ? 'transaction' : 'transactions'}
-              </Text>
-              {'  •  '}
-              {isIncomeView ? 'Total received: ' : 'Total spent: '}
-              <Text style={styles.metadataHighlightMono}>
-                {hideBalances ? '••••••' : formatCurrency(displayTotal)}
-              </Text>
-            </Text>
-
-            {/* Symmetrical Hint Pill */}
-            <View style={styles.hintPill}>
-              <View style={styles.hintSide}>
-                <View style={styles.hintIconCircleBlue}>
-                  <ArrowRight size={11} color="#60a5fa" />
-                </View>
-                <Text style={styles.hintText}>Swipe right to edit</Text>
-              </View>
-
-              <View style={styles.hintDivider} />
-
-              <View style={styles.hintSide}>
-                <Text style={styles.hintText}>Swipe left to delete</Text>
-                <View style={styles.hintIconCircleRed}>
-                  <ArrowLeft size={11} color="#fb7185" />
-                </View>
-              </View>
-            </View>
-          </View>
-        )}
-
-        {/* Grouped SectionList */}
+        {/* Grouped SectionList by Calendar Month & Year (GPay Architecture) */}
         <SectionList
-          sections={groupedSections}
+          sections={monthlySections}
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.listContent}
-          renderSectionHeader={({ section: { title, totalSpent } }) => (
+          renderSectionHeader={({ section }) => (
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionHeaderText}>
-                {totalSpent > 0 ? `${title}  •  ${formatCurrency(totalSpent)}` : title}
-              </Text>
+              {/* Left Column: Year (Small) above Month Name (Big) */}
+              <View style={styles.sectionHeaderLeft}>
+                <Text style={styles.sectionYearText}>{section.year}</Text>
+                <Text style={styles.sectionMonthText}>{section.monthName}</Text>
+              </View>
+
+              {/* Right Column: Green for Surplus (+ ₹X), White for Deducted (₹X) */}
+              <View style={styles.sectionHeaderRight}>
+                <Text
+                  style={[
+                    styles.sectionTotalAmount,
+                    section.isSurplus ? styles.surplusText : styles.deductedText,
+                  ]}
+                >
+                  {hideBalances
+                    ? '••••••'
+                    : section.isSurplus
+                    ? `+ ₹${(section.displayAmount / 100).toLocaleString('en-IN', {
+                        minimumFractionDigits: section.displayAmount % 100 !== 0 ? 2 : 0,
+                        maximumFractionDigits: 2,
+                      })}`
+                    : `₹${(section.displayAmount / 100).toLocaleString('en-IN', {
+                        minimumFractionDigits: section.displayAmount % 100 !== 0 ? 2 : 0,
+                        maximumFractionDigits: 2,
+                      })}`}
+                </Text>
+              </View>
             </View>
           )}
           renderItem={({ item }) => (
-            <View style={styles.itemWrapper}>
-              <TransactionItem
-                transaction={item}
-                category={categories.find((c) => c.id === item.categoryId)}
-                variant="activity"
-                hideBalances={hideBalances}
-                onClick={(tx) => setInspectingTransaction(tx)}
-                onEdit={(tx) => setEditingTransaction(tx)}
-                onDelete={(id) => {
-                  const target = transactions.find((t) => t.id === id);
-                  if (target) setDeletingTransaction(target);
-                }}
-              />
-            </View>
+            <TransactionItem
+              transaction={item}
+              category={categories.find((c) => c.id === item.categoryId)}
+              variant="activity"
+              hideBalances={hideBalances}
+              onClick={(tx) => setInspectingTransaction(tx)}
+              onEdit={(tx) => setEditingTransaction(tx)}
+              onDelete={(id) => {
+                const target = transactions.find((t) => t.id === id);
+                if (target) setDeletingTransaction(target);
+              }}
+            />
           )}
           ListEmptyComponent={
             <EmptyState
@@ -491,13 +747,118 @@ export default function ActivityScreen() {
               onAction={hasActiveFilters ? handleResetFilters : () => setIsAddOpen(true)}
             />
           }
+          ListFooterComponent={
+            filtered.length > 0 ? (
+              <View style={styles.footerContainer}>
+                {/* 1. Calm Non-Focusable Metadata Line */}
+                <View style={styles.footerMetadataRow}>
+                  <Text style={styles.footerMetadataText}>
+                    Showing{' '}
+                    <Text style={styles.footerMetadataBold}>
+                      {filtered.length} {filtered.length === 1 ? 'transaction' : 'transactions'}
+                    </Text>
+                    <Text style={styles.footerMetadataDot}> • </Text>
+                    {isIncomeFilteredView ? 'Total received: ' : 'Total spent: '}
+                    <Text style={styles.footerMetadataAmount}>
+                      {hideBalances ? '••••••' : formatCurrency(displayFilteredTotal, undefined, true)}
+                    </Text>
+                  </Text>
+                </View>
+
+                {/* 2. Symmetrical Interactive Swipe Gestures Pill */}
+                <View style={styles.swipeHintCard}>
+                  {/* Left: Swipe right to edit */}
+                  <View style={styles.swipeHintSide}>
+                    <View style={styles.swipeIconCircleBlue}>
+                      <ArrowRight size={12} color="#38bdf8" />
+                    </View>
+                    <Text style={styles.swipeHintText}>Swipe right to edit</Text>
+                  </View>
+
+                  {/* Vertical Divider */}
+                  <View style={styles.swipeHintDivider} />
+
+                  {/* Right: Swipe left to delete */}
+                  <View style={styles.swipeHintSide}>
+                    <Text style={styles.swipeHintText}>Swipe left to delete</Text>
+                    <View style={styles.swipeIconCircleRose}>
+                      <ArrowLeft size={12} color="#fb7185" />
+                    </View>
+                  </View>
+                </View>
+
+                {/* 3. Tap to inspect detail hint */}
+                <View style={styles.tapDetailHintRow}>
+                  <Info size={13} color="#64748b" />
+                  <Text style={styles.tapDetailHintText}>
+                    Tap any entry to view full details & timeline audit trail
+                  </Text>
+                </View>
+
+                {/* 4. Zero-Knowledge Ledger Assurance Badge */}
+                <View style={styles.ledgerSecurityBadge}>
+                  <ShieldCheck size={13} color="#34d399" />
+                  <Text style={styles.ledgerSecurityText}>
+                    End-to-End Encrypted • Local SQLite Ledger
+                  </Text>
+                </View>
+              </View>
+            ) : null
+          }
         />
       </View>
+
+      {/* GPay Filter Bottom Sheets */}
+      <GPayAccountFilterSheet
+        visible={isAccountSheetOpen}
+        accounts={accounts}
+        selectedAccountId={accountFilter}
+        onClose={() => setIsAccountSheetOpen(false)}
+        onSelect={(accId) => setAccountFilter(accId)}
+      />
+
+      <GPayCategoryFilterSheet
+        visible={isCategorySheetOpen}
+        categories={categories}
+        selectedCategoryId={categoryFilter}
+        onClose={() => setIsCategorySheetOpen(false)}
+        onSelect={(catId) => setCategoryFilter(catId)}
+      />
+
+      <GPayPaymentTypeFilterSheet
+        visible={isPaymentTypeSheetOpen}
+        value={paymentTypeFilter}
+        onClose={() => setIsPaymentTypeSheetOpen(false)}
+        onSelect={(val) => setPaymentTypeFilter(val)}
+      />
+
+      <GPayAmountFilterSheet
+        visible={isAmountSheetOpen}
+        selectedBuckets={amountBuckets}
+        onClose={() => setIsAmountSheetOpen(false)}
+        onApply={(buckets) => setAmountBuckets(buckets)}
+      />
+
+      <GPayDateFilterSheet
+        visible={isDateSheetOpen}
+        value={dateFilter}
+        onClose={() => setIsDateSheetOpen(false)}
+        onSelect={(val) => setDateFilter(val)}
+      />
+
+      <GPaySourceFilterSheet
+        visible={isSourceSheetOpen}
+        value={sourceFilter}
+        onClose={() => setIsSourceSheetOpen(false)}
+        onSelect={(val) => setSourceFilter(val)}
+      />
 
       {/* Transaction Detail Drawer */}
       <TransactionDetailDrawer
         visible={!!inspectingTransaction}
         transaction={inspectingTransaction}
+        categories={categories}
+        accounts={accounts}
         onClose={() => setInspectingTransaction(null)}
         onEdit={(tx) => {
           setEditingTransaction(tx);
@@ -566,143 +927,258 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     backgroundColor: '#020617',
   },
-  header: {
-    height: 56,
+  searchContainer: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 6,
+  },
+  searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-  },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: '#f8fafc',
-    letterSpacing: -0.4,
-  },
-  exportBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
     backgroundColor: '#0f172a',
+    borderRadius: 9999,
     borderWidth: 1,
     borderColor: '#1e293b',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.15,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  filterSection: {
     paddingHorizontal: 16,
-    gap: 12,
-    marginTop: 4,
-  },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
     height: 48,
-    borderRadius: 14,
-    backgroundColor: '#0f172a',
-    borderWidth: 1,
-    borderColor: '#1e293b',
-    paddingHorizontal: 12,
-  },
-  searchIcon: {
-    marginRight: 8,
+    gap: 10,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.15,
+        shadowRadius: 4,
+      },
+      android: {
+        elevation: 2,
+      },
+      web: {
+        boxShadow: '0 2px 4px rgba(0, 0, 0, 0.15)',
+      },
+    }),
   },
   searchInput: {
     flex: 1,
     fontSize: 14,
-    fontWeight: '500',
-    color: '#f8fafc',
+    color: '#ffffff',
+    fontFamily: 'Inter',
     paddingVertical: 0,
   },
+  chipsSection: {
+    paddingVertical: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(30, 41, 59, 0.4)',
+  },
   filterChipsRow: {
+    paddingHorizontal: 16,
     flexDirection: 'row',
-    gap: 8,
+    alignItems: 'center',
+  },
+  chipButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 0,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 9999,
+    marginRight: 8,
+  },
+  inactiveChip: {
+    backgroundColor: '#0f172a',
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  activeChip: {
+    backgroundColor: '#7c3aed', // Violet-600
+    borderWidth: 1,
+    borderColor: '#8b5cf6',
+  },
+  chevronPill: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#1e293b',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 6,
+  },
+  activeChevronPill: {
+    backgroundColor: '#6d28d9',
+  },
+  chipPressed: {
+    transform: [{ scale: 0.94 }],
+    opacity: 0.85,
+  },
+  chipText: {
+    fontSize: 12,
+    fontFamily: 'Inter-SemiBold',
+    fontWeight: '600',
+  },
+  inactiveChipText: {
+    color: '#cbd5e1',
+  },
+  activeChipText: {
+    color: '#ffffff',
+  },
+  resetFilterChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 9999,
+    backgroundColor: 'rgba(244, 63, 94, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(244, 63, 94, 0.35)',
+    gap: 5,
+  },
+  resetFilterText: {
+    color: '#fb7185',
+    fontSize: 12,
+    fontFamily: 'Inter-SemiBold',
+    fontWeight: '600',
+  },
+  listContent: {
+    paddingBottom: 96,
+  },
+  sectionHeader: {
+    paddingHorizontal: 16,
+    paddingTop: 24,
+    paddingBottom: 10,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    backgroundColor: '#020617',
+  },
+  sectionHeaderLeft: {
+    justifyContent: 'flex-end',
+  },
+  sectionYearText: {
+    fontSize: 12,
+    fontFamily: 'Inter',
+    fontWeight: '500',
+    color: '#94a3b8',
+    letterSpacing: 0.2,
+  },
+  sectionMonthText: {
+    fontSize: 22,
+    fontFamily: 'Inter-Bold',
+    fontWeight: '700',
+    color: '#ffffff',
+    letterSpacing: -0.4,
+    marginTop: 1,
+  },
+  sectionHeaderRight: {
+    alignItems: 'flex-end',
+    justifyContent: 'flex-end',
+  },
+  sectionTotalAmount: {
+    fontSize: 18,
+    fontFamily: 'Inter-Bold',
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  surplusText: {
+    color: '#4ade80', // Vibrant GPay surplus green
+  },
+  deductedText: {
+    color: '#ffffff', // Clean GPay white
+  },
+  footerContainer: {
+    paddingHorizontal: 16,
+    paddingTop: 24,
+    paddingBottom: 24,
+    gap: 12,
+  },
+  footerMetadataRow: {
+    alignItems: 'center',
+    justifyContent: 'center',
     paddingVertical: 2,
   },
-  metadataContainer: {
-    paddingHorizontal: 16,
-    marginTop: 14,
-    gap: 10,
-  },
-  metadataText: {
+  footerMetadataText: {
     fontSize: 12,
     color: '#94a3b8',
-    paddingHorizontal: 2,
+    fontFamily: 'Inter',
+    textAlign: 'center',
   },
-  metadataHighlight: {
-    fontWeight: '700',
+  footerMetadataBold: {
     color: '#f8fafc',
+    fontFamily: 'Inter-SemiBold',
+    fontWeight: '600',
   },
-  metadataHighlightMono: {
-    fontWeight: '700',
+  footerMetadataDot: {
+    color: '#64748b',
+  },
+  footerMetadataAmount: {
+    color: '#f8fafc',
     fontFamily: 'JetBrainsMono-Bold',
-    color: '#f8fafc',
+    fontWeight: '700',
   },
-  hintPill: {
+  swipeHintCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#0f172a',
+    backgroundColor: 'rgba(15, 23, 42, 0.8)',
+    borderRadius: 9999,
     borderWidth: 1,
-    borderColor: '#1e293b',
-    borderRadius: 20,
+    borderColor: 'rgba(30, 41, 59, 0.7)',
     paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingVertical: 9,
   },
-  hintSide: {
+  swipeHintSide: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
   },
-  hintIconCircleBlue: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: 'rgba(59, 130, 246, 0.2)',
+  swipeIconCircleBlue: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(56, 189, 248, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  hintIconCircleRed: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: 'rgba(244, 63, 94, 0.2)',
+  swipeIconCircleRose: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(251, 113, 133, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  hintText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#94a3b8',
-  },
-  hintDivider: {
+  swipeHintDivider: {
     width: 1,
-    height: 14,
-    backgroundColor: '#1e293b',
+    height: 16,
+    backgroundColor: 'rgba(51, 65, 85, 0.6)',
   },
-  listContent: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 40,
-  },
-  sectionHeader: {
-    paddingVertical: 8,
-    backgroundColor: '#020617',
-  },
-  sectionHeaderText: {
+  swipeHintText: {
     fontSize: 11,
-    fontWeight: '700',
-    fontFamily: 'JetBrainsMono-Bold',
-    color: '#64748b',
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
+    color: '#94a3b8',
+    fontFamily: 'Inter-Medium',
+    fontWeight: '500',
   },
-  itemWrapper: {
-    marginBottom: 10,
+  tapDetailHintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingTop: 2,
+  },
+  tapDetailHintText: {
+    fontSize: 11,
+    color: '#64748b',
+    fontFamily: 'Inter',
+  },
+  ledgerSecurityBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingTop: 4,
+  },
+  ledgerSecurityText: {
+    fontSize: 10,
+    color: '#64748b',
+    fontFamily: 'Inter-Medium',
+    letterSpacing: 0.2,
   },
 });

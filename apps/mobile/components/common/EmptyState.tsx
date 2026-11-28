@@ -45,11 +45,13 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         {description}
       </Text>
 
-      <View className="flex-row items-center space-x-3">
+      <View className="flex-row items-center gap-x-3">
         {actionLabel && onAction ? (
           <Pressable
             onPress={onAction}
-            className="h-11 px-5 rounded-xl bg-gradient-to-r from-violet-600 to-violet-500 items-center justify-center active:scale-95 shadow-lg shadow-violet-600/30"
+            accessibilityRole="button"
+            accessibilityLabel={actionLabel}
+            className="h-11 px-5 rounded-xl bg-violet-600 active:bg-violet-700 items-center justify-center active:scale-95 shadow-lg shadow-violet-600/30"
           >
             <Text className="text-white text-xs font-semibold font-sans">
               {actionLabel}
@@ -60,6 +62,8 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         {secondaryActionLabel && onSecondaryAction ? (
           <Pressable
             onPress={onSecondaryAction}
+            accessibilityRole="button"
+            accessibilityLabel={secondaryActionLabel}
             className="h-11 px-4 rounded-xl bg-slate-800 border border-slate-700 items-center justify-center active:scale-95"
           >
             <Text className="text-slate-300 text-xs font-medium font-sans">

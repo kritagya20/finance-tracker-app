@@ -1,6 +1,25 @@
 import React, { useState } from 'react';
-import { Modal, View, Text, Pressable, ScrollView, StyleSheet, Linking } from 'react-native';
-import { ArrowLeft, ShieldCheck, Bug, ChevronRight, X, Mail } from '../icons';
+import {
+  Modal,
+  View,
+  Text,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Linking,
+  Platform,
+} from 'react-native';
+import {
+  ShieldCheck,
+  Bug,
+  ChevronRight,
+  X,
+  Mail,
+  LifeBuoy,
+  Info,
+  Lock,
+  ChevronDown,
+} from '../icons';
 import { ReportBugDrawer } from './ReportBugDrawer';
 
 interface SupportModalProps {
@@ -8,8 +27,51 @@ interface SupportModalProps {
   onClose: () => void;
 }
 
+interface FaqItem {
+  id: string;
+  question: string;
+  answer: string;
+  badge?: string;
+}
+
 export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) => {
   const [isReportBugOpen, setIsReportBugOpen] = useState(false);
+  const [expandedFaq, setExpandedFaq] = useState<string | null>('faq-1');
+
+  const faqs: FaqItem[] = [
+    {
+      id: 'faq-1',
+      question: 'How does on-device SMS parsing work?',
+      badge: 'Automatic',
+      answer:
+        'When enabled, the app uses an on-device regex engine to detect Indian banking SMS notifications (HDFC, SBI, ICICI, Axis, and UPI). No SMS content or numbers are ever transmitted across any network or cloud server.',
+    },
+    {
+      id: 'faq-2',
+      question: 'Can anyone access my ledger records?',
+      badge: 'Zero-Knowledge',
+      answer:
+        'No. Your financial records are secured with Argon2id master key derivation and AES-256-GCM hardware encryption. Only your physical device with biometric authentication or your 6-digit MPIN can decrypt the ledger.',
+    },
+    {
+      id: 'faq-3',
+      question: 'How do I backup or transfer my data?',
+      badge: 'Encrypted Snapshot',
+      answer:
+        'Navigate to Profile → Backup Data. You can generate an AES-256 encrypted JSON snapshot file at any time and store it in your personal Google Drive, iCloud, or local flash storage.',
+    },
+    {
+      id: 'faq-4',
+      question: 'How do I add custom categories or bank accounts?',
+      badge: 'Customizable',
+      answer:
+        'Go to Profile → Preferences & Management. Under "Categories", tap "+" to create custom expense envelopes with unique icons and colors. Under "Payment Options", configure bank accounts, credit cards, or digital wallets.',
+    },
+  ];
+
+  const toggleFaq = (id: string) => {
+    setExpandedFaq(expandedFaq === id ? null : id);
+  };
 
   return (
     <>
@@ -20,18 +82,39 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
         onRequestClose={onClose}
       >
         <View style={styles.backdrop}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss Support Modal"
+          />
 
-          <View style={styles.container}>
+          <View style={styles.sheetContainer}>
+            {/* Pull Handle */}
+            <View style={styles.handleContainer}>
+              <View style={styles.handle} />
+            </View>
+
             {/* Header Bar */}
-            <View className="flex-row items-center justify-between px-5 py-3.5 border-b border-slate-800">
-              <View className="flex-row items-center space-x-3">
-                <View className="size-8 rounded-xl bg-teal-500/15 border border-teal-500/30 items-center justify-center">
-                  <ShieldCheck size={17} color="#2dd4bf" />
+            <View className="flex-row items-center justify-between px-5 pb-3 border-b border-slate-800/80">
+              <View className="flex-row items-center gap-x-3">
+                <View className="size-9 rounded-xl bg-teal-500/15 border border-teal-500/30 items-center justify-center">
+                  <ShieldCheck size={19} color="#2dd4bf" />
                 </View>
-                <Text className="text-white text-base font-bold font-sans">
-                  Support & Guidance
-                </Text>
+                <View>
+                  <Text
+                    style={{ fontFamily: 'Inter-Bold' }}
+                    className="text-white text-base font-bold"
+                  >
+                    Support & Guidelines
+                  </Text>
+                  <Text
+                    style={{ fontFamily: 'Inter-Medium' }}
+                    className="text-teal-400 text-[11px]"
+                  >
+                    Ledger Help, FAQs & Issue Reporting
+                  </Text>
+                </View>
               </View>
 
               <Pressable
@@ -45,62 +128,95 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
               </Pressable>
             </View>
 
-            {/* Body */}
+            {/* Scrollable Body */}
             <ScrollView
               showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ padding: 20 }}
-              className="flex-1 space-y-4"
+              contentContainerStyle={{ padding: 20, paddingBottom: 32 }}
+              className="flex-1 gap-y-4"
             >
-              {/* Privacy Banner */}
-              <View className="p-4 rounded-2xl bg-gradient-to-r from-violet-600/15 via-indigo-600/15 to-violet-600/15 border border-violet-500/30 shadow-sm">
-                <View className="flex-row items-start space-x-3">
-                  <View className="size-9 rounded-xl bg-violet-500/20 items-center justify-center mt-0.5">
-                    <ShieldCheck size={18} color="#a78bfa" />
+              {/* Privacy & Security Banner */}
+              <View className="p-4 rounded-2xl bg-teal-950/30 border border-teal-500/30">
+                <View className="flex-row items-start gap-x-3">
+                  <View className="size-8 rounded-xl bg-teal-500/20 items-center justify-center mt-0.5">
+                    <ShieldCheck size={16} color="#2dd4bf" />
                   </View>
                   <View className="flex-1">
-                    <Text className="text-white text-xs font-bold font-sans">
-                      100% Zero-Knowledge & Local
+                    <Text
+                      style={{ fontFamily: 'Inter-Bold' }}
+                      className="text-white text-xs font-bold"
+                    >
+                      Strict Local Device Isolation
                     </Text>
-                    <Text className="text-slate-300 text-[11px] font-sans mt-1 leading-relaxed">
-                      Your financial records never touch external cloud servers. All SMS parsing and calculations remain strictly on-device.
+                    <Text
+                      style={{ fontFamily: 'Inter-Regular' }}
+                      className="text-slate-300 text-[11px] mt-1 leading-relaxed"
+                    >
+                      Finance Tracker will never ask for your banking credentials, PINs, or cloud logins. All calculations and SMS parsing are conducted 100% on your local processor.
                     </Text>
                   </View>
                 </View>
               </View>
 
-              {/* FAQs */}
-              <View className="space-y-2">
-                <Text className="text-slate-400 text-[10px] font-bold font-sans uppercase tracking-wider px-1">
+              {/* FAQs Section */}
+              <View className="gap-y-2">
+                <Text
+                  style={{ fontFamily: 'Inter-Bold' }}
+                  className="text-slate-400 text-[10px] uppercase tracking-wider px-1"
+                >
                   Frequently Asked Questions
                 </Text>
 
-                <View className="rounded-2xl bg-slate-900 border border-slate-800 divide-y divide-slate-800/80 overflow-hidden shadow-sm">
-                  <View className="p-3.5">
-                    <Text className="text-white text-xs font-semibold font-sans">
-                      How does SMS auto-capture work?
-                    </Text>
-                    <Text className="text-slate-400 text-[11px] font-sans mt-1 leading-relaxed">
-                      The on-device parser inspects incoming bank SMS alerts matching Indian financial institutions (HDFC, ICICI, SBI, Axis) and records the transaction automatically.
-                    </Text>
-                  </View>
+                <View className="rounded-2xl bg-slate-900 border border-slate-800 divide-y divide-slate-800/80 overflow-hidden">
+                  {faqs.map((faq) => {
+                    const isExpanded = expandedFaq === faq.id;
+                    return (
+                      <Pressable
+                        key={faq.id}
+                        onPress={() => toggleFaq(faq.id)}
+                        className="p-3.5 active:bg-slate-800/40"
+                      >
+                        <View className="flex-row items-center justify-between">
+                          <View className="flex-1 pr-2">
+                            <Text
+                              style={{ fontFamily: 'Inter-SemiBold' }}
+                              className="text-white text-xs font-semibold"
+                            >
+                              {faq.question}
+                            </Text>
+                            {faq.badge && (
+                              <View className="self-start mt-1 px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700/80">
+                                <Text
+                                  style={{ fontFamily: 'Inter-Medium' }}
+                                  className="text-slate-400 text-[10px]"
+                                >
+                                  {faq.badge}
+                                </Text>
+                              </View>
+                            )}
+                          </View>
 
-                  <View className="p-3.5">
-                    <Text className="text-white text-xs font-semibold font-sans">
-                      How do I add custom categories or bank cards?
-                    </Text>
-                    <Text className="text-slate-400 text-[11px] font-sans mt-1 leading-relaxed">
-                      Go to Profile → Categories & Budgets or Payment Accounts, tap "+", customize the name, icon, and colors, and tap Save.
-                    </Text>
-                  </View>
+                          <View
+                            className={`size-6 rounded-full bg-slate-800 items-center justify-center transition-transform ${
+                              isExpanded ? 'rotate-180' : ''
+                            }`}
+                          >
+                            <ChevronDown size={14} color="#94a3b8" />
+                          </View>
+                        </View>
 
-                  <View className="p-3.5">
-                    <Text className="text-white text-xs font-semibold font-sans">
-                      Where is my data stored?
-                    </Text>
-                    <Text className="text-slate-400 text-[11px] font-sans mt-1 leading-relaxed">
-                      Inside your device's AES-256 encrypted local SQLite database. You can export an encrypted JSON snapshot anytime from Backup & Vault.
-                    </Text>
-                  </View>
+                        {isExpanded && (
+                          <View className="mt-2.5 pt-2 border-t border-slate-800/60">
+                            <Text
+                              style={{ fontFamily: 'Inter-Regular' }}
+                              className="text-slate-300 text-[11px] leading-relaxed"
+                            >
+                              {faq.answer}
+                            </Text>
+                          </View>
+                        )}
+                      </Pressable>
+                    );
+                  })}
                 </View>
               </View>
 
@@ -109,18 +225,24 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                 onPress={() => setIsReportBugOpen(true)}
                 accessibilityRole="button"
                 accessibilityLabel="Report a Bug or Issue"
-                className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex-row items-center justify-between active:scale-[0.98] shadow-sm"
+                className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex-row items-center justify-between active:scale-[0.98]"
               >
-                <View className="flex-row items-center space-x-3 flex-1 mr-2">
+                <View className="flex-row items-center gap-x-3 flex-1 mr-2">
                   <View className="size-9 rounded-xl bg-amber-500/20 items-center justify-center">
                     <Bug size={18} color="#fbbf24" />
                   </View>
                   <View className="flex-1">
-                    <Text className="text-white text-xs font-bold font-sans">
-                      Report a Bug or Issue
+                    <Text
+                      style={{ fontFamily: 'Inter-Bold' }}
+                      className="text-white text-xs font-bold"
+                    >
+                      Report a Bug or Defect
                     </Text>
-                    <Text className="text-slate-400 text-[11px] font-sans mt-0.5">
-                      Submit steps to reproduce with diagnostics
+                    <Text
+                      style={{ fontFamily: 'Inter-Regular' }}
+                      className="text-slate-400 text-[11px] mt-0.5"
+                    >
+                      Submit reproducible steps with sanitized logs
                     </Text>
                   </View>
                 </View>
@@ -134,11 +256,29 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                 }}
                 accessibilityRole="button"
                 accessibilityLabel="Email Customer Support"
-                className="h-11 rounded-xl bg-slate-800 border border-slate-700 flex-row items-center justify-center space-x-2 active:scale-95 shadow-sm"
+                className="h-11 rounded-xl bg-slate-800 border border-slate-700 flex-row items-center justify-center gap-x-2 active:scale-95"
               >
                 <Mail size={15} color="#cbd5e1" />
-                <Text className="text-slate-200 text-xs font-bold font-sans">
-                  Email Customer Support
+                <Text
+                  style={{ fontFamily: 'Inter-Bold' }}
+                  className="text-slate-200 text-xs font-bold"
+                >
+                  Email Technical Support
+                </Text>
+              </Pressable>
+
+              {/* Dismiss CTA */}
+              <Pressable
+                onPress={onClose}
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss Support Modal"
+                className="h-12 rounded-2xl bg-slate-800 border border-slate-700 items-center justify-center active:scale-[0.98]"
+              >
+                <Text
+                  style={{ fontFamily: 'Inter-Bold' }}
+                  className="text-slate-200 text-sm font-bold"
+                >
+                  Close
                 </Text>
               </Pressable>
             </ScrollView>
@@ -158,23 +298,46 @@ const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.75)',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
     alignItems: 'center',
-    padding: 16,
-  },
-  container: {
     width: '100%',
-    maxWidth: 440,
-    maxHeight: '88%',
+  },
+  sheetContainer: {
+    width: '100%',
+    maxWidth: 500,
+    maxHeight: '90%',
     backgroundColor: '#0f172a', // Slate-900 elevated surface
-    borderRadius: 28,
-    borderWidth: 1,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
     borderColor: '#1e293b', // Slate-800
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.6,
-    shadowRadius: 24,
-    elevation: 24,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: -8 },
+        shadowOpacity: 0.5,
+        shadowRadius: 20,
+      },
+      android: {
+        elevation: 24,
+      },
+      web: {
+        boxShadow: '0 -8px 24px rgba(0, 0, 0, 0.6)',
+      },
+    }),
+  },
+  handleContainer: {
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  handle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#334155', // Slate-700
   },
 });

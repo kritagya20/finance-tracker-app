@@ -95,10 +95,10 @@ export default function SignupScreen() {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      className="flex-1 bg-theme-app"
+      className="flex-1 bg-slate-950"
     >
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between', padding: 24 }}
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between', padding: 24, maxWidth: 500, alignSelf: 'center', width: '100%' }}
         keyboardShouldPersistTaps="handled"
       >
         {/* Step Indicator Bar */}
@@ -107,7 +107,7 @@ export default function SignupScreen() {
             <View
               key={i}
               className={`h-1.5 flex-1 rounded-full mx-1 ${
-                step >= i ? 'bg-violet-500' : 'bg-theme-border/50'
+                step >= i ? 'bg-violet-500' : 'bg-slate-800'
               }`}
             />
           ))}
@@ -116,15 +116,15 @@ export default function SignupScreen() {
         {/* Wizard Form Body */}
         <View className="my-auto">
           {step === 1 && (
-            <View className="space-y-4">
-              <Text className="text-2xl font-bold text-theme-primary">
+            <View className="gap-y-4">
+              <Text className="text-2xl font-bold text-white font-sans">
                 What is your name?
               </Text>
-              <Text className="text-xs text-theme-muted">
+              <Text className="text-xs text-slate-400 font-sans">
                 Your name will be used to personalize your encrypted financial ledger.
               </Text>
-              <View className="space-y-1.5 pt-2">
-                <Text className="text-xs font-medium text-theme-secondary">
+              <View className="gap-y-1.5 pt-2">
+                <Text className="text-xs font-medium text-slate-300 font-sans">
                   Full Name <Text className="text-rose-500">*</Text>
                 </Text>
                 <TextInput
@@ -132,28 +132,30 @@ export default function SignupScreen() {
                   onChangeText={setFullName}
                   placeholder="e.g. Alex Morgan"
                   placeholderTextColor="#64748b"
-                  className="h-12 w-full rounded-xl border border-theme-border/60 bg-theme-input px-4 text-sm font-medium text-theme-primary"
+                  className="h-12 w-full rounded-xl border border-slate-800 bg-slate-900 px-4 text-sm font-medium text-white"
                 />
               </View>
               <Pressable
                 onPress={handleStep1Submit}
-                className="h-12 w-full items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-violet-500 shadow-md mt-4"
+                accessibilityRole="button"
+                accessibilityLabel="Continue"
+                className="h-12 w-full items-center justify-center rounded-xl bg-violet-600 active:bg-violet-700 shadow-md mt-4"
               >
-                <Text className="text-sm font-semibold text-white">Continue</Text>
+                <Text className="text-sm font-semibold text-white font-sans">Continue</Text>
               </Pressable>
             </View>
           )}
 
           {step === 2 && (
-            <View className="space-y-4">
-              <Text className="text-2xl font-bold text-theme-primary">
+            <View className="gap-y-4">
+              <Text className="text-2xl font-bold text-white font-sans">
                 Contact Details
               </Text>
-              <Text className="text-xs text-theme-muted">
+              <Text className="text-xs text-slate-400 font-sans">
                 Used strictly for account recovery and instant mobile security.
               </Text>
-              <View className="space-y-1.5 pt-2">
-                <Text className="text-xs font-medium text-theme-secondary">
+              <View className="gap-y-1.5 pt-2">
+                <Text className="text-xs font-medium text-slate-300 font-sans">
                   Mobile Number <Text className="text-rose-500">*</Text>
                 </Text>
                 <TextInput
@@ -162,11 +164,11 @@ export default function SignupScreen() {
                   keyboardType="phone-pad"
                   placeholder="10-digit mobile number"
                   placeholderTextColor="#64748b"
-                  className="h-12 w-full rounded-xl border border-theme-border/60 bg-theme-input px-4 text-sm font-medium text-theme-primary"
+                  className="h-12 w-full rounded-xl border border-slate-800 bg-slate-900 px-4 text-sm font-medium text-white"
                 />
               </View>
-              <View className="space-y-1.5">
-                <Text className="text-xs font-medium text-theme-secondary">
+              <View className="gap-y-1.5">
+                <Text className="text-xs font-medium text-slate-300 font-sans">
                   Email Address <Text className="text-rose-500">*</Text>
                 </Text>
                 <TextInput
@@ -176,25 +178,27 @@ export default function SignupScreen() {
                   autoCapitalize="none"
                   placeholder="alex.morgan@example.com"
                   placeholderTextColor="#64748b"
-                  className="h-12 w-full rounded-xl border border-theme-border/60 bg-theme-input px-4 text-sm font-medium text-theme-primary"
+                  className="h-12 w-full rounded-xl border border-slate-800 bg-slate-900 px-4 text-sm font-medium text-white"
                 />
               </View>
               <Pressable
                 onPress={handleStep2Submit}
-                className="h-12 w-full items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-violet-500 shadow-md mt-4"
+                accessibilityRole="button"
+                accessibilityLabel="Send OTP Verification"
+                className="h-12 w-full items-center justify-center rounded-xl bg-violet-600 active:bg-violet-700 shadow-md mt-4"
               >
-                <Text className="text-sm font-semibold text-white">Send OTP Verification</Text>
+                <Text className="text-sm font-semibold text-white font-sans">Send OTP Verification</Text>
               </Pressable>
             </View>
           )}
 
           {step === 3 && (
-            <View className="space-y-4">
-              <Text className="text-2xl font-bold text-theme-primary">
+            <View className="gap-y-4">
+              <Text className="text-2xl font-bold text-white font-sans">
                 Verify Mobile Number
               </Text>
-              <Text className="text-xs text-theme-muted">
-                Enter the 4-digit code sent to <Text className="font-mono text-theme-primary">{mobile}</Text> (Demo OTP: <Text className="font-mono font-bold text-violet-500">1234</Text>).
+              <Text className="text-xs text-slate-400 font-sans">
+                Enter the 4-digit code sent to <Text className="font-mono text-white">{mobile}</Text> (Demo OTP: <Text className="font-mono font-bold text-violet-400">1234</Text>).
               </Text>
               <View className="pt-2">
                 <MpinInput
@@ -210,18 +214,20 @@ export default function SignupScreen() {
               </View>
               <Pressable
                 onPress={handleStep3VerifyOtp}
-                className="h-12 w-full items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-violet-500 shadow-md mt-4"
+                accessibilityRole="button"
+                accessibilityLabel="Verify OTP"
+                className="h-12 w-full items-center justify-center rounded-xl bg-violet-600 active:bg-violet-700 shadow-md mt-4"
               >
-                <Text className="text-sm font-semibold text-white">Verify OTP</Text>
+                <Text className="text-sm font-semibold text-white font-sans">Verify OTP</Text>
               </Pressable>
               <View className="items-center mt-2">
                 {resendTimer > 0 ? (
-                  <Text className="text-xs font-mono text-theme-muted">
+                  <Text className="text-xs font-mono text-slate-400">
                     Resend code in {resendTimer}s
                   </Text>
                 ) : (
                   <Pressable onPress={() => setResendTimer(30)}>
-                    <Text className="text-xs font-semibold text-violet-600">
+                    <Text className="text-xs font-semibold text-violet-400">
                       Resend OTP Code
                     </Text>
                   </Pressable>
@@ -231,15 +237,15 @@ export default function SignupScreen() {
           )}
 
           {step === 4 && (
-            <View className="space-y-4">
-              <Text className="text-2xl font-bold text-theme-primary">
+            <View className="gap-y-4">
+              <Text className="text-2xl font-bold text-white font-sans">
                 Set Security MPIN
               </Text>
-              <Text className="text-xs text-theme-muted">
+              <Text className="text-xs text-slate-400 font-sans">
                 Create a 6-digit PIN used to quickly unlock your application.
               </Text>
-              <View className="space-y-3 pt-2">
-                <Text className="text-xs font-medium text-theme-secondary">
+              <View className="gap-y-3 pt-2">
+                <Text className="text-xs font-medium text-slate-300 font-sans">
                   Enter 6-Digit MPIN <Text className="text-rose-500">*</Text>
                 </Text>
                 <MpinInput
@@ -249,7 +255,7 @@ export default function SignupScreen() {
                   showValue={false}
                 />
 
-                <Text className="text-xs font-medium text-theme-secondary pt-2">
+                <Text className="text-xs font-medium text-slate-300 font-sans pt-2">
                   Confirm 6-Digit MPIN <Text className="text-rose-500">*</Text>
                 </Text>
                 <MpinInput
@@ -266,9 +272,11 @@ export default function SignupScreen() {
 
               <Pressable
                 onPress={handleStep4Complete}
-                className="h-12 w-full items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-violet-500 shadow-md mt-4"
+                accessibilityRole="button"
+                accessibilityLabel="Complete Signup"
+                className="h-12 w-full items-center justify-center rounded-xl bg-violet-600 active:bg-violet-700 shadow-md mt-4"
               >
-                <Text className="text-sm font-semibold text-white">Complete Signup</Text>
+                <Text className="text-sm font-semibold text-white font-sans">Complete Signup</Text>
               </Pressable>
             </View>
           )}
@@ -277,9 +285,9 @@ export default function SignupScreen() {
         {/* Back to Login */}
         <View className="items-center my-4">
           <Pressable onPress={() => router.push('/(auth)')}>
-            <Text className="text-xs text-theme-muted">
+            <Text className="text-xs text-slate-400 font-sans">
               Already have an account?{' '}
-              <Text className="font-semibold text-violet-600 dark:text-violet-400">
+              <Text className="font-semibold text-violet-400">
                 Log In
               </Text>
             </Text>

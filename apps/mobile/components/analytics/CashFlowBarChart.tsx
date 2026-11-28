@@ -67,9 +67,9 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
           <View style={styles.headerIconWrapper}>
             <BarChart3 size={16} color="#8b5cf6" />
           </View>
-          <View>
+          <View style={{ flex: 1 }}>
             <Text style={styles.cardTitle}>{timeframeLabel}</Text>
-            <Text style={styles.cardSubtitle}>{subtitle}</Text>
+            <Text style={styles.cardSubtitle} numberOfLines={1}>{subtitle}</Text>
           </View>
         </View>
 
@@ -272,6 +272,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    flex: 1,
+    marginRight: 8,
   },
   headerIconWrapper: {
     width: 32,

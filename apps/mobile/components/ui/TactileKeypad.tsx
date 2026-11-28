@@ -55,7 +55,7 @@ export const TactileKeypad: React.FC<TactileKeypadProps> = ({
                   key={cIdx}
                   onPress={handleBack}
                   onLongPress={handleLongBack}
-                  className="w-20 h-14 rounded-2xl items-center justify-center bg-slate-800/40 border border-slate-700/40 active:bg-slate-700/60 active:scale-95 transition-all"
+                  className="w-20 h-14 rounded-2xl items-center justify-center bg-slate-800/40 border border-slate-700/40 active:bg-slate-700/60 active:scale-95"
                   hitSlop={10}
                 >
                   <Delete size={22} color="#f43f5e" />
@@ -67,7 +67,7 @@ export const TactileKeypad: React.FC<TactileKeypadProps> = ({
               <Pressable
                 key={cIdx}
                 onPress={() => handlePress(item)}
-                className="w-20 h-14 rounded-2xl items-center justify-center bg-slate-800/50 border border-slate-700/40 active:bg-violet-600/30 active:border-violet-500/50 active:scale-95 transition-all"
+                className="w-20 h-14 rounded-2xl items-center justify-center bg-slate-800/50 border border-slate-700/40 active:bg-violet-600/30 active:border-violet-500/50 active:scale-95"
                 hitSlop={8}
               >
                 <Text className="text-white text-2xl font-bold font-mono tracking-tight">

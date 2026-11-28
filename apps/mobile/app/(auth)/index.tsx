@@ -105,7 +105,7 @@ export default function LoginScreen() {
                 setIsSwitchedMode(true);
                 setMpin('');
               }}
-              className="flex flex-row items-center space-x-1.5 px-3 py-1.5 rounded-full border border-slate-800 bg-slate-900/60 active:bg-slate-800"
+              className="flex flex-row items-center gap-x-1.5 px-3 py-1.5 rounded-full border border-slate-800 bg-slate-900/60 active:bg-slate-800"
             >
               <RotateCcw size={12} color="#94a3b8" />
               <Text className="text-xs font-medium text-slate-400">Switch account</Text>
@@ -115,7 +115,7 @@ export default function LoginScreen() {
 
         {/* Brand Header */}
         <View className="items-center my-6">
-          <View className="relative flex size-16 items-center justify-center rounded-3xl bg-gradient-to-br from-violet-600 via-violet-500 to-indigo-600 shadow-xl shadow-violet-950/60 border border-violet-400/20">
+          <View className="relative flex size-16 items-center justify-center rounded-3xl bg-violet-600 shadow-xl shadow-violet-950/60 border border-violet-400/20">
             <ShieldCheck size={36} color="#ffffff" />
             <View className="absolute -top-1 -right-1 size-3.5 rounded-full bg-emerald-500 border-2 border-slate-950" />
           </View>
@@ -137,9 +137,9 @@ export default function LoginScreen() {
         </View>
 
         {/* Main Login Card */}
-        <View className="rounded-3xl border border-slate-800 bg-slate-900 p-5 space-y-4 shadow-xl">
+        <View className="rounded-3xl border border-slate-800 bg-slate-900 p-5 gap-y-4 shadow-xl">
           {(isSwitchedMode || !savedUser) && (
-            <View className="space-y-1.5">
+            <View className="gap-y-1.5">
               <Text className="text-xs font-medium text-slate-300 font-sans">
                 Email or Mobile Number <Text className="text-rose-500">*</Text>
               </Text>
@@ -158,14 +158,14 @@ export default function LoginScreen() {
           )}
 
           {/* 6-Digit MPIN Input with Native Keyboard Trigger */}
-          <View className="space-y-1.5 pt-1">
+          <View className="gap-y-1.5 pt-1">
             <View className="flex flex-row items-center justify-between">
               <Text className="text-xs font-medium text-slate-300 font-sans">
                 MPIN <Text className="text-rose-500">*</Text>
               </Text>
               <Pressable
                 onPress={() => setShowMpin(!showMpin)}
-                className="flex flex-row items-center space-x-1"
+                className="flex flex-row items-center gap-x-1"
               >
                 {showMpin ? <EyeOff size={14} color="#a7f3d0" /> : <Eye size={14} color="#a7f3d0" />}
                 <Text className="text-xs font-medium text-violet-400">
@@ -188,7 +188,9 @@ export default function LoginScreen() {
           {/* Submit Log In CTA */}
           <Pressable
             onPress={handleSubmit}
-            className="h-12 w-full flex-row items-center justify-center space-x-2 rounded-2xl bg-gradient-to-r from-violet-600 to-violet-500 shadow-lg shadow-violet-900/30 active:scale-[0.97] mt-2"
+            accessibilityRole="button"
+            accessibilityLabel="Log In"
+            className="h-12 w-full flex-row items-center justify-center gap-x-2 rounded-2xl bg-violet-600 active:bg-violet-700 shadow-lg shadow-violet-900/30 active:scale-[0.97] mt-2"
           >
             <Text className="text-sm font-bold text-white font-sans">Log In</Text>
             <ArrowRight size={16} color="#ffffff" />
@@ -204,7 +206,7 @@ export default function LoginScreen() {
           </View>
 
           {/* Divider */}
-          <View className="flex-row items-center space-x-3 py-1">
+          <View className="flex-row items-center gap-x-3 py-1">
             <View className="h-px flex-1 bg-slate-800" />
             <Text className="text-[11px] font-medium uppercase tracking-wider text-slate-500 font-sans">
               or instant access
@@ -215,7 +217,7 @@ export default function LoginScreen() {
           {/* Biometric Quick Unlock */}
           <Pressable
             onPress={handleBiometricAuth}
-            className="h-12 w-full flex flex-row items-center justify-center space-x-2 rounded-2xl border border-slate-800 bg-slate-950 active:bg-slate-800/80"
+            className="h-12 w-full flex flex-row items-center justify-center gap-x-2 rounded-2xl border border-slate-800 bg-slate-950 active:bg-slate-800/80"
           >
             <Fingerprint size={18} color="#34d399" />
             <Text className="text-xs font-semibold text-slate-200 font-sans">

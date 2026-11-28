@@ -73,7 +73,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({
             <TransactionItem
               key={tx.id}
               transaction={tx}
-              variant="home"
+              variant="activity"
               hideBalances={hideBalances}
               onClick={handleSelect}
             />
@@ -112,6 +112,11 @@ const styles = StyleSheet.create({
     color: '#a78bfa',
   },
   list: {
-    gap: 10,
+    backgroundColor: '#0f172a',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    overflow: 'hidden',
+    paddingVertical: 2,
   },
 });

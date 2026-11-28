@@ -76,7 +76,7 @@ export const QuickActions: React.FC<QuickActionsProps> = ({
             key={act.id}
             onPress={act.onPress}
             style={styles.actionItem}
-            className="active:scale-95 transition-all"
+            className="active:scale-95"
             hitSlop={6}
           >
             <View

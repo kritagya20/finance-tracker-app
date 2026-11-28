@@ -459,7 +459,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   Theme
                 </span>
                 <span className="text-[11px] text-theme-secondary mt-0.5">
-                  {effectiveTheme === 'dark' ? 'Dark Mode Active' : 'Light Mode Active'}
+                  {effectiveTheme === 'dark' ? 'Dark Mode' : 'Light Mode'}
                 </span>
               </div>
             </div>

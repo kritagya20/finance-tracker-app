@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { X, Lock, Trash2, Tag, AlertTriangle } from '../icons';
 import { Category, Budget } from '@/domain/models/types';
@@ -99,12 +99,12 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
 
           {/* Header */}
           <View className="flex-row items-center justify-between pb-4 border-b border-slate-800">
-            <View className="flex-row items-center space-x-2">
+            <View className="flex-row items-center gap-x-2">
               <Text className="text-white text-lg font-bold font-sans">
                 {isEditing ? 'Edit Category' : 'Add Category'}
               </Text>
               {isDefaultCategory && (
-                <View className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 flex-row items-center space-x-1">
+                <View className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 flex-row items-center gap-x-1">
                   <Lock size={10} color="#94a3b8" />
                   <Text className="text-slate-400 text-[10px] font-mono">System Default</Text>
                 </View>
@@ -120,7 +120,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
             </Pressable>
           </View>
 
-          <ScrollView className="my-4 space-y-4" showsVerticalScrollIndicator={false}>
+          <ScrollView className="my-4 gap-y-4" showsVerticalScrollIndicator={false}>
             {/* Type Badges: Expense is Rose, Income is Emerald */}
             <View className="flex-row p-1 rounded-xl bg-slate-950 border border-slate-800 mb-2">
               <Pressable
@@ -222,7 +222,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
             </View>
 
             {isDefaultCategory && (
-              <View className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 flex-row items-center space-x-2">
+              <View className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 flex-row items-center gap-x-2">
                 <AlertTriangle size={14} color="#f59e0b" />
                 <Text className="text-slate-400 text-xs font-sans flex-1">
                   Default system categories cannot be renamed or deleted, but budget limits can be tailored anytime.
@@ -232,7 +232,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
           </ScrollView>
 
           {/* Action CTAs */}
-          <View className="space-y-2 pt-2 border-t border-slate-800">
+          <View className="gap-y-2 pt-2 border-t border-slate-800">
             <Pressable
               onPress={handleSave}
               disabled={isSubmitting}
@@ -250,7 +250,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
                   onDeleteCategory(category.id);
                   onClose();
                 }}
-                className="h-11 rounded-xl bg-rose-500/10 border border-rose-500/30 items-center justify-center active:scale-[0.97] flex-row space-x-2"
+                className="h-11 rounded-xl bg-rose-500/10 border border-rose-500/30 items-center justify-center active:scale-[0.97] flex-row gap-x-2"
               >
                 <Trash2 size={16} color="#f43f5e" />
                 <Text className="text-rose-400 font-bold font-sans text-sm">
@@ -286,10 +286,19 @@ const styles = StyleSheet.create({
     borderColor: '#1e293b',
     padding: 20,
     maxHeight: '90%',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -10 },
-    shadowOpacity: 0.5,
-    shadowRadius: 20,
-    elevation: 24,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: -10 },
+        shadowOpacity: 0.5,
+        shadowRadius: 20,
+      },
+      android: {
+        elevation: 24,
+      },
+      web: {
+        boxShadow: '0 -10px 20px rgba(0, 0, 0, 0.5)',
+      },
+    }),
   },
 });

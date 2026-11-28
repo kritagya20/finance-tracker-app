@@ -58,7 +58,7 @@ export const SwipeableTransactionItem: React.FC<SwipeableTransactionItemProps> =
         className="flex-row items-center justify-between p-3.5 active:bg-slate-800/50"
       >
         {/* Left: Category Icon + Details */}
-        <View className="flex-row items-center space-x-3 flex-1 mr-2">
+        <View className="flex-row items-center gap-x-3 flex-1 mr-2">
           <View
             className={`size-10 rounded-xl ${
               isIncome
@@ -82,7 +82,7 @@ export const SwipeableTransactionItem: React.FC<SwipeableTransactionItemProps> =
         </View>
 
         {/* Right: Amount (Font Mono) + Action Buttons */}
-        <View className="items-end flex-row space-x-2">
+        <View className="items-end flex-row gap-x-2">
           <View className="items-end mr-1">
             <Text
               className={`text-sm font-bold font-mono ${

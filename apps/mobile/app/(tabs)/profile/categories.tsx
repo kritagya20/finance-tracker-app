@@ -112,7 +112,7 @@ export default function CategoriesScreen() {
       <View style={{ flex: 1, width: '100%', maxWidth: 500, alignSelf: 'center' }}>
         {/* Header Bar */}
         <View className="flex-row items-center justify-between px-4 py-3 border-b border-slate-800">
-          <View className="flex-row items-center space-x-3">
+          <View className="flex-row items-center gap-x-3">
             <Pressable
               onPress={() => router.back()}
               accessibilityRole="button"
@@ -147,9 +147,9 @@ export default function CategoriesScreen() {
         </View>
 
         {/* Search & Filter Row */}
-        <View className="px-4 pt-3 pb-1 space-y-2.5">
+        <View className="px-4 pt-3 pb-1 gap-y-2.5">
           {/* Search Box */}
-          <View className="flex-row items-center px-3.5 py-2.5 rounded-2xl bg-slate-900 border border-slate-800">
+          <View className="flex-row items-center px-4 py-2.5 rounded-full bg-slate-900/90 border border-slate-800/80">
             <Search size={16} color="#64748b" className="mr-2.5" />
             <TextInput
               value={searchQuery}
@@ -161,7 +161,7 @@ export default function CategoriesScreen() {
           </View>
 
           {/* Filter Pills */}
-          <View className="flex-row space-x-2 pb-1">
+          <View className="flex-row gap-x-2 pb-1">
             {filterTabs.map((tab) => {
               const isSelected = filter === tab.id;
               return (
@@ -173,10 +173,10 @@ export default function CategoriesScreen() {
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`Filter ${tab.label}`}
-                  className={`px-3.5 py-1.5 rounded-xl border active:scale-95 ${
+                  className={`px-4 py-1.5 rounded-full border active:scale-95 ${
                     isSelected
                       ? 'bg-violet-600 border-violet-500 shadow-sm'
-                      : 'bg-slate-900 border-slate-800'
+                      : 'bg-slate-900/90 border-slate-800/80'
                   }`}
                 >
                   <Text
@@ -202,7 +202,7 @@ export default function CategoriesScreen() {
               }}
               accessibilityRole="button"
               accessibilityLabel="Create Custom Category"
-              className="p-3.5 rounded-2xl border border-dashed border-violet-500/40 bg-violet-500/5 flex-row items-center space-x-3 active:scale-[0.98]"
+              className="p-3.5 rounded-2xl border border-dashed border-violet-500/40 bg-violet-500/5 flex-row items-center gap-x-3 active:scale-[0.98]"
             >
               <View className="size-9 rounded-xl bg-violet-500/20 items-center justify-center">
                 <Plus size={18} color="#c084fc" />
@@ -223,7 +223,7 @@ export default function CategoriesScreen() {
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ padding: 16, paddingBottom: 60 }}
-          className="flex-1 space-y-3"
+          className="flex-1"
         >
           {filteredCategories.length === 0 ? (
             <EmptyState
@@ -234,87 +234,89 @@ export default function CategoriesScreen() {
               onAction={() => setIsAddDrawerOpen(true)}
             />
           ) : (
-            filteredCategories.map((cat) => {
-              const catBudget = budgets.find((b) => b.categoryId === cat.id);
-              const color = cat.colorHex || '#8b5cf6';
+            <View className="rounded-3xl bg-slate-900/85 border border-slate-800/80 divide-y divide-slate-800/60 overflow-hidden shadow-sm">
+              {filteredCategories.map((cat) => {
+                const catBudget = budgets.find((b) => b.categoryId === cat.id);
+                const color = cat.colorHex || '#8b5cf6';
 
-              return (
-                <Pressable
-                  key={cat.id}
-                  onPress={() => handleEditCategory(cat)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Edit ${cat.name}`}
-                  className="flex-row items-center justify-between p-3.5 rounded-2xl bg-slate-900 border border-slate-800 shadow-sm active:scale-[0.99]"
-                >
-                  <View className="flex-row items-center space-x-3 flex-1 mr-2">
-                    <View
-                      style={{
-                        backgroundColor: `${color}20`,
-                        borderColor: `${color}40`,
-                      }}
-                      className="size-10 rounded-xl border items-center justify-center"
-                    >
-                      <Tag size={18} color={color} />
-                    </View>
-
-                    <View className="flex-1">
-                      <View className="flex-row items-center space-x-1.5">
-                        <Text className="text-white text-xs font-bold font-sans capitalize">
-                          {cat.name}
-                        </Text>
-                        {!cat.isDefault && (
-                          <Text className="text-[9px] font-medium font-sans text-violet-400">
-                            Custom
-                          </Text>
-                        )}
+                return (
+                  <Pressable
+                    key={cat.id}
+                    onPress={() => handleEditCategory(cat)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Edit ${cat.name}`}
+                    className="flex-row items-center justify-between p-3.5 active:bg-slate-800/40"
+                  >
+                    <View className="flex-row items-center gap-x-3 flex-1 mr-2">
+                      <View
+                        style={{
+                          backgroundColor: `${color}20`,
+                          borderColor: `${color}40`,
+                        }}
+                        className="size-10 rounded-xl border items-center justify-center"
+                      >
+                        <Tag size={18} color={color} />
                       </View>
 
-                      <View className="flex-row items-center space-x-1.5 mt-1">
-                        <View
-                          className={`px-1.5 py-0.2 rounded border ${
-                            cat.isIncome
-                              ? 'bg-emerald-500/15 border-emerald-500/30'
-                              : 'bg-rose-500/15 border-rose-500/30'
-                          }`}
-                        >
-                          <Text
-                            className={`text-[9px] font-sans font-bold uppercase ${
-                              cat.isIncome ? 'text-emerald-400' : 'text-rose-400'
-                            }`}
-                          >
-                            {cat.isIncome ? 'Income' : 'Expense'}
+                      <View className="flex-1">
+                        <View className="flex-row items-center gap-x-1.5">
+                          <Text className="text-white text-xs font-bold font-sans capitalize">
+                            {cat.name}
                           </Text>
+                          {!cat.isDefault && (
+                            <Text className="text-[9px] font-medium font-sans text-violet-400">
+                              Custom
+                            </Text>
+                          )}
                         </View>
 
-                        {!cat.isIncome && (
+                        <View className="flex-row items-center gap-x-1.5 mt-1">
                           <View
                             className={`px-1.5 py-0.2 rounded border ${
-                              catBudget && catBudget.limitAmount > 0
-                                ? 'bg-violet-500/10 border-violet-500/25'
-                                : 'bg-slate-800/80 border-slate-700/60'
+                              cat.isIncome
+                                ? 'bg-emerald-500/15 border-emerald-500/30'
+                                : 'bg-rose-500/15 border-rose-500/30'
                             }`}
                           >
                             <Text
-                              className={`text-[9px] font-mono font-semibold ${
-                                catBudget && catBudget.limitAmount > 0
-                                  ? 'text-violet-300'
-                                  : 'text-slate-400'
+                              className={`text-[9px] font-sans font-bold uppercase ${
+                                cat.isIncome ? 'text-emerald-400' : 'text-rose-400'
                               }`}
                             >
-                              {catBudget && catBudget.limitAmount > 0
-                                ? `Limit: ${formatCurrency(catBudget.limitAmount)}/mo`
-                                : 'Limit: NA'}
+                              {cat.isIncome ? 'Income' : 'Expense'}
                             </Text>
                           </View>
-                        )}
+
+                          {!cat.isIncome && (
+                            <View
+                              className={`px-1.5 py-0.2 rounded border ${
+                                catBudget && catBudget.limitAmount > 0
+                                  ? 'bg-violet-500/10 border-violet-500/25'
+                                  : 'bg-slate-800/80 border-slate-700/60'
+                              }`}
+                            >
+                              <Text
+                                className={`text-[9px] font-mono font-semibold ${
+                                  catBudget && catBudget.limitAmount > 0
+                                    ? 'text-violet-300'
+                                    : 'text-slate-400'
+                                }`}
+                              >
+                                {catBudget && catBudget.limitAmount > 0
+                                  ? `Limit: ${formatCurrency(catBudget.limitAmount)}/mo`
+                                  : 'Limit: NA'}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
                       </View>
                     </View>
-                  </View>
 
-                  <ChevronRight size={16} color="#64748b" />
-                </Pressable>
-              );
-            })
+                    <ChevronRight size={16} color="#64748b" />
+                  </Pressable>
+                );
+              })}
+            </View>
           )}
         </ScrollView>
       </View>

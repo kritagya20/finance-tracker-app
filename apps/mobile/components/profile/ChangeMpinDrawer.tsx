@@ -153,7 +153,9 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
                 handleReset();
                 onClose();
               }}
-              className="w-full h-12 rounded-xl bg-gradient-to-r from-violet-600 to-violet-500 items-center justify-center active:scale-97"
+              accessibilityRole="button"
+              accessibilityLabel="Done"
+              className="w-full h-12 rounded-xl bg-violet-600 active:bg-violet-700 items-center justify-center active:scale-97"
             >
               <Text className="text-white text-sm font-bold font-sans">
                 Done

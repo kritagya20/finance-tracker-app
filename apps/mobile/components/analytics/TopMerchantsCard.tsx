@@ -78,12 +78,13 @@ export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
         {merchants.map((m, idx) => {
           const rank = idx + 1;
           const fillWidthPct = Math.min(100, Math.max(4, Math.round((m.amount / maxAmount) * 100)));
+          const isLast = idx === merchants.length - 1;
 
           return (
             <Pressable
               key={m.name + idx}
               onPress={() => onSelectMerchant?.(m.name)}
-              style={styles.merchantRow}
+              style={[styles.merchantRow, isLast && { borderBottomWidth: 0 }]}
             >
               {/* Proportional Volume Fill Bar */}
               <View
@@ -153,10 +154,10 @@ export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: '#0f172a',
+    backgroundColor: 'rgba(15, 23, 42, 0.75)',
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: 'rgba(30, 41, 59, 0.7)',
     padding: 18,
     marginVertical: 8,
   },
@@ -202,27 +203,29 @@ const styles = StyleSheet.create({
     marginVertical: 16,
   },
   listContainer: {
-    gap: 8,
+    backgroundColor: 'rgba(2, 6, 23, 0.45)',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(30, 41, 59, 0.6)',
+    overflow: 'hidden',
   },
   merchantRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(2, 6, 23, 0.6)',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(30, 41, 59, 0.8)',
     paddingHorizontal: 12,
     paddingVertical: 10,
     position: 'relative',
     overflow: 'hidden',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(30, 41, 59, 0.45)',
   },
   volumeFillBar: {
     position: 'absolute',
     left: 0,
     top: 0,
     bottom: 0,
-    borderRadius: 16,
+    borderRadius: 0,
   },
   merchantLeft: {
     flexDirection: 'row',

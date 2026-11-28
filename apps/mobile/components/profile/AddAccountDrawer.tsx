@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
 import { ArrowLeft, X, CreditCard, Building2, Wallet } from '../icons';
 import { Account, AccountType } from '@/domain/models/types';
 import { parseKeypadToPaise } from '@/domain/engine/moneyUtils';
@@ -64,7 +64,7 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
 
           {/* Header */}
           <View className="flex-row items-center justify-between px-5 py-3 border-b border-slate-800">
-            <View className="flex-row items-center space-x-3">
+            <View className="flex-row items-center gap-x-3">
               <Pressable
                 onPress={onClose}
                 className="size-10 rounded-full bg-slate-800/80 border border-slate-700 items-center justify-center active:scale-95"
@@ -89,20 +89,20 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
             </Pressable>
           </View>
 
-          <ScrollView className="flex-1 p-5 space-y-4">
+          <ScrollView className="flex-1 p-5 gap-y-4">
             {/* Account Type Selector */}
-            <View className="space-y-1.5">
+            <View className="gap-y-1.5">
               <Text className="text-xs font-medium text-slate-400 font-sans">
                 Account Type <Text className="text-rose-500">*</Text>
               </Text>
-              <View className="flex-row space-x-2">
+              <View className="flex-row gap-x-2">
                 {ACCOUNT_TYPES.map((t) => {
                   const isSelected = type === t.type;
                   return (
                     <Pressable
                       key={t.type}
                       onPress={() => setType(t.type)}
-                      className={`flex-1 py-3 px-2 rounded-2xl border items-center justify-center space-y-1 active:scale-95 ${
+                      className={`flex-1 py-3 px-2 rounded-2xl border items-center justify-center gap-y-1 active:scale-95 ${
                         isSelected
                           ? 'bg-violet-600/20 border-violet-500/50'
                           : 'bg-slate-950 border-slate-800'
@@ -122,7 +122,7 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
             </View>
 
             {/* Account Name */}
-            <View className="space-y-1.5">
+            <View className="gap-y-1.5">
               <Text className="text-xs font-medium text-slate-400 font-sans">
                 Account Name <Text className="text-rose-500">*</Text>
               </Text>
@@ -137,7 +137,7 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
             </View>
 
             {/* Initial Balance */}
-            <View className="space-y-1.5">
+            <View className="gap-y-1.5">
               <Text className="text-xs font-medium text-slate-400 font-sans">
                 Opening Balance
               </Text>
@@ -152,7 +152,7 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
             </View>
 
             {/* Bank Institution */}
-            <View className="space-y-1.5">
+            <View className="gap-y-1.5">
               <Text className="text-xs font-medium text-slate-400 font-sans">
                 Institution Name
               </Text>
@@ -166,7 +166,7 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
             </View>
 
             {/* Mask Number */}
-            <View className="space-y-1.5">
+            <View className="gap-y-1.5">
               <Text className="text-xs font-medium text-slate-400 font-sans">
                 Mask / Last 4 Digits
               </Text>
@@ -184,7 +184,9 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
             {/* Submit CTA */}
             <Pressable
               onPress={handleSubmit}
-              className="h-12 w-full items-center justify-center rounded-2xl bg-gradient-to-r from-violet-600 to-violet-500 shadow-md active:scale-[0.97] mt-4"
+              accessibilityRole="button"
+              accessibilityLabel="Create Account"
+              className="h-12 w-full items-center justify-center rounded-2xl bg-violet-600 active:bg-violet-700 shadow-md active:scale-[0.97] mt-4"
             >
               <Text className="text-sm font-bold text-white font-sans">
                 Create Account
@@ -217,11 +219,20 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderRightWidth: 1,
     borderColor: '#1e293b',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -10 },
-    shadowOpacity: 0.5,
-    shadowRadius: 20,
-    elevation: 24,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: -10 },
+        shadowOpacity: 0.5,
+        shadowRadius: 20,
+      },
+      android: {
+        elevation: 24,
+      },
+      web: {
+        boxShadow: '0 -10px 20px rgba(0, 0, 0, 0.5)',
+      },
+    }),
     flexDirection: 'column',
   },
 });

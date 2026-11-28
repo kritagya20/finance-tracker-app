@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, View, Text, Pressable, ScrollView, TextInput, StyleSheet } from 'react-native';
+import { Modal, View, Text, Pressable, ScrollView, TextInput, StyleSheet, Platform } from 'react-native';
 import { Tag, Search, Check, X } from '../icons';
 import { Category } from '@/domain/models/types';
 
@@ -31,7 +31,7 @@ export const CategoryPickerModal: React.FC<CategoryPickerModalProps> = ({
 
         <View style={styles.sheetContainer}>
           <View className="flex-row items-center justify-between pb-3 border-b border-slate-800 mb-3">
-            <View className="flex-row items-center space-x-2">
+            <View className="flex-row items-center gap-x-2">
               <Tag size={20} color="#8b5cf6" />
               <Text className="text-white text-lg font-bold font-sans">
                 Select Category
@@ -71,7 +71,7 @@ export const CategoryPickerModal: React.FC<CategoryPickerModalProps> = ({
                         : 'bg-slate-950/60 border-slate-800'
                     }`}
                   >
-                    <View className="flex-row items-center space-x-2.5 flex-1 min-w-0">
+                    <View className="flex-row items-center gap-x-2.5 flex-1 min-w-0">
                       <View className={`size-8 rounded-xl items-center justify-center ${cat.bgClass || 'bg-violet-500/15'}`}>
                         <Tag size={16} color={cat.colorHex || '#8b5cf6'} />
                       </View>
@@ -113,10 +113,19 @@ const styles = StyleSheet.create({
     borderColor: '#1e293b',
     padding: 20,
     maxHeight: '85%',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -10 },
-    shadowOpacity: 0.5,
-    shadowRadius: 20,
-    elevation: 24,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: -10 },
+        shadowOpacity: 0.5,
+        shadowRadius: 20,
+      },
+      android: {
+        elevation: 24,
+      },
+      web: {
+        boxShadow: '0 -10px 20px rgba(0, 0, 0, 0.5)',
+      },
+    }),
   },
 });

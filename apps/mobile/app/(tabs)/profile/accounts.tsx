@@ -151,7 +151,7 @@ export default function AccountsScreen() {
       <View style={{ flex: 1, width: '100%', maxWidth: 500, alignSelf: 'center' }}>
         {/* Header Bar */}
         <View className="flex-row items-center justify-between px-4 py-3 border-b border-slate-800">
-          <View className="flex-row items-center space-x-3">
+          <View className="flex-row items-center gap-x-3">
             <Pressable
               onPress={() => router.back()}
               accessibilityRole="button"
@@ -186,9 +186,9 @@ export default function AccountsScreen() {
         </View>
 
         {/* Search & Filter Row */}
-        <View className="px-4 pt-3 pb-1 space-y-2.5">
+        <View className="px-4 pt-3 pb-1 gap-y-2.5">
           {/* Search Box */}
-          <View className="flex-row items-center px-3.5 py-2.5 rounded-2xl bg-slate-900 border border-slate-800">
+          <View className="flex-row items-center px-4 py-2.5 rounded-full bg-slate-900/90 border border-slate-800/80">
             <Search size={16} color="#64748b" className="mr-2.5" />
             <TextInput
               value={searchQuery}
@@ -200,7 +200,7 @@ export default function AccountsScreen() {
           </View>
 
           {/* Filter Pills */}
-          <View className="flex-row space-x-2 pb-1">
+          <View className="flex-row gap-x-2 pb-1">
             {filterTabs.map((tab) => {
               const isSelected = filter === tab.id;
               return (
@@ -212,10 +212,10 @@ export default function AccountsScreen() {
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`Filter ${tab.label}`}
-                  className={`px-3.5 py-1.5 rounded-xl border active:scale-95 ${
+                  className={`px-4 py-1.5 rounded-full border active:scale-95 ${
                     isSelected
                       ? 'bg-violet-600 border-violet-500 shadow-sm'
-                      : 'bg-slate-900 border-slate-800'
+                      : 'bg-slate-900/90 border-slate-800/80'
                   }`}
                 >
                   <Text
@@ -241,7 +241,7 @@ export default function AccountsScreen() {
               }}
               accessibilityRole="button"
               accessibilityLabel="Link Payment Option"
-              className="p-3.5 rounded-2xl border border-dashed border-violet-500/40 bg-violet-500/5 flex-row items-center space-x-3 active:scale-[0.98]"
+              className="p-3.5 rounded-2xl border border-dashed border-violet-500/40 bg-violet-500/5 flex-row items-center gap-x-3 active:scale-[0.98]"
             >
               <View className="size-9 rounded-xl bg-violet-500/20 items-center justify-center">
                 <Plus size={18} color="#c084fc" />
@@ -262,7 +262,7 @@ export default function AccountsScreen() {
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
-          className="flex-1 space-y-3"
+          className="flex-1"
         >
           {filteredAccounts.length === 0 ? (
             <EmptyState
@@ -273,61 +273,63 @@ export default function AccountsScreen() {
               onAction={() => setIsAddDrawerOpen(true)}
             />
           ) : (
-            filteredAccounts.map((acc) => {
-              const badge = getBadgeInfo(acc.type);
-              const isDefault = isDefaultAccount(acc);
+            <View className="rounded-3xl bg-slate-900/85 border border-slate-800/80 divide-y divide-slate-800/60 overflow-hidden shadow-sm">
+              {filteredAccounts.map((acc) => {
+                const badge = getBadgeInfo(acc.type);
+                const isDefault = isDefaultAccount(acc);
 
-              return (
-                <View
-                  key={acc.id}
-                  className="p-4 rounded-3xl bg-slate-900 border border-slate-800 flex-row items-center justify-between shadow-sm"
-                >
-                  <View className="flex-row items-center space-x-3 flex-1 mr-3">
-                    {getAccountIcon(acc.type)}
-                    <View className="flex-1">
-                      <View className="flex-row items-center space-x-2">
-                        <Text className="text-white text-sm font-semibold font-sans capitalize" numberOfLines={1}>
-                          {acc.name}
-                        </Text>
-                        <View className={`px-2 py-0.5 rounded-md border ${badge.bg} ${badge.border}`}>
-                          <Text className={`text-[10px] font-sans font-bold uppercase ${badge.text}`}>
-                            {badge.label}
+                return (
+                  <View
+                    key={acc.id}
+                    className="p-4 flex-row items-center justify-between"
+                  >
+                    <View className="flex-row items-center gap-x-3 flex-1 mr-3">
+                      {getAccountIcon(acc.type)}
+                      <View className="flex-1">
+                        <View className="flex-row items-center gap-x-2">
+                          <Text className="text-white text-sm font-semibold font-sans capitalize" numberOfLines={1}>
+                            {acc.name}
                           </Text>
+                          <View className={`px-2 py-0.5 rounded-md border ${badge.bg} ${badge.border}`}>
+                            <Text className={`text-[10px] font-sans font-bold uppercase ${badge.text}`}>
+                              {badge.label}
+                            </Text>
+                          </View>
                         </View>
+                        <Text className="text-slate-400 text-xs font-mono mt-1">
+                          {acc.maskNumber ? `•••• ${acc.maskNumber} • ` : ''}Active
+                        </Text>
                       </View>
-                      <Text className="text-slate-400 text-xs font-mono mt-1">
-                        {acc.maskNumber ? `•••• ${acc.maskNumber} • ` : ''}Active
-                      </Text>
                     </View>
-                  </View>
 
-                  <View className="items-end space-y-1">
-                    <View className="flex-row items-center space-x-2">
-                      <Text className="text-white font-bold font-mono text-sm">
-                        {formatCurrency(acc.currentBalance)}
+                    <View className="items-end gap-y-1">
+                      <View className="flex-row items-center gap-x-2">
+                        <Text className="text-white font-bold font-mono text-sm">
+                          {formatCurrency(acc.currentBalance)}
+                        </Text>
+                        {!isDefault && (
+                          <Pressable
+                            onPress={() => {
+                              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                              setAccountToDelete(acc);
+                            }}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Delete ${acc.name}`}
+                            className="size-7 rounded-lg bg-rose-500/10 border border-rose-500/20 items-center justify-center active:scale-95"
+                            hitSlop={6}
+                          >
+                            <Trash2 size={13} color="#fb7185" />
+                          </Pressable>
+                        )}
+                      </View>
+                      <Text className="text-slate-400 text-[10px] font-sans">
+                        Balance
                       </Text>
-                      {!isDefault && (
-                        <Pressable
-                          onPress={() => {
-                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                            setAccountToDelete(acc);
-                          }}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Delete ${acc.name}`}
-                          className="size-7 rounded-lg bg-rose-500/10 border border-rose-500/20 items-center justify-center active:scale-95"
-                          hitSlop={6}
-                        >
-                          <Trash2 size={13} color="#fb7185" />
-                        </Pressable>
-                      )}
                     </View>
-                    <Text className="text-slate-400 text-[10px] font-sans">
-                      Balance
-                    </Text>
                   </View>
-                </View>
-              );
-            })
+                );
+              })}
+            </View>
           )}
         </ScrollView>
 
@@ -340,7 +342,7 @@ export default function AccountsScreen() {
             }}
             accessibilityRole="button"
             accessibilityLabel="Link Payment Option"
-            className="h-12 rounded-2xl bg-violet-600 items-center justify-center flex-row space-x-2 active:scale-[0.98] shadow-md shadow-violet-600/30"
+            className="h-12 rounded-2xl bg-violet-600 items-center justify-center flex-row gap-x-2 active:scale-[0.98] shadow-md shadow-violet-600/30"
           >
             <Plus size={18} color="#ffffff" />
             <Text className="text-white font-bold font-sans text-sm">

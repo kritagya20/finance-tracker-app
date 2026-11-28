@@ -40,7 +40,7 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
             {description}
           </Text>
 
-          <View className="flex-row items-center space-x-3">
+          <View className="flex-row items-center gap-x-3">
             <Pressable
               onPress={onCancel}
               className="flex-1 h-12 rounded-xl bg-slate-800 border border-slate-700 items-center justify-center active:scale-95"

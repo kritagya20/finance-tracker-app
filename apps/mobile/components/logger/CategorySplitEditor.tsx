@@ -52,7 +52,7 @@ export const CategorySplitEditor: React.FC<CategorySplitEditorProps> = ({
   return (
     <View className="rounded-3xl border border-slate-800 bg-slate-900 p-4 my-3">
       <View className="flex-row items-center justify-between mb-3 border-b border-slate-800/80 pb-2.5">
-        <View className="flex-row items-center space-x-2">
+        <View className="flex-row items-center gap-x-2">
           <Split size={18} color="#8b5cf6" />
           <Text className="text-white text-sm font-bold font-sans">
             Category Split Allocation
@@ -61,7 +61,7 @@ export const CategorySplitEditor: React.FC<CategorySplitEditorProps> = ({
 
         <Pressable
           onPress={handleAddSplit}
-          className="flex-row items-center space-x-1 px-3 py-1 rounded-xl bg-violet-600/20 border border-violet-500/30 active:scale-95"
+          className="flex-row items-center gap-x-1 px-3 py-1 rounded-xl bg-violet-600/20 border border-violet-500/30 active:scale-95"
         >
           <Plus size={14} color="#a78bfa" />
           <Text className="text-violet-300 text-xs font-semibold font-sans">
@@ -100,7 +100,7 @@ export const CategorySplitEditor: React.FC<CategorySplitEditorProps> = ({
         return (
           <View
             key={index}
-            className="flex-row items-center space-x-2 bg-slate-950/60 p-2.5 rounded-2xl border border-slate-800/80 mb-2"
+            className="flex-row items-center gap-x-2 bg-slate-950/60 p-2.5 rounded-2xl border border-slate-800/80 mb-2"
           >
             {/* Category Select Button */}
             <Pressable
@@ -108,7 +108,7 @@ export const CategorySplitEditor: React.FC<CategorySplitEditorProps> = ({
                 const nextIdx = (categories.findIndex((c) => c.id === item.categoryId) + 1) % categories.length;
                 handleUpdateCategory(index, categories[nextIdx].id);
               }}
-              className="flex-1 h-10 px-3 rounded-xl bg-slate-900 border border-slate-800 flex-row items-center space-x-2"
+              className="flex-1 h-10 px-3 rounded-xl bg-slate-900 border border-slate-800 flex-row items-center gap-x-2"
             >
               <Tag size={14} color="#8b5cf6" />
               <Text className="text-white text-xs font-medium font-sans truncate">

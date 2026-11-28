@@ -74,7 +74,7 @@ export default function VaultScreen() {
           </View>
 
           {/* Sync Status Header */}
-          <View className="flex-row items-center space-x-2 bg-emerald-500/10 border border-emerald-500/30 px-3 py-1.5 rounded-full self-start mb-3">
+          <View className="flex-row items-center gap-x-2 bg-emerald-500/10 border border-emerald-500/30 px-3 py-1.5 rounded-full self-start mb-3">
             <View className="size-2.5 rounded-full bg-emerald-400" />
             <Text className="text-emerald-300 font-mono text-xs font-semibold whitespace-nowrap">
               Cloud Snapshot: Synced
@@ -92,7 +92,9 @@ export default function VaultScreen() {
           <Pressable
             onPress={handleExportBackup}
             disabled={isExporting}
-            className="w-full h-14 rounded-2xl bg-gradient-to-r from-violet-600 to-violet-500 items-center justify-center shadow-xl active:scale-97"
+            accessibilityRole="button"
+            accessibilityLabel="Export Vault Backup Blob"
+            className="w-full h-14 rounded-2xl bg-violet-600 active:bg-violet-700 items-center justify-center shadow-xl active:scale-97"
           >
             <Text className="text-white text-base font-bold font-sans">
               {isExporting ? 'Generating Vault Snapshot...' : 'Export Vault Backup Blob'}
@@ -102,7 +104,7 @@ export default function VaultScreen() {
 
         {/* Security Info Card */}
         <View className="rounded-3xl border border-slate-800 bg-slate-900 p-5">
-          <View className="flex-row items-center space-x-3 mb-3">
+          <View className="flex-row items-center gap-x-3 mb-3">
             <Lock size={20} color="#8b5cf6" />
             <Text className="text-white text-sm font-bold font-sans">
               Privacy Guarantees

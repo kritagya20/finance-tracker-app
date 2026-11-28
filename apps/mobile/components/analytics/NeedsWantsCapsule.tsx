@@ -100,50 +100,54 @@ export const NeedsWantsCapsule: React.FC<NeedsWantsCapsuleProps> = ({
         )}
       </View>
 
-      {/* 3 Allocation Cards */}
-      <View style={styles.cardsRow}>
-        {/* Needs Card */}
-        <View style={[styles.allocCard, { borderColor: 'rgba(14, 165, 233, 0.3)' }]}>
+      {/* 3 Allocation Grouped Columns */}
+      <View style={styles.allocContainer}>
+        {/* Needs Col */}
+        <View style={styles.allocCol}>
           <View style={styles.allocHeaderRow}>
-            <View style={[styles.dot, { backgroundColor: '#0ea5e9' }]} />
+            <View style={[styles.dot, { backgroundColor: '#38bdf8' }]} />
             <Text style={styles.allocName}>Needs</Text>
           </View>
-          <Text style={styles.allocAmount}>
+          <Text style={styles.allocAmount} numberOfLines={1}>
             {hideBalances ? '••••' : formatAdaptiveCardCurrency(needsAmount, true, undefined, true)}
           </Text>
           <View style={styles.allocFooter}>
             <Text style={[styles.allocPct, { color: '#38bdf8' }]}>{needsPct}%</Text>
-            <Text style={styles.allocTarget}>Target: 50%</Text>
+            <Text style={styles.allocTarget}>Target 50%</Text>
           </View>
         </View>
 
-        {/* Wants Card */}
-        <View style={[styles.allocCard, { borderColor: 'rgba(139, 92, 246, 0.3)' }]}>
+        <View style={styles.allocDivider} />
+
+        {/* Wants Col */}
+        <View style={styles.allocCol}>
           <View style={styles.allocHeaderRow}>
-            <View style={[styles.dot, { backgroundColor: '#8b5cf6' }]} />
+            <View style={[styles.dot, { backgroundColor: '#a78bfa' }]} />
             <Text style={styles.allocName}>Wants</Text>
           </View>
-          <Text style={styles.allocAmount}>
+          <Text style={styles.allocAmount} numberOfLines={1}>
             {hideBalances ? '••••' : formatAdaptiveCardCurrency(wantsAmount, true, undefined, true)}
           </Text>
           <View style={styles.allocFooter}>
-            <Text style={[styles.allocPct, { color: '#c4b5fd' }]}>{wantsPct}%</Text>
-            <Text style={styles.allocTarget}>Target: 30%</Text>
+            <Text style={[styles.allocPct, { color: '#a78bfa' }]}>{wantsPct}%</Text>
+            <Text style={styles.allocTarget}>Target 30%</Text>
           </View>
         </View>
 
-        {/* Savings Card */}
-        <View style={[styles.allocCard, { borderColor: 'rgba(16, 185, 129, 0.3)' }]}>
+        <View style={styles.allocDivider} />
+
+        {/* Savings Col */}
+        <View style={styles.allocCol}>
           <View style={styles.allocHeaderRow}>
-            <View style={[styles.dot, { backgroundColor: '#10b981' }]} />
+            <View style={[styles.dot, { backgroundColor: '#34d399' }]} />
             <Text style={styles.allocName}>Savings</Text>
           </View>
-          <Text style={styles.allocAmount}>
+          <Text style={styles.allocAmount} numberOfLines={1}>
             {hideBalances ? '••••' : formatAdaptiveCardCurrency(savingsAmount, true, undefined, true)}
           </Text>
           <View style={styles.allocFooter}>
             <Text style={[styles.allocPct, { color: '#34d399' }]}>{savingsPct}%</Text>
-            <Text style={styles.allocTarget}>Target: 20%</Text>
+            <Text style={styles.allocTarget}>Target 20%</Text>
           </View>
         </View>
       </View>
@@ -159,10 +163,10 @@ export const NeedsWantsCapsule: React.FC<NeedsWantsCapsuleProps> = ({
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: '#0f172a',
+    backgroundColor: 'rgba(15, 23, 42, 0.75)',
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: 'rgba(30, 41, 59, 0.7)',
     padding: 18,
     marginVertical: 8,
   },
@@ -211,17 +215,25 @@ const styles = StyleSheet.create({
   barSegment: {
     height: '100%',
   },
-  cardsRow: {
+  allocContainer: {
     flexDirection: 'row',
-    gap: 8,
+    alignItems: 'center',
+    backgroundColor: 'rgba(2, 6, 23, 0.5)',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(30, 41, 59, 0.7)',
+    paddingVertical: 12,
+    paddingHorizontal: 10,
     marginBottom: 12,
   },
-  allocCard: {
+  allocCol: {
     flex: 1,
-    backgroundColor: '#020617',
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 10,
+    alignItems: 'center',
+  },
+  allocDivider: {
+    width: 1,
+    height: 36,
+    backgroundColor: 'rgba(30, 41, 59, 0.7)',
   },
   allocHeaderRow: {
     flexDirection: 'row',

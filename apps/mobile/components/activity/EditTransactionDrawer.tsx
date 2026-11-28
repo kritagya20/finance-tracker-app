@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
 import { X } from '../icons';
 import { Transaction, TransactionType } from '@/domain/models/types';
 
@@ -113,7 +113,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
             </Pressable>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} className="my-4 space-y-4">
+          <ScrollView showsVerticalScrollIndicator={false} className="my-4 gap-y-4">
             {/* Transaction Type Segment Selector */}
             <View className="flex-row p-1 rounded-xl bg-slate-950 border border-slate-800 mb-2">
               <Pressable
@@ -287,7 +287,9 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
           {/* Primary CTA */}
           <Pressable
             onPress={handleSave}
-            className="h-12 rounded-xl bg-gradient-to-r from-violet-600 to-violet-500 items-center justify-center active:scale-[0.97] mt-2 shadow-lg shadow-violet-600/30"
+            accessibilityRole="button"
+            accessibilityLabel="Update Changes"
+            className="h-12 rounded-xl bg-violet-600 active:bg-violet-700 items-center justify-center active:scale-[0.97] mt-2 shadow-lg shadow-violet-600/30"
           >
             <Text className="text-white font-bold font-sans text-base">
               Update Changes
@@ -320,10 +322,19 @@ const styles = StyleSheet.create({
     borderColor: '#1e293b', // Slate-800
     padding: 20,
     maxHeight: '90%',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -10 },
-    shadowOpacity: 0.5,
-    shadowRadius: 20,
-    elevation: 24,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: -10 },
+        shadowOpacity: 0.5,
+        shadowRadius: 20,
+      },
+      android: {
+        elevation: 24,
+      },
+      web: {
+        boxShadow: '0 -10px 20px rgba(0, 0, 0, 0.5)',
+      },
+    }),
   },
 });

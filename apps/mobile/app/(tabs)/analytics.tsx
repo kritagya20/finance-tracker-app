@@ -12,6 +12,8 @@ import {
   Wallet,
   Sparkles,
 } from '../../components/icons';
+import * as Haptics from 'expo-haptics';
+import { GPaySheetWrapper } from '../../components/activity/GPayFilterSheets';
 import { DateCapsulePopover } from '../../components/analytics/DateCapsulePopover';
 import { CategoryDonutDial, CategorySpendItem } from '../../components/analytics/CategoryDonutDial';
 import { CashFlowBarChart, MonthlyCashFlowPoint } from '../../components/analytics/CashFlowBarChart';
@@ -499,14 +501,18 @@ export default function AnalyticsScreen() {
       <View style={styles.appContainer}>
         {/* Screen Header Bar */}
         <View style={styles.headerBar}>
-          <View>
+          <View style={styles.headerTitleCol}>
             <Text style={styles.headerTitle}>Analytics</Text>
-            <Text style={styles.headerSubtitle}>Financial velocity & cash flow breakdown</Text>
+            <Text style={styles.headerSubtitle} numberOfLines={1}>
+              Financial velocity & cash flow breakdown
+            </Text>
           </View>
 
           <Pressable
             onPress={() => setIsTimeframeModalOpen(true)}
             style={styles.timeframeButton}
+            accessibilityRole="button"
+            accessibilityLabel={`Select timeframe: currently ${period.label}`}
           >
             <Text style={styles.timeframeButtonText}>{period.label}</Text>
             <ChevronDown size={14} color="#94a3b8" />
@@ -523,13 +529,25 @@ export default function AnalyticsScreen() {
               return (
                 <Pressable
                   key={tab.id}
-                  onPress={() => setActiveTab(tab.id)}
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    setActiveTab(tab.id);
+                  }}
                   accessibilityRole="button"
                   accessibilityLabel={tab.label}
-                  style={[styles.tabButton, isSelected && styles.tabButtonActive]}
+                  style={({ pressed }) => [
+                    styles.tabButton,
+                    isSelected && styles.tabButtonActive,
+                    pressed && { opacity: 0.8, transform: [{ scale: 0.95 }] },
+                  ]}
                 >
-                  <IconComp size={13} color={isSelected ? '#ffffff' : '#64748b'} />
-                  <Text style={[styles.tabButtonText, isSelected && styles.tabButtonTextActive]}>
+                  <View style={styles.tabIconWrapper}>
+                    <IconComp size={13} color={isSelected ? '#ffffff' : '#94a3b8'} />
+                  </View>
+                  <Text
+                    style={[styles.tabButtonText, isSelected && styles.tabButtonTextActive]}
+                    numberOfLines={1}
+                  >
                     {tab.label}
                   </Text>
                 </Pressable>
@@ -782,70 +800,76 @@ export default function AnalyticsScreen() {
         }}
       />
 
-      {/* Timeframe Popover Modal */}
-      {isTimeframeModalOpen && (
-        <Modal
-          visible={isTimeframeModalOpen}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setIsTimeframeModalOpen(false)}
-        >
-          <View style={styles.modalBackdrop}>
-            <Pressable style={StyleSheet.absoluteFill} onPress={() => setIsTimeframeModalOpen(false)} />
-            <View style={styles.timeframeModalCard}>
-              <View style={styles.modalHeaderRow}>
-                <Text style={styles.modalTitle}>Select Timeframe</Text>
-                <Pressable onPress={() => setIsTimeframeModalOpen(false)} style={styles.modalCloseBtn}>
-                  <X size={16} color="#94a3b8" />
-                </Pressable>
-              </View>
+      {/* GPay Native Timeframe Bottom Sheet */}
+      <GPaySheetWrapper
+        visible={isTimeframeModalOpen}
+        title="Select Timeframe"
+        onClose={() => setIsTimeframeModalOpen(false)}
+        onApply={() => setIsTimeframeModalOpen(false)}
+        onClearAll={() => {
+          setTimeframe('MONTH');
+          setReferenceDate(new Date());
+          setIsTimeframeModalOpen(false);
+        }}
+      >
+        <View className="gap-y-2">
+          {[
+            { key: 'WEEK', label: 'This Week', desc: 'Current calendar week (Mon – Sun)' },
+            { key: 'MONTH', label: 'This Month', desc: 'Current calendar month' },
+            { key: 'LAST_MONTH', label: 'Last Month', desc: 'Previous month performance' },
+            { key: 'YEAR', label: 'This Year', desc: 'Full annual financial cycle' },
+          ].map((preset) => {
+            const isSelected =
+              (preset.key === 'WEEK' && timeframe === 'WEEK') ||
+              (preset.key === 'MONTH' && timeframe === 'MONTH') ||
+              (preset.key === 'YEAR' && timeframe === 'YEAR');
 
-              <View style={styles.presetList}>
-                {[
-                  { key: 'WEEK', label: 'This Week' },
-                  { key: 'MONTH', label: 'This Month' },
-                  { key: 'LAST_MONTH', label: 'Last Month' },
-                  { key: 'YEAR', label: 'This Year' },
-                ].map((preset) => {
-                  const isSelected =
-                    (preset.key === 'WEEK' && timeframe === 'WEEK') ||
-                    (preset.key === 'MONTH' && timeframe === 'MONTH') ||
-                    (preset.key === 'YEAR' && timeframe === 'YEAR');
+            return (
+              <Pressable
+                key={preset.key}
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  const now = new Date();
+                  if (preset.key === 'WEEK') {
+                    setTimeframe('WEEK');
+                    setReferenceDate(now);
+                  } else if (preset.key === 'MONTH') {
+                    setTimeframe('MONTH');
+                    setReferenceDate(now);
+                  } else if (preset.key === 'LAST_MONTH') {
+                    setTimeframe('MONTH');
+                    setReferenceDate(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+                  } else if (preset.key === 'YEAR') {
+                    setTimeframe('YEAR');
+                    setReferenceDate(now);
+                  }
+                }}
+                className={`flex-row items-center justify-between p-3.5 rounded-2xl active:bg-slate-800/40 ${
+                  isSelected ? 'bg-violet-950/25 border border-violet-500/30' : ''
+                }`}
+              >
+                <View>
+                  <Text className="text-white text-[15px] font-sans font-medium">
+                    {preset.label}
+                  </Text>
+                  <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                    {preset.desc}
+                  </Text>
+                </View>
 
-                  return (
-                    <Pressable
-                      key={preset.key}
-                      onPress={() => {
-                        const now = new Date();
-                        if (preset.key === 'WEEK') {
-                          setTimeframe('WEEK');
-                          setReferenceDate(now);
-                        } else if (preset.key === 'MONTH') {
-                          setTimeframe('MONTH');
-                          setReferenceDate(now);
-                        } else if (preset.key === 'LAST_MONTH') {
-                          setTimeframe('MONTH');
-                          setReferenceDate(new Date(now.getFullYear(), now.getMonth() - 1, 1));
-                        } else if (preset.key === 'YEAR') {
-                          setTimeframe('YEAR');
-                          setReferenceDate(now);
-                        }
-                        setIsTimeframeModalOpen(false);
-                      }}
-                      style={[styles.presetItem, isSelected && styles.presetItemActive]}
-                    >
-                      <Text style={[styles.presetText, isSelected && styles.presetTextActive]}>
-                        {preset.label}
-                      </Text>
-                      {isSelected && <View style={styles.presetDotActive} />}
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          </View>
-        </Modal>
-      )}
+                {/* Radio Indicator */}
+                <View
+                  className={`size-5 rounded-full border-2 items-center justify-center ${
+                    isSelected ? 'border-violet-500' : 'border-slate-600'
+                  }`}
+                >
+                  {isSelected && <View className="size-2.5 rounded-full bg-violet-400" />}
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      </GPaySheetWrapper>
     </SafeAreaView>
   );
 }
@@ -863,35 +887,42 @@ const styles = StyleSheet.create({
     backgroundColor: '#020617',
   },
   headerBar: {
-    height: 60,
+    minHeight: 64,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
+    paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#1e293b',
   },
+  headerTitleCol: {
+    flex: 1,
+    marginRight: 12,
+  },
   headerTitle: {
     color: '#ffffff',
-    fontSize: 20,
-    fontWeight: '700',
+    fontSize: 22,
+    fontFamily: 'Inter-Bold',
     letterSpacing: -0.4,
   },
   headerSubtitle: {
-    color: '#94a3b8',
-    fontSize: 11,
+    color: '#64748b',
+    fontSize: 12,
+    fontFamily: 'Inter-Regular',
     marginTop: 2,
   },
   timeframeButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#0f172a',
+    backgroundColor: 'rgba(15, 23, 42, 0.85)',
     borderWidth: 1,
-    borderColor: '#1e293b',
-    borderRadius: 14,
+    borderColor: 'rgba(30, 41, 59, 0.9)',
+    borderRadius: 20,
     paddingHorizontal: 12,
     paddingVertical: 7,
+    flexShrink: 0,
   },
   timeframeButtonText: {
     color: '#cbd5e1',
@@ -899,14 +930,17 @@ const styles = StyleSheet.create({
     fontFamily: 'JetBrainsMono-Bold',
   },
   tabBarContainer: {
+    width: '100%',
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 8,
     backgroundColor: '#020617',
   },
   tabBarInner: {
+    width: '100%',
     flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: '#0f172a',
-    borderRadius: 16,
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: '#1e293b',
     padding: 3,
@@ -916,20 +950,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 9,
-    borderRadius: 13,
+    paddingVertical: 8,
+    paddingHorizontal: 2,
+    borderRadius: 18,
+  },
+  tabIconWrapper: {
+    marginRight: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tabButtonActive: {
-    backgroundColor: '#8b5cf6',
+    backgroundColor: '#7c3aed',
   },
   tabButtonText: {
-    color: '#64748b',
-    fontSize: 12,
+    color: '#94a3b8',
+    fontSize: 11,
+    fontFamily: 'Inter-SemiBold',
     fontWeight: '600',
   },
   tabButtonTextActive: {
     color: '#ffffff',
+    fontFamily: 'Inter-Bold',
     fontWeight: '700',
   },
   scrollContent: {

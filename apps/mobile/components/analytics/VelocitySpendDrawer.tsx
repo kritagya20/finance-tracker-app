@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, Modal, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Modal, Pressable, ScrollView, StyleSheet, Platform } from 'react-native';
 import { ArrowLeft, X, TrendingUp } from '../icons';
 import { Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
@@ -45,7 +45,7 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
 
           {/* Header */}
           <View className="flex-row items-center justify-between px-5 py-3 border-b border-slate-800">
-            <View className="flex-row items-center space-x-3">
+            <View className="flex-row items-center gap-x-3">
               <Pressable
                 onPress={onClose}
                 className="size-10 rounded-full bg-slate-800/80 border border-slate-700 items-center justify-center active:scale-95"
@@ -72,7 +72,7 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
 
           {/* Stat Cards */}
           {dayPoint && (
-            <View className="p-4 flex-row space-x-3 border-b border-slate-800/60">
+            <View className="p-4 flex-row gap-x-3 border-b border-slate-800/60">
               <View className="flex-1 p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
                 <Text className="text-slate-400 text-xs font-sans font-medium uppercase tracking-wider">
                   Daily Spend
@@ -93,7 +93,7 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
           )}
 
           {/* Feed */}
-          <ScrollView className="flex-1 p-4 space-y-2">
+          <ScrollView className="flex-1 p-4 gap-y-2">
             {dayTxList.length === 0 ? (
               <View className="items-center justify-center py-12">
                 <TrendingUp size={32} color="#64748b" />
@@ -149,11 +149,20 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderRightWidth: 1,
     borderColor: '#1e293b',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -10 },
-    shadowOpacity: 0.5,
-    shadowRadius: 20,
-    elevation: 24,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: -10 },
+        shadowOpacity: 0.5,
+        shadowRadius: 20,
+      },
+      android: {
+        elevation: 24,
+      },
+      web: {
+        boxShadow: '0 -10px 20px rgba(0, 0, 0, 0.5)',
+      },
+    }),
     flexDirection: 'column',
   },
 });

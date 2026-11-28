@@ -13,12 +13,21 @@ if (Platform.OS !== 'web') {
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     Inter: Inter_400Regular,
+    'Inter-Regular': Inter_400Regular,
+    Inter_400Regular,
     'Inter-Medium': Inter_500Medium,
+    Inter_500Medium,
     'Inter-SemiBold': Inter_600SemiBold,
+    Inter_600SemiBold,
     'Inter-Bold': Inter_700Bold,
+    Inter_700Bold,
     JetBrainsMono: JetBrainsMono_400Regular,
+    'JetBrainsMono-Regular': JetBrainsMono_400Regular,
+    JetBrainsMono_400Regular,
     'JetBrainsMono-Medium': JetBrainsMono_500Medium,
+    JetBrainsMono_500Medium,
     'JetBrainsMono-Bold': JetBrainsMono_700Bold,
+    JetBrainsMono_700Bold,
   });
 
   useEffect(() => {

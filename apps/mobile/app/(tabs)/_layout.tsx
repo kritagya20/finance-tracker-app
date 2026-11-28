@@ -1,19 +1,41 @@
 import React, { useState } from 'react';
-import { View, Pressable, StyleSheet } from 'react-native';
-import { Tabs } from 'expo-router';
+import { View, Pressable, StyleSheet, Platform } from 'react-native';
+import { Tabs, useSegments } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { House, Activity, Plus, ChartColumn, User } from '@/components/icons';
 import { AddTransactionDrawer } from '@/components/activity/AddTransactionDrawer';
 import { TransactionType } from '@/domain/models/types';
 
 export default function TabsLayout() {
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, 10);
+  const segments = useSegments();
   const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
   const [drawerType, setDrawerType] = useState<TransactionType>('EXPENSE');
 
+  // Automatically hide tab bar when navigated into nested profile sub-screens
+  // e.g. ['(tabs)', 'profile', 'backup'], ['(tabs)', 'profile', 'security'], etc.
+  const segArray = segments as unknown as string[];
+  const isProfileSubScreen =
+    Array.isArray(segArray) &&
+    segArray.length > 2 &&
+    segArray[1] === 'profile';
+
   const handleOpenAdd = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
     setDrawerType('EXPENSE');
     setIsAddDrawerOpen(true);
+  };
+
+  const defaultTabBarStyle = {
+    backgroundColor: '#020617', // Slate-950
+    borderTopColor: '#1e293b', // Slate-800
+    borderTopWidth: 1,
+    height: 58 + bottomInset,
+    paddingBottom: bottomInset,
+    paddingTop: 6,
+    display: isProfileSubScreen ? ('none' as const) : ('flex' as const),
   };
 
   return (
@@ -21,20 +43,14 @@ export default function TabsLayout() {
       <Tabs
         screenOptions={{
           headerShown: false,
-          tabBarActiveTintColor: '#8b5cf6', // Violet-500
+          tabBarActiveTintColor: '#a78bfa', // Violet-400 (Vibrant, high contrast)
           tabBarInactiveTintColor: '#64748b', // Slate-500
-          tabBarStyle: {
-            backgroundColor: '#020617', // Slate-950
-            borderTopColor: '#1e293b', // Slate-800
-            height: 68,
-            paddingBottom: 8,
-            paddingTop: 6,
-          },
+          tabBarStyle: defaultTabBarStyle,
           tabBarLabelStyle: {
-            fontFamily: 'Inter',
+            fontFamily: 'Inter-SemiBold',
             fontSize: 10,
             fontWeight: '600',
-            marginBottom: 4,
+            marginBottom: 2,
           },
           // @ts-ignore - sceneStyle supported in modern Expo Router Tabs
           sceneStyle: {
@@ -46,11 +62,13 @@ export default function TabsLayout() {
           name="index"
           options={{
             title: 'Home',
-            tabBarIcon: ({ color, size }) => <House size={size || 22} color={color} />,
+            tabBarIcon: ({ color, size, focused }) => (
+              <House size={size || 22} color={color} strokeWidth={focused ? 2.4 : 1.8} />
+            ),
           }}
           listeners={{
             tabPress: () => {
-              Haptics.selectionAsync().catch(() => {});
+              Haptics.selectionAsync().catch(() => { });
             },
           }}
         />
@@ -59,34 +77,39 @@ export default function TabsLayout() {
           name="activity"
           options={{
             title: 'Activity',
-            tabBarIcon: ({ color, size }) => <Activity size={size || 22} color={color} />,
+            tabBarIcon: ({ color, size, focused }) => (
+              <Activity size={size || 22} color={color} strokeWidth={focused ? 2.4 : 1.8} />
+            ),
           }}
           listeners={{
             tabPress: () => {
-              Haptics.selectionAsync().catch(() => {});
+              Haptics.selectionAsync().catch(() => { });
             },
           }}
         />
 
-        {/* Center Raised Action Button */}
+        {/* Center Action Button - Centered cleanly within tab bar height to guarantee zero clipping on Android */}
         <Tabs.Screen
           name="add_modal_trigger"
           options={{
             title: '',
-            tabBarButton: () => (
-              <View style={styles.floatingButtonContainer}>
+            tabBarButton: (props) => {
+              const { ref: _ref, ...rest } = props as any;
+              return (
                 <Pressable
+                  {...rest}
                   onPress={handleOpenAdd}
                   accessibilityRole="button"
                   accessibilityLabel="Add transaction"
-                  style={styles.floatingButton}
-                  className="active:scale-95 transition-all"
-                  hitSlop={8}
+                  style={[props.style, styles.centerButtonPressable]}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >
-                  <Plus size={28} color="#ffffff" strokeWidth={2.5} />
+                  <View style={styles.centerButtonCircle}>
+                    <Plus size={24} color="#ffffff" strokeWidth={2.8} />
+                  </View>
                 </Pressable>
-              </View>
-            ),
+              );
+            },
           }}
           listeners={{
             tabPress: (e) => {
@@ -100,25 +123,29 @@ export default function TabsLayout() {
           name="analytics"
           options={{
             title: 'Analytics',
-            tabBarIcon: ({ color, size }) => <ChartColumn size={size || 22} color={color} />,
+            tabBarIcon: ({ color, size, focused }) => (
+              <ChartColumn size={size || 22} color={color} strokeWidth={focused ? 2.4 : 1.8} />
+            ),
           }}
           listeners={{
             tabPress: () => {
-              Haptics.selectionAsync().catch(() => {});
+              Haptics.selectionAsync().catch(() => { });
             },
           }}
         />
 
-        {/* Profile Tab pointing strictly to profile Stack Navigator */}
+        {/* Profile Tab */}
         <Tabs.Screen
           name="profile"
           options={{
             title: 'Profile',
-            tabBarIcon: ({ color, size }) => <User size={size || 22} color={color} />,
+            tabBarIcon: ({ color, size, focused }) => (
+              <User size={size || 22} color={color} strokeWidth={focused ? 2.4 : 1.8} />
+            ),
           }}
           listeners={{
             tabPress: () => {
-              Haptics.selectionAsync().catch(() => {});
+              Haptics.selectionAsync().catch(() => { });
             },
           }}
         />
@@ -137,25 +164,21 @@ export default function TabsLayout() {
 }
 
 const styles = StyleSheet.create({
-  floatingButtonContainer: {
-    position: 'relative',
-    top: -18,
+  centerButtonPressable: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    height: 52,
   },
-  floatingButton: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#7c3aed', // Violet-600
+  centerButtonCircle: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#7c3aed', // Solid Violet-600
+    borderWidth: 1.5,
+    borderColor: '#8b5cf6', // Violet-500 highlight
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 4,
-    borderColor: '#020617', // Slate-950 ring
-    shadowColor: '#7c3aed',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.5,
-    shadowRadius: 12,
-    elevation: 8,
+    overflow: 'hidden',
   },
 });

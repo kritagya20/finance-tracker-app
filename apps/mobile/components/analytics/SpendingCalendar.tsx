@@ -137,18 +137,18 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
 
   const getCellIntensityStyle = (amount: number, isFuture: boolean) => {
     if (isFuture) {
-      return { backgroundColor: 'rgba(15, 23, 42, 0.4)', borderColor: '#1e293b', opacity: 0.45 };
+      return { backgroundColor: 'rgba(15, 23, 42, 0.3)', borderColor: 'rgba(30, 41, 59, 0.3)', opacity: 0.35 };
     }
     if (amount === 0) {
-      return { backgroundColor: '#020617', borderColor: '#1e293b' };
+      return { backgroundColor: 'rgba(2, 6, 23, 0.45)', borderColor: 'rgba(30, 41, 59, 0.5)' };
     }
     if (amount <= q1) {
-      return { backgroundColor: 'rgba(16, 185, 129, 0.15)', borderColor: 'rgba(16, 185, 129, 0.35)' };
+      return { backgroundColor: 'rgba(16, 185, 129, 0.12)', borderColor: 'rgba(16, 185, 129, 0.25)' };
     }
     if (amount <= q2) {
-      return { backgroundColor: 'rgba(16, 185, 129, 0.35)', borderColor: 'rgba(16, 185, 129, 0.55)' };
+      return { backgroundColor: 'rgba(16, 185, 129, 0.25)', borderColor: 'rgba(16, 185, 129, 0.45)' };
     }
-    return { backgroundColor: 'rgba(16, 185, 129, 0.75)', borderColor: '#34d399' };
+    return { backgroundColor: 'rgba(16, 185, 129, 0.65)', borderColor: '#34d399' };
   };
 
   return (
@@ -271,10 +271,10 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: '#0f172a',
+    backgroundColor: 'rgba(15, 23, 42, 0.75)',
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: 'rgba(30, 41, 59, 0.7)',
     padding: 18,
     marginVertical: 8,
   },
@@ -345,7 +345,7 @@ const styles = StyleSheet.create({
   dayCell: {
     width: '13.2%',
     aspectRatio: 1,
-    borderRadius: 10,
+    borderRadius: 8,
     borderWidth: 1,
     marginBottom: 6,
     alignItems: 'center',

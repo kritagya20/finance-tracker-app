@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
 import { ArrowLeft, X, Tag } from '../icons';
 import { Category } from '@/domain/models/types';
 
@@ -59,7 +59,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
 
           {/* Header */}
           <View className="flex-row items-center justify-between px-5 py-3 border-b border-slate-800">
-            <View className="flex-row items-center space-x-3">
+            <View className="flex-row items-center gap-x-3">
               <Pressable
                 onPress={onClose}
                 className="size-10 rounded-full bg-slate-800/80 border border-slate-700 items-center justify-center active:scale-95"
@@ -84,7 +84,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
             </Pressable>
           </View>
 
-          <ScrollView className="flex-1 p-5 space-y-4">
+          <ScrollView className="flex-1 p-5 gap-y-4">
             {/* Type Segment */}
             <View className="flex-row p-1 rounded-2xl bg-slate-950 border border-slate-800">
               <Pressable
@@ -111,7 +111,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
             </View>
 
             {/* Category Name Input */}
-            <View className="space-y-1.5">
+            <View className="gap-y-1.5">
               <Text className="text-xs font-medium text-slate-400 font-sans">
                 Category Name <Text className="text-rose-500">*</Text>
               </Text>
@@ -126,7 +126,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
             </View>
 
             {/* Color Palette Selector */}
-            <View className="space-y-2">
+            <View className="gap-y-2">
               <Text className="text-xs font-medium text-slate-400 font-sans">
                 Category Theme Color
               </Text>
@@ -150,7 +150,9 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
             {/* Submit CTA */}
             <Pressable
               onPress={handleSubmit}
-              className="h-12 w-full items-center justify-center rounded-2xl bg-gradient-to-r from-violet-600 to-violet-500 shadow-md active:scale-[0.97] mt-4"
+              accessibilityRole="button"
+              accessibilityLabel="Create Category"
+              className="h-12 w-full items-center justify-center rounded-2xl bg-violet-600 active:bg-violet-700 shadow-md active:scale-[0.97] mt-4"
             >
               <Text className="text-sm font-bold text-white font-sans">
                 Create Category
@@ -183,11 +185,20 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderRightWidth: 1,
     borderColor: '#1e293b',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -10 },
-    shadowOpacity: 0.5,
-    shadowRadius: 20,
-    elevation: 24,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: -10 },
+        shadowOpacity: 0.5,
+        shadowRadius: 20,
+      },
+      android: {
+        elevation: 24,
+      },
+      web: {
+        boxShadow: '0 -10px 20px rgba(0, 0, 0, 0.5)',
+      },
+    }),
     flexDirection: 'column',
   },
 });

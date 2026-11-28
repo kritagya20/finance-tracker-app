@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, Modal, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Modal, Pressable, ScrollView, StyleSheet, Platform } from 'react-native';
 import { ArrowLeft, X } from '../icons';
 import { Category, Budget, Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
@@ -52,7 +52,7 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
 
           {/* Header */}
           <View className="flex-row items-center justify-between px-5 py-3 border-b border-slate-800">
-            <View className="flex-row items-center space-x-3">
+            <View className="flex-row items-center gap-x-3">
               <Pressable
                 onPress={onClose}
                 className="size-10 rounded-full bg-slate-800/80 border border-slate-700 items-center justify-center active:scale-95"
@@ -78,7 +78,7 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
           </View>
 
           {/* Body List */}
-          <ScrollView className="flex-1 p-5 space-y-4">
+          <ScrollView className="flex-1 p-5 gap-y-4">
             {/* Summary Hero Card */}
             <View className="p-4 rounded-2xl bg-slate-950 border border-slate-800 flex-row items-center justify-between">
               <View>
@@ -97,15 +97,15 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
             </View>
 
             {/* Category Rows */}
-            <View className="space-y-3 pt-2">
+            <View className="gap-y-3 pt-2">
               {categoryTotals.map(({ category, spentPaise, limitPaise, pct }) => (
                 <Pressable
                   key={category.id}
                   onPress={() => onSelectCategory?.(category)}
-                  className="p-4 rounded-2xl bg-slate-950 border border-slate-800/80 active:bg-slate-800/40 space-y-2"
+                  className="p-4 rounded-2xl bg-slate-950 border border-slate-800/80 active:bg-slate-800/40 gap-y-2"
                 >
                   <View className="flex-row items-center justify-between">
-                    <View className="flex-row items-center space-x-3">
+                    <View className="flex-row items-center gap-x-3">
                       <View
                         className="size-10 rounded-xl items-center justify-center"
                         style={{ backgroundColor: category.colorHex ? `${category.colorHex}20` : '#38bdf820' }}
@@ -181,11 +181,20 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderRightWidth: 1,
     borderColor: '#1e293b',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -10 },
-    shadowOpacity: 0.5,
-    shadowRadius: 20,
-    elevation: 24,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: -10 },
+        shadowOpacity: 0.5,
+        shadowRadius: 20,
+      },
+      android: {
+        elevation: 24,
+      },
+      web: {
+        boxShadow: '0 -10px 20px rgba(0, 0, 0, 0.5)',
+      },
+    }),
     flexDirection: 'column',
   },
 });

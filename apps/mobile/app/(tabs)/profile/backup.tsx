@@ -5,7 +5,6 @@ import {
   SafeAreaView,
   Pressable,
   ScrollView,
-  Switch,
   ActivityIndicator,
   Alert,
   Platform,
@@ -27,6 +26,7 @@ import {
 } from '../../../components/icons';
 import { SqliteFinanceRepository } from '../../../services/SqliteFinanceRepository';
 import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
+import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 
 interface BackupState {
   isBackedUp: boolean;
@@ -164,7 +164,7 @@ export default function BackupScreen() {
     <SafeAreaView className="flex-1 bg-slate-950">
       <View style={{ flex: 1, width: '100%', maxWidth: 500, alignSelf: 'center' }}>
         {/* Header Bar */}
-        <View className="flex-row items-center space-x-3 px-4 py-3 border-b border-slate-800">
+        <View className="flex-row items-center gap-x-3 px-4 py-3 border-b border-slate-800">
           <Pressable
             onPress={() => router.back()}
             accessibilityRole="button"
@@ -187,18 +187,18 @@ export default function BackupScreen() {
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
-          className="flex-1 space-y-4"
+          className="flex-1 gap-y-4"
         >
           {/* Status Boundary Card */}
           <View
             className={`p-5 rounded-3xl border shadow-sm ${
               backupState.isBackedUp
-                ? 'bg-emerald-950/20 border-emerald-500/40'
-                : 'bg-amber-950/20 border-amber-500/40'
+                ? 'bg-slate-900/90 border-emerald-500/25'
+                : 'bg-slate-900/90 border-amber-500/25'
             }`}
           >
             <View className="flex-row items-center justify-between mb-3">
-              <View className="flex-row items-center space-x-2.5">
+              <View className="flex-row items-center gap-x-2.5">
                 <View
                   className={`size-2.5 rounded-full ${
                     backupState.isBackedUp ? 'bg-emerald-400' : 'bg-amber-400'
@@ -216,8 +216,8 @@ export default function BackupScreen() {
               <View
                 className={`px-2.5 py-0.5 rounded-full border ${
                   backupState.isBackedUp
-                    ? 'bg-emerald-500/15 border-emerald-500/30'
-                    : 'bg-amber-500/15 border-amber-500/30'
+                    ? 'bg-emerald-500/15 border-emerald-500/25'
+                    : 'bg-amber-500/15 border-amber-500/25'
                 }`}
               >
                 <Text
@@ -235,7 +235,7 @@ export default function BackupScreen() {
             </Text>
 
             {/* Metrics Grid */}
-            <View className="flex-row p-3 rounded-2xl bg-slate-900/90 border border-slate-800/80 divide-x divide-slate-800">
+            <View className="flex-row p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80 divide-x divide-slate-800/60">
               <View className="flex-1 pr-3">
                 <Text className="text-slate-500 text-[10px] font-sans uppercase font-bold">
                   Last Backup
@@ -258,7 +258,7 @@ export default function BackupScreen() {
 
           {/* Stepped Progress if Backing Up */}
           {isBackingUp && (
-            <View className="p-4 rounded-3xl bg-violet-950/20 border border-violet-500/40 items-center space-y-2.5">
+            <View className="p-4 rounded-3xl bg-violet-950/20 border border-violet-500/40 items-center gap-y-2.5">
               <ActivityIndicator color="#a78bfa" size="small" />
               <Text className="text-violet-200 text-xs font-sans font-semibold text-center">
                 {progressDescriptions[backupProgressStep]}
@@ -267,10 +267,10 @@ export default function BackupScreen() {
           )}
 
           {/* Settings Section */}
-          <View className="rounded-3xl bg-slate-900 border border-slate-800 divide-y divide-slate-800/80 overflow-hidden shadow-sm">
+          <View className="rounded-3xl bg-slate-900/85 border border-slate-800/80 divide-y divide-slate-800/60 overflow-hidden shadow-sm">
             {/* Auto Backup Toggle */}
             <View className="p-4 flex-row items-center justify-between">
-              <View className="flex-row items-center space-x-3 flex-1 mr-2">
+              <View className="flex-row items-center gap-x-3 flex-1 mr-2">
                 <View className="size-9 rounded-xl bg-violet-500/15 border border-violet-500/30 items-center justify-center">
                   <Cloud size={18} color="#a78bfa" />
                 </View>
@@ -283,21 +283,18 @@ export default function BackupScreen() {
                   </Text>
                 </View>
               </View>
-              <Switch
+              <ToggleSwitch
                 value={backupState.autoBackupEnabled}
                 onValueChange={(val) => {
-                  Haptics.selectionAsync().catch(() => {});
                   setBackupState((prev) => ({ ...prev, autoBackupEnabled: val }));
-                  showToast(val ? 'Automated backup enabled' : 'Automated backup disabled');
                 }}
-                trackColor={{ false: '#334155', true: '#7c3aed' }}
-                thumbColor="#ffffff"
+                accessibilityLabel="Automated Vault Sync"
               />
             </View>
 
             {/* Zero-Knowledge Key Isolation */}
             <View className="p-4 flex-row items-center justify-between">
-              <View className="flex-row items-center space-x-3 flex-1 mr-2">
+              <View className="flex-row items-center gap-x-3 flex-1 mr-2">
                 <View className="size-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 items-center justify-center">
                   <Lock size={18} color="#34d399" />
                 </View>
@@ -319,16 +316,16 @@ export default function BackupScreen() {
           </View>
 
           {/* Action CTAs */}
-          <View className="space-y-3 pt-2">
+          <View className="gap-y-3 pt-2">
             {/* Primary Backup CTA */}
             <Pressable
               onPress={handleInitiateBackup}
               disabled={isBackingUp}
               accessibilityRole="button"
               accessibilityLabel="Initiate Zero-Knowledge Backup"
-              className="h-12 rounded-2xl bg-gradient-to-r from-violet-600 to-violet-500 flex-row items-center justify-center space-x-2 active:scale-[0.97] shadow-lg shadow-violet-600/30"
+              className="h-12 rounded-full bg-violet-600 active:bg-violet-700 flex-row items-center justify-center gap-x-2 active:scale-[0.97] shadow-lg shadow-violet-600/30"
             >
-              <RefreshCw size={18} color="#ffffff" />
+              <RefreshCw size={17} color="#ffffff" />
               <Text className="text-white font-bold font-sans text-sm">
                 Initiate Zero-Knowledge Backup
               </Text>
@@ -339,9 +336,9 @@ export default function BackupScreen() {
               onPress={handleExportBackup}
               accessibilityRole="button"
               accessibilityLabel="Export Local Encrypted JSON Snapshot"
-              className="h-12 rounded-2xl bg-slate-900 border border-slate-800 flex-row items-center justify-center space-x-2 active:scale-[0.97] shadow-sm"
+              className="h-12 rounded-full bg-slate-900 border border-slate-800 flex-row items-center justify-center gap-x-2 active:scale-[0.97] shadow-sm"
             >
-              <Download size={18} color="#a7f3d0" />
+              <Download size={17} color="#a7f3d0" />
               <Text className="text-slate-200 font-semibold font-sans text-sm">
                 Export Encrypted JSON Snapshot
               </Text>
@@ -353,9 +350,9 @@ export default function BackupScreen() {
                 onPress={handleInvalidateBackup}
                 accessibilityRole="button"
                 accessibilityLabel="Invalidate Server Backup"
-                className="h-11 rounded-2xl bg-rose-500/10 border border-rose-500/25 flex-row items-center justify-center space-x-2 active:scale-[0.97]"
+                className="h-11 rounded-full bg-rose-500/10 border border-rose-500/20 flex-row items-center justify-center gap-x-2 active:scale-[0.97]"
               >
-                <RotateCcw size={16} color="#fb7185" />
+                <RotateCcw size={15} color="#fb7185" />
                 <Text className="text-rose-400 font-semibold font-sans text-xs">
                   Invalidate Server Backup
                 </Text>
