@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, Text, SafeAreaView, ScrollView, Pressable, TextInput } from 'react-native';
+import { View, Text, SafeAreaView, ScrollView, Pressable, TextInput, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import {
@@ -217,16 +217,16 @@ export default function AccountsScreen() {
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`Filter ${tab.label}`}
-                  className={`px-3.5 py-1.5 rounded-full border mr-2 active:scale-95 flex-row items-center shrink-0 ${
-                    isSelected
-                      ? 'bg-violet-600 border-violet-500 shadow-sm'
-                      : 'bg-slate-900 border-slate-800'
-                  }`}
+                  style={[
+                    styles.filterPill,
+                    isSelected ? styles.filterPillActive : styles.filterPillInactive,
+                  ]}
                 >
                   <Text
-                    className={`text-xs font-sans ${
-                      isSelected ? 'text-white font-bold' : 'text-slate-300 font-medium'
-                    }`}
+                    style={[
+                      styles.filterPillText,
+                      isSelected ? styles.filterPillTextActive : styles.filterPillTextInactive,
+                    ]}
                   >
                     {tab.label}
                   </Text>
@@ -374,3 +374,39 @@ export default function AccountsScreen() {
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  filterPill: {
+    height: 32,
+    paddingHorizontal: 14,
+    borderRadius: 9999,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+    flexShrink: 0,
+    flexWrap: 'nowrap',
+  },
+  filterPillActive: {
+    backgroundColor: '#7c3aed',
+    borderWidth: 1,
+    borderColor: '#8b5cf6',
+  },
+  filterPillInactive: {
+    backgroundColor: '#0f172a',
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  filterPillText: {
+    fontSize: 12,
+    fontFamily: 'Inter-SemiBold',
+    fontWeight: '600',
+  },
+  filterPillTextActive: {
+    color: '#ffffff',
+  },
+  filterPillTextInactive: {
+    color: '#cbd5e1',
+  },
+});
+

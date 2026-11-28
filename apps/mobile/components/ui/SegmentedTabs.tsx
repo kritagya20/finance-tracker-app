@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
 export interface TabItem {
@@ -27,7 +27,10 @@ export const SegmentedTabs: React.FC<SegmentedTabsProps> = ({
   const isSm = size === 'sm';
 
   return (
-    <View style={styles.container} accessibilityRole="tablist">
+    <View
+      style={[styles.container, isSm ? styles.containerSm : styles.containerMd]}
+      accessibilityRole="tablist"
+    >
       {tabs.map((tab) => {
         const isActive = activeTab === tab.key;
         const Icon = tab.icon;
@@ -52,7 +55,7 @@ export const SegmentedTabs: React.FC<SegmentedTabsProps> = ({
             {showIcons && Icon && (
               <View style={styles.iconWrapper}>
                 <Icon
-                  size={isSm ? 13 : 14}
+                  size={isSm ? 12 : 13}
                   color={isActive ? '#ffffff' : '#94a3b8'}
                 />
               </View>
@@ -93,7 +96,17 @@ const styles = StyleSheet.create({
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 4,
+    backgroundColor: '#0f172a', // Solid Slate-900 continuous capsule
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#1e293b', // Slate-800
+    padding: 3,
+  },
+  containerSm: {
+    height: 40,
+  },
+  containerMd: {
+    height: 46,
   },
   tabButton: {
     flex: 1,
@@ -101,36 +114,45 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     flexShrink: 0,
     minWidth: 0,
+    height: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginHorizontal: 3,
-    borderRadius: 16,
+    borderRadius: 14,
   },
   tabButtonSm: {
-    height: 36,
-    paddingHorizontal: 6,
+    paddingHorizontal: 4,
   },
   tabButtonMd: {
-    height: 42,
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
   },
   tabButtonInactive: {
-    backgroundColor: '#0f172a', // Solid Slate-900 surface
-    borderWidth: 1,
-    borderColor: '#1e293b', // Slate-800
+    backgroundColor: 'transparent',
+    borderWidth: 0,
   },
   tabButtonActive: {
     backgroundColor: '#7c3aed', // Solid Violet-600
-    borderWidth: 1,
-    borderColor: '#8b5cf6', // Violet-500
+    ...Platform.select({
+      ios: {
+        shadowColor: '#7c3aed',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.35,
+        shadowRadius: 4,
+      },
+      android: {
+        elevation: 3,
+      },
+      web: {
+        boxShadow: '0 2px 6px rgba(124, 58, 237, 0.35)',
+      },
+    }),
   },
   tabButtonPressed: {
     opacity: 0.85,
-    transform: [{ scale: 0.96 }],
+    transform: [{ scale: 0.97 }],
   },
   iconWrapper: {
-    marginRight: 5,
+    marginRight: 4,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,

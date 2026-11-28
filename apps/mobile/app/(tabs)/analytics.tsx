@@ -15,7 +15,6 @@ import {
 import * as Haptics from 'expo-haptics';
 import { GPaySheetWrapper } from '../../components/activity/GPayFilterSheets';
 import { SegmentedTabs } from '../../components/ui/SegmentedTabs';
-import { DateCapsulePopover } from '../../components/analytics/DateCapsulePopover';
 import { CategoryDonutDial, CategorySpendItem } from '../../components/analytics/CategoryDonutDial';
 import { CashFlowBarChart, MonthlyCashFlowPoint } from '../../components/analytics/CashFlowBarChart';
 import { SpendingVelocityCard } from '../../components/analytics/SpendingVelocityCard';
@@ -567,7 +566,9 @@ export default function AnalyticsScreen() {
               accessibilityLabel={`Select timeframe: currently ${period.label}`}
             >
               <Text style={styles.timeframeButtonText}>{period.label}</Text>
-              <ChevronDown size={14} color="#94a3b8" />
+              <View style={styles.timeframeChevronWrapper}>
+                <ChevronDown size={12} color="#94a3b8" strokeWidth={2.4} />
+              </View>
             </Pressable>
           )}
         </View>
@@ -583,7 +584,7 @@ export default function AnalyticsScreen() {
             ]}
             activeTab={activeTab}
             onTabChange={(tab) => setActiveTab(tab as DomainTab)}
-            showIcons={true}
+            showIcons={false}
             size="md"
           />
         </View>
@@ -986,19 +987,26 @@ const styles = StyleSheet.create({
   timeframeButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    backgroundColor: '#0f172a',
     borderWidth: 1,
-    borderColor: 'rgba(30, 41, 59, 0.9)',
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    borderColor: '#334155',
+    borderRadius: 9999,
+    height: 36,
+    paddingHorizontal: 13,
     flexShrink: 0,
+    flexWrap: 'nowrap',
   },
   timeframeButtonText: {
     color: '#cbd5e1',
     fontSize: 12,
-    fontFamily: 'JetBrainsMono-Bold',
+    fontFamily: 'Inter-SemiBold',
+    fontWeight: '600',
+  },
+  timeframeChevronWrapper: {
+    marginLeft: 5,
+    flexShrink: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tabBarContainer: {
     width: '100%',
@@ -1115,7 +1123,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   presetList: {
-    gap: 8,
+    paddingVertical: 2,
   },
   presetItem: {
     flexDirection: 'row',
@@ -1127,6 +1135,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#020617',
     borderWidth: 1,
     borderColor: '#1e293b',
+    marginBottom: 8,
   },
   presetItemActive: {
     borderColor: 'rgba(139, 92, 246, 0.5)',
