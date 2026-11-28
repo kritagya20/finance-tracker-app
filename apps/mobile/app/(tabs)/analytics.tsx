@@ -584,7 +584,7 @@ export default function AnalyticsScreen() {
             ]}
             activeTab={activeTab}
             onTabChange={(tab) => setActiveTab(tab as DomainTab)}
-            showIcons={true}
+            showIcons={false}
             size="md"
           />
         </View>
