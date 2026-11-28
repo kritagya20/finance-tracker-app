@@ -98,7 +98,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
           <View className="w-9 h-1 bg-slate-700/60 rounded-full mx-auto mb-4" />
 
           {/* Header */}
-          <View className="flex-row items-center justify-between pb-4 border-b border-slate-800">
+          <View className="flex-row items-center pb-4 border-b border-slate-800">
             <View className="flex-row items-center gap-x-2">
               <Text className="text-white text-lg font-bold font-sans">
                 {isEditing ? 'Edit Category' : 'Add Category'}
@@ -110,14 +110,6 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
                 </View>
               )}
             </View>
-            <Pressable
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Close Drawer"
-              className="size-9 rounded-full bg-slate-800 items-center justify-center active:scale-95"
-            >
-              <X size={18} color="#94a3b8" />
-            </Pressable>
           </View>
 
           <ScrollView className="my-4 gap-y-4" showsVerticalScrollIndicator={false}>

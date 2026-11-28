@@ -120,10 +120,6 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
                 <Text style={styles.headerSubtitle}>{periodLabel} • {matchingTransactions.length} records</Text>
               </View>
             </View>
-
-            <Pressable onPress={onClose} style={styles.closeBtn} hitSlop={8}>
-              <X size={18} color="#94a3b8" />
-            </Pressable>
           </View>
 
           {/* Summary Metric Card */}

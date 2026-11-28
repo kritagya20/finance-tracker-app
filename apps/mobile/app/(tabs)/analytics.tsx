@@ -859,14 +859,6 @@ export default function AnalyticsScreen() {
             {/* Header */}
             <View style={styles.modalHeaderRow}>
               <Text style={styles.modalTitle}>Select Timeframe</Text>
-              <Pressable
-                onPress={() => setIsTimeframeModalOpen(false)}
-                style={styles.modalCloseBtn}
-                hitSlop={8}
-                accessibilityLabel="Close"
-              >
-                <X size={16} color="#94a3b8" />
-              </Pressable>
             </View>
 
             {/* Presets List */}

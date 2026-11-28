@@ -50,7 +50,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.sheetContainer}>
@@ -75,13 +75,6 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
                 </Text>
               </View>
             </View>
-
-            <Pressable
-              onPress={onClose}
-              className="size-10 rounded-full bg-slate-800/80 border border-slate-700 items-center justify-center active:scale-95"
-            >
-              <X size={18} color="#94a3b8" />
-            </Pressable>
           </View>
 
           <ScrollView className="flex-1 p-5 gap-y-4">

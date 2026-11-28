@@ -115,16 +115,10 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
           <View className="w-9 h-1 bg-slate-700/60 rounded-full mx-auto mb-4" />
 
           {/* Header */}
-          <View className="flex-row items-center justify-between pb-4 border-b border-slate-800">
+          <View className="pb-4 border-b border-slate-800">
             <Text className="text-white text-lg font-bold font-sans">
               Add New Transaction
             </Text>
-            <Pressable
-              onPress={onClose}
-              className="size-9 rounded-full bg-slate-800 items-center justify-center active:scale-95"
-            >
-              <X size={18} color="#94a3b8" />
-            </Pressable>
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} className="my-4 gap-y-4">

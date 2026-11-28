@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import {
   View,
   Text,
@@ -7,10 +7,8 @@ import {
   ScrollView,
   StyleSheet,
   Platform,
-  Animated,
-  Easing,
 } from 'react-native';
-import { ArrowLeft, X, Calendar, Sparkles } from '../icons';
+import { Calendar } from '../icons';
 import { Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
@@ -51,103 +49,27 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
   const formattedDate = dateStr ? formatDateDDMMYYYY(dateStr) : '';
   const hasTransactions = dayTransactions.length > 0;
 
-  // Animation drivers for empty state
-  const animValue = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (!visible || hasTransactions) {
-      animValue.setValue(0);
-      return;
-    }
-
-    const loopAnimation = Animated.loop(
-      Animated.sequence([
-        Animated.timing(animValue, {
-          toValue: 1,
-          duration: 2000,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-        Animated.timing(animValue, {
-          toValue: 0,
-          duration: 2000,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-      ])
-    );
-
-    loopAnimation.start();
-
-    return () => {
-      loopAnimation.stop();
-    };
-  }, [visible, hasTransactions, animValue]);
-
-  // Interpolated animation values
-  const floatY = animValue.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, -8],
-  });
-
-  const orbScale = animValue.interpolate({
-    inputRange: [0, 0.5, 1],
-    outputRange: [1, 1.05, 1],
-  });
-
-  const haloScale = animValue.interpolate({
-    inputRange: [0, 1],
-    outputRange: [1, 1.35],
-  });
-
-  const haloOpacity = animValue.interpolate({
-    inputRange: [0, 0.5, 1],
-    outputRange: [0.6, 0.25, 0.05],
-  });
-
-  const sparkleRotate = animValue.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '20deg'],
-  });
-
-  const sparkleScale = animValue.interpolate({
-    inputRange: [0, 0.5, 1],
-    outputRange: [0.9, 1.15, 0.9],
-  });
-
   return (
-    <Modal visible={visible} animationType="slide" transparent>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent
+      onRequestClose={onClose}
+    >
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.sheetContainer}>
           {/* Pull Handle */}
           <View className="w-9 h-1 rounded-full bg-slate-700/60 mx-auto my-2.5" />
 
-          {/* Header */}
-          <View className="flex-row items-center justify-between px-5 py-3 border-b border-slate-800">
-            <View className="flex-row items-center gap-x-3">
-              <Pressable
-                onPress={onClose}
-                className="size-10 rounded-full bg-slate-800/80 border border-slate-700 items-center justify-center active:scale-95"
-              >
-                <ArrowLeft size={18} color="#94a3b8" />
-              </Pressable>
-              <View>
-                <Text className="text-white text-lg font-bold font-sans">
-                  Daily Activity
-                </Text>
-                <Text className="text-slate-400 text-xs font-mono">
-                  {formattedDate}
-                </Text>
-              </View>
-            </View>
-
-            <Pressable
-              onPress={onClose}
-              className="size-10 rounded-full bg-slate-800/80 border border-slate-700 items-center justify-center active:scale-95"
-            >
-              <X size={18} color="#94a3b8" />
-            </Pressable>
+          {/* Clean Header Bar: No back icon and no cross icon */}
+          <View className="px-5 py-3.5 border-b border-slate-800">
+            <Text className="text-white text-lg font-bold font-sans">
+              Daily Activity
+            </Text>
+            <Text className="text-slate-400 text-xs font-mono mt-0.5">
+              {formattedDate}
+            </Text>
           </View>
 
           {/* Summary Cards: ONLY displayed when transactions exist */}
@@ -168,79 +90,22 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
             </View>
           )}
 
-          {/* Feed or Animated Empty State */}
+          {/* Feed or Normal Static Empty State */}
           <ScrollView
             className="flex-1"
             contentContainerStyle={hasTransactions ? styles.feedContainer : styles.emptyScrollContainer}
           >
             {!hasTransactions ? (
               <View style={styles.emptyContent}>
-                {/* Animated Floating Halo & Calendar Orb */}
-                <View style={styles.animationArea}>
-                  <Animated.View
-                    style={[
-                      styles.haloRing,
-                      {
-                        transform: [{ scale: haloScale }],
-                        opacity: haloOpacity,
-                      },
-                    ]}
-                  />
-                  <Animated.View
-                    style={[
-                      styles.iconOrb,
-                      {
-                        transform: [{ translateY: floatY }, { scale: orbScale }],
-                      },
-                    ]}
-                  >
-                    <Calendar size={34} color="#38bdf8" />
-                    <Animated.View
-                      style={[
-                        styles.sparkleBadge,
-                        {
-                          transform: [{ rotate: sparkleRotate }, { scale: sparkleScale }],
-                        },
-                      ]}
-                    >
-                      <Sparkles size={13} color="#34d399" />
-                    </Animated.View>
-                  </Animated.View>
+                {/* Normal Static Graphic */}
+                <View style={styles.staticGraphicContainer}>
+                  <Calendar size={36} color="#94a3b8" />
                 </View>
 
-                {/* Status Badge */}
-                <View className="flex-row items-center gap-x-1.5 px-3 py-1 rounded-full bg-slate-800/80 border border-slate-700/60 mb-2.5">
-                  <View className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                  <Text className="text-slate-300 text-[11px] font-sans font-semibold uppercase tracking-wider">
-                    Zero Spend Day
-                  </Text>
-                </View>
-
-                {/* Primary Message */}
-                <Text className="text-white text-lg font-bold font-sans text-center">
-                  No Entry Logged
+                {/* Single Text Message */}
+                <Text className="text-slate-300 text-sm font-sans text-center mt-3 font-medium">
+                  No entry logged for this date
                 </Text>
-
-                {/* Date-specific explanation */}
-                <Text className="text-slate-400 text-sm font-sans text-center mt-1.5 px-6 leading-5">
-                  No transactions recorded for{' '}
-                  <Text className="text-slate-200 font-mono font-medium">{formattedDate}</Text>
-                </Text>
-
-                {/* Motivational habit card */}
-                <View className="mt-6 w-full max-w-[340px] p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800/80 flex-row items-center gap-x-3">
-                  <View className="w-8 h-8 rounded-full bg-emerald-500/10 border border-emerald-500/20 items-center justify-center">
-                    <Sparkles size={14} color="#34d399" />
-                  </View>
-                  <View className="flex-1">
-                    <Text className="text-emerald-400 text-xs font-sans font-semibold">
-                      Disciplined Day • ₹0 Outflow
-                    </Text>
-                    <Text className="text-slate-400 text-xs font-sans mt-0.5 leading-4">
-                      Maintaining zero-spend days allows your daily spending pace to adjust higher on weekends.
-                    </Text>
-                  </View>
-                </View>
               </View>
             ) : (
               <View className="p-4 gap-y-2">
@@ -258,13 +123,18 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
                         {tx.categoryId} • {tx.source || 'MANUAL'}
                       </Text>
                     </View>
-                    <Text
-                      className={`font-mono text-sm font-bold ${
-                        tx.type === 'INCOME' ? 'text-emerald-400' : 'text-slate-100'
-                      }`}
-                    >
-                      {tx.type === 'INCOME' ? '+' : '-'}{formatCurrency(tx.amount)}
-                    </Text>
+                    <View className="items-end">
+                      <Text
+                        className={`text-sm font-bold font-mono ${
+                          tx.type === 'INCOME' ? 'text-emerald-400' : 'text-slate-100'
+                        }`}
+                      >
+                        {tx.type === 'INCOME' ? '+' : ''}{formatCurrency(tx.amount)}
+                      </Text>
+                      <Text className="text-slate-500 text-[10px] font-mono mt-0.5">
+                        {tx.date.slice(11, 16) || '12:00'}
+                      </Text>
+                    </View>
                   </Pressable>
                 ))}
               </View>
@@ -326,50 +196,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     width: '100%',
+    paddingVertical: 20,
   },
-  animationArea: {
-    width: 104,
-    height: 104,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
-    position: 'relative',
-  },
-  haloRing: {
-    position: 'absolute',
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    borderWidth: 1.5,
-    borderColor: '#38bdf8',
-    backgroundColor: 'rgba(56, 189, 248, 0.08)',
-  },
-  iconOrb: {
+  staticGraphicContainer: {
     width: 68,
     height: 68,
     borderRadius: 34,
     backgroundColor: '#1e293b',
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: '#334155',
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-    shadowColor: '#38bdf8',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 8,
-  },
-  sparkleBadge: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#0f172a',
-    borderWidth: 1.5,
-    borderColor: '#059669',
     alignItems: 'center',
     justifyContent: 'center',
   },

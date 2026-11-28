@@ -99,24 +99,13 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
           <View className="w-9 h-1 bg-slate-700/60 rounded-full mx-auto mb-4" />
 
           {/* Header Bar */}
-          <View className="flex-row items-center justify-between pb-4 border-b border-slate-800">
-            <View>
-              <Text className="text-white text-lg font-bold font-sans">
-                Edit Account Details
-              </Text>
-              <Text className="text-slate-400 text-xs font-sans mt-0.5">
-                Update display name and email address
-              </Text>
-            </View>
-            <Pressable
-              onPress={onClose}
-              className="size-9 rounded-full bg-slate-800 items-center justify-center active:scale-95"
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-            >
-              <X size={18} color="#94a3b8" />
-            </Pressable>
+          <View className="pb-4 border-b border-slate-800">
+            <Text className="text-white text-lg font-bold font-sans">
+              Edit Account Details
+            </Text>
+            <Text className="text-slate-400 text-xs font-sans mt-0.5">
+              Update display name and email address
+            </Text>
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} className="my-4">

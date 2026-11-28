@@ -71,19 +71,11 @@ export const GPaySheetWrapper: React.FC<GPaySheetWrapperProps> = ({
           {/* Pull Handle */}
           <View style={styles.handle} />
 
-          {/* Header Row: Title on Left, Close X on Right */}
+          {/* Header Row: Title */}
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>
               {title}
             </Text>
-            <Pressable
-              onPress={onClose}
-              style={styles.closeBtn}
-              hitSlop={8}
-              accessibilityLabel="Close filter"
-            >
-              <X size={18} color="#94a3b8" />
-            </Pressable>
           </View>
 
           {/* Body Content - flexShrink: 1 ensures it scrolls internally on small mobile screens without pushing action buttons off screen */}

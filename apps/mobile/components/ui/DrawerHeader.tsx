@@ -46,15 +46,6 @@ export const DrawerHeader: React.FC<DrawerHeaderProps> = ({
 
       <View className="flex-row items-center gap-x-2">
         {action}
-        {!showBack ? (
-          <Pressable
-            onPress={onClose}
-            className="size-10 rounded-full items-center justify-center bg-slate-800 active:scale-95"
-            accessibilityLabel="Close"
-          >
-            <X size={18} color="#94a3b8" />
-          </Pressable>
-        ) : null}
       </View>
     </View>
   );

@@ -35,7 +35,7 @@ export const TopMerchantsDrawer: React.FC<TopMerchantsDrawerProps> = ({
   const avgAmount = matchingTxList.length > 0 ? Math.round(totalAmount / matchingTxList.length) : 0;
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.sheetContainer}>
@@ -60,13 +60,6 @@ export const TopMerchantsDrawer: React.FC<TopMerchantsDrawerProps> = ({
                 </Text>
               </View>
             </View>
-
-            <Pressable
-              onPress={onClose}
-              className="size-10 rounded-full bg-slate-800/80 border border-slate-700 items-center justify-center active:scale-95"
-            >
-              <X size={18} color="#94a3b8" />
-            </Pressable>
           </View>
 
           {/* Hero Metrics */}

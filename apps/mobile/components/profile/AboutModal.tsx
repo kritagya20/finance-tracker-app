@@ -46,7 +46,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
           </View>
 
           {/* Header Bar */}
-          <View className="flex-row items-center justify-between px-5 pb-3 border-b border-slate-800/80">
+          <View className="flex-row items-center px-5 pb-3 border-b border-slate-800/80">
             <View className="flex-row items-center gap-x-3">
               <View className="size-9 rounded-xl bg-violet-500/15 border border-violet-500/30 items-center justify-center">
                 <ShieldCheck size={19} color="#a78bfa" />
@@ -66,16 +66,6 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                 </Text>
               </View>
             </View>
-
-            <Pressable
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              className="size-8 rounded-full bg-slate-800 items-center justify-center active:scale-90"
-              hitSlop={8}
-            >
-              <X size={16} color="#94a3b8" />
-            </Pressable>
           </View>
 
           {/* Scrollable Body */}

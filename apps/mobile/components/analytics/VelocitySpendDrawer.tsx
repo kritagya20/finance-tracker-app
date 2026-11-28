@@ -36,7 +36,7 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
   const formattedDate = dayPoint ? formatDateDDMMYYYY(dayPoint.dateStr) : '';
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.sheetContainer}>
@@ -61,13 +61,6 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
                 </Text>
               </View>
             </View>
-
-            <Pressable
-              onPress={onClose}
-              className="size-10 rounded-full bg-slate-800/80 border border-slate-700 items-center justify-center active:scale-95"
-            >
-              <X size={18} color="#94a3b8" />
-            </Pressable>
           </View>
 
           {/* Stat Cards */}

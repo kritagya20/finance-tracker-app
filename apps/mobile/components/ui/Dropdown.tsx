@@ -110,14 +110,6 @@ export const Dropdown: React.FC<DropdownProps> = ({
             {/* Header */}
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>{label}</Text>
-              <Pressable
-                onPress={() => setIsOpen(false)}
-                style={styles.closeBtn}
-                hitSlop={8}
-                accessibilityLabel="Close"
-              >
-                <X size={16} color="#94a3b8" />
-              </Pressable>
             </View>
 
             {/* Options List */}

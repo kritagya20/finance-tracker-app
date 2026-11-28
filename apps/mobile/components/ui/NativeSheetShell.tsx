@@ -69,27 +69,15 @@ export const NativeSheetShell: React.FC<NativeSheetShellProps> = ({
       <BottomSheetView style={styles.contentContainer}>
         {/* Optional Header Bar */}
         {title && (
-          <View className="flex-row items-center justify-between px-5 pb-3 border-b border-slate-800">
-            <View className="flex-1 pr-3">
-              <Text className="text-white text-base font-semibold font-sans">
-                {title}
+          <View className="px-5 pb-3 border-b border-slate-800">
+            <Text className="text-white text-base font-semibold font-sans">
+              {title}
+            </Text>
+            {subtitle && (
+              <Text className="text-slate-400 text-xs font-sans mt-0.5">
+                {subtitle}
               </Text>
-              {subtitle && (
-                <Text className="text-slate-400 text-xs font-sans mt-0.5">
-                  {subtitle}
-                </Text>
-              )}
-            </View>
-            <Pressable
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                bottomSheetRef.current?.close();
-              }}
-              className="size-8 rounded-full bg-slate-800 items-center justify-center active:scale-90"
-              hitSlop={8}
-            >
-              <X size={16} color="#94a3b8" />
-            </Pressable>
+            )}
           </View>
         )}
 

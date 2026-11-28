@@ -100,17 +100,11 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
           {/* Pull Handle */}
           <View className="w-9 h-1 bg-slate-700/60 rounded-full mx-auto mb-4" />
 
-          {/* Clean Title Bar Invariant: Solely title & close button, zero decorative header icons */}
-          <View className="flex-row items-center justify-between pb-4 border-b border-slate-800">
+          {/* Clean Title Bar */}
+          <View className="pb-4 border-b border-slate-800">
             <Text className="text-white text-lg font-bold font-sans">
               Edit Transaction
             </Text>
-            <Pressable
-              onPress={onClose}
-              className="size-9 rounded-full bg-slate-800 items-center justify-center active:scale-95"
-            >
-              <X size={18} color="#94a3b8" />
-            </Pressable>
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} className="my-4 gap-y-4">

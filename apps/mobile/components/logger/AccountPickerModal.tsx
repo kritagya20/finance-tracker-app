@@ -24,16 +24,13 @@ export const AccountPickerModal: React.FC<AccountPickerModalProps> = ({
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
         <View style={styles.sheetContainer}>
-          <View className="flex-row items-center justify-between pb-3 border-b border-slate-800 mb-4">
+          <View className="pb-3 border-b border-slate-800 mb-4">
             <View className="flex-row items-center gap-x-2">
               <CreditCard size={20} color="#38bdf8" />
               <Text className="text-white text-lg font-bold font-sans">
                 Select Payment Account
               </Text>
             </View>
-            <Pressable onPress={onClose} className="size-9 rounded-full bg-slate-800 items-center justify-center">
-              <X size={18} color="#94a3b8" />
-            </Pressable>
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false}>

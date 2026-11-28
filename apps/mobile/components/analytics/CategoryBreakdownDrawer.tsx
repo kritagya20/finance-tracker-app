@@ -43,7 +43,7 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
   const totalSpent = categoryTotals.reduce((sum, c) => sum + c.spentPaise, 0);
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.sheetContainer}>
@@ -68,13 +68,6 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
                 </Text>
               </View>
             </View>
-
-            <Pressable
-              onPress={onClose}
-              className="size-10 rounded-full bg-slate-800/80 border border-slate-700 items-center justify-center active:scale-95"
-            >
-              <X size={18} color="#94a3b8" />
-            </Pressable>
           </View>
 
           {/* Body List */}
