@@ -199,11 +199,15 @@ export const GPayPaymentTypeFilterSheet: React.FC<PaymentTypeFilterSheetProps> =
       {/* 2x2 Grid of cards (GPay Pattern) */}
       <View className="flex-row flex-wrap gap-3">
         {CARDS.map((card) => {
-          const isSelected = tempVal === card.key;
+          const isSelected = value === card.key;
           return (
             <Pressable
               key={card.key}
-              onPress={() => setTempVal(isSelected ? 'ALL' : card.key)}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                onSelect(card.key);
+                onClose();
+              }}
               style={styles.gridCard}
               className={`p-3.5 rounded-2xl border active:scale-98 ${
                 isSelected
@@ -270,9 +274,13 @@ export const GPayCategoryFilterSheet: React.FC<CategoryFilterSheetProps> = ({
       <View className="gap-y-2">
         {/* All Categories Option */}
         <Pressable
-          onPress={() => setTempId('ALL')}
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            onSelect('ALL');
+            onClose();
+          }}
           className={`flex-row items-center justify-between p-3.5 rounded-2xl active:bg-slate-800/40 ${
-            tempId === 'ALL' ? 'bg-violet-950/25 border border-violet-500/30' : ''
+            selectedCategoryId === 'ALL' ? 'bg-violet-950/25 border border-violet-500/30' : ''
           }`}
         >
           <View className="flex-row items-center gap-x-3.5">
@@ -285,20 +293,24 @@ export const GPayCategoryFilterSheet: React.FC<CategoryFilterSheetProps> = ({
           </View>
           <View
             className={`size-5 rounded-full border-2 items-center justify-center ${
-              tempId === 'ALL' ? 'border-violet-500' : 'border-slate-600'
+              selectedCategoryId === 'ALL' ? 'border-violet-500' : 'border-slate-600'
             }`}
           >
-            {tempId === 'ALL' && <View className="size-2.5 rounded-full bg-violet-400" />}
+            {selectedCategoryId === 'ALL' && <View className="size-2.5 rounded-full bg-violet-400" />}
           </View>
         </Pressable>
 
         {/* Specific Categories from app repository */}
         {categories.map((cat) => {
-          const isSelected = tempId === cat.id;
+          const isSelected = selectedCategoryId === cat.id;
           return (
             <Pressable
               key={cat.id}
-              onPress={() => setTempId(cat.id)}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                onSelect(cat.id);
+                onClose();
+              }}
               className={`flex-row items-center justify-between p-3.5 rounded-2xl active:bg-slate-800/40 ${
                 isSelected ? 'bg-violet-950/25 border border-violet-500/30' : ''
               }`}
@@ -392,11 +404,15 @@ export const GPaySourceFilterSheet: React.FC<SourceFilterSheetProps> = ({
     >
       <View className="gap-y-2">
         {OPTIONS.map((opt) => {
-          const isSelected = tempVal === opt.key;
+          const isSelected = value === opt.key;
           return (
             <Pressable
               key={opt.key}
-              onPress={() => setTempVal(opt.key)}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                onSelect(opt.key);
+                onClose();
+              }}
               className={`flex-row items-center justify-between p-3.5 rounded-2xl active:bg-slate-800/40 ${
                 isSelected ? 'bg-violet-950/25 border border-violet-500/30' : ''
               }`}
@@ -486,11 +502,15 @@ export const GPayDateFilterSheet: React.FC<DateFilterSheetProps> = ({
     >
       <View className="gap-y-2">
         {OPTIONS.map((opt) => {
-          const isSelected = tempVal === opt.key;
+          const isSelected = value === opt.key;
           return (
             <Pressable
               key={opt.key}
-              onPress={() => setTempVal(opt.key)}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                onSelect(opt.key);
+                onClose();
+              }}
               className={`flex-row items-center justify-between p-3.5 rounded-2xl active:bg-slate-800/40 ${
                 isSelected ? 'bg-violet-950/25 border border-violet-500/30' : ''
               }`}
@@ -643,9 +663,13 @@ export const GPayAccountFilterSheet: React.FC<AccountFilterSheetProps> = ({
       <View className="gap-y-2">
         {/* All Accounts Option */}
         <Pressable
-          onPress={() => setTempId('ALL')}
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            onSelect('ALL');
+            onClose();
+          }}
           className={`flex-row items-center justify-between p-3.5 rounded-2xl active:bg-slate-800/40 ${
-            tempId === 'ALL' ? 'bg-violet-950/25 border border-violet-500/30' : ''
+            selectedAccountId === 'ALL' ? 'bg-violet-950/25 border border-violet-500/30' : ''
           }`}
         >
           <View className="flex-row items-center gap-x-3.5">
@@ -658,21 +682,25 @@ export const GPayAccountFilterSheet: React.FC<AccountFilterSheetProps> = ({
           </View>
           <View
             className={`size-5 rounded-full border-2 items-center justify-center ${
-              tempId === 'ALL' ? 'border-violet-500' : 'border-slate-600'
+              selectedAccountId === 'ALL' ? 'border-violet-500' : 'border-slate-600'
             }`}
           >
-            {tempId === 'ALL' && <View className="size-2.5 rounded-full bg-violet-400" />}
+            {selectedAccountId === 'ALL' && <View className="size-2.5 rounded-full bg-violet-400" />}
           </View>
         </Pressable>
 
         {/* Specific Accounts */}
         {accounts.map((acc) => {
-          const isSelected = tempId === acc.id;
+          const isSelected = selectedAccountId === acc.id;
           const maskDisplay = acc.maskNumber ? `••${acc.maskNumber}` : '';
           return (
             <Pressable
               key={acc.id}
-              onPress={() => setTempId(acc.id)}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                onSelect(acc.id);
+                onClose();
+              }}
               className={`flex-row items-center justify-between p-3.5 rounded-2xl active:bg-slate-800/40 ${
                 isSelected ? 'bg-violet-950/25 border border-violet-500/30' : ''
               }`}

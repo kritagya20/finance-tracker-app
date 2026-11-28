@@ -466,11 +466,12 @@ export default function ActivityScreen() {
           </View>
         </View>
 
-        {/* Filter Chips Horizontal Row (GPay Pattern with Finance App Dataset) */}
+        {/* Filter Chips Horizontal Row (Native Mobile Standard) */}
         <View style={styles.chipsSection}>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
+            style={styles.chipsScrollView}
             contentContainerStyle={styles.filterChipsRow}
           >
             {/* 1. Account Chip */}
@@ -496,11 +497,11 @@ export default function ActivityScreen() {
               >
                 {accountChipLabel}
               </Text>
-              <View style={[styles.chevronPill, accountFilter !== 'ALL' && styles.activeChevronPill]}>
+              <View style={styles.chevronWrapper}>
                 <ChevronDown
-                  size={11}
+                  size={12}
                   color={accountFilter !== 'ALL' ? '#ffffff' : '#94a3b8'}
-                  strokeWidth={2.5}
+                  strokeWidth={2.4}
                 />
               </View>
             </Pressable>
@@ -528,11 +529,11 @@ export default function ActivityScreen() {
               >
                 {categoryChipLabel}
               </Text>
-              <View style={[styles.chevronPill, categoryFilter !== 'ALL' && styles.activeChevronPill]}>
+              <View style={styles.chevronWrapper}>
                 <ChevronDown
-                  size={11}
+                  size={12}
                   color={categoryFilter !== 'ALL' ? '#ffffff' : '#94a3b8'}
-                  strokeWidth={2.5}
+                  strokeWidth={2.4}
                 />
               </View>
             </Pressable>
@@ -560,11 +561,11 @@ export default function ActivityScreen() {
               >
                 {paymentTypeChipLabel}
               </Text>
-              <View style={[styles.chevronPill, paymentTypeFilter !== 'ALL' && styles.activeChevronPill]}>
+              <View style={styles.chevronWrapper}>
                 <ChevronDown
-                  size={11}
+                  size={12}
                   color={paymentTypeFilter !== 'ALL' ? '#ffffff' : '#94a3b8'}
-                  strokeWidth={2.5}
+                  strokeWidth={2.4}
                 />
               </View>
             </Pressable>
@@ -592,11 +593,11 @@ export default function ActivityScreen() {
               >
                 {amountChipLabel}
               </Text>
-              <View style={[styles.chevronPill, amountBuckets.length > 0 && styles.activeChevronPill]}>
+              <View style={styles.chevronWrapper}>
                 <ChevronDown
-                  size={11}
+                  size={12}
                   color={amountBuckets.length > 0 ? '#ffffff' : '#94a3b8'}
-                  strokeWidth={2.5}
+                  strokeWidth={2.4}
                 />
               </View>
             </Pressable>
@@ -624,11 +625,11 @@ export default function ActivityScreen() {
               >
                 {dateChipLabel}
               </Text>
-              <View style={[styles.chevronPill, dateFilter !== 'ALL' && styles.activeChevronPill]}>
+              <View style={styles.chevronWrapper}>
                 <ChevronDown
-                  size={11}
+                  size={12}
                   color={dateFilter !== 'ALL' ? '#ffffff' : '#94a3b8'}
-                  strokeWidth={2.5}
+                  strokeWidth={2.4}
                 />
               </View>
             </Pressable>
@@ -656,11 +657,11 @@ export default function ActivityScreen() {
               >
                 {sourceChipLabel}
               </Text>
-              <View style={[styles.chevronPill, sourceFilter !== 'ALL' && styles.activeChevronPill]}>
+              <View style={styles.chevronWrapper}>
                 <ChevronDown
-                  size={11}
+                  size={12}
                   color={sourceFilter !== 'ALL' ? '#ffffff' : '#94a3b8'}
-                  strokeWidth={2.5}
+                  strokeWidth={2.4}
                 />
               </View>
             </Pressable>
@@ -969,6 +970,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(30, 41, 59, 0.4)',
   },
+  chipsScrollView: {
+    flexGrow: 0,
+  },
   filterChipsRow: {
     paddingHorizontal: 16,
     flexDirection: 'row',
@@ -978,8 +982,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flexShrink: 0,
+    flexWrap: 'nowrap',
+    height: 36,
     paddingHorizontal: 13,
-    paddingVertical: 7,
     borderRadius: 9999,
     marginRight: 8,
   },
@@ -993,17 +998,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#8b5cf6',
   },
-  chevronPill: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: '#1e293b',
+  chevronWrapper: {
+    marginLeft: 5,
+    flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    marginLeft: 6,
-  },
-  activeChevronPill: {
-    backgroundColor: '#6d28d9',
   },
   chipPressed: {
     transform: [{ scale: 0.94 }],
@@ -1013,12 +1012,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: 'Inter-SemiBold',
     fontWeight: '600',
+    flexShrink: 0,
   },
   inactiveChipText: {
     color: '#cbd5e1',
   },
   activeChipText: {
     color: '#ffffff',
+    fontFamily: 'Inter-Bold',
+    fontWeight: '700',
   },
   resetFilterChip: {
     flexDirection: 'row',

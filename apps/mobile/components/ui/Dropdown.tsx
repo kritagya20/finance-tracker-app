@@ -63,27 +63,30 @@ export const Dropdown: React.FC<DropdownProps> = ({
         onPress={handleOpen}
         accessibilityRole="button"
         accessibilityLabel={ariaLabel || label}
-        style={[
+        style={({ pressed }) => [
           styles.trigger,
-          isActive && styles.triggerActive,
+          isActive ? styles.triggerActive : styles.triggerInactive,
+          pressed && styles.triggerPressed,
         ]}
         hitSlop={6}
       >
-        {icon}
+        {icon && <View style={styles.iconWrapper}>{icon}</View>}
         <Text
           style={[
             styles.triggerText,
-            isActive && styles.triggerTextActive,
+            isActive ? styles.triggerTextActive : styles.triggerTextInactive,
           ]}
           numberOfLines={1}
         >
           {displayLabel}
         </Text>
-        <ChevronDown
-          size={13}
-          color={isActive ? '#a78bfa' : '#94a3b8'}
-          strokeWidth={2.4}
-        />
+        <View style={styles.chevronWrapper}>
+          <ChevronDown
+            size={12}
+            color={isActive ? '#ffffff' : '#94a3b8'}
+            strokeWidth={2.4}
+          />
+        </View>
       </Pressable>
 
       <Modal
@@ -178,26 +181,47 @@ const styles = StyleSheet.create({
   trigger: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 20,
-    backgroundColor: '#0f172a', // Slate-900
+    flexShrink: 0,
+    flexWrap: 'nowrap',
+    height: 36,
+    paddingHorizontal: 13,
+    borderRadius: 9999,
+  },
+  triggerInactive: {
+    backgroundColor: '#0f172a', // Solid Slate-900 surface
     borderWidth: 1,
-    borderColor: '#1e293b', // Slate-800
+    borderColor: '#334155', // Slate-700
   },
   triggerActive: {
-    backgroundColor: 'rgba(124, 58, 237, 0.15)',
-    borderColor: 'rgba(167, 139, 250, 0.4)',
+    backgroundColor: '#7c3aed', // Solid Violet-600
+    borderWidth: 1,
+    borderColor: '#8b5cf6', // Violet-500
+  },
+  triggerPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.96 }],
+  },
+  iconWrapper: {
+    marginRight: 6,
+    flexShrink: 0,
+  },
+  chevronWrapper: {
+    marginLeft: 5,
+    flexShrink: 0,
   },
   triggerText: {
     fontSize: 12,
+    flexShrink: 0,
+  },
+  triggerTextInactive: {
     fontFamily: 'Inter-SemiBold',
     fontWeight: '600',
-    color: '#94a3b8',
+    color: '#cbd5e1',
   },
   triggerTextActive: {
-    color: '#c4b5fd',
+    fontFamily: 'Inter-Bold',
+    fontWeight: '700',
+    color: '#ffffff',
   },
   backdrop: {
     flex: 1,

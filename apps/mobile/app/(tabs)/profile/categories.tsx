@@ -161,7 +161,12 @@ export default function CategoriesScreen() {
           </View>
 
           {/* Filter Pills */}
-          <View className="flex-row gap-x-2 pb-1">
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ flexGrow: 0 }}
+            contentContainerStyle={{ flexDirection: 'row', alignItems: 'center', paddingBottom: 4 }}
+          >
             {filterTabs.map((tab) => {
               const isSelected = filter === tab.id;
               return (
@@ -173,15 +178,15 @@ export default function CategoriesScreen() {
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`Filter ${tab.label}`}
-                  className={`px-4 py-1.5 rounded-full border active:scale-95 ${
+                  className={`px-3.5 py-1.5 rounded-full border mr-2 active:scale-95 flex-row items-center shrink-0 ${
                     isSelected
                       ? 'bg-violet-600 border-violet-500 shadow-sm'
-                      : 'bg-slate-900/90 border-slate-800/80'
+                      : 'bg-slate-900 border-slate-800'
                   }`}
                 >
                   <Text
-                    className={`text-xs font-sans font-semibold ${
-                      isSelected ? 'text-white font-bold' : 'text-slate-400'
+                    className={`text-xs font-sans ${
+                      isSelected ? 'text-white font-bold' : 'text-slate-300 font-medium'
                     }`}
                   >
                     {tab.label}
@@ -189,7 +194,7 @@ export default function CategoriesScreen() {
                 </Pressable>
               );
             })}
-          </View>
+          </ScrollView>
         </View>
 
         {/* Quick Add Inline Card */}
