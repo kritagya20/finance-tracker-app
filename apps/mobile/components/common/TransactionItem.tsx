@@ -426,15 +426,15 @@ const styles = StyleSheet.create({
   },
   gpayDateSubtitle: {
     fontSize: 12,
-    fontWeight: '400',
+    fontWeight: '500',
     color: '#94a3b8',
     marginTop: 2.5,
-    fontFamily: 'Inter',
+    fontFamily: 'Inter-Medium',
   },
   gpayAmountText: {
     fontSize: 16,
-    fontWeight: '600',
-    fontFamily: 'Inter-SemiBold',
+    fontWeight: '700',
+    fontFamily: 'JetBrainsMono-Bold',
     letterSpacing: -0.3,
   },
   gpayIncomeText: {

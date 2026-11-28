@@ -961,7 +961,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     color: '#ffffff',
-    fontFamily: 'Inter',
+    fontFamily: 'Inter-Regular',
     paddingVertical: 0,
   },
   chipsSection: {
@@ -1073,7 +1073,7 @@ const styles = StyleSheet.create({
   },
   sectionTotalAmount: {
     fontSize: 18,
-    fontFamily: 'Inter-Bold',
+    fontFamily: 'JetBrainsMono-Bold',
     fontWeight: '700',
     letterSpacing: -0.3,
   },
@@ -1097,7 +1097,7 @@ const styles = StyleSheet.create({
   footerMetadataText: {
     fontSize: 12,
     color: '#94a3b8',
-    fontFamily: 'Inter',
+    fontFamily: 'Inter-Regular',
     textAlign: 'center',
   },
   footerMetadataBold: {
@@ -1166,7 +1166,7 @@ const styles = StyleSheet.create({
   tapDetailHintText: {
     fontSize: 11,
     color: '#64748b',
-    fontFamily: 'Inter',
+    fontFamily: 'Inter-Regular',
   },
   ledgerSecurityBadge: {
     flexDirection: 'row',

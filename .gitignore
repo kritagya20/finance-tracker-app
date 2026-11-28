@@ -34,6 +34,8 @@ agent/
 # Markdown documentation files
 *.md
 **/*.md
+!apps/mobile/TYPOGRAPHY_SYSTEM.md
+!agent/DESIGN_SYSTEM.md
 
 # Expo cache & runtime
 .expo/
