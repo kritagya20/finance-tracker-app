@@ -45,12 +45,12 @@ export const SegmentedTabs: React.FC<SegmentedTabsProps> = ({
             accessibilityRole="tab"
             accessibilityLabel={tab.label}
             accessibilityState={{ selected: isActive }}
-            style={({ pressed }) => [
+            style={[
               styles.tabButton,
               isSm ? styles.tabButtonSm : styles.tabButtonMd,
               isActive ? styles.tabButtonActive : styles.tabButtonInactive,
-              pressed && styles.tabButtonPressed,
             ]}
+            className="active:opacity-85"
           >
             {showIcons && Icon && (
               <View style={styles.iconWrapper}>
@@ -110,10 +110,6 @@ const styles = StyleSheet.create({
   },
   tabButton: {
     flex: 1,
-    flexBasis: 0,
-    flexGrow: 1,
-    flexShrink: 0,
-    minWidth: 0,
     height: '100%',
     flexDirection: 'row',
     alignItems: 'center',

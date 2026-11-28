@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { X, Lock, Trash2, Tag, AlertTriangle } from '../icons';
+import { Lock, Trash2, Tag } from '../icons';
 import { Category, Budget } from '@/domain/models/types';
 
 export interface CategoryDrawerProps {
@@ -18,7 +18,6 @@ const BUDGET_PRESETS = [
   { label: '₹5,000', value: 5000 },
   { label: '₹10,000', value: 10000 },
   { label: '₹25,000', value: 25000 },
-  { label: '₹50,000', value: 50000 },
 ];
 
 export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
@@ -97,19 +96,11 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
         <View style={styles.sheetContainer}>
           <View className="w-9 h-1 bg-slate-700/60 rounded-full mx-auto mb-4" />
 
-          {/* Header */}
-          <View className="flex-row items-center pb-4 border-b border-slate-800">
-            <View className="flex-row items-center gap-x-2">
-              <Text className="text-white text-lg font-bold font-sans">
-                {isEditing ? 'Edit Category' : 'Add Category'}
-              </Text>
-              {isDefaultCategory && (
-                <View className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 flex-row items-center gap-x-1">
-                  <Lock size={10} color="#94a3b8" />
-                  <Text className="text-slate-400 text-[10px] font-mono">System Default</Text>
-                </View>
-              )}
-            </View>
+          {/* Header without system default tag or cross button */}
+          <View className="pb-4 border-b border-slate-800">
+            <Text className="text-white text-lg font-bold font-sans">
+              {isEditing ? 'Edit Category' : 'Add Category'}
+            </Text>
           </View>
 
           <ScrollView className="my-4 gap-y-4" showsVerticalScrollIndicator={false}>
@@ -146,27 +137,30 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
               </Pressable>
             </View>
 
-            {/* Category Name (Locked for system defaults) */}
+            {/* Category Name (Locked with right lock icon for system defaults) */}
             <View className="mb-2">
               <Text className="text-slate-300 text-xs font-semibold font-sans mb-1.5">
                 Category Name
                 <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
               </Text>
-              <TextInput
-                value={name}
-                onChangeText={(text) => {
-                  setName(text);
-                  if (text.trim()) setNameError('');
-                }}
-                editable={!isDefaultCategory}
-                placeholder="e.g. Subscriptions, Gaming"
-                placeholderTextColor="#64748b"
-                className={`px-4 py-3 rounded-xl border text-slate-100 font-sans text-sm ${
-                  isDefaultCategory
-                    ? 'bg-slate-950/40 border-slate-800/50 text-slate-400'
-                    : 'bg-slate-950 border-slate-800 focus:border-violet-500'
-                }`}
-              />
+              <View style={[styles.inputRow, isDefaultCategory && styles.inputRowLocked]}>
+                <TextInput
+                  value={name}
+                  onChangeText={(text) => {
+                    setName(text);
+                    if (text.trim()) setNameError('');
+                  }}
+                  editable={!isDefaultCategory}
+                  placeholder="e.g. Subscriptions, Gaming"
+                  placeholderTextColor="#64748b"
+                  style={[styles.inputField, isDefaultCategory && styles.inputFieldLocked]}
+                />
+                {isDefaultCategory && (
+                  <View style={styles.lockIconWrapper}>
+                    <Lock size={16} color="#94a3b8" />
+                  </View>
+                )}
+              </View>
               {nameError.length > 0 && (
                 <Text className="text-rose-400 text-xs font-sans mt-1">{nameError}</Text>
               )}
@@ -186,7 +180,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
                 className="px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-100 font-mono text-sm focus:border-violet-500"
               />
 
-              {/* Quick Preset Badges */}
+              {/* Quick Preset Badges (50,000 removed) */}
               <View className="flex-row flex-wrap gap-2 mt-2">
                 {BUDGET_PRESETS.map((p) => (
                   <Pressable
@@ -212,15 +206,6 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
                 ))}
               </View>
             </View>
-
-            {isDefaultCategory && (
-              <View className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 flex-row items-center gap-x-2">
-                <AlertTriangle size={14} color="#f59e0b" />
-                <Text className="text-slate-400 text-xs font-sans flex-1">
-                  Default system categories cannot be renamed or deleted, but budget limits can be tailored anytime.
-                </Text>
-              </View>
-            )}
           </ScrollView>
 
           {/* Action CTAs */}
@@ -292,5 +277,35 @@ const styles = StyleSheet.create({
         boxShadow: '0 -10px 20px rgba(0, 0, 0, 0.5)',
       },
     }),
+  },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#020617',
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    borderRadius: 14,
+    height: 48,
+    paddingHorizontal: 14,
+  },
+  inputRowLocked: {
+    backgroundColor: 'rgba(2, 6, 23, 0.5)',
+    borderColor: 'rgba(30, 41, 59, 0.6)',
+  },
+  inputField: {
+    flex: 1,
+    height: '100%',
+    paddingVertical: 0,
+    fontSize: 14,
+    fontFamily: 'Inter',
+    color: '#f8fafc',
+  },
+  inputFieldLocked: {
+    color: '#94a3b8',
+  },
+  lockIconWrapper: {
+    marginLeft: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

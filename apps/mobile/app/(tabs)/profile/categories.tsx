@@ -1,13 +1,19 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, Text, SafeAreaView, ScrollView, Pressable, TextInput, StyleSheet } from 'react-native';
+import {
+  View,
+  Text,
+  SafeAreaView,
+  ScrollView,
+  Pressable,
+  TextInput,
+  StyleSheet,
+  Platform,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import {
   ArrowLeft,
   Plus,
-  Lock,
-  Pencil,
-  Trash2,
   Tag,
   Search,
   ChevronRight,
@@ -26,9 +32,28 @@ const DEFAULT_CATEGORIES: Category[] = [
   { id: '3', name: 'Housing', iconName: 'Home', colorHex: '#38bdf8', bgClass: 'bg-sky-500/10', textClass: 'text-sky-400', isIncome: false, isDefault: true },
   { id: '4', name: 'Salary', iconName: 'ArrowDownLeft', colorHex: '#34d399', bgClass: 'bg-emerald-500/10', textClass: 'text-emerald-400', isIncome: true, isDefault: true },
   { id: '5', name: 'Freelance', iconName: 'Laptop', colorHex: '#a7f3d0', bgClass: 'bg-emerald-500/10', textClass: 'text-emerald-400', isIncome: true, isDefault: false },
+  { id: '6', name: 'Mutual Funds & Stocks', iconName: 'TrendingUp', colorHex: '#fbbf24', bgClass: 'bg-amber-500/10', textClass: 'text-amber-400', isIncome: false, isInvestment: true, isDefault: true },
 ];
 
-type CategoryFilter = 'ALL' | 'EXPENSE' | 'INCOME';
+export type CategoryFilter = 'ALL' | 'EXPENSE' | 'INCOME' | 'INVESTMENT';
+
+export function getCategoryKind(cat: Category): 'EXPENSE' | 'INCOME' | 'INVESTMENT' {
+  if (cat.isInvestment || (cat as any).kind === 'INVESTMENT') return 'INVESTMENT';
+  const n = (cat.name || '').toLowerCase();
+  if (
+    n.includes('invest') ||
+    n.includes('mutual') ||
+    n.includes('stock') ||
+    n.includes('crypto') ||
+    n.includes('gold') ||
+    n.includes('sip') ||
+    n.includes('equity')
+  ) {
+    return 'INVESTMENT';
+  }
+  if (cat.isIncome) return 'INCOME';
+  return 'EXPENSE';
+}
 
 export default function CategoriesScreen() {
   const router = useRouter();
@@ -63,8 +88,10 @@ export default function CategoriesScreen() {
 
   const filteredCategories = useMemo(() => {
     return categories.filter((cat) => {
-      if (filter === 'EXPENSE' && cat.isIncome) return false;
-      if (filter === 'INCOME' && !cat.isIncome) return false;
+      const kind = getCategoryKind(cat);
+      if (filter === 'EXPENSE' && kind !== 'EXPENSE') return false;
+      if (filter === 'INCOME' && kind !== 'INCOME') return false;
+      if (filter === 'INVESTMENT' && kind !== 'INVESTMENT') return false;
 
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase().trim();
@@ -105,67 +132,54 @@ export default function CategoriesScreen() {
     { id: 'ALL', label: 'All' },
     { id: 'EXPENSE', label: 'Expenses' },
     { id: 'INCOME', label: 'Income' },
+    { id: 'INVESTMENT', label: 'Investments' },
   ];
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-950">
-      <View style={{ flex: 1, width: '100%', maxWidth: 500, alignSelf: 'center' }}>
-        {/* Header Bar */}
-        <View className="flex-row items-center justify-between px-4 py-3 border-b border-slate-800">
-          <View className="flex-row items-center gap-x-3">
+    <SafeAreaView style={styles.safeArea}>
+      <View style={styles.container}>
+        {/* Header Bar - Removed + icon from header */}
+        <View style={styles.headerBar}>
+          <View style={styles.headerLeft}>
             <Pressable
               onPress={() => router.back()}
               accessibilityRole="button"
               accessibilityLabel="Go back"
-              className="size-10 rounded-full bg-slate-900 border border-slate-800 items-center justify-center active:scale-95 shadow-sm"
+              style={styles.backButton}
               hitSlop={8}
             >
               <ArrowLeft size={18} color="#94a3b8" />
             </Pressable>
             <View>
-              <Text className="text-white text-lg font-bold font-sans">
-                Categories
-              </Text>
-              <Text className="text-slate-400 text-xs font-sans mt-0.5">
+              <Text style={styles.headerTitle}>Categories</Text>
+              <Text style={styles.headerSubtitle}>
                 {categories.length} active categories
               </Text>
             </View>
           </View>
-
-          <Pressable
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              setIsAddDrawerOpen(true);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Add Category"
-            className="size-10 rounded-full bg-violet-600 border border-violet-500 items-center justify-center active:scale-95 shadow-md"
-            hitSlop={8}
-          >
-            <Plus size={20} color="#ffffff" />
-          </Pressable>
         </View>
 
         {/* Search & Filter Row */}
-        <View className="px-4 pt-3 pb-1 gap-y-2.5">
-          {/* Search Box */}
-          <View className="flex-row items-center px-4 py-2.5 rounded-full bg-slate-900/90 border border-slate-800/80">
-            <Search size={16} color="#64748b" className="mr-2.5" />
+        <View style={styles.searchAndFilterSection}>
+          {/* Compact Search Box with controlled height */}
+          <View style={styles.searchContainer}>
+            <Search size={15} color="#64748b" />
             <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
               placeholder="Search categories..."
               placeholderTextColor="#64748b"
-              className="flex-1 text-slate-100 font-sans text-xs"
+              style={styles.searchInput}
+              clearButtonMode="while-editing"
             />
           </View>
 
-          {/* Filter Pills */}
+          {/* Filter Pills with Investment option */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            style={{ flexGrow: 0 }}
-            contentContainerStyle={{ flexDirection: 'row', alignItems: 'center', paddingBottom: 4 }}
+            style={styles.filterScrollView}
+            contentContainerStyle={styles.filterRow}
           >
             {filterTabs.map((tab) => {
               const isSelected = filter === tab.id;
@@ -197,38 +211,11 @@ export default function CategoriesScreen() {
           </ScrollView>
         </View>
 
-        {/* Quick Add Inline Card */}
-        {!searchQuery && (
-          <View className="px-4 pt-1 pb-2">
-            <Pressable
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                setIsAddDrawerOpen(true);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Create Custom Category"
-              className="p-3.5 rounded-2xl border border-dashed border-violet-500/40 bg-violet-500/5 flex-row items-center gap-x-3 active:scale-[0.98]"
-            >
-              <View className="size-9 rounded-xl bg-violet-500/20 items-center justify-center">
-                <Plus size={18} color="#c084fc" />
-              </View>
-              <View className="flex-1">
-                <Text className="text-xs font-bold text-violet-400">
-                  Create Custom Category
-                </Text>
-                <Text className="text-[10px] text-slate-400">
-                  Personalized income or expense bucket with custom icon & color
-                </Text>
-              </View>
-            </Pressable>
-          </View>
-        )}
-
         {/* Category List */}
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ padding: 16, paddingBottom: 60 }}
-          className="flex-1"
+          contentContainerStyle={styles.listContent}
+          style={styles.listScrollView}
         >
           {filteredCategories.length === 0 ? (
             <EmptyState
@@ -239,10 +226,13 @@ export default function CategoriesScreen() {
               onAction={() => setIsAddDrawerOpen(true)}
             />
           ) : (
-            <View className="rounded-3xl bg-slate-900/85 border border-slate-800/80 divide-y divide-slate-800/60 overflow-hidden shadow-sm">
+            <View style={styles.categoryCardsList}>
               {filteredCategories.map((cat) => {
                 const catBudget = budgets.find((b) => b.categoryId === cat.id);
-                const color = cat.colorHex || '#8b5cf6';
+                const kind = getCategoryKind(cat);
+                const isExpense = kind === 'EXPENSE';
+                const isIncome = kind === 'INCOME';
+                const isInvestment = kind === 'INVESTMENT';
 
                 return (
                   <Pressable
@@ -250,70 +240,46 @@ export default function CategoriesScreen() {
                     onPress={() => handleEditCategory(cat)}
                     accessibilityRole="button"
                     accessibilityLabel={`Edit ${cat.name}`}
-                    className="flex-row items-center justify-between p-3.5 active:bg-slate-800/40"
+                    style={[
+                      styles.categoryCard,
+                      isExpense && styles.categoryCardExpense,
+                      isIncome && styles.categoryCardIncome,
+                      isInvestment && styles.categoryCardInvestment,
+                    ]}
+                    className="active:scale-[0.98] active:opacity-85"
                   >
-                    <View className="flex-row items-center gap-x-3 flex-1 mr-2">
+                    <View style={styles.categoryCardLeft}>
                       <View
-                        style={{
-                          backgroundColor: `${color}20`,
-                          borderColor: `${color}40`,
-                        }}
-                        className="size-10 rounded-xl border items-center justify-center"
+                        style={[
+                          styles.categoryIconBox,
+                          isExpense && styles.categoryIconBoxExpense,
+                          isIncome && styles.categoryIconBoxIncome,
+                          isInvestment && styles.categoryIconBoxInvestment,
+                        ]}
                       >
-                        <Tag size={18} color={color} />
+                        <Tag
+                          size={18}
+                          color={
+                            isExpense ? '#fb7185' : isIncome ? '#34d399' : '#fbbf24'
+                          }
+                        />
                       </View>
 
-                      <View className="flex-1">
-                        <View className="flex-row items-center gap-x-1.5">
-                          <Text className="text-white text-xs font-bold font-sans capitalize">
+                      <View style={styles.categoryInfoCol}>
+                        <View style={styles.categoryNameRow}>
+                          <Text style={styles.categoryNameText}>
                             {cat.name}
                           </Text>
                           {!cat.isDefault && (
-                            <Text className="text-[9px] font-medium font-sans text-violet-400">
-                              Custom
-                            </Text>
+                            <Text style={styles.customBadgeText}>Custom</Text>
                           )}
                         </View>
 
-                        <View className="flex-row items-center gap-x-1.5 mt-1">
-                          <View
-                            className={`px-1.5 py-0.2 rounded border ${
-                              cat.isIncome
-                                ? 'bg-emerald-500/15 border-emerald-500/30'
-                                : 'bg-rose-500/15 border-rose-500/30'
-                            }`}
-                          >
-                            <Text
-                              className={`text-[9px] font-sans font-bold uppercase ${
-                                cat.isIncome ? 'text-emerald-400' : 'text-rose-400'
-                              }`}
-                            >
-                              {cat.isIncome ? 'Income' : 'Expense'}
-                            </Text>
-                          </View>
-
-                          {!cat.isIncome && (
-                            <View
-                              className={`px-1.5 py-0.2 rounded border ${
-                                catBudget && catBudget.limitAmount > 0
-                                  ? 'bg-violet-500/10 border-violet-500/25'
-                                  : 'bg-slate-800/80 border-slate-700/60'
-                              }`}
-                            >
-                              <Text
-                                className={`text-[9px] font-mono font-semibold ${
-                                  catBudget && catBudget.limitAmount > 0
-                                    ? 'text-violet-300'
-                                    : 'text-slate-400'
-                                }`}
-                              >
-                                {catBudget && catBudget.limitAmount > 0
-                                  ? `Limit: ${formatCurrency(catBudget.limitAmount)}/mo`
-                                  : 'Limit: NA'}
-                              </Text>
-                            </View>
-                          )}
-                        </View>
+                        {catBudget && catBudget.limitAmount > 0 && !isIncome && (
+                          <Text style={styles.categoryLimitText}>
+                            Limit: {formatCurrency(catBudget.limitAmount)}/mo
+                          </Text>
+                        )}
                       </View>
                     </View>
 
@@ -324,6 +290,25 @@ export default function CategoriesScreen() {
             </View>
           )}
         </ScrollView>
+
+        {/* Bottom CTA Button pinned to the bottom of the screen */}
+        <View style={styles.bottomCtaContainer}>
+          <Pressable
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+              setIsAddDrawerOpen(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Add Category"
+            style={styles.addCategoryButton}
+            className="active:opacity-90 active:scale-[0.99]"
+          >
+            <Plus size={18} color="#ffffff" />
+            <Text style={styles.addCategoryButtonText}>
+              Add Category
+            </Text>
+          </Pressable>
+        </View>
       </View>
 
       <AddCategoryDrawer
@@ -335,7 +320,7 @@ export default function CategoriesScreen() {
       <CategoryDrawer
         visible={isEditDrawerOpen}
         category={editingCategory}
-        existingBudget={budgets.find(b => b.categoryId === editingCategory?.id)}
+        existingBudget={budgets.find((b) => b.categoryId === editingCategory?.id)}
         onClose={() => {
           setIsEditDrawerOpen(false);
           setEditingCategory(null);
@@ -354,7 +339,7 @@ export default function CategoriesScreen() {
           setEditingCategory(null);
         }}
         onDeleteCategory={async (id: string) => {
-          const cat = categories.find(c => c.id === id);
+          const cat = categories.find((c) => c.id === id);
           if (cat) {
             setCategoryToDelete(cat);
           }
@@ -374,6 +359,85 @@ export default function CategoriesScreen() {
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#020617',
+  },
+  container: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 500,
+    alignSelf: 'center',
+  },
+  headerBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1e293b',
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#0f172a',
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontFamily: 'Inter-Bold',
+    fontWeight: '700',
+  },
+  headerSubtitle: {
+    color: '#94a3b8',
+    fontSize: 12,
+    fontFamily: 'Inter-Regular',
+    marginTop: 2,
+  },
+  searchAndFilterSection: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 6,
+    gap: 10,
+  },
+  searchContainer: {
+    height: 38,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0f172a',
+    borderWidth: 1,
+    borderColor: '#334155',
+    borderRadius: 9999,
+    paddingHorizontal: 13,
+  },
+  searchInput: {
+    flex: 1,
+    height: '100%',
+    paddingVertical: 0,
+    marginLeft: 8,
+    color: '#f8fafc',
+    fontSize: 13,
+    fontFamily: 'Inter-Regular',
+  },
+  filterScrollView: {
+    flexGrow: 0,
+  },
+  filterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingBottom: 4,
+  },
   filterPill: {
     height: 32,
     paddingHorizontal: 14,
@@ -406,5 +470,132 @@ const styles = StyleSheet.create({
   filterPillTextInactive: {
     color: '#cbd5e1',
   },
+  listScrollView: {
+    flex: 1,
+  },
+  listContent: {
+    padding: 16,
+    paddingBottom: 24,
+  },
+  categoryCardsList: {
+    gap: 8,
+  },
+  categoryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 12,
+    borderRadius: 18,
+    borderWidth: 1,
+  },
+  categoryCardExpense: {
+    backgroundColor: 'rgba(244, 63, 94, 0.06)',
+    borderColor: 'rgba(244, 63, 94, 0.22)',
+  },
+  categoryCardIncome: {
+    backgroundColor: 'rgba(52, 211, 153, 0.06)',
+    borderColor: 'rgba(52, 211, 153, 0.22)',
+  },
+  categoryCardInvestment: {
+    backgroundColor: 'rgba(245, 158, 11, 0.06)',
+    borderColor: 'rgba(245, 158, 11, 0.22)',
+  },
+  categoryCardPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.98 }],
+  },
+  categoryCardLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    marginRight: 10,
+    gap: 12,
+  },
+  categoryIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  categoryIconBoxExpense: {
+    backgroundColor: 'rgba(244, 63, 94, 0.14)',
+    borderColor: 'rgba(244, 63, 94, 0.35)',
+  },
+  categoryIconBoxIncome: {
+    backgroundColor: 'rgba(52, 211, 153, 0.14)',
+    borderColor: 'rgba(52, 211, 153, 0.35)',
+  },
+  categoryIconBoxInvestment: {
+    backgroundColor: 'rgba(245, 158, 11, 0.14)',
+    borderColor: 'rgba(245, 158, 11, 0.35)',
+  },
+  categoryInfoCol: {
+    flex: 1,
+  },
+  categoryNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  categoryNameText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontFamily: 'Inter-SemiBold',
+    fontWeight: '600',
+    textTransform: 'capitalize',
+  },
+  customBadgeText: {
+    fontSize: 10,
+    color: '#a78bfa',
+    fontFamily: 'Inter-Medium',
+  },
+  categoryLimitText: {
+    fontSize: 11,
+    color: '#94a3b8',
+    fontFamily: 'JetBrainsMono-Regular',
+    marginTop: 2,
+  },
+  bottomCtaContainer: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: Platform.OS === 'ios' ? 24 : 16,
+    borderTopWidth: 1,
+    borderTopColor: '#0f172a',
+    backgroundColor: '#020617',
+  },
+  addCategoryButton: {
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: '#7c3aed',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 8,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#7c3aed',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 8,
+      },
+      android: {
+        elevation: 4,
+      },
+      web: {
+        boxShadow: '0 4px 12px rgba(124, 58, 237, 0.3)',
+      },
+    }),
+  },
+  addCategoryButtonPressed: {
+    transform: [{ scale: 0.98 }],
+    opacity: 0.9,
+  },
+  addCategoryButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontFamily: 'Inter-Bold',
+    fontWeight: '700',
+  },
 });
-

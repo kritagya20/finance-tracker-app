@@ -63,11 +63,11 @@ export const Dropdown: React.FC<DropdownProps> = ({
         onPress={handleOpen}
         accessibilityRole="button"
         accessibilityLabel={ariaLabel || label}
-        style={({ pressed }) => [
+        style={[
           styles.trigger,
           isActive ? styles.triggerActive : styles.triggerInactive,
-          pressed && styles.triggerPressed,
         ]}
+        className="active:scale-95 active:opacity-85"
         hitSlop={6}
       >
         {icon && <View style={styles.iconWrapper}>{icon}</View>}

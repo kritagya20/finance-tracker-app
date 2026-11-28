@@ -480,11 +480,11 @@ export default function ActivityScreen() {
                 Haptics.selectionAsync().catch(() => {});
                 setIsAccountSheetOpen(true);
               }}
-              style={({ pressed }) => [
+              style={[
                 styles.chipButton,
                 accountFilter !== 'ALL' ? styles.activeChip : styles.inactiveChip,
-                pressed && styles.chipPressed,
               ]}
+              className="active:opacity-80 active:scale-95"
               accessibilityRole="button"
               accessibilityLabel={`Filter by account: currently ${accountChipLabel}`}
             >
@@ -512,11 +512,11 @@ export default function ActivityScreen() {
                 Haptics.selectionAsync().catch(() => {});
                 setIsCategorySheetOpen(true);
               }}
-              style={({ pressed }) => [
+              style={[
                 styles.chipButton,
                 categoryFilter !== 'ALL' ? styles.activeChip : styles.inactiveChip,
-                pressed && styles.chipPressed,
               ]}
+              className="active:opacity-80 active:scale-95"
               accessibilityRole="button"
               accessibilityLabel={`Filter by category: currently ${categoryChipLabel}`}
             >
@@ -544,11 +544,11 @@ export default function ActivityScreen() {
                 Haptics.selectionAsync().catch(() => {});
                 setIsPaymentTypeSheetOpen(true);
               }}
-              style={({ pressed }) => [
+              style={[
                 styles.chipButton,
                 paymentTypeFilter !== 'ALL' ? styles.activeChip : styles.inactiveChip,
-                pressed && styles.chipPressed,
               ]}
+              className="active:opacity-80 active:scale-95"
               accessibilityRole="button"
               accessibilityLabel={`Filter by payment type: currently ${paymentTypeChipLabel}`}
             >
@@ -576,11 +576,11 @@ export default function ActivityScreen() {
                 Haptics.selectionAsync().catch(() => {});
                 setIsAmountSheetOpen(true);
               }}
-              style={({ pressed }) => [
+              style={[
                 styles.chipButton,
                 amountBuckets.length > 0 ? styles.activeChip : styles.inactiveChip,
-                pressed && styles.chipPressed,
               ]}
+              className="active:opacity-80 active:scale-95"
               accessibilityRole="button"
               accessibilityLabel={`Filter by amount: currently ${amountChipLabel}`}
             >
@@ -608,11 +608,11 @@ export default function ActivityScreen() {
                 Haptics.selectionAsync().catch(() => {});
                 setIsDateSheetOpen(true);
               }}
-              style={({ pressed }) => [
+              style={[
                 styles.chipButton,
                 dateFilter !== 'ALL' ? styles.activeChip : styles.inactiveChip,
-                pressed && styles.chipPressed,
               ]}
+              className="active:opacity-80 active:scale-95"
               accessibilityRole="button"
               accessibilityLabel={`Filter by date: currently ${dateChipLabel}`}
             >
@@ -640,11 +640,11 @@ export default function ActivityScreen() {
                 Haptics.selectionAsync().catch(() => {});
                 setIsSourceSheetOpen(true);
               }}
-              style={({ pressed }) => [
+              style={[
                 styles.chipButton,
                 sourceFilter !== 'ALL' ? styles.activeChip : styles.inactiveChip,
-                pressed && styles.chipPressed,
               ]}
+              className="active:opacity-80 active:scale-95"
               accessibilityRole="button"
               accessibilityLabel={`Filter by source: currently ${sourceChipLabel}`}
             >
@@ -670,10 +670,8 @@ export default function ActivityScreen() {
             {hasActiveFilters && (
               <Pressable
                 onPress={handleResetFilters}
-                style={({ pressed }) => [
-                  styles.resetFilterChip,
-                  pressed && styles.chipPressed,
-                ]}
+                style={styles.resetFilterChip}
+                className="active:opacity-80 active:scale-95"
                 accessibilityRole="button"
                 accessibilityLabel="Reset all filters"
               >
@@ -766,27 +764,6 @@ export default function ActivityScreen() {
                   </Text>
                 </View>
 
-                {/* 2. Symmetrical Interactive Swipe Gestures Pill */}
-                <View style={styles.swipeHintCard}>
-                  {/* Left: Swipe right to edit */}
-                  <View style={styles.swipeHintSide}>
-                    <View style={styles.swipeIconCircleBlue}>
-                      <ArrowRight size={12} color="#38bdf8" />
-                    </View>
-                    <Text style={styles.swipeHintText}>Swipe right to edit</Text>
-                  </View>
-
-                  {/* Vertical Divider */}
-                  <View style={styles.swipeHintDivider} />
-
-                  {/* Right: Swipe left to delete */}
-                  <View style={styles.swipeHintSide}>
-                    <Text style={styles.swipeHintText}>Swipe left to delete</Text>
-                    <View style={styles.swipeIconCircleRose}>
-                      <ArrowLeft size={12} color="#fb7185" />
-                    </View>
-                  </View>
-                </View>
 
                 {/* 3. Tap to inspect detail hint */}
                 <View style={styles.tapDetailHintRow}>
@@ -798,9 +775,10 @@ export default function ActivityScreen() {
 
                 {/* 4. Zero-Knowledge Ledger Assurance Badge */}
                 <View style={styles.ledgerSecurityBadge}>
-                  <ShieldCheck size={13} color="#34d399" />
                   <Text style={styles.ledgerSecurityText}>
-                    End-to-End Encrypted • Local SQLite Ledger
+                     • Swipe left to delete
+                     •  Swipe right to edit
+
                   </Text>
                 </View>
               </View>
