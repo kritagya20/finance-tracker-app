@@ -90,18 +90,20 @@ type Transaction struct {
 }
 
 type Account struct {
-	ID              uuid.UUID    `json:"id"`
-	UserID          uuid.UUID    `json:"user_id"`
-	Name            string       `json:"name"`
-	Type            AccountType  `json:"type"`
-	Currency        string       `json:"currency"`
-	CurrentBalance  IntegerMoney `json:"current_balance"`
-	MaskNumber      *string      `json:"mask_number,omitempty"`
-	InstitutionName *string      `json:"institution_name,omitempty"`
-	Color           *string      `json:"color,omitempty"`
-	IsActive        bool         `json:"is_active"`
-	CreatedAt       time.Time    `json:"created_at"`
-	UpdatedAt       time.Time    `json:"updated_at"`
+	ID                  uuid.UUID    `json:"id"`
+	UserID              uuid.UUID    `json:"user_id"`
+	Name                string       `json:"name"`
+	Type                AccountType  `json:"type"`
+	Currency            string       `json:"currency"`
+	CurrentBalance      IntegerMoney `json:"current_balance"`
+	MaskNumber          *string      `json:"mask_number,omitempty"`
+	InstitutionName     *string      `json:"institution_name,omitempty"`
+	Color               *string      `json:"color,omitempty"`
+	IsActive            bool         `json:"is_active"`
+	IsBalanceCalibrated bool         `json:"is_balance_calibrated"`
+	LastReconciledAt    *time.Time   `json:"last_reconciled_at,omitempty"`
+	CreatedAt           time.Time    `json:"created_at"`
+	UpdatedAt           time.Time    `json:"updated_at"`
 }
 
 type Category struct {

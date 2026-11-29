@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { IconComponent } from '../icons';
+import { useTheme } from '../../context/ThemeContext';
 
 interface EmptyStateProps {
   icon?: IconComponent;
@@ -23,25 +24,51 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   secondaryActionLabel,
   onSecondaryAction,
 }) => {
+  const { colors, isDark } = useTheme();
+
   return (
-    <View className="items-center justify-center py-12 px-6 rounded-3xl border border-slate-800 bg-slate-900/60 my-4">
+    <View
+      style={{
+        backgroundColor: colors.bgCard,
+        borderColor: colors.border,
+      }}
+      className="items-center justify-center py-12 px-6 rounded-3xl border my-4 shadow-sm"
+    >
       {badge ? (
-        <Text className="text-[10px] font-bold font-mono uppercase tracking-wider text-violet-400 bg-violet-500/10 px-2.5 py-1 rounded-full mb-3">
+        <Text
+          style={{
+            color: colors.primaryLight,
+            backgroundColor: colors.primaryBg,
+          }}
+          className="text-[10px] font-bold font-mono uppercase tracking-wider px-2.5 py-1 rounded-full mb-3"
+        >
           {badge}
         </Text>
       ) : null}
 
       {Icon ? (
-        <View className="size-16 rounded-2xl bg-slate-800/80 items-center justify-center mb-4 border border-slate-700/50">
-          <Icon size={32} color="#8b5cf6" />
+        <View
+          style={{
+            backgroundColor: isDark ? 'rgba(30, 41, 59, 0.8)' : colors.primaryBg,
+            borderColor: isDark ? 'rgba(51, 65, 85, 0.5)' : colors.primaryBorder,
+          }}
+          className="size-16 rounded-2xl items-center justify-center mb-4 border"
+        >
+          <Icon size={32} color={colors.primary} />
         </View>
       ) : null}
 
-      <Text className="text-white text-base font-bold font-sans text-center mb-1">
+      <Text
+        style={{ color: colors.textPrimary }}
+        className="text-base font-bold font-sans text-center mb-1"
+      >
         {title}
       </Text>
 
-      <Text className="text-slate-400 text-xs font-sans text-center leading-relaxed max-w-xs mb-6">
+      <Text
+        style={{ color: colors.textSecondary }}
+        className="text-xs font-sans text-center leading-relaxed max-w-xs mb-6"
+      >
         {description}
       </Text>
 
@@ -51,7 +78,8 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
             onPress={onAction}
             accessibilityRole="button"
             accessibilityLabel={actionLabel}
-            className="h-11 px-5 rounded-xl bg-violet-600 active:bg-violet-700 items-center justify-center active:scale-95 shadow-lg shadow-violet-600/30"
+            style={{ backgroundColor: colors.primary }}
+            className="h-11 px-5 rounded-xl items-center justify-center active:scale-95 shadow-md"
           >
             <Text className="text-white text-xs font-semibold font-sans">
               {actionLabel}
@@ -64,9 +92,13 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
             onPress={onSecondaryAction}
             accessibilityRole="button"
             accessibilityLabel={secondaryActionLabel}
-            className="h-11 px-4 rounded-xl bg-slate-800 border border-slate-700 items-center justify-center active:scale-95"
+            style={{
+              backgroundColor: colors.bgCardSubtle,
+              borderColor: colors.border,
+            }}
+            className="h-11 px-4 rounded-xl border items-center justify-center active:scale-95"
           >
-            <Text className="text-slate-300 text-xs font-medium font-sans">
+            <Text style={{ color: colors.textSecondary }} className="text-xs font-medium font-sans">
               {secondaryActionLabel}
             </Text>
           </Pressable>

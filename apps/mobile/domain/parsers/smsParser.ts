@@ -1,4 +1,4 @@
-import { IntegerMoney, TransactionType } from '../models/types';
+import type { IntegerMoney, TransactionType, AccountType } from '../models/types';
 
 export interface ParsedSmsResult {
   success: boolean;
@@ -9,6 +9,9 @@ export interface ParsedSmsResult {
   suggestedCategoryId: string;
   suggestedCategoryName: string;
   rawSmsText: string;
+  availableBalance?: IntegerMoney;
+  detectedInstitution?: string;
+  detectedAccountType?: AccountType;
 }
 
 export interface SmsTemplate {
@@ -44,8 +47,30 @@ const REGEX_CREDIT = /(?:credited|deposited|received|refund)/i;
 const REGEX_DEBIT = /(?:debited|spent|paid|sent)/i;
 const REGEX_AMOUNT = /(?:Rs\.?|INR)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i;
 const REGEX_ACCOUNT_MASK = /(?:\*{2}|ending\s+|A\/C\s*(?:ending\s*)?|Card\s*(?:\*{2})?)([0-9]{4})/i;
+const REGEX_AVAILABLE_BALANCE = /(?:avl\s*bal(?:ance)?|avail\s*bal(?:ance)?|available\s*balance|total\s*bal(?:ance)?|avl\s*lmt|available\s*limit|bal)(?:\s*(?:is|:|\/|-))?\s*(?:Rs\.?|INR)?\s*([0-9,]+(?:\.[0-9]{1,2})?)/i;
 const REGEX_MERCHANT_PRIMARY = /(?:to|at|towards|by)\s+([A-Za-z0-9\s&'-]+?)(?:\s+(?:on|via|ref|upi|avl|bal|\.))/i;
 const REGEX_MERCHANT_SECONDARY = /(?:at|to|towards)\s+([A-Za-z0-9\s&'-]+?)(?:\s+(?:on|via|ref|avl|\.))/i;
+
+const KNOWN_INSTITUTIONS: { name: string; regex: RegExp }[] = [
+  { name: 'HDFC Bank', regex: /\bhdfc(?:\s*bank)?\b/i },
+  { name: 'ICICI Bank', regex: /\bicici(?:\s*bank)?\b/i },
+  { name: 'SBI', regex: /\b(?:sbi|state\s*bank\s*of\s*india)\b/i },
+  { name: 'Axis Bank', regex: /\baxis(?:\s*bank)?\b/i },
+  { name: 'Kotak Bank', regex: /\bkotak(?:\s*bank)?\b/i },
+  { name: 'IndusInd Bank', regex: /\bindusind(?:\s*bank)?\b/i },
+  { name: 'Bank of Baroda', regex: /\b(?:bob|bank\s*of\s*baroda)\b/i },
+  { name: 'Punjab National Bank', regex: /\b(?:pnb|punjab\s*national\s*bank)\b/i },
+  { name: 'Citibank', regex: /\bciti(?:bank)?\b/i },
+  { name: 'Standard Chartered', regex: /\b(?:stan\s*chart|standard\s*chartered)\b/i },
+  { name: 'AMEX', regex: /\b(?:amex|american\s*express)\b/i },
+  { name: 'HSBC', regex: /\bhsbc\b/i },
+  { name: 'RBL Bank', regex: /\brbl(?:\s*bank)?\b/i },
+  { name: 'IDFC First', regex: /\bidfc(?:\s*first)?\b/i },
+  { name: 'Yes Bank', regex: /\byes\s*bank\b/i },
+  { name: 'Canara Bank', regex: /\bcanara(?:\s*bank)?\b/i },
+  { name: 'Union Bank', regex: /\bunion\s*bank\b/i },
+  { name: 'Federal Bank', regex: /\bfederal\s*bank\b/i },
+];
 
 export function parseBankSms(text: string): ParsedSmsResult {
   const trimmed = text.trim();
@@ -70,6 +95,30 @@ export function parseBankSms(text: string): ParsedSmsResult {
   if (accMatch && accMatch[1]) {
     accountMask = accMatch[1];
   }
+
+  // 3b. Extract Available Balance (for on-device privacy-preserving calibration)
+  let availableBalance: IntegerMoney | undefined;
+  const balMatch = trimmed.match(REGEX_AVAILABLE_BALANCE);
+  if (balMatch && balMatch[1]) {
+    const rawBal = parseFloat(balMatch[1].replace(/,/g, ''));
+    if (!isNaN(rawBal)) {
+      availableBalance = Math.round(rawBal * 100);
+    }
+  }
+
+  // 3c. Detect Bank / Financial Institution
+  let detectedInstitution: string | undefined;
+  for (const inst of KNOWN_INSTITUTIONS) {
+    if (inst.regex.test(trimmed)) {
+      detectedInstitution = inst.name;
+      break;
+    }
+  }
+
+  // 3d. Detect Account Type (Credit Card vs Savings vs Wallet)
+  const isCard = /(?:card|credit\s*card|avl\s*lmt|available\s*limit)/i.test(trimmed);
+  const isWallet = /(?:wallet|paytm|phonepe|gpay|amazon\s*pay)/i.test(trimmed);
+  const detectedAccountType: AccountType = isCard ? 'CREDIT_CARD' : (isWallet ? 'CASH' : 'SAVINGS');
 
   // 4. Extract Merchant Name / Counterparty
   let merchantName = isCredit ? 'Payroll / Deposit' : 'Merchant Payee';
@@ -125,5 +174,8 @@ export function parseBankSms(text: string): ParsedSmsResult {
     suggestedCategoryId,
     suggestedCategoryName,
     rawSmsText: trimmed,
+    availableBalance,
+    detectedInstitution,
+    detectedAccountType,
   };
 }

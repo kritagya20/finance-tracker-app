@@ -84,6 +84,27 @@ export class ApiFinanceRepository implements IFinanceRepository {
     return { ...account, id: `acc-${Date.now()}` };
   }
 
+  async updateAccount(id: string, updates: Partial<Account>): Promise<Account> {
+    return {
+      id,
+      name: updates.name || 'Account',
+      type: updates.type || 'SAVINGS',
+      currency: updates.currency || 'INR',
+      currentBalance: updates.currentBalance || 0,
+      isActive: updates.isActive !== undefined ? updates.isActive : true,
+      ...updates,
+    };
+  }
+
+  async reconcileAccountBalance(id: string, actualBalance: number, notes?: string): Promise<Account> {
+    return this.updateAccount(id, {
+      currentBalance: actualBalance,
+      isBalanceCalibrated: true,
+      lastReconciledAt: Date.now(),
+      reconciliationNotes: notes,
+    });
+  }
+
   async deleteAccount(id: string): Promise<boolean> {
     return true;
   }

@@ -95,9 +95,6 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
             <Text style={[styles.titleText, { color: colors.textPrimary }]}>
               Daily Spending Ceiling
             </Text>
-            <Text style={[styles.subtitleText, { color: colors.textSecondary }]} numberOfLines={1}>
-              {timeframeLabel} Pace Gauge
-            </Text>
           </View>
         </View>
 
@@ -116,7 +113,7 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
       {/* Hero Section: Daily Spend Ceiling */}
       <View style={styles.ceilingHeroContainer}>
         <Text style={[styles.ceilingLabel, { color: colors.textSecondary }]}>
-          DAILY SPEND CEILING
+          Safe To Spend Upto
         </Text>
 
         <View style={styles.ceilingAmountRow}>

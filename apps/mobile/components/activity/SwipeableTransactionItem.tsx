@@ -7,6 +7,7 @@ import {
   Utensils,
   ArrowUpRight,
   ArrowDownLeft,
+  ArrowLeftRight,
   Trash2,
   Pencil,
   ArrowRight,
@@ -28,9 +29,11 @@ export const SwipeableTransactionItem: React.FC<SwipeableTransactionItemProps> =
   onEdit,
 }) => {
   const isIncome = transaction.type === 'INCOME';
+  const isTransfer = transaction.type === 'TRANSFER';
 
   const getIcon = (category: string, type: string) => {
     if (type === 'INCOME') return <ArrowDownLeft size={18} color="#34d399" />;
+    if (type === 'TRANSFER') return <ArrowLeftRight size={18} color="#818cf8" />;
     switch (category.toLowerCase()) {
       case 'groceries':
         return <ShoppingBag size={18} color="#fb7185" />;
@@ -86,10 +89,14 @@ export const SwipeableTransactionItem: React.FC<SwipeableTransactionItemProps> =
           <View className="items-end mr-1">
             <Text
               className={`text-sm font-bold font-mono ${
-                isIncome ? 'text-emerald-400' : 'text-slate-100'
+                isIncome
+                  ? 'text-emerald-400'
+                  : isTransfer
+                  ? 'text-indigo-400'
+                  : 'text-slate-100'
               }`}
             >
-              {isIncome ? '+' : '-'}{formatRupees(transaction.amount)}
+              {isIncome ? '+' : isTransfer ? '' : '-'}{formatRupees(transaction.amount)}
             </Text>
             <Text className="text-slate-500 text-[11px] font-mono mt-0.5">
               {transaction.currency}

@@ -3,7 +3,7 @@ import { View, Text, SafeAreaView, Pressable, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Key, Fingerprint, ShieldAlert, CheckCircle2 } from '../../../components/icons';
 import * as LocalAuthentication from 'expo-local-authentication';
-import * as SecureStore from 'expo-secure-store';
+import { setSecureItem, deleteSecureItem } from '@/lib/secureStorage';
 import { MpinInput } from '../../../components/ui/MpinInput';
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { useTheme } from '../../../context/ThemeContext';
@@ -40,16 +40,15 @@ export default function SecurityScreen() {
     } else if (mpinStep === 'CONFIRM') {
       if (pin === newMpin) {
         try {
-          await SecureStore.setItemAsync('user_mpin', newMpin);
+          await setSecureItem('user_mpin', newMpin);
+          await deleteSecureItem('is_authenticated');
         } catch {
           // fallback
         }
-        setSuccessMsg('MPIN updated successfully!');
-        setTimeout(() => {
-          setIsChangingMpin(false);
-          setMpinStep('CURRENT');
-          setSuccessMsg('');
-        }, 1500);
+        setIsChangingMpin(false);
+        setMpinStep('CURRENT');
+        setSuccessMsg('');
+        router.replace('/(auth)');
       }
     }
   };

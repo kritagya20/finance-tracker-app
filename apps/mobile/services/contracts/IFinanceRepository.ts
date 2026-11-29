@@ -30,6 +30,8 @@ export interface IFinanceRepository {
   deleteTransaction(id: string): Promise<boolean>;
   getAccounts(): Promise<Account[]>;
   addAccount(account: Omit<Account, 'id'>): Promise<Account>;
+  updateAccount(id: string, updates: Partial<Account>): Promise<Account>;
+  reconcileAccountBalance(id: string, actualBalance: number, notes?: string): Promise<Account>;
   deleteAccount(id: string): Promise<boolean>;
   getCategories(): Promise<Category[]>;
   addCategory(category: Omit<Category, 'id'>): Promise<Category>;

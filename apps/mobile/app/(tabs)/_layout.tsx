@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { House, Activity, Plus, ChartColumn, User } from '@/components/icons';
 import { AddTransactionDrawer } from '@/components/activity/AddTransactionDrawer';
+import { SqliteFinanceRepository } from '@/services/SqliteFinanceRepository';
 import { TransactionType } from '@/domain/models/types';
 import { useTheme } from '../../context/ThemeContext';
 
@@ -97,11 +98,13 @@ export default function TabsLayout() {
           options={{
             title: '',
             tabBarButton: (props) => {
-              const { ref: _ref, ...rest } = props as any;
               return (
                 <Pressable
-                  {...rest}
-                  onPress={handleOpenAdd}
+                  onPress={(e) => {
+                    e?.preventDefault?.();
+                    (e as any)?.stopPropagation?.();
+                    handleOpenAdd();
+                  }}
                   accessibilityRole="button"
                   accessibilityLabel="Add transaction"
                   style={[props.style, styles.centerButtonPressable]}
@@ -158,6 +161,15 @@ export default function TabsLayout() {
         isOpen={isAddDrawerOpen}
         onClose={() => setIsAddDrawerOpen(false)}
         defaultType={drawerType}
+        onAdd={async (newTx) => {
+          try {
+            const repo = new SqliteFinanceRepository();
+            await repo.addTransaction(newTx as any);
+          } catch {
+            // fallback
+          }
+          setIsAddDrawerOpen(false);
+        }}
         onTransactionCreated={() => {
           setIsAddDrawerOpen(false);
         }}

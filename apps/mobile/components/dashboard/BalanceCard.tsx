@@ -1,16 +1,18 @@
-import React from 'react';
-import { View, Text, StyleSheet, Platform } from 'react-native';
-import { ArrowDownLeft, ArrowUpRight } from '../icons';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, Platform, Pressable } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { ArrowDownLeft, ArrowUpRight, SlidersHorizontal, Sparkles } from '../icons';
 import { FinanceSummary } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
 
 interface BalanceCardProps {
-  summary?: FinanceSummary | { totalBalance: number; monthlyIncome: number; monthlySpent: number } | null;
+  summary?: (FinanceSummary & { isBalanceCalibrated?: boolean }) | { totalBalance: number; monthlyIncome: number; monthlySpent: number; isBalanceCalibrated?: boolean } | null;
   totalBalancePaise?: number;
   monthlyIncomePaise?: number;
   monthlyExpensesPaise?: number;
   hideBalances: boolean;
+  onCalibratePress?: () => void;
 }
 
 export const BalanceCard: React.FC<BalanceCardProps> = ({
@@ -19,17 +21,29 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
   monthlyIncomePaise,
   monthlyExpensesPaise,
   hideBalances,
+  onCalibratePress,
 }) => {
   const { colors, isDark } = useTheme();
+
+  // If the summary explicitly says balances are uncalibrated, default to spend view
+  const isCalibrated = summary?.isBalanceCalibrated !== false;
+  const [activeTab, setActiveTab] = useState<'spend' | 'balance'>(isCalibrated ? 'balance' : 'spend');
 
   const total = totalBalancePaise !== undefined ? totalBalancePaise : (summary?.totalBalance ?? 14285000);
   const income = monthlyIncomePaise !== undefined ? monthlyIncomePaise : (summary?.monthlyIncome ?? 8500000);
   const spent = monthlyExpensesPaise !== undefined ? monthlyExpensesPaise : (summary?.monthlySpent ?? 3215000);
+  const netSavings = Math.max(0, income - spent);
 
   const totalFormatted = formatAdaptiveCardCurrency(total, false);
   const incomeFormatted = formatAdaptiveCardCurrency(income, true);
-  const spentFormatted = formatAdaptiveCardCurrency(spent, true);
+  const spentFormatted = formatAdaptiveCardCurrency(spent, false);
+  const netSavingsFormatted = formatAdaptiveCardCurrency(netSavings, true);
   const spentRatio = income > 0 ? Math.round((spent / income) * 100) : 0;
+
+  const handleTabSwitch = (tab: 'spend' | 'balance') => {
+    Haptics.selectionAsync().catch(() => {});
+    setActiveTab(tab);
+  };
 
   return (
     <View style={styles.outerContainer}>
@@ -76,29 +90,145 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
             />
           )}
 
-          {/* Header Label */}
-          <Text
-            style={[
-              styles.headerLabel,
-              { color: isDark ? '#94a3b8' : colors.textSecondary },
-            ]}
-          >
-            TOTAL BALANCE
-          </Text>
-
-          {/* Hero Balance Amount */}
-          <View style={styles.heroRow}>
+          {/* Top Header Row with View Pill Switcher */}
+          <View style={styles.topHeaderRow}>
             <Text
               style={[
-                styles.heroAmount,
-                { color: isDark ? '#ffffff' : colors.textPrimary },
-                totalFormatted.length > 14 && styles.heroAmountSmaller,
+                styles.headerLabel,
+                { color: isDark ? '#94a3b8' : colors.textSecondary },
               ]}
-              numberOfLines={1}
             >
-              {hideBalances ? '₹ ••••••' : totalFormatted}
+              {activeTab === 'spend' ? 'MONTHLY OUTFLOW' : 'TRACKED BALANCE'}
             </Text>
+
+            {/* Spend vs Balance Mode Pill */}
+            <View
+              style={[
+                styles.pillSwitcher,
+                {
+                  backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : colors.bgApp,
+                  borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : colors.border,
+                },
+              ]}
+            >
+              <Pressable
+                onPress={() => handleTabSwitch('spend')}
+                style={[
+                  styles.pillBtn,
+                  activeTab === 'spend' && [
+                    styles.pillBtnActive,
+                    { backgroundColor: isDark ? '#7c3aed' : '#8b5cf6' },
+                  ],
+                ]}
+                hitSlop={4}
+              >
+                <Text
+                  style={[
+                    styles.pillBtnText,
+                    activeTab === 'spend'
+                      ? styles.pillBtnTextActive
+                      : { color: isDark ? '#94a3b8' : colors.textSecondary },
+                  ]}
+                >
+                  Spend
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => handleTabSwitch('balance')}
+                style={[
+                  styles.pillBtn,
+                  activeTab === 'balance' && [
+                    styles.pillBtnActive,
+                    { backgroundColor: isDark ? '#7c3aed' : '#8b5cf6' },
+                  ],
+                ]}
+                hitSlop={4}
+              >
+                <Text
+                  style={[
+                    styles.pillBtnText,
+                    activeTab === 'balance'
+                      ? styles.pillBtnTextActive
+                      : { color: isDark ? '#94a3b8' : colors.textSecondary },
+                  ]}
+                >
+                  Balance
+                </Text>
+              </Pressable>
+            </View>
           </View>
+
+          {/* Hero Section */}
+          {activeTab === 'spend' ? (
+            /* --- SPEND MODE HERO --- */
+            <View style={styles.heroRow}>
+              <Text
+                style={[
+                  styles.heroAmount,
+                  { color: isDark ? '#ffffff' : colors.textPrimary },
+                  spentFormatted.length > 14 && styles.heroAmountSmaller,
+                ]}
+                numberOfLines={1}
+              >
+                {hideBalances ? '₹ ••••••' : spentFormatted}
+              </Text>
+              <View style={styles.metaRow}>
+                <View style={styles.badgeSuccess}>
+                  <Text style={styles.badgeSuccessText}>
+                    {hideBalances ? 'Spend Pacing' : `${spentRatio}% of Income Used`}
+                  </Text>
+                </View>
+                <Text
+                  style={[styles.metaCaption, { color: isDark ? '#94a3b8' : colors.textMuted }]}
+                >
+                  100% on-device spend track
+                </Text>
+              </View>
+            </View>
+          ) : isCalibrated ? (
+            /* --- CALIBRATED BALANCE HERO --- */
+            <View style={styles.heroRow}>
+              <Text
+                style={[
+                  styles.heroAmount,
+                  { color: isDark ? '#ffffff' : colors.textPrimary },
+                  totalFormatted.length > 14 && styles.heroAmountSmaller,
+                ]}
+                numberOfLines={1}
+              >
+                {hideBalances ? '₹ ••••••' : totalFormatted}
+              </Text>
+            </View>
+          ) : (
+            /* --- UNCALIBRATED BALANCE HERO --- */
+            <View style={styles.heroRow}>
+              <View style={styles.uncalibratedContainer}>
+                <View style={styles.uncalibratedTextCol}>
+                  <Text style={[styles.uncalibratedTitle, { color: isDark ? '#ffffff' : colors.textPrimary }]}>
+                    Tracking Outflows Only
+                  </Text>
+                  <Text style={[styles.uncalibratedSubtitle, { color: isDark ? '#94a3b8' : colors.textSecondary }]}>
+                    Initial balance not set. Connect-free & private.
+                  </Text>
+                </View>
+
+                {onCalibratePress && (
+                  <Pressable
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                      onCalibratePress();
+                    }}
+                    style={styles.calibrateCtaBtn}
+                    hitSlop={6}
+                  >
+                    <SlidersHorizontal size={14} color="#ffffff" />
+                    <Text style={styles.calibrateCtaBtnText}>Calibrate</Text>
+                  </Pressable>
+                )}
+              </View>
+            </View>
+          )}
 
           {/* Dual Cash Flow Cards */}
           <View style={styles.cashFlowGrid}>
@@ -149,52 +279,100 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
               </Text>
             </View>
 
-            {/* 2. Spent Card */}
-            <View
-              style={[
-                styles.spentCard,
-                isDark
-                  ? {
-                      backgroundColor: 'rgba(40, 21, 30, 0.92)',
-                      borderColor: 'rgba(69, 31, 46, 0.85)',
-                    }
-                  : {
-                      backgroundColor: '#fff1f2',
-                      borderColor: '#fecdd3',
-                    },
-              ]}
-            >
-              <View style={styles.subCardHeader}>
+            {/* 2. Right Sub-Card: In Spend mode show Net Savings, in Balance mode show Spent */}
+            {activeTab === 'spend' ? (
+              <View
+                style={[
+                  styles.spentCard,
+                  isDark
+                    ? {
+                        backgroundColor: 'rgba(28, 25, 45, 0.92)',
+                        borderColor: 'rgba(76, 29, 149, 0.6)',
+                      }
+                    : {
+                        backgroundColor: '#f5f3ff',
+                        borderColor: '#ddd6fe',
+                      },
+                ]}
+              >
+                <View style={styles.subCardHeader}>
+                  <Text
+                    style={[
+                      styles.spentLabel,
+                      { color: isDark ? '#c084fc' : '#7c3aed' },
+                    ]}
+                  >
+                    Net Savings
+                  </Text>
+                  <View
+                    style={[
+                      styles.spentIconBadge,
+                      {
+                        backgroundColor: isDark ? '#3b1d54' : '#ede9fe',
+                      },
+                    ]}
+                  >
+                    <Sparkles size={14} color={isDark ? '#c084fc' : '#7c3aed'} />
+                  </View>
+                </View>
                 <Text
                   style={[
-                    styles.spentLabel,
-                    { color: isDark ? '#fca5a5' : '#e11d48' },
+                    styles.spentAmount,
+                    { color: isDark ? '#c084fc' : '#6d28d9' },
+                    netSavingsFormatted.length > 11 && styles.subCardAmountSmaller,
                   ]}
+                  numberOfLines={1}
                 >
-                  Spent
+                  {hideBalances ? `${Math.max(0, 100 - spentRatio)}%` : netSavingsFormatted}
                 </Text>
-                <View
-                  style={[
-                    styles.spentIconBadge,
-                    {
-                      backgroundColor: isDark ? '#3f1c29' : '#ffe4e6',
-                    },
-                  ]}
-                >
-                  <ArrowUpRight size={15} color={isDark ? '#fb7185' : '#e11d48'} />
-                </View>
               </View>
-              <Text
+            ) : (
+              <View
                 style={[
-                  styles.spentAmount,
-                  { color: isDark ? '#fca5a5' : '#be123c' },
-                  spentFormatted.length > 11 && styles.subCardAmountSmaller,
+                  styles.spentCard,
+                  isDark
+                    ? {
+                        backgroundColor: 'rgba(40, 21, 30, 0.92)',
+                        borderColor: 'rgba(69, 31, 46, 0.85)',
+                      }
+                    : {
+                        backgroundColor: '#fff1f2',
+                        borderColor: '#fecdd3',
+                      },
                 ]}
-                numberOfLines={1}
               >
-                {hideBalances ? `${spentRatio}%` : spentFormatted}
-              </Text>
-            </View>
+                <View style={styles.subCardHeader}>
+                  <Text
+                    style={[
+                      styles.spentLabel,
+                      { color: isDark ? '#fca5a5' : '#e11d48' },
+                    ]}
+                  >
+                    Spent
+                  </Text>
+                  <View
+                    style={[
+                      styles.spentIconBadge,
+                      {
+                        backgroundColor: isDark ? '#3f1c29' : '#ffe4e6',
+                      },
+                    ]}
+                  >
+                    <ArrowUpRight size={15} color={isDark ? '#fb7185' : '#e11d48'} />
+                  </View>
+                </View>
+                <Text
+                  style={[
+                    styles.spentAmount,
+                    { color: isDark ? '#fca5a5' : '#be123c' },
+                    spentFormatted.length > 11 && styles.subCardAmountSmaller,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {hideBalances ? `${spentRatio}%` : spentFormatted}
+                </Text>
+              </View>
+            )}
           </View>
         </View>
       </View>
@@ -261,17 +439,49 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: 'rgba(255, 255, 255, 0.18)',
   },
+  topHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
   headerLabel: {
     fontSize: 11,
     fontWeight: '700',
     color: '#94a3b8',
     textTransform: 'uppercase',
     letterSpacing: 1.4,
-    marginBottom: 6,
+  },
+  pillSwitcher: {
+    flexDirection: 'row',
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 2,
+    gap: 2,
+  },
+  pillBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 12,
+  },
+  pillBtnActive: {
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowOffset: { width: 0, height: 1 },
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  pillBtnText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    fontFamily: 'Inter-SemiBold',
+  },
+  pillBtnTextActive: {
+    color: '#ffffff',
   },
   heroRow: {
-    marginBottom: 20,
-    marginTop: 2,
+    marginBottom: 18,
+    marginTop: 4,
   },
   heroAmount: {
     fontSize: 34,
@@ -281,7 +491,67 @@ const styles = StyleSheet.create({
     letterSpacing: -0.8,
   },
   heroAmountSmaller: {
-    fontSize: 28,
+    fontSize: 26,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  badgeSuccess: {
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    borderColor: 'rgba(16, 185, 129, 0.3)',
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  badgeSuccessText: {
+    color: '#34d399',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  metaCaption: {
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  uncalibratedContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+  },
+  uncalibratedTextCol: {
+    flex: 1,
+    marginRight: 10,
+  },
+  uncalibratedTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    fontFamily: 'Inter-Bold',
+  },
+  uncalibratedSubtitle: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  calibrateCtaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#7c3aed',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 14,
+    shadowColor: '#7c3aed',
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  calibrateCtaBtnText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '700',
   },
   cashFlowGrid: {
     flexDirection: 'row',

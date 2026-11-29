@@ -10,9 +10,12 @@ import {
   CheckCircle2,
   Trash2,
   Search,
+  SlidersHorizontal,
+  ShieldCheck,
 } from '../../../components/icons';
 import { SqliteFinanceRepository } from '../../../services/SqliteFinanceRepository';
 import { AddAccountDrawer } from '../../../components/profile/AddAccountDrawer';
+import { ReconcileAccountModal } from '../../../components/profile/ReconcileAccountModal';
 import { ConfirmDeleteModal } from '../../../components/common/ConfirmDeleteModal';
 import { EmptyState } from '../../../components/common/EmptyState';
 import { Account } from '@/domain/models/types';
@@ -21,23 +24,24 @@ import { useTheme } from '../../../context/ThemeContext';
 import { usePrivacy } from '../../../context/PrivacyContext';
 
 const DEFAULT_ACCOUNTS: Account[] = [
-  { id: 'acc-1', name: 'HDFC Savings Account', type: 'SAVINGS', currency: 'INR', maskNumber: '4102', currentBalance: 11245000, isActive: true },
-  { id: 'acc-2', name: 'ICICI Salary Account', type: 'CHECKING', currency: 'INR', maskNumber: '8890', currentBalance: 2450000, isActive: true },
-  { id: 'acc-3', name: 'Cash Wallet', type: 'CASH', currency: 'INR', maskNumber: '7721', currentBalance: 59000, isActive: true },
-  { id: 'acc-4', name: 'Axis Credit Card', type: 'CREDIT_CARD', currency: 'INR', maskNumber: '1094', currentBalance: 0, isActive: true },
+  { id: 'acc-1', name: 'HDFC Savings Account', type: 'SAVINGS', currency: 'INR', maskNumber: '4102', currentBalance: 11245000, isActive: true, isBalanceCalibrated: true },
+  { id: 'acc-2', name: 'ICICI Salary Account', type: 'CHECKING', currency: 'INR', maskNumber: '8890', currentBalance: 2450000, isActive: true, isBalanceCalibrated: true },
+  { id: 'acc-3', name: 'Cash Wallet', type: 'CASH', currency: 'INR', maskNumber: '7721', currentBalance: 59000, isActive: true, isBalanceCalibrated: true },
+  { id: 'acc-4', name: 'Axis Credit Card', type: 'CREDIT_CARD', currency: 'INR', maskNumber: '1094', currentBalance: 0, isActive: true, isBalanceCalibrated: false },
 ];
 
 type InstrumentFilter = 'ALL' | 'BANK' | 'CARD' | 'WALLET';
 
 export default function AccountsScreen() {
   const router = useRouter();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { hideBalances } = usePrivacy();
   const [accounts, setAccounts] = useState<Account[]>(DEFAULT_ACCOUNTS);
   const [filter, setFilter] = useState<InstrumentFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
   const [accountToDelete, setAccountToDelete] = useState<Account | null>(null);
+  const [accountToReconcile, setAccountToReconcile] = useState<Account | null>(null);
 
   const repo = useMemo(() => new SqliteFinanceRepository(), []);
 
@@ -142,6 +146,39 @@ export default function AccountsScreen() {
     setAccountToDelete(null);
   };
 
+  const handleReconcile = async (accountId: string, amountPaise: number, notes?: string) => {
+    try {
+      await repo.reconcileAccountBalance(accountId, amountPaise, notes);
+      await loadAccounts();
+    } catch {
+      setAccounts((prev) =>
+        prev.map((a) =>
+          a.id === accountId
+            ? {
+                ...a,
+                currentBalance: amountPaise,
+                isBalanceCalibrated: true,
+                lastReconciledAt: Date.now(),
+              }
+            : a
+        )
+      );
+    }
+    setAccountToReconcile(null);
+  };
+
+  const handleSetTrackingOnly = async (accountId: string) => {
+    try {
+      await repo.updateAccount(accountId, { isBalanceCalibrated: false });
+      await loadAccounts();
+    } catch {
+      setAccounts((prev) =>
+        prev.map((a) => (a.id === accountId ? { ...a, isBalanceCalibrated: false } : a))
+      );
+    }
+    setAccountToReconcile(null);
+  };
+
   const filterTabs: { id: InstrumentFilter; label: string }[] = [
     { id: 'ALL', label: 'All' },
     { id: 'BANK', label: 'Banks' },
@@ -162,19 +199,6 @@ export default function AccountsScreen() {
               {accounts.length} linked accounts & wallets
             </Text>
           </View>
-
-          <Pressable
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              setIsAddDrawerOpen(true);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Add Account"
-            className="size-10 rounded-full bg-violet-600 border border-violet-500 items-center justify-center active:scale-95 shadow-md"
-            hitSlop={8}
-          >
-            <Plus size={20} color="#ffffff" />
-          </Pressable>
         </View>
 
         {/* Search & Filter Row */}
@@ -232,33 +256,6 @@ export default function AccountsScreen() {
           </ScrollView>
         </View>
 
-        {/* Inline Quick-Add Card */}
-        {!searchQuery && (
-          <View className="px-4 pt-1 pb-2">
-            <Pressable
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                setIsAddDrawerOpen(true);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Link Payment Option"
-              className="p-3.5 rounded-2xl border border-dashed border-violet-500/40 bg-violet-500/5 flex-row items-center gap-x-3 active:scale-[0.98]"
-            >
-              <View className="size-9 rounded-xl bg-violet-500/20 items-center justify-center">
-                <Plus size={18} color="#c084fc" />
-              </View>
-              <View className="flex-1">
-                <Text className="text-xs font-bold text-violet-400">
-                  Link Payment Option
-                </Text>
-                <Text style={{ color: colors.textSecondary }} className="text-[10px]">
-                  Add bank account, credit card, or cash wallet
-                </Text>
-              </View>
-            </Pressable>
-          </View>
-        )}
-
         {/* Account Cards List */}
         <ScrollView
           showsVerticalScrollIndicator={false}
@@ -274,8 +271,28 @@ export default function AccountsScreen() {
               onAction={() => setIsAddDrawerOpen(true)}
             />
           ) : (
-            <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border overflow-hidden shadow-sm">
-              {filteredAccounts.map((acc, index) => {
+            <View>
+              {/* Privacy Reassurance Note */}
+              <View
+                style={{
+                  backgroundColor: isDark ? 'rgba(124, 58, 237, 0.08)' : '#f5f3ff',
+                  borderColor: isDark ? 'rgba(124, 58, 237, 0.25)' : '#ddd6fe',
+                }}
+                className="mb-3.5 p-3.5 rounded-2xl border flex-row items-center gap-x-2.5"
+              >
+                <ShieldCheck size={18} color="#8b5cf6" />
+                <View className="flex-1">
+                  <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
+                    100% Private On-Device Ledgers
+                  </Text>
+                  <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
+                    No bank credentials or aggregators. Tap any balance or slider icon to calibrate with your actual bank balance.
+                  </Text>
+                </View>
+              </View>
+
+              <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border overflow-hidden shadow-sm">
+                {filteredAccounts.map((acc, index) => {
                 const badge = getBadgeInfo(acc.type);
                 const isDefault = isDefaultAccount(acc);
 
@@ -306,9 +323,35 @@ export default function AccountsScreen() {
 
                     <View className="items-end gap-y-1">
                       <View className="flex-row items-center gap-x-2">
-                        <Text style={{ color: colors.textPrimary }} className="font-bold font-mono text-sm">
-                          {hideBalances ? '••••••' : formatCurrency(acc.currentBalance)}
-                        </Text>
+                        <Pressable
+                          onPress={() => {
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                            setAccountToReconcile(acc);
+                          }}
+                          className="active:opacity-75"
+                        >
+                          <Text style={{ color: colors.textPrimary }} className="font-bold font-mono text-sm">
+                            {hideBalances
+                              ? '••••••'
+                              : acc.isBalanceCalibrated === false
+                              ? 'Spend Only'
+                              : formatCurrency(acc.currentBalance)}
+                          </Text>
+                        </Pressable>
+
+                        <Pressable
+                          onPress={() => {
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                            setAccountToReconcile(acc);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Calibrate ${acc.name}`}
+                          className="size-7 rounded-lg bg-violet-500/10 border border-violet-500/20 items-center justify-center active:scale-95"
+                          hitSlop={6}
+                        >
+                          <SlidersHorizontal size={13} color="#a855f7" />
+                        </Pressable>
+
                         {!isDefault && (
                           <Pressable
                             onPress={() => {
@@ -324,13 +367,31 @@ export default function AccountsScreen() {
                           </Pressable>
                         )}
                       </View>
-                      <Text style={{ color: colors.textSecondary }} className="text-[10px] font-sans">
-                        Balance
-                      </Text>
+
+                      <Pressable
+                        onPress={() => {
+                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                          setAccountToReconcile(acc);
+                        }}
+                      >
+                        <Text
+                          style={{
+                            color: acc.isBalanceCalibrated === false ? '#f59e0b' : colors.textSecondary,
+                          }}
+                          className="text-[10px] font-sans"
+                        >
+                          {acc.isBalanceCalibrated === false
+                            ? 'Tap to calibrate'
+                            : acc.lastReconciledAt
+                            ? '✓ Calibrated'
+                            : 'Balance'}
+                        </Text>
+                      </Pressable>
                     </View>
                   </View>
                 );
               })}
+              </View>
             </View>
           )}
         </ScrollView>
@@ -367,6 +428,15 @@ export default function AccountsScreen() {
         confirmLabel="Remove Account"
         onConfirm={handleConfirmDelete}
         onCancel={() => setAccountToDelete(null)}
+      />
+
+      <ReconcileAccountModal
+        visible={!!accountToReconcile}
+        onClose={() => setAccountToReconcile(null)}
+        accounts={accounts}
+        preselectedAccountId={accountToReconcile?.id}
+        onReconcile={handleReconcile}
+        onSetTrackingOnly={handleSetTrackingOnly}
       />
     </SafeAreaView>
   );

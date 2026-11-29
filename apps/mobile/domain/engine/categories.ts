@@ -62,6 +62,16 @@ export const DEFAULT_CATEGORIES: Category[] = [
     isDefault: true,
   },
   {
+    id: 'cat_health',
+    name: 'Health & Medical',
+    iconName: 'HeartPulse',
+    colorHex: '#ef4444',
+    bgClass: 'bg-red-500/15 dark:bg-red-500/20',
+    textClass: 'text-red-600 dark:text-red-400',
+    categoryType: 'NEED',
+    isDefault: true,
+  },
+  {
     id: 'cat_salary',
     name: 'Salary',
     iconName: 'Briefcase',
@@ -82,6 +92,16 @@ export const DEFAULT_CATEGORIES: Category[] = [
     isDefault: true,
   },
   {
+    id: 'cat_other_income',
+    name: 'Other Income',
+    iconName: 'CircleDollarSign',
+    colorHex: '#14b8a6',
+    bgClass: 'bg-teal-500/15 dark:bg-teal-500/20',
+    textClass: 'text-teal-600 dark:text-teal-400',
+    isIncome: true,
+    isDefault: true,
+  },
+  {
     id: 'cat_investment',
     name: 'Mutual Funds & Stocks',
     iconName: 'TrendingUp',
@@ -90,6 +110,16 @@ export const DEFAULT_CATEGORIES: Category[] = [
     textClass: 'text-amber-500 dark:text-amber-400',
     isInvestment: true,
     categoryType: 'SAVING',
+    isDefault: true,
+  },
+  {
+    id: 'cat_transfer',
+    name: 'Transfer',
+    iconName: 'ArrowLeftRight',
+    colorHex: '#6366f1',
+    bgClass: 'bg-indigo-500/15 dark:bg-indigo-500/20',
+    textClass: 'text-indigo-600 dark:text-indigo-400',
+    categoryType: null,
     isDefault: true,
   },
 ];
@@ -120,3 +150,25 @@ CATEGORY_MAP.set('5', CATEGORY_MAP.get('cat_freelance')!);
 export function getCategoryById(id: string): Category {
   return CATEGORY_MAP.get(id) || FALLBACK_CATEGORY;
 }
+
+export const DEFAULT_EXPENSE_CATEGORIES = DEFAULT_CATEGORIES.filter(
+  (c) => !c.isIncome && c.id !== 'cat_transfer'
+);
+
+export const DEFAULT_INCOME_CATEGORIES = DEFAULT_CATEGORIES.filter(
+  (c) => !!c.isIncome
+);
+
+export const TRANSFER_CATEGORY = DEFAULT_CATEGORIES.find(
+  (c) => c.id === 'cat_transfer'
+) || {
+  id: 'cat_transfer',
+  name: 'Transfer',
+  iconName: 'ArrowLeftRight',
+  colorHex: '#6366f1',
+  bgClass: 'bg-indigo-500/15 dark:bg-indigo-500/20',
+  textClass: 'text-indigo-600 dark:text-indigo-400',
+  categoryType: null,
+  isDefault: true,
+};
+

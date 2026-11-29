@@ -43,6 +43,7 @@ import { EditAccountDetailsDrawer } from '../../../components/profile/EditAccoun
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { useTheme } from '../../../context/ThemeContext';
 import { usePrivacy } from '../../../context/PrivacyContext';
+import { setSecureItem, deleteSecureItem } from '@/lib/secureStorage';
 import { UserProfile } from '@/domain/models/types';
 import {
   getActiveCurrencyCode,
@@ -846,8 +847,15 @@ export default function ProfileMainScreen() {
       <ChangeMpinDrawer
         visible={isMpinDrawerOpen}
         onClose={() => setIsMpinDrawerOpen(false)}
-        onSuccess={() => {
-          showToast('Security MPIN updated successfully');
+        onSuccess={async (newPin) => {
+          setIsMpinDrawerOpen(false);
+          try {
+            await setSecureItem('user_mpin', newPin);
+            await deleteSecureItem('is_authenticated');
+          } catch {
+            // fallback
+          }
+          router.replace('/(auth)');
         }}
       />
 

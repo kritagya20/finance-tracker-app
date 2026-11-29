@@ -421,7 +421,13 @@ export default function AnalyticsScreen() {
 
     for (const t of periodTransactions) {
       if (t.type === 'TRANSFER') {
-        explicitSavings += t.amount;
+        // Only investment transfers count as explicit savings; internal account transfers do not inflate savings
+        if (
+          t.categoryId === 'cat_investment' ||
+          classifyCategory(t.categoryId) === 'SAVING'
+        ) {
+          explicitSavings += t.amount;
+        }
         continue;
       }
       if (t.type !== 'EXPENSE') continue;

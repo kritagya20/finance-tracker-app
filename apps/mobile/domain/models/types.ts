@@ -27,6 +27,7 @@ export interface TransactionEditLog {
 export interface Transaction {
   id: string;
   accountId: string;
+  destinationAccountId?: string; // Target account for inter-account TRANSFER
   categoryId: string;
   type: TransactionType;
   amount: IntegerMoney;
@@ -53,6 +54,10 @@ export interface Account {
   institutionName?: string;     // e.g. "HDFC Bank"
   color?: string;
   isActive: boolean;
+  initialBalance?: IntegerMoney;
+  isBalanceCalibrated?: boolean; // false when user didn't enter initial balance / tracking spend only
+  lastReconciledAt?: number;     // timestamp ms
+  reconciliationNotes?: string;
 }
 
 export type CategoryType = 'NEED' | 'WANT' | 'SAVING';
@@ -86,6 +91,10 @@ export interface FinanceSummary {
   monthlyBudgetSpent: IntegerMoney;
   budgetUsedPercent: number;
   budgetRemaining: IntegerMoney;
+  isBalanceCalibrated?: boolean;
+  hasUncalibratedAccounts?: boolean;
+  calibratedAccountsCount?: number;
+  uncalibratedAccountsCount?: number;
 }
 
 export type DatePreset =

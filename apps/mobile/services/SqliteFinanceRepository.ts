@@ -7,7 +7,9 @@ import {
   UserProfile,
 } from '@/domain/models/types';
 import { DEFAULT_CATEGORIES } from '@/domain/engine/categories';
+import { parseBankSms } from '@/domain/parsers/smsParser';
 import { IFinanceRepository, TransactionFilter } from './contracts/IFinanceRepository';
+import { NotificationService } from './NotificationService';
 
 const nowMs = Date.now();
 const oneHour = 1000 * 60 * 60;
@@ -23,6 +25,8 @@ const FALLBACK_ACCOUNTS: Account[] = [
     maskNumber: '4102',
     institutionName: 'HDFC Bank',
     isActive: true,
+    isBalanceCalibrated: true,
+    lastReconciledAt: nowMs - oneDay * 2,
   },
   {
     id: 'acc_icici',
@@ -33,6 +37,8 @@ const FALLBACK_ACCOUNTS: Account[] = [
     maskNumber: '9821',
     institutionName: 'ICICI Bank',
     isActive: true,
+    isBalanceCalibrated: true,
+    lastReconciledAt: nowMs - oneDay * 4,
   },
   {
     id: 'acc_cash',
@@ -41,6 +47,20 @@ const FALLBACK_ACCOUNTS: Account[] = [
     currency: 'INR',
     currentBalance: 1240000,
     isActive: true,
+    isBalanceCalibrated: true,
+    lastReconciledAt: nowMs - oneDay * 7,
+  },
+  {
+    id: 'acc_axis',
+    name: 'Axis Bank',
+    type: 'CREDIT_CARD',
+    currency: 'INR',
+    currentBalance: 0,
+    maskNumber: '1094',
+    institutionName: 'Axis Bank',
+    isActive: true,
+    isBalanceCalibrated: true,
+    lastReconciledAt: nowMs - oneDay * 10,
   },
 ];
 
@@ -379,7 +399,11 @@ export class SqliteFinanceRepository implements IFinanceRepository {
         maskNumber TEXT,
         institutionName TEXT,
         color TEXT,
-        isActive INTEGER NOT NULL DEFAULT 1
+        isActive INTEGER NOT NULL DEFAULT 1,
+        initialBalance INTEGER,
+        isBalanceCalibrated INTEGER NOT NULL DEFAULT 1,
+        lastReconciledAt INTEGER,
+        reconciliationNotes TEXT
       );
 
       CREATE TABLE IF NOT EXISTS categories (
@@ -397,6 +421,7 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       CREATE TABLE IF NOT EXISTS transactions (
         id TEXT PRIMARY KEY NOT NULL,
         accountId TEXT NOT NULL,
+        destinationAccountId TEXT,
         categoryId TEXT NOT NULL,
         type TEXT NOT NULL,
         amount INTEGER NOT NULL,
@@ -410,6 +435,7 @@ export class SqliteFinanceRepository implements IFinanceRepository {
         createdAt INTEGER NOT NULL,
         updatedAt INTEGER NOT NULL,
         FOREIGN KEY (accountId) REFERENCES accounts(id) ON DELETE CASCADE,
+        FOREIGN KEY (destinationAccountId) REFERENCES accounts(id) ON DELETE SET NULL,
         FOREIGN KEY (categoryId) REFERENCES categories(id) ON DELETE RESTRICT
       );
 
@@ -445,6 +471,20 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       CREATE INDEX IF NOT EXISTS idx_tx_type ON transactions(type);
     `);
 
+    // Ensure account calibration columns exist for existing databases
+    try {
+      await this.db.execAsync(`ALTER TABLE accounts ADD COLUMN isBalanceCalibrated INTEGER DEFAULT 1;`);
+    } catch {}
+    try {
+      await this.db.execAsync(`ALTER TABLE accounts ADD COLUMN lastReconciledAt INTEGER;`);
+    } catch {}
+    try {
+      await this.db.execAsync(`ALTER TABLE accounts ADD COLUMN reconciliationNotes TEXT;`);
+    } catch {}
+    try {
+      await this.db.execAsync(`ALTER TABLE accounts ADD COLUMN initialBalance INTEGER;`);
+    } catch {}
+
     // Ensure categoryType column exists for existing databases
     try {
       await this.db.execAsync(`ALTER TABLE categories ADD COLUMN categoryType TEXT;`);
@@ -452,14 +492,25 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       // Column already exists
     }
 
-    // Backfill standard categoryType for default categories if unassigned
+    // Ensure destinationAccountId column exists for existing databases
     try {
-      await this.db.runAsync(
-        `UPDATE categories SET categoryType = 'WANT' WHERE id IN ('cat_dining', 'cat_entertainment', 'cat_shopping') AND (categoryType IS NULL OR categoryType = '');`
-      );
-      await this.db.runAsync(
-        `UPDATE categories SET categoryType = 'NEED' WHERE id IN ('cat_groceries', 'cat_fuel', 'cat_bills') AND (categoryType IS NULL OR categoryType = '');`
-      );
+      await this.db.execAsync(`ALTER TABLE transactions ADD COLUMN destinationAccountId TEXT;`);
+    } catch {
+      // Column already exists
+    }
+
+    // Seed default registered accounts if empty
+    try {
+      const countRes: any = await this.db.getFirstAsync('SELECT COUNT(*) as count FROM accounts');
+      if (!countRes || countRes.count === 0) {
+        for (const acc of FALLBACK_ACCOUNTS) {
+          await this.db.runAsync(
+            `INSERT INTO accounts (id, name, type, currency, currentBalance, maskNumber, institutionName, isActive, isBalanceCalibrated, lastReconciledAt)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?)`,
+            [acc.id, acc.name, acc.type, acc.currency, acc.currentBalance, acc.maskNumber || null, acc.institutionName || null, acc.lastReconciledAt || null]
+          );
+        }
+      }
     } catch {
       // Fallback
     }
@@ -474,21 +525,37 @@ export class SqliteFinanceRepository implements IFinanceRepository {
         if (t.type === 'INCOME') income += t.amount;
       });
       const limit = 5000000;
+      const activeAccounts = inMemoryAccounts.filter((a) => a.isActive);
+      const calibratedAccounts = activeAccounts.filter((a) => a.isBalanceCalibrated !== false);
+      const calibratedCount = calibratedAccounts.length;
+      const uncalibratedCount = activeAccounts.length - calibratedCount;
+      const isBalanceCalibrated = calibratedCount > 0;
+      const totalBalance = calibratedAccounts.reduce((sum, a) => sum + a.currentBalance, 0);
+
       return {
-        totalBalance: 14285000,
+        totalBalance: isBalanceCalibrated ? totalBalance : 0,
         monthlyIncome: income > 0 ? income : 8500000,
         monthlySpent: spent > 0 ? spent : 3245000,
         monthlyBudgetLimit: limit,
         monthlyBudgetSpent: spent,
         budgetUsedPercent: Math.round((spent / limit) * 100),
         budgetRemaining: Math.max(0, limit - spent),
+        isBalanceCalibrated,
+        hasUncalibratedAccounts: uncalibratedCount > 0,
+        calibratedAccountsCount: calibratedCount,
+        uncalibratedAccountsCount: uncalibratedCount,
       };
     }
 
-    const balanceRes = await this.db.getFirstAsync(
-      'SELECT SUM(currentBalance) as total FROM accounts WHERE isActive = 1'
+    const accountsRes = await this.db.getAllAsync(
+      'SELECT currentBalance, isBalanceCalibrated FROM accounts WHERE isActive = 1'
     );
-    const totalBalance = balanceRes?.total || 0;
+    const activeAccounts: any[] = accountsRes || [];
+    const calibratedAccounts = activeAccounts.filter((a) => a.isBalanceCalibrated === 1 || a.isBalanceCalibrated === true);
+    const calibratedCount = calibratedAccounts.length;
+    const uncalibratedCount = activeAccounts.length - calibratedCount;
+    const isBalanceCalibrated = calibratedCount > 0;
+    const totalBalance = calibratedAccounts.reduce((sum, a) => sum + (Number(a.currentBalance) || 0), 0);
 
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
@@ -522,6 +589,10 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       monthlyBudgetSpent: monthlySpent,
       budgetUsedPercent: usedPct,
       budgetRemaining: remaining,
+      isBalanceCalibrated,
+      hasUncalibratedAccounts: uncalibratedCount > 0,
+      calibratedAccountsCount: calibratedCount,
+      uncalibratedAccountsCount: uncalibratedCount,
     };
   }
 
@@ -594,16 +665,139 @@ export class SqliteFinanceRepository implements IFinanceRepository {
     };
 
     if (!this.db) {
+      let smsCalibrated = false;
+      if (created.rawSmsText) {
+        const parsed = parseBankSms(created.rawSmsText);
+        if (parsed.success && parsed.accountMask) {
+          let matchingAcc = inMemoryAccounts.find(
+            (a) => a.maskNumber === parsed.accountMask || a.id === created.accountId
+          );
+          if (!matchingAcc) {
+            const instName = parsed.detectedInstitution || 'Bank';
+            const accType = parsed.detectedAccountType || 'SAVINGS';
+            const isCard = accType === 'CREDIT_CARD';
+            const accName = `${instName} ${isCard ? 'Card' : 'Account'}`;
+            const initBal = parsed.availableBalance !== undefined ? parsed.availableBalance : 0;
+            const newAcc: Account = {
+              id: `acc_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+              name: accName,
+              type: accType,
+              currency: 'INR',
+              currentBalance: initBal,
+              initialBalance: initBal,
+              isBalanceCalibrated: parsed.availableBalance !== undefined,
+              maskNumber: parsed.accountMask,
+              institutionName: instName,
+              isActive: true,
+              lastReconciledAt: parsed.availableBalance !== undefined ? now : undefined,
+              reconciliationNotes: 'Auto-detected from SMS',
+            };
+            inMemoryAccounts.push(newAcc);
+            matchingAcc = newAcc;
+            NotificationService.notifyNewPaymentAccount(
+              newAcc.name,
+              parsed.accountMask,
+              accType,
+              parsed.availableBalance
+            ).catch(() => {});
+          }
+          created.accountId = matchingAcc.id;
+
+          if (parsed.availableBalance !== undefined) {
+            matchingAcc.currentBalance = parsed.availableBalance;
+            matchingAcc.isBalanceCalibrated = true;
+            matchingAcc.lastReconciledAt = now;
+            matchingAcc.reconciliationNotes = 'Auto-synced from SMS';
+            smsCalibrated = true;
+          }
+        }
+      }
+
       inMemoryTransactions.unshift(created);
+
+      if (!smsCalibrated) {
+        // Synchronize in-memory accounts
+        if (created.type === 'EXPENSE') {
+          const acc = inMemoryAccounts.find((a) => a.id === created.accountId);
+          if (acc) acc.currentBalance -= created.amount;
+        } else if (created.type === 'INCOME') {
+          const acc = inMemoryAccounts.find((a) => a.id === created.accountId);
+          if (acc) acc.currentBalance += created.amount;
+        } else if (created.type === 'TRANSFER') {
+          const fromAcc = inMemoryAccounts.find((a) => a.id === created.accountId);
+          if (fromAcc) fromAcc.currentBalance -= created.amount;
+          if (created.destinationAccountId) {
+            const toAcc = inMemoryAccounts.find((a) => a.id === created.destinationAccountId);
+            if (toAcc) toAcc.currentBalance += created.amount;
+          }
+        }
+      }
       return created;
     }
 
+    // SQLite mode: auto-detect payment account from SMS
+    let smsCalibrated = false;
+    if (created.rawSmsText) {
+      try {
+        const parsed = parseBankSms(created.rawSmsText);
+        if (parsed.success && parsed.accountMask) {
+          const row: any = await this.db.getFirstAsync(
+            'SELECT * FROM accounts WHERE maskNumber = ? AND isActive = 1',
+            [parsed.accountMask]
+          );
+          let targetAccountId = row?.id;
+
+          if (!targetAccountId) {
+            const instName = parsed.detectedInstitution || 'Bank';
+            const accType = parsed.detectedAccountType || 'SAVINGS';
+            const isCard = accType === 'CREDIT_CARD';
+            const accName = `${instName} ${isCard ? 'Card' : 'Account'}`;
+            const initBal = parsed.availableBalance !== undefined ? parsed.availableBalance : 0;
+            const newAcc = await this.addAccount({
+              name: accName,
+              type: accType,
+              currency: 'INR',
+              currentBalance: initBal,
+              initialBalance: initBal,
+              isBalanceCalibrated: parsed.availableBalance !== undefined,
+              maskNumber: parsed.accountMask,
+              institutionName: instName,
+              isActive: true,
+              lastReconciledAt: parsed.availableBalance !== undefined ? now : undefined,
+              reconciliationNotes: 'Auto-detected from SMS',
+            });
+            targetAccountId = newAcc.id;
+
+            NotificationService.notifyNewPaymentAccount(
+              newAcc.name,
+              parsed.accountMask,
+              accType,
+              parsed.availableBalance
+            ).catch(() => {});
+          }
+
+          created.accountId = targetAccountId;
+
+          if (parsed.availableBalance !== undefined) {
+            await this.db.runAsync(
+              'UPDATE accounts SET currentBalance = ?, isBalanceCalibrated = 1, lastReconciledAt = ?, reconciliationNotes = ? WHERE id = ?',
+              [parsed.availableBalance, now, 'Auto-synced from SMS', created.accountId]
+            );
+            smsCalibrated = true;
+          }
+        }
+      } catch (err) {
+        console.warn('Failed auto-detecting account from SMS in SQLite:', err);
+      }
+    }
+
     await this.db.runAsync(
-      `INSERT INTO transactions (id, accountId, categoryId, type, amount, currency, merchantName, date, source, notes, isSplit, rawSmsText, createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO transactions (id, accountId, destinationAccountId, categoryId, type, amount, currency, merchantName, date, source, notes, isSplit, rawSmsText, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         created.id,
         created.accountId,
+        created.destinationAccountId || null,
         created.categoryId,
         created.type,
         created.amount,
@@ -618,10 +812,18 @@ export class SqliteFinanceRepository implements IFinanceRepository {
         created.updatedAt,
       ]
     );
-    if (created.type === 'EXPENSE') {
-      await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [created.amount, created.accountId]);
-    } else if (created.type === 'INCOME') {
-      await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [created.amount, created.accountId]);
+
+    if (!smsCalibrated) {
+      if (created.type === 'EXPENSE') {
+        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [created.amount, created.accountId]);
+      } else if (created.type === 'INCOME') {
+        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [created.amount, created.accountId]);
+      } else if (created.type === 'TRANSFER') {
+        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [created.amount, created.accountId]);
+        if (created.destinationAccountId) {
+          await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [created.amount, created.destinationAccountId]);
+        }
+      }
     }
 
     return created;
@@ -641,14 +843,59 @@ export class SqliteFinanceRepository implements IFinanceRepository {
     };
 
     if (!this.db) {
+      // Revert old effect in memory
+      if (existing.type === 'EXPENSE') {
+        const acc = inMemoryAccounts.find((a) => a.id === existing.accountId);
+        if (acc) acc.currentBalance += existing.amount;
+      } else if (existing.type === 'INCOME') {
+        const acc = inMemoryAccounts.find((a) => a.id === existing.accountId);
+        if (acc) acc.currentBalance -= existing.amount;
+      } else if (existing.type === 'TRANSFER') {
+        const fromAcc = inMemoryAccounts.find((a) => a.id === existing.accountId);
+        if (fromAcc) fromAcc.currentBalance += existing.amount;
+        if (existing.destinationAccountId) {
+          const toAcc = inMemoryAccounts.find((a) => a.id === existing.destinationAccountId);
+          if (toAcc) toAcc.currentBalance -= existing.amount;
+        }
+      }
+
+      // Apply new effect in memory
+      if (updated.type === 'EXPENSE') {
+        const acc = inMemoryAccounts.find((a) => a.id === updated.accountId);
+        if (acc) acc.currentBalance -= updated.amount;
+      } else if (updated.type === 'INCOME') {
+        const acc = inMemoryAccounts.find((a) => a.id === updated.accountId);
+        if (acc) acc.currentBalance += updated.amount;
+      } else if (updated.type === 'TRANSFER') {
+        const fromAcc = inMemoryAccounts.find((a) => a.id === updated.accountId);
+        if (fromAcc) fromAcc.currentBalance -= updated.amount;
+        if (updated.destinationAccountId) {
+          const toAcc = inMemoryAccounts.find((a) => a.id === updated.destinationAccountId);
+          if (toAcc) toAcc.currentBalance += updated.amount;
+        }
+      }
+
       inMemoryTransactions = inMemoryTransactions.map((t) => (t.id === id ? updated : t));
       return updated;
     }
 
+    // Revert old balance effect in SQLite
+    if (existing.type === 'EXPENSE') {
+      await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [existing.amount, existing.accountId]);
+    } else if (existing.type === 'INCOME') {
+      await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [existing.amount, existing.accountId]);
+    } else if (existing.type === 'TRANSFER') {
+      await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [existing.amount, existing.accountId]);
+      if (existing.destinationAccountId) {
+        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [existing.amount, existing.destinationAccountId]);
+      }
+    }
+
     await this.db.runAsync(
-      `UPDATE transactions SET accountId=?, categoryId=?, type=?, amount=?, currency=?, merchantName=?, date=?, notes=?, updatedAt=? WHERE id=?`,
+      `UPDATE transactions SET accountId=?, destinationAccountId=?, categoryId=?, type=?, amount=?, currency=?, merchantName=?, date=?, notes=?, updatedAt=? WHERE id=?`,
       [
         updated.accountId,
+        updated.destinationAccountId || null,
         updated.categoryId,
         updated.type,
         updated.amount,
@@ -661,11 +908,40 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       ]
     );
 
+    // Apply new balance effect in SQLite
+    if (updated.type === 'EXPENSE') {
+      await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [updated.amount, updated.accountId]);
+    } else if (updated.type === 'INCOME') {
+      await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [updated.amount, updated.accountId]);
+    } else if (updated.type === 'TRANSFER') {
+      await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [updated.amount, updated.accountId]);
+      if (updated.destinationAccountId) {
+        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [updated.amount, updated.destinationAccountId]);
+      }
+    }
+
     return updated;
   }
 
   async deleteTransaction(id: string): Promise<boolean> {
     if (!this.db) {
+      const tx = inMemoryTransactions.find((t) => t.id === id);
+      if (tx) {
+        if (tx.type === 'EXPENSE') {
+          const acc = inMemoryAccounts.find((a) => a.id === tx.accountId);
+          if (acc) acc.currentBalance += tx.amount;
+        } else if (tx.type === 'INCOME') {
+          const acc = inMemoryAccounts.find((a) => a.id === tx.accountId);
+          if (acc) acc.currentBalance -= tx.amount;
+        } else if (tx.type === 'TRANSFER') {
+          const fromAcc = inMemoryAccounts.find((a) => a.id === tx.accountId);
+          if (fromAcc) fromAcc.currentBalance += tx.amount;
+          if (tx.destinationAccountId) {
+            const toAcc = inMemoryAccounts.find((a) => a.id === tx.destinationAccountId);
+            if (toAcc) toAcc.currentBalance -= tx.amount;
+          }
+        }
+      }
       inMemoryTransactions = inMemoryTransactions.filter((t) => t.id !== id);
       return true;
     }
@@ -675,6 +951,11 @@ export class SqliteFinanceRepository implements IFinanceRepository {
         await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [tx.amount, tx.accountId]);
       } else if (tx.type === 'INCOME') {
         await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [tx.amount, tx.accountId]);
+      } else if (tx.type === 'TRANSFER') {
+        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [tx.amount, tx.accountId]);
+        if (tx.destinationAccountId) {
+          await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [tx.amount, tx.destinationAccountId]);
+        }
       }
     }
     const result = await this.db.runAsync('DELETE FROM transactions WHERE id = ?', [id]);
@@ -683,19 +964,33 @@ export class SqliteFinanceRepository implements IFinanceRepository {
 
   async getAccounts(): Promise<Account[]> {
     if (!this.db) return [...inMemoryAccounts];
-    return await this.db.getAllAsync('SELECT * FROM accounts WHERE isActive = 1');
+    const rows: any[] = await this.db.getAllAsync('SELECT * FROM accounts WHERE isActive = 1');
+    return rows.map((r) => ({
+      ...r,
+      isActive: Boolean(r.isActive),
+      isBalanceCalibrated: r.isBalanceCalibrated === 1 || r.isBalanceCalibrated === true,
+      lastReconciledAt: r.lastReconciledAt ? Number(r.lastReconciledAt) : undefined,
+    }));
   }
 
   async addAccount(account: Omit<Account, 'id'>): Promise<Account> {
     const id = `acc_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-    const created: Account = { ...account, id };
+    const isCalibrated = account.isBalanceCalibrated !== undefined
+      ? account.isBalanceCalibrated
+      : (account.currentBalance !== undefined && account.currentBalance > 0);
+    const created: Account = {
+      ...account,
+      id,
+      isBalanceCalibrated: isCalibrated,
+      lastReconciledAt: isCalibrated ? Date.now() : undefined,
+    };
     if (!this.db) {
       inMemoryAccounts.push(created);
       return created;
     }
 
     await this.db.runAsync(
-      `INSERT INTO accounts (id, name, type, currency, currentBalance, maskNumber, institutionName, color, isActive) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      `INSERT INTO accounts (id, name, type, currency, currentBalance, maskNumber, institutionName, color, isActive, initialBalance, isBalanceCalibrated, lastReconciledAt, reconciliationNotes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
       [
         created.id,
         created.name,
@@ -705,9 +1000,58 @@ export class SqliteFinanceRepository implements IFinanceRepository {
         created.maskNumber || null,
         created.institutionName || null,
         created.color || null,
+        created.initialBalance !== undefined ? created.initialBalance : (isCalibrated ? created.currentBalance : null),
+        created.isBalanceCalibrated ? 1 : 0,
+        created.lastReconciledAt || null,
+        created.reconciliationNotes || null,
       ]
     );
     return created;
+  }
+
+  async updateAccount(id: string, updates: Partial<Account>): Promise<Account> {
+    if (!this.db) {
+      const idx = inMemoryAccounts.findIndex((a) => a.id === id);
+      if (idx === -1) throw new Error('Account not found');
+      const updated: Account = { ...inMemoryAccounts[idx], ...updates };
+      inMemoryAccounts[idx] = updated;
+      return updated;
+    }
+
+    const existingList: Account[] = await this.getAccounts();
+    const existing = existingList.find((a) => a.id === id);
+    if (!existing) throw new Error('Account not found');
+
+    const updated: Account = { ...existing, ...updates };
+    await this.db.runAsync(
+      `UPDATE accounts SET name=?, type=?, currency=?, currentBalance=?, maskNumber=?, institutionName=?, color=?, isActive=?, initialBalance=?, isBalanceCalibrated=?, lastReconciledAt=?, reconciliationNotes=? WHERE id=?`,
+      [
+        updated.name,
+        updated.type,
+        updated.currency || 'INR',
+        updated.currentBalance,
+        updated.maskNumber || null,
+        updated.institutionName || null,
+        updated.color || null,
+        updated.isActive ? 1 : 0,
+        updated.initialBalance !== undefined ? updated.initialBalance : null,
+        updated.isBalanceCalibrated ? 1 : 0,
+        updated.lastReconciledAt || null,
+        updated.reconciliationNotes || null,
+        id,
+      ]
+    );
+    return updated;
+  }
+
+  async reconcileAccountBalance(id: string, actualBalance: number, notes?: string): Promise<Account> {
+    const updates: Partial<Account> = {
+      currentBalance: actualBalance,
+      isBalanceCalibrated: true,
+      lastReconciledAt: Date.now(),
+      reconciliationNotes: notes || 'Manually calibrated',
+    };
+    return await this.updateAccount(id, updates);
   }
 
   async deleteAccount(id: string): Promise<boolean> {

@@ -17,6 +17,7 @@ export interface DropdownOption {
   label: string;
   value: string;
   icon?: React.ReactNode;
+  subtitle?: string;
 }
 
 export interface DropdownProps {
@@ -30,6 +31,8 @@ export interface DropdownProps {
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
   ariaLabel?: string;
+  variant?: 'capsule' | 'form';
+  inline?: boolean;
 }
 
 export const Dropdown: React.FC<DropdownProps> = ({
@@ -39,9 +42,12 @@ export const Dropdown: React.FC<DropdownProps> = ({
   onSelect,
   icon,
   isActive = false,
+  align = 'auto',
   isOpen: controlledIsOpen,
   onOpenChange,
   ariaLabel,
+  variant = 'capsule',
+  inline = false,
 }) => {
   const [internalIsOpen, setInternalIsOpen] = useState(false);
   const isDropdownOpen = controlledIsOpen !== undefined ? controlledIsOpen : internalIsOpen;
@@ -52,101 +58,112 @@ export const Dropdown: React.FC<DropdownProps> = ({
     onOpenChange?.(open);
   };
 
-  const handleOpen = () => {
+  const handleToggle = () => {
     Haptics.selectionAsync().catch(() => { });
-    setIsOpen(true);
+    setIsOpen(!isDropdownOpen);
   };
 
   const selectedOption = options.find((o) => o.value === selectedValue);
   const displayLabel = selectedOption ? selectedOption.label : label;
+  const activeIcon = selectedOption?.icon || icon;
+
+  const isForm = variant === 'form';
 
   return (
-    <>
+    <View style={isForm ? { width: '100%' } : undefined}>
       <TouchableOpacity
-        onPress={handleOpen}
+        onPress={handleToggle}
         accessibilityRole="button"
         accessibilityLabel={ariaLabel || label}
         activeOpacity={0.85}
         style={[
-          styles.trigger,
-          isActive
+          isForm ? styles.formTrigger : styles.trigger,
+          isForm
+            ? [
+                {
+                  backgroundColor: colors.bgApp,
+                  borderColor: isDropdownOpen ? colors.primary : colors.border,
+                },
+              ]
+            : isActive
             ? styles.triggerActive
             : [styles.triggerInactive, { backgroundColor: colors.bgCard, borderColor: colors.border }],
         ]}
         hitSlop={6}
       >
-        {icon && <View style={styles.iconWrapper}>{icon}</View>}
-        <Text
-          style={[
-            styles.triggerText,
-            isActive
-              ? styles.triggerTextActive
-              : [styles.triggerTextInactive, { color: colors.textPrimary }],
-          ]}
-          numberOfLines={1}
-        >
-          {displayLabel}
-        </Text>
-        <View style={styles.chevronWrapper}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+          {activeIcon && <View style={styles.iconWrapper}>{activeIcon}</View>}
+          <View style={{ flex: 1 }}>
+            <Text
+              style={[
+                isForm ? styles.formTriggerText : styles.triggerText,
+                isForm
+                  ? { color: selectedOption ? colors.textPrimary : colors.textMuted }
+                  : isActive
+                  ? styles.triggerTextActive
+                  : [styles.triggerTextInactive, { color: colors.textPrimary }],
+              ]}
+              numberOfLines={1}
+            >
+              {displayLabel}
+            </Text>
+            {isForm && selectedOption?.subtitle && (
+              <Text style={{ color: colors.textSecondary, fontSize: 11, fontFamily: 'Inter-Regular', marginTop: 1 }} numberOfLines={1}>
+                {selectedOption.subtitle}
+              </Text>
+            )}
+          </View>
+        </View>
+
+        <View style={[styles.chevronWrapper, isDropdownOpen && { transform: [{ rotate: '180deg' }] }]}>
           <ChevronDown
-            size={12}
+            size={isForm ? 14 : 12}
             color={isActive ? '#ffffff' : colors.textSecondary}
             strokeWidth={2.4}
           />
         </View>
       </TouchableOpacity>
 
-      <Modal
-        visible={isDropdownOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setIsOpen(false)}
-      >
-        <View style={[styles.backdrop, { backgroundColor: colors.modalBackdrop }]}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setIsOpen(false)}
-            accessibilityRole="button"
-            accessibilityLabel="Dismiss options"
-          />
-
-          <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
-            {/* Pull Handle */}
-            <View style={[styles.handle, { backgroundColor: colors.borderSubtle || colors.border }]} />
-
-            {/* Header */}
-            <View style={[styles.sheetHeader, { borderBottomColor: colors.borderDivider || colors.border }]}>
-              <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{label}</Text>
-            </View>
-
-            {/* Options List */}
-            <ScrollView
-              showsVerticalScrollIndicator={true}
-              style={styles.scrollArea}
-              contentContainerStyle={styles.scrollContent}
-              bounces={false}
-            >
-              {options.map((opt) => {
-                const isSelected = selectedValue === opt.value;
-                return (
-                  <Pressable
-                    key={opt.value}
-                    onPress={() => {
-                      Haptics.selectionAsync().catch(() => { });
-                      onSelect(opt.value);
-                      setIsOpen(false);
-                    }}
-                    style={[
-                      styles.optionItem,
-                      { backgroundColor: colors.bgApp, borderColor: colors.border },
-                      isSelected && {
-                        backgroundColor: colors.primaryBg,
-                        borderColor: colors.primaryBorder,
-                      },
-                    ]}
-                  >
-                    <View style={styles.optionLeft}>
-                      {opt.icon && <View style={styles.optionIcon}>{opt.icon}</View>}
+      {/* Inline Dropdown Options (Inside Drawers/Modals) */}
+      {inline && isDropdownOpen && (
+        <View
+          style={[
+            styles.inlineMenu,
+            {
+              backgroundColor: colors.bgCard,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <ScrollView
+            showsVerticalScrollIndicator={true}
+            style={styles.inlineScrollArea}
+            contentContainerStyle={styles.scrollContent}
+            nestedScrollEnabled={true}
+            bounces={false}
+          >
+            {options.map((opt) => {
+              const isSelected = selectedValue === opt.value;
+              return (
+                <Pressable
+                  key={opt.value}
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => { });
+                    onSelect(opt.value);
+                    setIsOpen(false);
+                  }}
+                  style={[
+                    styles.optionItem,
+                    { backgroundColor: colors.bgApp, borderColor: colors.border },
+                    isSelected && {
+                      backgroundColor: colors.primaryBg,
+                      borderColor: colors.primaryBorder,
+                    },
+                  ]}
+                >
+                  <View style={styles.optionLeft}>
+                    {opt.icon && <View style={styles.optionIcon}>{opt.icon}</View>}
+                    <View style={{ flex: 1 }}>
                       <Text
                         style={[
                           styles.optionLabel,
@@ -161,27 +178,144 @@ export const Dropdown: React.FC<DropdownProps> = ({
                       >
                         {opt.label}
                       </Text>
-                    </View>
-
-                    {/* Radio Indicator */}
-                    <View
-                      style={[
-                        styles.radioIndicator,
-                        { borderColor: isSelected ? colors.primary : (isDark ? '#475569' : colors.border) },
-                      ]}
-                    >
-                      {isSelected && (
-                        <View style={[styles.radioDot, { backgroundColor: colors.primary }]} />
+                      {opt.subtitle && (
+                        <Text
+                          style={{
+                            color: colors.textSecondary,
+                            fontSize: 11,
+                            fontFamily: 'Inter-Regular',
+                            marginTop: 1,
+                          }}
+                          numberOfLines={1}
+                        >
+                          {opt.subtitle}
+                        </Text>
                       )}
                     </View>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </View>
+                  </View>
+
+                  {/* Radio Indicator */}
+                  <View
+                    style={[
+                      styles.radioIndicator,
+                      { borderColor: isSelected ? colors.primary : (isDark ? '#475569' : colors.border) },
+                    ]}
+                  >
+                    {isSelected && (
+                      <View style={[styles.radioDot, { backgroundColor: colors.primary }]} />
+                    )}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
         </View>
-      </Modal>
-    </>
+      )}
+
+      {/* Full Sheet Modal Dropdown (Top-level Screens) */}
+      {!inline && (
+        <Modal
+          visible={isDropdownOpen}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setIsOpen(false)}
+        >
+          <View style={[styles.backdrop, { backgroundColor: colors.modalBackdrop }]}>
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => setIsOpen(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss options"
+            />
+
+            <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+              {/* Pull Handle */}
+              <View style={[styles.handle, { backgroundColor: colors.borderSubtle || colors.border }]} />
+
+              {/* Header */}
+              <View style={[styles.sheetHeader, { borderBottomColor: colors.borderDivider || colors.border }]}>
+                <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{label}</Text>
+              </View>
+
+              {/* Options List */}
+              <ScrollView
+                showsVerticalScrollIndicator={true}
+                style={styles.scrollArea}
+                contentContainerStyle={styles.scrollContent}
+                bounces={false}
+              >
+                {options.map((opt) => {
+                  const isSelected = selectedValue === opt.value;
+                  return (
+                    <Pressable
+                      key={opt.value}
+                      onPress={() => {
+                        Haptics.selectionAsync().catch(() => { });
+                        onSelect(opt.value);
+                        setIsOpen(false);
+                      }}
+                      style={[
+                        styles.optionItem,
+                        { backgroundColor: colors.bgApp, borderColor: colors.border },
+                        isSelected && {
+                          backgroundColor: colors.primaryBg,
+                          borderColor: colors.primaryBorder,
+                        },
+                      ]}
+                    >
+                      <View style={styles.optionLeft}>
+                        {opt.icon && <View style={styles.optionIcon}>{opt.icon}</View>}
+                        <View style={{ flex: 1 }}>
+                          <Text
+                            style={[
+                              styles.optionLabel,
+                              {
+                                color: isSelected
+                                  ? (isDark ? '#ffffff' : colors.primary)
+                                  : colors.textPrimary,
+                                fontFamily: isSelected ? 'Inter-Bold' : 'Inter-Medium',
+                              },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {opt.label}
+                          </Text>
+                          {opt.subtitle && (
+                            <Text
+                              style={{
+                                color: colors.textSecondary,
+                                fontSize: 11,
+                                fontFamily: 'Inter-Regular',
+                                marginTop: 1,
+                              }}
+                              numberOfLines={1}
+                            >
+                              {opt.subtitle}
+                            </Text>
+                          )}
+                        </View>
+                      </View>
+
+                      {/* Radio Indicator */}
+                      <View
+                        style={[
+                          styles.radioIndicator,
+                          { borderColor: isSelected ? colors.primary : (isDark ? '#475569' : colors.border) },
+                        ]}
+                      >
+                        {isSelected && (
+                          <View style={[styles.radioDot, { backgroundColor: colors.primary }]} />
+                        )}
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+      )}
+    </View>
   );
 };
 
@@ -195,6 +329,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     borderRadius: 9999,
   },
+  formTrigger: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
   triggerInactive: {
     backgroundColor: 'transparent',
     borderWidth: 1,
@@ -205,21 +349,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#8b5cf6', // Violet-500
   },
-  triggerPressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.96 }],
-  },
   iconWrapper: {
-    marginRight: 6,
+    marginRight: 8,
     flexShrink: 0,
   },
   chevronWrapper: {
-    marginLeft: 5,
+    marginLeft: 6,
     flexShrink: 0,
   },
   triggerText: {
     fontSize: 12,
     flexShrink: 0,
+  },
+  formTriggerText: {
+    fontSize: 13,
+    fontFamily: 'Inter-SemiBold',
+    fontWeight: '600',
   },
   triggerTextInactive: {
     fontFamily: 'Inter-SemiBold',
@@ -230,6 +375,31 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter-Bold',
     fontWeight: '700',
     color: '#ffffff',
+  },
+  inlineMenu: {
+    width: '100%',
+    borderRadius: 14,
+    borderWidth: 1,
+    marginTop: 6,
+    overflow: 'hidden',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.25,
+        shadowRadius: 8,
+      },
+      android: {
+        elevation: 6,
+      },
+      web: {
+        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.25)',
+      },
+    }),
+  },
+  inlineScrollArea: {
+    maxHeight: 180,
+    padding: 6,
   },
   backdrop: {
     flex: 1,
@@ -290,14 +460,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter-Bold',
     letterSpacing: -0.3,
   },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#1e293b',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   scrollArea: {
     flexShrink: 1,
     marginVertical: 10,
@@ -310,16 +472,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
     backgroundColor: 'transparent',
     borderWidth: 1,
     borderColor: 'transparent',
-  },
-  optionSelected: {
-    backgroundColor: 'rgba(124, 58, 237, 0.15)',
-    borderColor: 'rgba(124, 58, 237, 0.35)',
   },
   optionLeft: {
     flexDirection: 'row',
@@ -328,35 +486,29 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   optionIcon: {
-    width: 20,
-    height: 20,
+    width: 22,
+    height: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
   optionLabel: {
-    fontSize: 14,
+    fontSize: 13,
     fontFamily: 'Inter-Medium',
     color: '#94a3b8',
   },
-  optionLabelSelected: {
-    fontFamily: 'Inter-Bold',
-  },
   radioIndicator: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     borderWidth: 2,
     borderColor: '#475569',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  radioIndicatorSelected: {
-    borderColor: '#a78bfa',
-  },
   radioDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     backgroundColor: '#a78bfa',
   },
 });
