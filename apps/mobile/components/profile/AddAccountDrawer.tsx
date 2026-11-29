@@ -4,6 +4,7 @@ import { CreditCard, Building2, Wallet } from '../icons';
 import { Account, AccountType } from '@/domain/models/types';
 import { parseKeypadToPaise } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
+import { commonDrawerStyles } from '../ui/DrawerShell';
 
 interface AddAccountDrawerProps {
   visible: boolean;
@@ -191,39 +192,10 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
 };
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    width: '100%',
-  },
+  backdrop: commonDrawerStyles.backdrop,
   sheetContainer: {
+    ...commonDrawerStyles.sheetContainer,
     height: '80%',
-    width: '100%',
-    maxWidth: 500,
-    alignSelf: 'center',
-    backgroundColor: '#0f172a',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderTopWidth: 1,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: '#1e293b',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000000',
-        shadowOffset: { width: 0, height: -10 },
-        shadowOpacity: 0.5,
-        shadowRadius: 20,
-      },
-      android: {
-        elevation: 24,
-      },
-      web: {
-        boxShadow: '0 -10px 20px rgba(0, 0, 0, 0.5)',
-      },
-    }),
     flexDirection: 'column',
   },
 });

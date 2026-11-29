@@ -1,11 +1,12 @@
 import React from 'react';
-import { View, Text, Modal, Pressable, ScrollView, StyleSheet, Platform } from 'react-native';
+import { View, Text, Modal, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { Store } from '../icons';
 import { Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
+import { commonDrawerStyles } from '../ui/DrawerShell';
 
 interface TopMerchantsDrawerProps {
   visible: boolean;
@@ -115,37 +116,10 @@ export const TopMerchantsDrawer: React.FC<TopMerchantsDrawerProps> = ({
 };
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    width: '100%',
-  },
+  backdrop: commonDrawerStyles.backdrop,
   sheetContainer: {
+    ...commonDrawerStyles.sheetContainer,
     height: '82%',
-    width: '100%',
-    maxWidth: 500,
-    alignSelf: 'center',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderTopWidth: 1,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000000',
-        shadowOffset: { width: 0, height: -10 },
-        shadowOpacity: 0.5,
-        shadowRadius: 20,
-      },
-      android: {
-        elevation: 24,
-      },
-      web: {
-        boxShadow: '0 -10px 20px rgba(0, 0, 0, 0.5)',
-      },
-    }),
     flexDirection: 'column',
   },
 });

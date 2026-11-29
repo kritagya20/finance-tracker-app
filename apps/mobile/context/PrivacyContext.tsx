@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
-import { Platform } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
+import { getSecureItem, setSecureItem } from '@/lib/secureStorage';
 
 interface PrivacyContextType {
   isPrivacyMode: boolean;
@@ -20,12 +19,7 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
     let isMounted = true;
     (async () => {
       try {
-        let stored: string | null = null;
-        if (Platform.OS === 'web') {
-          stored = typeof localStorage !== 'undefined' ? localStorage.getItem(PRIVACY_STORAGE_KEY) : null;
-        } else {
-          stored = await SecureStore.getItemAsync(PRIVACY_STORAGE_KEY);
-        }
+        const stored = await getSecureItem(PRIVACY_STORAGE_KEY);
         if (isMounted && stored !== null) {
           setIsPrivacyMode(stored === 'true');
         }
@@ -42,13 +36,7 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const setPrivacyMode = useCallback(async (value: boolean) => {
     setIsPrivacyMode(value);
     try {
-      if (Platform.OS === 'web') {
-        if (typeof localStorage !== 'undefined') {
-          localStorage.setItem(PRIVACY_STORAGE_KEY, String(value));
-        }
-      } else {
-        await SecureStore.setItemAsync(PRIVACY_STORAGE_KEY, String(value));
-      }
+      await setSecureItem(PRIVACY_STORAGE_KEY, String(value));
     } catch (e) {
       console.warn('Failed to persist privacy mode preference:', e);
     }

@@ -64,7 +64,14 @@ export const DrawerShell: React.FC<DrawerShellProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+export const commonDrawerStyles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    width: '100%',
+  },
   keyboardContainer: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -75,13 +82,11 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 500,
     alignSelf: 'center',
-    backgroundColor: '#0f172a', // Slate-900
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderTopWidth: 1,
     borderLeftWidth: 1,
     borderRightWidth: 1,
-    borderColor: '#1e293b', // Slate-800
     maxHeight: '90%',
     overflow: 'hidden',
     zIndex: 50,
@@ -100,4 +105,16 @@ const styles = StyleSheet.create({
       },
     }),
   },
+  handleContainer: {
+    paddingVertical: 10,
+    alignItems: 'center',
+    width: '100%',
+  },
+  handle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+  },
 });
+
+const styles = commonDrawerStyles;

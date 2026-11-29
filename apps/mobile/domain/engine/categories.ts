@@ -81,17 +81,42 @@ export const DEFAULT_CATEGORIES: Category[] = [
     isIncome: true,
     isDefault: true,
   },
+  {
+    id: 'cat_investment',
+    name: 'Mutual Funds & Stocks',
+    iconName: 'TrendingUp',
+    colorHex: '#fbbf24',
+    bgClass: 'bg-amber-500/15 dark:bg-amber-500/20',
+    textClass: 'text-amber-500 dark:text-amber-400',
+    isInvestment: true,
+    categoryType: 'SAVING',
+    isDefault: true,
+  },
 ];
 
+const FALLBACK_CATEGORY: Category = {
+  id: 'cat_other',
+  name: 'Other',
+  iconName: 'CircleDollarSign',
+  colorHex: '#94a3b8',
+  bgClass: 'bg-slate-500/15 dark:bg-slate-700/30',
+  textClass: 'text-slate-600 dark:text-slate-400',
+  categoryType: 'WANT',
+  isDefault: true,
+};
+
+// Fast O(1) indexed lookup map
+const CATEGORY_MAP = new Map<string, Category>(
+  DEFAULT_CATEGORIES.map((c) => [c.id, c])
+);
+
+// Map legacy numeric IDs to standard domain IDs for backward compatibility
+CATEGORY_MAP.set('1', CATEGORY_MAP.get('cat_groceries')!);
+CATEGORY_MAP.set('2', CATEGORY_MAP.get('cat_dining')!);
+CATEGORY_MAP.set('3', CATEGORY_MAP.get('cat_bills')!);
+CATEGORY_MAP.set('4', CATEGORY_MAP.get('cat_salary')!);
+CATEGORY_MAP.set('5', CATEGORY_MAP.get('cat_freelance')!);
+
 export function getCategoryById(id: string): Category {
-  return (
-    DEFAULT_CATEGORIES.find((c) => c.id === id) || {
-      id: 'cat_other',
-      name: 'Other',
-      iconName: 'CircleDollarSign',
-      colorHex: '#94a3b8',
-      bgClass: 'bg-slate-500/15 dark:bg-slate-700/30',
-      textClass: 'text-slate-600 dark:text-slate-400',
-    }
-  );
+  return CATEGORY_MAP.get(id) || FALLBACK_CATEGORY;
 }

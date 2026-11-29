@@ -1,4 +1,4 @@
-import * as SecureStore from 'expo-secure-store';
+import { getSecureItem } from '@/lib/secureStorage';
 import { IFinanceRepository, TransactionFilter } from '@/services/contracts/IFinanceRepository';
 import {
   Account,
@@ -17,7 +17,7 @@ export class ApiFinanceRepository implements IFinanceRepository {
   }
 
   private async getAuthHeaders(): Promise<Record<string, string>> {
-    const token = await SecureStore.getItemAsync('auth_access_token');
+    const token = await getSecureItem('auth_access_token');
     return {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),

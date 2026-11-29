@@ -22,6 +22,7 @@ import {
 } from '../icons';
 import { ReportBugDrawer } from './ReportBugDrawer';
 import { useTheme } from '../../context/ThemeContext';
+import { commonDrawerStyles } from '../ui/DrawerShell';
 
 interface SupportModalProps {
   visible: boolean;
@@ -293,50 +294,4 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
   );
 };
 
-const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    width: '100%',
-  },
-  sheetContainer: {
-    width: '100%',
-    maxWidth: 500,
-    maxHeight: '90%',
-    backgroundColor: '#0f172a', // Slate-900 elevated surface
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderTopWidth: 1,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: '#1e293b', // Slate-800
-    overflow: 'hidden',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000000',
-        shadowOffset: { width: 0, height: -8 },
-        shadowOpacity: 0.5,
-        shadowRadius: 20,
-      },
-      android: {
-        elevation: 24,
-      },
-      web: {
-        boxShadow: '0 -8px 24px rgba(0, 0, 0, 0.6)',
-      },
-    }),
-  },
-  handleContainer: {
-    paddingVertical: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  handle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#334155', // Slate-700
-  },
-});
+const styles = commonDrawerStyles;

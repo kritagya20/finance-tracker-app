@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, Pressable, ScrollView } from 'react-native';
 import { ArrowUp, ArrowDown, Filter } from '../icons';
+import { DEFAULT_CATEGORIES } from '@/domain/engine/categories';
 
 export type FilterType = 'ALL' | 'EXPENSE' | 'INCOME' | 'TRANSFER';
 export type SortOrder = 'ASC' | 'DESC';
@@ -14,7 +15,7 @@ interface SortBarProps {
   onToggleSort: () => void;
 }
 
-const CATEGORIES = ['All', 'Groceries', 'Dining Out', 'Salary', 'Housing', 'Freelance', 'Utilities', 'Shopping'];
+const CATEGORIES = ['All', ...DEFAULT_CATEGORIES.map((c) => c.name)];
 
 export const SortBar: React.FC<SortBarProps> = ({
   activeType,

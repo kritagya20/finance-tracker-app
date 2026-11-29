@@ -39,19 +39,24 @@ export const SAMPLE_SMS_TEMPLATES: SmsTemplate[] = [
   },
 ];
 
+// Precompiled regular expressions for runtime performance and memory efficiency
+const REGEX_CREDIT = /(?:credited|deposited|received|refund)/i;
+const REGEX_DEBIT = /(?:debited|spent|paid|sent)/i;
+const REGEX_AMOUNT = /(?:Rs\.?|INR)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i;
+const REGEX_ACCOUNT_MASK = /(?:\*{2}|ending\s+|A\/C\s*(?:ending\s*)?|Card\s*(?:\*{2})?)([0-9]{4})/i;
+const REGEX_MERCHANT_PRIMARY = /(?:to|at|towards|by)\s+([A-Za-z0-9\s&'-]+?)(?:\s+(?:on|via|ref|upi|avl|bal|\.))/i;
+const REGEX_MERCHANT_SECONDARY = /(?:at|to|towards)\s+([A-Za-z0-9\s&'-]+?)(?:\s+(?:on|via|ref|avl|\.))/i;
+
 export function parseBankSms(text: string): ParsedSmsResult {
   const trimmed = text.trim();
 
   // 1. Detect Type (Credit vs Debit)
-  const isCredit =
-    /(?:credited|deposited|received|refund)/i.test(trimmed) &&
-    !/(?:debited|spent|paid|sent)/i.test(trimmed);
+  const isCredit = REGEX_CREDIT.test(trimmed) && !REGEX_DEBIT.test(trimmed);
   const type: TransactionType = isCredit ? 'INCOME' : 'EXPENSE';
 
   // 2. Extract Amount
-  // Matches "Rs. 450.00", "Rs.450", "INR 1,250.00", "INR 85,000"
   let amountPaise = 0;
-  const amountMatch = trimmed.match(/(?:Rs\.?|INR)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i);
+  const amountMatch = trimmed.match(REGEX_AMOUNT);
   if (amountMatch && amountMatch[1]) {
     const rawVal = parseFloat(amountMatch[1].replace(/,/g, ''));
     if (!isNaN(rawVal)) {
@@ -61,7 +66,7 @@ export function parseBankSms(text: string): ParsedSmsResult {
 
   // 3. Extract Account Mask
   let accountMask = '4102';
-  const accMatch = trimmed.match(/(?:\*{2}|ending\s+|A\/C\s*(?:ending\s*)?|Card\s*(?:\*{2})?)([0-9]{4})/i);
+  const accMatch = trimmed.match(REGEX_ACCOUNT_MASK);
   if (accMatch && accMatch[1]) {
     accountMask = accMatch[1];
   }
@@ -69,14 +74,14 @@ export function parseBankSms(text: string): ParsedSmsResult {
   // 4. Extract Merchant Name / Counterparty
   let merchantName = isCredit ? 'Payroll / Deposit' : 'Merchant Payee';
   
-  const toMatch = trimmed.match(/(?:to|at|towards|by)\s+([A-Za-z0-9\s&'-]+?)(?:\s+(?:on|via|ref|upi|avl|bal|\.))/i);
+  const toMatch = trimmed.match(REGEX_MERCHANT_PRIMARY);
   if (toMatch && toMatch[1]) {
     merchantName = toMatch[1].trim();
   }
 
   // Clean merchant name if it picked up generic words
   if (merchantName.toLowerCase().startsWith('hdfc') || merchantName.toLowerCase().startsWith('icici')) {
-    const secondaryMatch = trimmed.match(/(?:at|to|towards)\s+([A-Za-z0-9\s&'-]+?)(?:\s+(?:on|via|ref|avl|\.))/i);
+    const secondaryMatch = trimmed.match(REGEX_MERCHANT_SECONDARY);
     if (secondaryMatch && secondaryMatch[1]) {
       merchantName = secondaryMatch[1].trim();
     }
@@ -89,26 +94,26 @@ export function parseBankSms(text: string): ParsedSmsResult {
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
     .join(' ');
 
-  // 5. Categorization heuristics
+  // 5. Categorization heuristics aligned with domain/engine/categories.ts
   let suggestedCategoryId = 'cat_other';
   let suggestedCategoryName = 'Other';
 
   const lower = trimmed.toLowerCase();
   if (isCredit || lower.includes('salary') || lower.includes('payroll')) {
     suggestedCategoryId = 'cat_salary';
-    suggestedCategoryName = 'Salary & Income';
+    suggestedCategoryName = 'Salary';
   } else if (lower.includes('swiggy') || lower.includes('zomato') || lower.includes('starbucks') || lower.includes('cafe') || lower.includes('food')) {
-    suggestedCategoryId = 'cat_food';
-    suggestedCategoryName = 'Food & Dining';
+    suggestedCategoryId = 'cat_dining';
+    suggestedCategoryName = 'Dining';
   } else if (lower.includes('uber') || lower.includes('ola') || lower.includes('metro') || lower.includes('fuel') || lower.includes('petrol')) {
-    suggestedCategoryId = 'cat_trans';
-    suggestedCategoryName = 'Transport';
+    suggestedCategoryId = 'cat_fuel';
+    suggestedCategoryName = 'Fuel/Travel';
   } else if (lower.includes('amazon') || lower.includes('flipkart') || lower.includes('myntra') || lower.includes('shopping')) {
-    suggestedCategoryId = 'cat_shop';
+    suggestedCategoryId = 'cat_shopping';
     suggestedCategoryName = 'Shopping';
   } else if (lower.includes('bescom') || lower.includes('electricity') || lower.includes('airtel') || lower.includes('jio') || lower.includes('bill')) {
     suggestedCategoryId = 'cat_bills';
-    suggestedCategoryName = 'Bills & Utilities';
+    suggestedCategoryName = 'Bills';
   }
 
   return {

@@ -25,16 +25,8 @@ import { ConfirmDeleteModal } from '../../../components/common/ConfirmDeleteModa
 import { EmptyState } from '../../../components/common/EmptyState';
 import { Category, Budget } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
+import { DEFAULT_CATEGORIES } from '@/domain/engine/categories';
 import { useTheme } from '../../../context/ThemeContext';
-
-const DEFAULT_CATEGORIES: Category[] = [
-  { id: '1', name: 'Groceries', iconName: 'ShoppingBag', colorHex: '#fb7185', bgClass: 'bg-rose-500/10', textClass: 'text-rose-400', isIncome: false, categoryType: 'NEED', isDefault: true },
-  { id: '2', name: 'Dining Out', iconName: 'Utensils', colorHex: '#f59e0b', bgClass: 'bg-amber-500/10', textClass: 'text-amber-400', isIncome: false, categoryType: 'WANT', isDefault: true },
-  { id: '3', name: 'Housing', iconName: 'Home', colorHex: '#38bdf8', bgClass: 'bg-sky-500/10', textClass: 'text-sky-400', isIncome: false, categoryType: 'NEED', isDefault: true },
-  { id: '4', name: 'Salary', iconName: 'ArrowDownLeft', colorHex: '#34d399', bgClass: 'bg-emerald-500/10', textClass: 'text-emerald-400', isIncome: true, isDefault: true },
-  { id: '5', name: 'Freelance', iconName: 'Laptop', colorHex: '#a7f3d0', bgClass: 'bg-emerald-500/10', textClass: 'text-emerald-400', isIncome: true, isDefault: false },
-  { id: '6', name: 'Mutual Funds & Stocks', iconName: 'TrendingUp', colorHex: '#fbbf24', bgClass: 'bg-amber-500/10', textClass: 'text-amber-400', isIncome: false, isInvestment: true, categoryType: 'SAVING', isDefault: true },
-];
 
 export type CategoryFilter = 'ALL' | 'EXPENSE' | 'INCOME' | 'INVESTMENT';
 

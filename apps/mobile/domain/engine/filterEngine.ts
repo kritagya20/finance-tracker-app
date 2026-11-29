@@ -14,7 +14,99 @@ export function filterTransactions(
   searchQuery = ''
 ): Transaction[] {
   const query = searchQuery.trim().toLowerCase();
-  const now = new Date();
+  const categorySet = filter.categoryIds.length > 0 ? new Set(filter.categoryIds) : null;
+
+  // Precompute date boundary timestamps once outside the iteration loop to avoid
+  // allocating thousands of Date objects on each filter frame.
+  let minTimestamp: number | null = null;
+  let maxTimestamp: number | null = null;
+
+  if (filter.datePreset !== 'ALL') {
+    const now = new Date();
+    const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
+
+    switch (filter.datePreset) {
+      case 'LAST_7_DAYS': {
+        const d = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        d.setHours(0, 0, 0, 0);
+        minTimestamp = d.getTime();
+        maxTimestamp = endOfToday;
+        break;
+      }
+      case 'LAST_15_DAYS': {
+        const d = new Date(now.getTime() - 15 * 24 * 60 * 60 * 1000);
+        d.setHours(0, 0, 0, 0);
+        minTimestamp = d.getTime();
+        maxTimestamp = endOfToday;
+        break;
+      }
+      case 'LAST_30_DAYS': {
+        const d = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+        d.setHours(0, 0, 0, 0);
+        minTimestamp = d.getTime();
+        maxTimestamp = endOfToday;
+        break;
+      }
+      case 'THIS_WEEK': {
+        const day = now.getDay();
+        const diffToMonday = (day + 6) % 7;
+        const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diffToMonday, 0, 0, 0, 0);
+        minTimestamp = startOfWeek.getTime();
+        maxTimestamp = startOfWeek.getTime() + 7 * 24 * 60 * 60 * 1000 - 1;
+        break;
+      }
+      case 'LAST_WEEK': {
+        const day = now.getDay();
+        const diffToMonday = (day + 6) % 7;
+        const startOfThisWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diffToMonday, 0, 0, 0, 0);
+        minTimestamp = startOfThisWeek.getTime() - 7 * 24 * 60 * 60 * 1000;
+        maxTimestamp = startOfThisWeek.getTime() - 1;
+        break;
+      }
+      case 'THIS_MONTH': {
+        minTimestamp = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).getTime();
+        maxTimestamp = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999).getTime();
+        break;
+      }
+      case 'LAST_MONTH': {
+        minTimestamp = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0, 0).getTime();
+        maxTimestamp = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999).getTime();
+        break;
+      }
+      case 'LAST_60_DAYS': {
+        const d = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000);
+        d.setHours(0, 0, 0, 0);
+        minTimestamp = d.getTime();
+        maxTimestamp = endOfToday;
+        break;
+      }
+      case 'LAST_90_DAYS': {
+        const d = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+        d.setHours(0, 0, 0, 0);
+        minTimestamp = d.getTime();
+        maxTimestamp = endOfToday;
+        break;
+      }
+      case 'THIS_YEAR': {
+        minTimestamp = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0).getTime();
+        maxTimestamp = new Date(now.getFullYear(), 11, 31, 23, 59, 59, 999).getTime();
+        break;
+      }
+      case 'CUSTOM': {
+        if (filter.startDate) {
+          const s = new Date(filter.startDate);
+          s.setHours(0, 0, 0, 0);
+          minTimestamp = s.getTime();
+        }
+        if (filter.endDate) {
+          const e = new Date(filter.endDate);
+          e.setHours(23, 59, 59, 999);
+          maxTimestamp = e.getTime();
+        }
+        break;
+      }
+    }
+  }
 
   return transactions.filter((tx) => {
     // 1. Search Query
@@ -34,75 +126,16 @@ export function filterTransactions(
       return false;
     }
 
-    // 4. Categories (Multi-select)
-    if (filter.categoryIds.length > 0 && !filter.categoryIds.includes(tx.categoryId)) {
+    // 4. Categories (O(1) Set lookup)
+    if (categorySet && !categorySet.has(tx.categoryId)) {
       return false;
     }
 
-    // 5. Date-wise filtering
-    const txDate = new Date(tx.date);
-
-    if (filter.datePreset === 'LAST_7_DAYS') {
-      const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      sevenDaysAgo.setHours(0, 0, 0, 0);
-      const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-      if (txDate < sevenDaysAgo || txDate > endOfToday) return false;
-    } else if (filter.datePreset === 'LAST_15_DAYS') {
-      const fifteenDaysAgo = new Date(now.getTime() - 15 * 24 * 60 * 60 * 1000);
-      fifteenDaysAgo.setHours(0, 0, 0, 0);
-      const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-      if (txDate < fifteenDaysAgo || txDate > endOfToday) return false;
-    } else if (filter.datePreset === 'LAST_30_DAYS') {
-      const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-      thirtyDaysAgo.setHours(0, 0, 0, 0);
-      const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-      if (txDate < thirtyDaysAgo || txDate > endOfToday) return false;
-    } else if (filter.datePreset === 'THIS_WEEK') {
-      const day = now.getDay();
-      const diffToMonday = (day + 6) % 7;
-      const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diffToMonday, 0, 0, 0, 0);
-      const endOfWeek = new Date(startOfWeek.getTime() + 7 * 24 * 60 * 60 * 1000 - 1);
-      if (txDate < startOfWeek || txDate > endOfWeek) return false;
-    } else if (filter.datePreset === 'LAST_WEEK') {
-      const day = now.getDay();
-      const diffToMonday = (day + 6) % 7;
-      const startOfThisWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diffToMonday, 0, 0, 0, 0);
-      const startOfLastWeek = new Date(startOfThisWeek.getTime() - 7 * 24 * 60 * 60 * 1000);
-      const endOfLastWeek = new Date(startOfThisWeek.getTime() - 1);
-      if (txDate < startOfLastWeek || txDate > endOfLastWeek) return false;
-    } else if (filter.datePreset === 'THIS_MONTH') {
-      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
-      const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
-      if (txDate < startOfMonth || txDate > endOfMonth) return false;
-    } else if (filter.datePreset === 'LAST_MONTH') {
-      const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0, 0);
-      const endOfLastMonth = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
-      if (txDate < startOfLastMonth || txDate > endOfLastMonth) return false;
-    } else if (filter.datePreset === 'LAST_60_DAYS') {
-      const sixtyDaysAgo = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000);
-      sixtyDaysAgo.setHours(0, 0, 0, 0);
-      const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-      if (txDate < sixtyDaysAgo || txDate > endOfToday) return false;
-    } else if (filter.datePreset === 'LAST_90_DAYS') {
-      const ninetyDaysAgo = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
-      ninetyDaysAgo.setHours(0, 0, 0, 0);
-      const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-      if (txDate < ninetyDaysAgo || txDate > endOfToday) return false;
-    } else if (filter.datePreset === 'THIS_YEAR') {
-      const startOfYear = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0);
-      const endOfYear = new Date(now.getFullYear(), 11, 31, 23, 59, 59, 999);
-      if (txDate < startOfYear || txDate > endOfYear) return false;
-    } else if (filter.datePreset === 'CUSTOM') {
-      if (filter.startDate) {
-        const start = new Date(filter.startDate);
-        start.setHours(0, 0, 0, 0);
-        if (txDate < start) return false;
-      }
-      if (filter.endDate) {
-        const end = new Date(filter.endDate);
-        end.setHours(23, 59, 59, 999);
-        if (txDate > end) return false;
-      }
+    // 5. Date-wise filtering (timestamp comparison)
+    if (minTimestamp !== null || maxTimestamp !== null) {
+      const txTime = new Date(tx.date).getTime();
+      if (minTimestamp !== null && txTime < minTimestamp) return false;
+      if (maxTimestamp !== null && txTime > maxTimestamp) return false;
     }
 
     return true;

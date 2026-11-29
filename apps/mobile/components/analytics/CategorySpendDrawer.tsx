@@ -7,6 +7,7 @@ import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { TransactionItem } from '../common/TransactionItem';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
+import { commonDrawerStyles } from '../ui/DrawerShell';
 
 export interface CategorySpendDrawerProps {
   visible: boolean;
@@ -291,24 +292,10 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
 };
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    width: '100%',
-  },
+  backdrop: commonDrawerStyles.backdrop,
   sheetContainer: {
-    width: '100%',
-    maxWidth: 500,
-    alignSelf: 'center',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderTopWidth: 1,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
+    ...commonDrawerStyles.sheetContainer,
     padding: 20,
-    maxHeight: '90%',
   },
   pullHandle: {
     width: 36,

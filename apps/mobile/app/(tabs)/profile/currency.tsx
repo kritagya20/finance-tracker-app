@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import * as SecureStore from 'expo-secure-store';
+import { getSecureItem, setSecureItem } from '@/lib/secureStorage';
 import { ArrowLeft, Check, Search, X } from '../../../components/icons';
 import { useTheme } from '../../../context/ThemeContext';
 import {
@@ -52,16 +52,8 @@ export default function CurrencyScreen() {
     let isMounted = true;
     (async () => {
       try {
-        let savedCurr: string | null = null;
-        let savedNum: string | null = null;
-
-        if (Platform.OS === 'web') {
-          savedCurr = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY_CURRENCY) : null;
-          savedNum = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY_NUMBERING) : null;
-        } else {
-          savedCurr = await SecureStore.getItemAsync(STORAGE_KEY_CURRENCY);
-          savedNum = await SecureStore.getItemAsync(STORAGE_KEY_NUMBERING);
-        }
+        const savedCurr = await getSecureItem(STORAGE_KEY_CURRENCY);
+        const savedNum = await getSecureItem(STORAGE_KEY_NUMBERING);
 
         if (isMounted) {
           if (savedCurr) {
@@ -110,11 +102,7 @@ export default function CurrencyScreen() {
     setActiveCurrencyCode(code);
 
     try {
-      if (Platform.OS === 'web') {
-        if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY_CURRENCY, code);
-      } else {
-        await SecureStore.setItemAsync(STORAGE_KEY_CURRENCY, code);
-      }
+      await setSecureItem(STORAGE_KEY_CURRENCY, code);
     } catch {
       // Storage fallback
     }
@@ -129,11 +117,7 @@ export default function CurrencyScreen() {
     setActiveNumberingSystem(sys);
 
     try {
-      if (Platform.OS === 'web') {
-        if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY_NUMBERING, sys);
-      } else {
-        await SecureStore.setItemAsync(STORAGE_KEY_NUMBERING, sys);
-      }
+      await setSecureItem(STORAGE_KEY_NUMBERING, sys);
     } catch {
       // Storage fallback
     }
