@@ -37,9 +37,10 @@ import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository'
 import { Category, Budget, Transaction, IntegerMoney } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { formatDateDDMMYYYY, formatDateRangeDDMMYYYY } from '@/domain/engine/dateUtils';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { getSecureItem } from '../../lib/secureStorage';
 
-export type AnalyticsTimeframe = 'WEEK' | 'MONTH' | 'YEAR';
+export type AnalyticsTimeframe = 'WEEK' | 'MONTH' | 'QUARTER' | 'YEAR';
 export type DomainTab = 'spending' | 'income' | 'trends' | 'habits';
 
 interface PeriodDetails {
@@ -75,6 +76,21 @@ function getPeriodDetails(
     prevStart.setDate(start.getDate() - 7);
     const prevEnd = new Date(end);
     prevEnd.setDate(end.getDate() - 7);
+
+    return { start, end, label, prevStart, prevEnd };
+  }
+
+  if (timeframe === 'QUARTER') {
+    const quarterIdx = Math.floor(d.getMonth() / 3);
+    const startMonth = quarterIdx * 3;
+    const endMonth = startMonth + 2;
+
+    const start = new Date(d.getFullYear(), startMonth, 1, 0, 0, 0, 0);
+    const end = new Date(d.getFullYear(), endMonth + 1, 0, 23, 59, 59, 999);
+    const label = `Q${quarterIdx + 1} ${d.getFullYear()}`;
+
+    const prevStart = new Date(d.getFullYear(), startMonth - 3, 1, 0, 0, 0, 0);
+    const prevEnd = new Date(d.getFullYear(), startMonth, 0, 23, 59, 59, 999);
 
     return { start, end, label, prevStart, prevEnd };
   }
@@ -125,6 +141,11 @@ export default function AnalyticsScreen() {
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
 
+  // User-configured Baseline Allocation Limits
+  const [targetNeedsPct, setTargetNeedsPct] = useState(50);
+  const [targetWantsPct, setTargetWantsPct] = useState(30);
+  const [targetSavingsPct, setTargetSavingsPct] = useState(20);
+
   const repo = useMemo(() => new SqliteFinanceRepository(), []);
 
   const loadData = useCallback(async () => {
@@ -134,9 +155,22 @@ export default function AnalyticsScreen() {
         repo.getBudgets(),
         repo.getTransactions(),
       ]);
-      if (cats) setCategories(cats);
+      if (cats && cats.length > 0) setCategories(cats);
       if (bdgts) setBudgets(bdgts);
       if (txs) setTransactions(txs);
+    } catch {
+      // fallback
+    }
+
+    try {
+      const [storedNeeds, storedWants, storedSavings] = await Promise.all([
+        getSecureItem('user_target_needs_pct'),
+        getSecureItem('user_target_wants_pct'),
+        getSecureItem('user_target_savings_pct'),
+      ]);
+      if (storedNeeds) setTargetNeedsPct(parseInt(storedNeeds, 10) || 50);
+      if (storedWants) setTargetWantsPct(parseInt(storedWants, 10) || 30);
+      if (storedSavings) setTargetSavingsPct(parseInt(storedSavings, 10) || 20);
     } catch {
       // fallback
     }
@@ -145,6 +179,12 @@ export default function AnalyticsScreen() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadData();
+    }, [loadData])
+  );
 
   // Period details (Habits domain displays current year spending month-wise)
   const period = useMemo(
@@ -200,12 +240,20 @@ export default function AnalyticsScreen() {
   // Total Budget
   const totalBudget = useMemo(() => {
     const overall = budgets.find((b) => b.categoryId === 'ALL');
-    if (overall && overall.limitAmount > 0) return overall.limitAmount;
-    const categoryTotal = budgets
-      .filter((b) => b.categoryId !== 'ALL' && b.limitAmount > 0)
-      .reduce((sum, b) => sum + b.limitAmount, 0);
-    return categoryTotal > 0 ? categoryTotal : 5000000;
-  }, [budgets]);
+    let base = 5000000;
+    if (overall && overall.limitAmount > 0) {
+      base = overall.limitAmount;
+    } else {
+      const categoryTotal = budgets
+        .filter((b) => b.categoryId !== 'ALL' && b.limitAmount > 0)
+        .reduce((sum, b) => sum + b.limitAmount, 0);
+      if (categoryTotal > 0) base = categoryTotal;
+    }
+    if (timeframe === 'YEAR') return base * 12;
+    if (timeframe === 'QUARTER') return base * 3;
+    if (timeframe === 'WEEK') return Math.round(base / 4);
+    return base;
+  }, [budgets, timeframe]);
 
   const totalDaysInPeriod = useMemo(() => {
     const diffTime = Math.abs(period.end.getTime() - period.start.getTime());
@@ -222,7 +270,11 @@ export default function AnalyticsScreen() {
 
   // Category Spending Breakdown
   const categorySpending = useMemo<CategorySpendItem[]>(() => {
-    return categories
+    const knownExpenseCategories = categories.filter((c) => !c.isIncome);
+    const knownExpenseIds = new Set(knownExpenseCategories.map((c) => c.id));
+    let otherExpenseTotal = 0;
+
+    const list: CategorySpendItem[] = knownExpenseCategories
       .map((cat) => {
         let total = 0;
         for (const t of periodTransactions) {
@@ -240,11 +292,41 @@ export default function AnalyticsScreen() {
           name: cat.name,
           total,
           colorHex: cat.colorHex,
-          isIncome: cat.isIncome,
+          isIncome: false,
         };
       })
-      .filter((c) => c.total > 0)
-      .sort((a, b) => b.total - a.total);
+      .filter((c) => c.total > 0);
+
+    // Capture any expenses assigned to non-expense/unknown/deleted categories
+    for (const t of periodTransactions) {
+      if (t.type !== 'EXPENSE') continue;
+      if (t.isSplit && t.splits && t.splits.length > 0) {
+        for (const s of t.splits) {
+          if (!s.categoryId || !knownExpenseIds.has(s.categoryId)) {
+            otherExpenseTotal += s.amount;
+          }
+        }
+      } else if (!t.categoryId || !knownExpenseIds.has(t.categoryId)) {
+        otherExpenseTotal += t.amount;
+      }
+    }
+
+    if (otherExpenseTotal > 0) {
+      const existingOther = list.find((c) => c.id === 'cat_other' || c.name.toLowerCase() === 'other');
+      if (existingOther) {
+        existingOther.total += otherExpenseTotal;
+      } else {
+        list.push({
+          id: 'cat_other',
+          name: 'Other',
+          total: otherExpenseTotal,
+          colorHex: '#94a3b8',
+          isIncome: false,
+        });
+      }
+    }
+
+    return list.sort((a, b) => b.total - a.total);
   }, [categories, periodTransactions]);
 
   // Month-over-Month Category Deltas vs 3-month trailing average
@@ -298,11 +380,44 @@ export default function AnalyticsScreen() {
     return deltas;
   }, [categorySpending, transactions, period.start]);
 
-  // 50/30/20 Needs vs Wants vs Savings Breakdown
+  // 50/30/20 Needs vs Wants vs Savings Breakdown based on Category Type
   const { needsAmount, wantsAmount, savingsAmount } = useMemo(() => {
     let needs = 0;
     let wants = 0;
     let explicitSavings = 0;
+
+    const categoryMap = new Map(categories.map((c) => [c.id, c]));
+
+    const classifyCategory = (catId: string): 'NEED' | 'WANT' | 'SAVING' => {
+      const cat = categoryMap.get(catId);
+      if (cat?.categoryType) return cat.categoryType;
+      if (cat?.isInvestment) return 'SAVING';
+
+      const catName = (cat?.name || '').toLowerCase();
+      if (
+        catId === 'cat_groceries' ||
+        catId === 'cat_bills' ||
+        catId === 'cat_fuel' ||
+        catName.includes('rent') ||
+        catName.includes('bill') ||
+        catName.includes('utility') ||
+        catName.includes('grocery') ||
+        catName.includes('fuel') ||
+        catName.includes('emi')
+      ) {
+        return 'NEED';
+      }
+      if (
+        catName.includes('invest') ||
+        catName.includes('saving') ||
+        catName.includes('deposit') ||
+        catName.includes('mutual') ||
+        catName.includes('stock')
+      ) {
+        return 'SAVING';
+      }
+      return 'WANT';
+    };
 
     for (const t of periodTransactions) {
       if (t.type === 'TRANSFER') {
@@ -311,28 +426,18 @@ export default function AnalyticsScreen() {
       }
       if (t.type !== 'EXPENSE') continue;
 
-      const catName = categories.find((c) => c.id === t.categoryId)?.name.toLowerCase() || '';
-
-      if (
-        t.categoryId === 'cat_groceries' ||
-        t.categoryId === 'cat_bills' ||
-        t.categoryId === 'cat_fuel' ||
-        catName.includes('rent') ||
-        catName.includes('bill') ||
-        catName.includes('utility') ||
-        catName.includes('grocery') ||
-        catName.includes('fuel') ||
-        catName.includes('emi')
-      ) {
-        needs += t.amount;
-      } else if (
-        catName.includes('invest') ||
-        catName.includes('saving') ||
-        catName.includes('deposit')
-      ) {
-        explicitSavings += t.amount;
+      if (t.isSplit && t.splits && t.splits.length > 0) {
+        for (const s of t.splits) {
+          const type = classifyCategory(s.categoryId);
+          if (type === 'NEED') needs += s.amount;
+          else if (type === 'SAVING') explicitSavings += s.amount;
+          else wants += s.amount;
+        }
       } else {
-        wants += t.amount;
+        const type = classifyCategory(t.categoryId);
+        if (type === 'NEED') needs += t.amount;
+        else if (type === 'SAVING') explicitSavings += t.amount;
+        else wants += t.amount;
       }
     }
 
@@ -454,6 +559,31 @@ export default function AnalyticsScreen() {
           expense,
         });
       }
+    } else if (timeframe === 'QUARTER') {
+      const yearNum = period.start.getFullYear();
+      const startMonth = period.start.getMonth();
+      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      for (let i = 0; i < 3; i++) {
+        const m = startMonth + i;
+        const mStart = new Date(yearNum, m, 1, 0, 0, 0, 0);
+        const mEnd = new Date(yearNum, m + 1, 0, 23, 59, 59, 999);
+
+        let income = 0;
+        let expense = 0;
+        for (const t of transactions) {
+          const d = new Date(t.date);
+          if (d >= mStart && d <= mEnd) {
+            if (t.type === 'INCOME') income += t.amount;
+            if (t.type === 'EXPENSE') expense += t.amount;
+          }
+        }
+        points.push({
+          label: monthNames[m],
+          fullLabel: formatDateRangeDDMMYYYY(mStart, mEnd),
+          income,
+          expense,
+        });
+      }
     } else {
       // WEEK
       const ref = new Date(period.start);
@@ -494,55 +624,6 @@ export default function AnalyticsScreen() {
     return map;
   }, [periodTransactions]);
 
-  // Habits Metrics: Daily Avg, Weekday Avg, Weekend Avg for selected calendar month
-  const habitsMetrics = useMemo(() => {
-    const start = new Date(period.start);
-    const year = start.getFullYear();
-    const month = start.getMonth();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-
-    const today = new Date();
-    const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
-    const isPastMonth = today > new Date(year, month + 1, 0);
-    const elapsedDays = isPastMonth ? daysInMonth : isCurrentMonth ? Math.min(daysInMonth, today.getDate()) : 1;
-
-    let weekdayTotal = 0;
-    let weekdayCount = 0;
-    let weekendTotal = 0;
-    let weekendCount = 0;
-    let totalMonthExpense = 0;
-
-    for (let d = 1; d <= daysInMonth; d++) {
-      const isFuture = isCurrentMonth && d > today.getDate();
-      if (isFuture) continue;
-
-      const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      const amount = dailySpendingMap.get(dateKey) || 0;
-      totalMonthExpense += amount;
-
-      const dayOfWeek = (new Date(year, month, d).getDay() + 6) % 7; // 0 = Mon, 5 = Sat, 6 = Sun
-      const isWeekend = dayOfWeek >= 5;
-
-      if (isWeekend) {
-        weekendTotal += amount;
-        weekendCount++;
-      } else {
-        weekdayTotal += amount;
-        weekdayCount++;
-      }
-    }
-
-    const dailyAvg = elapsedDays > 0 ? Math.round(totalMonthExpense / elapsedDays) : 0;
-    const weekdayAvg = weekdayCount > 0 ? Math.round(weekdayTotal / weekdayCount) : 0;
-    const weekendAvg = weekendCount > 0 ? Math.round(weekendTotal / weekendCount) : 0;
-
-    return {
-      dailyAvg,
-      weekdayAvg,
-      weekendAvg,
-    };
-  }, [period.start, dailySpendingMap]);
-
   const domainTabs: Array<{ id: DomainTab; label: string; icon: any }> = [
     { id: 'spending', label: 'Spending', icon: PieChart },
     { id: 'income', label: 'Income', icon: TrendingUp },
@@ -579,7 +660,7 @@ export default function AnalyticsScreen() {
         </View>
 
         {/* 4 In-Page Domain Segmented Tabs (Spending | Income | Trends | Habits) */}
-        <View style={styles.tabBarContainer}>
+        <View style={[styles.tabBarContainer, { backgroundColor: colors.bgApp }]}>
           <SegmentedTabs
             tabs={[
               { key: 'spending', label: 'Spending', icon: PieChart },
@@ -602,7 +683,7 @@ export default function AnalyticsScreen() {
           {/* TAB 1: SPENDING DOMAIN */}
           {activeTab === 'spending' && (
             <>
-              {/* Daily Safe-to-Spend Hero Pace Gauge */}
+              {/* 1. Daily Safe-to-Spend Hero Pace Gauge */}
               <SpendingPaceCard
                 monthlyBudget={totalBudget}
                 monthToDateSpending={totalExpense}
@@ -613,7 +694,7 @@ export default function AnalyticsScreen() {
                 onConfigureBudget={() => router.push('/(tabs)/profile')}
               />
 
-              {/* Category Breakdown Donut Dial & MoM Deltas */}
+              {/* 2. Category Breakdown Donut Dial & MoM Deltas */}
               <CategoryDonutDial
                 categorySpending={categorySpending}
                 totalExpense={totalExpense}
@@ -629,16 +710,20 @@ export default function AnalyticsScreen() {
                 }}
               />
 
-              {/* 50 / 30 / 20 Rule Allocation Capsule */}
-              <NeedsWantsCapsule
-                needsAmount={needsAmount}
-                wantsAmount={wantsAmount}
-                savingsAmount={savingsAmount}
-                totalSpending={totalExpense}
+              {/* 3. Top Spending Destinations Ranking */}
+              <TopMerchantsCard
+                title="Top Spending Destinations"
+                isIncome={false}
+                merchants={topMerchants}
                 hideBalances={hideBalances}
+                onSelectMerchant={(merchantName) => {
+                  setSelectedMerchantName(merchantName);
+                  setSelectedMerchantIsIncome(false);
+                  setIsMerchantDrawerOpen(true);
+                }}
               />
 
-              {/* Category Budget Envelopes Section */}
+              {/* 4. Category Budget Envelopes Section */}
               <BudgetEnvelopesSection
                 categorySpending={categorySpending}
                 categories={categories}
@@ -660,35 +745,28 @@ export default function AnalyticsScreen() {
           {/* TAB 2: INCOME DOMAIN */}
           {activeTab === 'income' && (
             <>
-              {/* Savings Rate Progress Ring */}
+              {/* 1. Savings Rate Progress Ring */}
               <SavingsRateRing
                 totalIncome={totalIncome}
                 totalExpense={totalExpense}
+                savingsTargetPercent={targetSavingsPct}
                 previousPeriodRate={prevSavingsRate}
                 hideBalances={hideBalances}
               />
 
-              {/* Side-by-Side Cash Flow Bar Chart */}
-              <CashFlowBarChart
-                data={cashFlowData}
+              {/* 2. 50 / 30 / 20 Rule Allocation Capsule */}
+              <NeedsWantsCapsule
+                needsAmount={needsAmount}
+                wantsAmount={wantsAmount}
+                savingsAmount={savingsAmount}
+                totalSpending={totalExpense}
                 hideBalances={hideBalances}
-                timeframeLabel={
-                  timeframe === 'WEEK'
-                    ? 'Daily Cash Flow'
-                    : timeframe === 'MONTH'
-                      ? 'Weekly Cash Flow'
-                      : 'Monthly Cash Flow'
-                }
-                subtitle={
-                  timeframe === 'WEEK'
-                    ? 'Inflow & Outflow by Day'
-                    : timeframe === 'MONTH'
-                      ? 'Inflow & Outflow by Week'
-                      : 'Inflow & Outflow by Month'
-                }
+                targetNeedsPct={targetNeedsPct}
+                targetWantsPct={targetWantsPct}
+                targetSavingsPct={targetSavingsPct}
               />
 
-              {/* Top Income Sources */}
+              {/* 3. Top Income Sources */}
               <TopMerchantsCard
                 title="Top Income Sources"
                 isIncome={true}
@@ -706,7 +784,29 @@ export default function AnalyticsScreen() {
           {/* TAB 3: TRENDS DOMAIN */}
           {activeTab === 'trends' && (
             <>
-              {/* Spending Velocity Spline Curve */}
+              {/* 1. Side-by-Side Cash Flow Bar Chart (Inflow vs Outflow over Time) */}
+              <CashFlowBarChart
+                data={cashFlowData}
+                hideBalances={hideBalances}
+                timeframeLabel={
+                  timeframe === 'WEEK'
+                    ? 'Daily Cash Flow'
+                    : timeframe === 'MONTH'
+                      ? 'Weekly Cash Flow'
+                      : 'Monthly Cash Flow'
+                }
+                subtitle={
+                  timeframe === 'WEEK'
+                    ? 'Inflow & Outflow by Day'
+                    : timeframe === 'MONTH'
+                      ? 'Inflow & Outflow by Week'
+                      : timeframe === 'QUARTER'
+                        ? 'Inflow & Outflow across 3 months'
+                        : 'Inflow & Outflow by Month'
+                }
+              />
+
+              {/* 2. Spending Velocity Spline Curve */}
               <SpendingVelocityCard
                 transactions={periodTransactions}
                 totalExpense={totalExpense}
@@ -717,57 +817,12 @@ export default function AnalyticsScreen() {
                 hideBalances={hideBalances}
                 onSelectTransaction={(tx) => setInspectingTx(tx)}
               />
-
-              {/* Top Spending Destinations Ranking */}
-              <TopMerchantsCard
-                title="Top Spending Destinations"
-                isIncome={false}
-                merchants={topMerchants}
-                hideBalances={hideBalances}
-                onSelectMerchant={(merchantName) => {
-                  setSelectedMerchantName(merchantName);
-                  setSelectedMerchantIsIncome(false);
-                  setIsMerchantDrawerOpen(true);
-                }}
-              />
             </>
           )}
 
           {/* TAB 4: HABITS DOMAIN */}
           {activeTab === 'habits' && (
             <>
-              {/* Spending Velocity Dashboard (Daily Avg | Weekday Avg | Weekend Avg) */}
-              <View style={[styles.streaksCard, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
-                <Text style={[styles.streaksTitle, { color: colors.textSecondary }]}>SPENDING VELOCITY DASHBOARD</Text>
-                <View style={styles.streaksRow}>
-                  {/* Metric 1: Daily Avg */}
-                  <View style={styles.streakCol}>
-                    <Text style={[styles.streakVal, { color: '#38bdf8' }]}>
-                      {hideBalances ? '••••' : formatCurrency(habitsMetrics.dailyAvg, undefined, false)}
-                    </Text>
-                    <Text style={[styles.streakLabel, { color: colors.textSecondary }]}>Daily Avg</Text>
-                  </View>
-                  <View style={[styles.streakDivider, { backgroundColor: colors.border }]} />
-
-                  {/* Metric 2: Weekday Avg */}
-                  <View style={styles.streakCol}>
-                    <Text style={[styles.streakVal, { color: '#a78bfa' }]}>
-                      {hideBalances ? '••••' : formatCurrency(habitsMetrics.weekdayAvg, undefined, false)}
-                    </Text>
-                    <Text style={[styles.streakLabel, { color: colors.textSecondary }]}>Weekday Avg</Text>
-                  </View>
-                  <View style={[styles.streakDivider, { backgroundColor: colors.border }]} />
-
-                  {/* Metric 3: Weekend Avg */}
-                  <View style={styles.streakCol}>
-                    <Text style={[styles.streakVal, { color: '#fbbf24' }]}>
-                      {hideBalances ? '••••' : formatCurrency(habitsMetrics.weekendAvg, undefined, false)}
-                    </Text>
-                    <Text style={[styles.streakLabel, { color: colors.textSecondary }]}>Weekend Avg</Text>
-                  </View>
-                </View>
-              </View>
-
               {/* Monthly Spending Heatmap Calendar with Swipe Gestures & Highlights */}
               <SpendingCalendar
                 year={period.start.getFullYear()}
@@ -859,7 +914,7 @@ export default function AnalyticsScreen() {
         animationType="slide"
         onRequestClose={() => setIsTimeframeModalOpen(false)}
       >
-        <View style={styles.modalBackdrop}>
+        <View style={[styles.modalBackdrop, { backgroundColor: colors.modalBackdrop }]}>
           <Pressable
             style={StyleSheet.absoluteFill}
             onPress={() => setIsTimeframeModalOpen(false)}
@@ -882,6 +937,7 @@ export default function AnalyticsScreen() {
                 { key: 'WEEK', label: 'This Week', desc: 'Current calendar week (Mon – Sun)' },
                 { key: 'MONTH', label: 'This Month', desc: 'Current calendar month' },
                 { key: 'LAST_MONTH', label: 'Last Month', desc: 'Previous month performance' },
+                { key: 'QUARTER', label: 'This Quarter', desc: 'Current calendar quarter' },
                 { key: 'YEAR', label: 'This Year', desc: 'Full annual financial cycle' },
               ].map((preset) => {
                 const now = new Date();
@@ -894,6 +950,7 @@ export default function AnalyticsScreen() {
                   (preset.key === 'WEEK' && timeframe === 'WEEK') ||
                   (preset.key === 'MONTH' && isThisMonth) ||
                   (preset.key === 'LAST_MONTH' && isLastMonth) ||
+                  (preset.key === 'QUARTER' && timeframe === 'QUARTER') ||
                   (preset.key === 'YEAR' && timeframe === 'YEAR');
 
                 return (
@@ -910,6 +967,9 @@ export default function AnalyticsScreen() {
                       } else if (preset.key === 'LAST_MONTH') {
                         setTimeframe('MONTH');
                         setReferenceDate(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+                      } else if (preset.key === 'QUARTER') {
+                        setTimeframe('QUARTER');
+                        setReferenceDate(now);
                       } else if (preset.key === 'YEAR') {
                         setTimeframe('YEAR');
                         setReferenceDate(now);
@@ -965,14 +1025,14 @@ export default function AnalyticsScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#020617',
+    backgroundColor: 'transparent',
   },
   appContainer: {
     flex: 1,
     width: '100%',
     maxWidth: 500,
     alignSelf: 'center',
-    backgroundColor: '#020617',
+    backgroundColor: 'transparent',
   },
   headerBar: {
     minHeight: 64,
@@ -1003,7 +1063,7 @@ const styles = StyleSheet.create({
   timeframeButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0f172a',
+    backgroundColor: 'transparent',
     borderWidth: 1,
     borderColor: '#334155',
     borderRadius: 9999,
@@ -1028,49 +1088,11 @@ const styles = StyleSheet.create({
     width: '100%',
     paddingHorizontal: 16,
     paddingVertical: 8,
-    backgroundColor: '#020617',
+    backgroundColor: 'transparent',
   },
   scrollContent: {
     paddingHorizontal: 16,
     paddingBottom: 40,
-  },
-  streaksCard: {
-    backgroundColor: '#0f172a',
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: '#1e293b',
-    padding: 18,
-    marginVertical: 8,
-  },
-  streaksTitle: {
-    color: '#64748b',
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-  },
-  streaksRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    marginTop: 12,
-  },
-  streakCol: {
-    alignItems: 'center',
-  },
-  streakVal: {
-    fontSize: 22,
-    fontWeight: '700',
-    fontFamily: 'JetBrainsMono-Bold',
-  },
-  streakLabel: {
-    color: '#94a3b8',
-    fontSize: 11,
-    marginTop: 4,
-  },
-  streakDivider: {
-    width: 1,
-    height: 32,
-    backgroundColor: '#1e293b',
   },
   modalBackdrop: {
     flex: 1,
@@ -1082,7 +1104,7 @@ const styles = StyleSheet.create({
   timeframeSheetContainer: {
     width: '100%',
     maxWidth: 500,
-    backgroundColor: '#0f172a',
+    backgroundColor: 'transparent',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderTopWidth: 1,
@@ -1148,7 +1170,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderRadius: 16,
-    backgroundColor: '#020617',
+    backgroundColor: 'transparent',
     borderWidth: 1,
     borderColor: '#1e293b',
     marginBottom: 8,

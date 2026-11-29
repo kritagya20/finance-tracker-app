@@ -28,12 +28,12 @@ import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../../context/ThemeContext';
 
 const DEFAULT_CATEGORIES: Category[] = [
-  { id: '1', name: 'Groceries', iconName: 'ShoppingBag', colorHex: '#fb7185', bgClass: 'bg-rose-500/10', textClass: 'text-rose-400', isIncome: false, isDefault: true },
-  { id: '2', name: 'Dining Out', iconName: 'Utensils', colorHex: '#f59e0b', bgClass: 'bg-amber-500/10', textClass: 'text-amber-400', isIncome: false, isDefault: true },
-  { id: '3', name: 'Housing', iconName: 'Home', colorHex: '#38bdf8', bgClass: 'bg-sky-500/10', textClass: 'text-sky-400', isIncome: false, isDefault: true },
+  { id: '1', name: 'Groceries', iconName: 'ShoppingBag', colorHex: '#fb7185', bgClass: 'bg-rose-500/10', textClass: 'text-rose-400', isIncome: false, categoryType: 'NEED', isDefault: true },
+  { id: '2', name: 'Dining Out', iconName: 'Utensils', colorHex: '#f59e0b', bgClass: 'bg-amber-500/10', textClass: 'text-amber-400', isIncome: false, categoryType: 'WANT', isDefault: true },
+  { id: '3', name: 'Housing', iconName: 'Home', colorHex: '#38bdf8', bgClass: 'bg-sky-500/10', textClass: 'text-sky-400', isIncome: false, categoryType: 'NEED', isDefault: true },
   { id: '4', name: 'Salary', iconName: 'ArrowDownLeft', colorHex: '#34d399', bgClass: 'bg-emerald-500/10', textClass: 'text-emerald-400', isIncome: true, isDefault: true },
   { id: '5', name: 'Freelance', iconName: 'Laptop', colorHex: '#a7f3d0', bgClass: 'bg-emerald-500/10', textClass: 'text-emerald-400', isIncome: true, isDefault: false },
-  { id: '6', name: 'Mutual Funds & Stocks', iconName: 'TrendingUp', colorHex: '#fbbf24', bgClass: 'bg-amber-500/10', textClass: 'text-amber-400', isIncome: false, isInvestment: true, isDefault: true },
+  { id: '6', name: 'Mutual Funds & Stocks', iconName: 'TrendingUp', colorHex: '#fbbf24', bgClass: 'bg-amber-500/10', textClass: 'text-amber-400', isIncome: false, isInvestment: true, categoryType: 'SAVING', isDefault: true },
 ];
 
 export type CategoryFilter = 'ALL' | 'EXPENSE' | 'INCOME' | 'INVESTMENT';
@@ -231,6 +231,7 @@ export default function CategoriesScreen() {
                 // Selected category color chosen when adding/editing or semantic fallback
                 const categoryColor = cat.colorHex || (cat as any).color || (isExpense ? '#fb7185' : isIncome ? '#34d399' : '#fbbf24');
                 const hasCustomColor = !!(cat.colorHex || (cat as any).color);
+                const catType = cat.categoryType || (cat.isInvestment ? 'SAVING' : null);
 
                 return (
                   <Pressable
@@ -272,6 +273,27 @@ export default function CategoriesScreen() {
                           </Text>
                           {!cat.isDefault && (
                             <Text style={styles.customBadgeText}>Custom</Text>
+                          )}
+                          {catType && !isIncome && (
+                            <View
+                              style={[
+                                styles.typeBadge,
+                                catType === 'NEED' && styles.typeBadgeNeed,
+                                catType === 'WANT' && styles.typeBadgeWant,
+                                catType === 'SAVING' && styles.typeBadgeSaving,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.typeBadgeText,
+                                  catType === 'NEED' && { color: '#38bdf8' },
+                                  catType === 'WANT' && { color: '#a78bfa' },
+                                  catType === 'SAVING' && { color: '#34d399' },
+                                ]}
+                              >
+                                {catType === 'NEED' ? 'Need' : catType === 'WANT' ? 'Want' : 'Saving'}
+                              </Text>
+                            </View>
                           )}
                         </View>
 
@@ -555,6 +577,30 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: '#a78bfa',
     fontFamily: 'Inter-Medium',
+  },
+  typeBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+    borderWidth: 1,
+    marginLeft: 4,
+  },
+  typeBadgeNeed: {
+    backgroundColor: 'rgba(14, 165, 233, 0.12)',
+    borderColor: 'rgba(14, 165, 233, 0.3)',
+  },
+  typeBadgeWant: {
+    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+    borderColor: 'rgba(139, 92, 246, 0.3)',
+  },
+  typeBadgeSaving: {
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    borderColor: 'rgba(16, 185, 129, 0.3)',
+  },
+  typeBadgeText: {
+    fontSize: 9,
+    fontFamily: 'Inter-Bold',
+    fontWeight: '700',
   },
   categoryLimitText: {
     fontSize: 11,

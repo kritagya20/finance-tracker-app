@@ -41,7 +41,7 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
   onEditTransaction,
   onDeleteTransaction,
 }) => {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { hideBalances: hideBalancesContext } = usePrivacy();
   const hideBalances = hideBalancesProp ?? hideBalancesContext;
   const [searchQuery, setSearchQuery] = useState('');
@@ -57,9 +57,16 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
     return transactions.filter((tx) => {
       if (tx.type !== 'EXPENSE') return false;
       if (tx.isSplit && tx.splits && tx.splits.length > 0) {
-        return tx.splits.some((s) => targetCategoryIds.includes(s.categoryId));
+        return tx.splits.some(
+          (s) =>
+            targetCategoryIds.includes(s.categoryId) ||
+            (targetCategoryIds.includes('cat_other') && (!s.categoryId || s.categoryId === 'cat_other'))
+        );
       }
-      return targetCategoryIds.includes(tx.categoryId);
+      return (
+        targetCategoryIds.includes(tx.categoryId) ||
+        (targetCategoryIds.includes('cat_other') && (!tx.categoryId || tx.categoryId === 'cat_other'))
+      );
     });
   }, [visible, transactions, targetCategoryIds]);
 
@@ -109,7 +116,7 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
       animationType="slide"
       onRequestClose={onClose}
     >
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, { backgroundColor: colors.modalBackdrop }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
         <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
@@ -191,25 +198,59 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
             <View style={styles.sortButtonsRow}>
               <Pressable
                 onPress={() => toggleSort('date')}
-                style={[styles.sortBtn, sortField === 'date' && styles.sortBtnActive]}
+                style={[
+                  styles.sortBtn,
+                  {
+                    backgroundColor: sortField === 'date' ? colors.primaryBg : colors.bgCardSubtle,
+                    borderColor: sortField === 'date' ? colors.primaryBorder : colors.border,
+                  },
+                ]}
               >
-                <Text style={[styles.sortBtnText, sortField === 'date' && styles.sortBtnTextActive]}>
+                <Text
+                  style={[
+                    styles.sortBtnText,
+                    {
+                      color: sortField === 'date' ? (isDark ? '#c4b5fd' : colors.primary) : colors.textSecondary,
+                    },
+                  ]}
+                >
                   Date
                 </Text>
                 {sortField === 'date' && (
-                  sortOrder === 'desc' ? <ChevronDown size={12} color="#a78bfa" /> : <ChevronUp size={12} color="#a78bfa" />
+                  sortOrder === 'desc' ? (
+                    <ChevronDown size={12} color={isDark ? '#c4b5fd' : colors.primary} />
+                  ) : (
+                    <ChevronUp size={12} color={isDark ? '#c4b5fd' : colors.primary} />
+                  )
                 )}
               </Pressable>
 
               <Pressable
                 onPress={() => toggleSort('amount')}
-                style={[styles.sortBtn, sortField === 'amount' && styles.sortBtnActive]}
+                style={[
+                  styles.sortBtn,
+                  {
+                    backgroundColor: sortField === 'amount' ? colors.primaryBg : colors.bgCardSubtle,
+                    borderColor: sortField === 'amount' ? colors.primaryBorder : colors.border,
+                  },
+                ]}
               >
-                <Text style={[styles.sortBtnText, sortField === 'amount' && styles.sortBtnTextActive]}>
+                <Text
+                  style={[
+                    styles.sortBtnText,
+                    {
+                      color: sortField === 'amount' ? (isDark ? '#c4b5fd' : colors.primary) : colors.textSecondary,
+                    },
+                  ]}
+                >
                   Amount
                 </Text>
                 {sortField === 'amount' && (
-                  sortOrder === 'desc' ? <ChevronDown size={12} color="#a78bfa" /> : <ChevronUp size={12} color="#a78bfa" />
+                  sortOrder === 'desc' ? (
+                    <ChevronDown size={12} color={isDark ? '#c4b5fd' : colors.primary} />
+                  ) : (
+                    <ChevronUp size={12} color={isDark ? '#c4b5fd' : colors.primary} />
+                  )
                 )}
               </Pressable>
             </View>
@@ -222,8 +263,8 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
           >
             {sortedItems.length === 0 ? (
               <View style={styles.emptyState}>
-                <Text style={styles.emptyTitle}>No transactions found</Text>
-                <Text style={styles.emptySubtitle}>
+                <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No transactions found</Text>
+                <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
                   {searchQuery ? 'No records match your search filter.' : 'No transactions recorded in this category for this period.'}
                 </Text>
               </View>
@@ -237,6 +278,7 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
                     onClick={() => onSelectTransaction?.(tx)}
                     onEdit={() => onEditTransaction?.(tx)}
                     onDelete={() => onDeleteTransaction?.(tx.id)}
+                    containerBg={colors.bgCard}
                   />
                 </View>
               ))
@@ -314,7 +356,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   metricCard: {
-    backgroundColor: '#020617',
+    backgroundColor: 'transparent',
     borderRadius: 18,
     borderWidth: 1,
     borderColor: '#1e293b',
@@ -393,7 +435,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     height: 38,
     borderRadius: 12,
-    backgroundColor: '#020617',
+    backgroundColor: 'transparent',
     borderWidth: 1,
     borderColor: '#1e293b',
     paddingHorizontal: 10,
@@ -420,22 +462,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     height: 38,
     borderRadius: 12,
-    backgroundColor: '#020617',
     borderWidth: 1,
-    borderColor: '#1e293b',
   },
-  sortBtnActive: {
-    borderColor: '#8b5cf6',
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
-  },
+  sortBtnActive: {},
   sortBtnText: {
-    color: '#94a3b8',
     fontSize: 11,
     fontWeight: '600',
   },
-  sortBtnTextActive: {
-    color: '#c4b5fd',
-  },
+  sortBtnTextActive: {},
   listScroll: {
     paddingVertical: 8,
     paddingBottom: 24,

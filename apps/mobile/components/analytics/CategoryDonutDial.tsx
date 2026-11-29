@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import Svg, { Path, G, Circle } from 'react-native-svg';
 import { ChevronRight, PieChart } from '../icons';
 import { useTheme } from '../../context/ThemeContext';
@@ -123,8 +123,16 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
   onDeleteTransaction,
 }) => {
   const { colors, isDark } = useTheme();
+  const { width: windowWidth } = useWindowDimensions();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drawerCategory, setDrawerCategory] = useState<DonutArcPath | null>(null);
+
+  // Responsive chart sizing based on screen width
+  const chartSize = useMemo(() => {
+    // 16px screen padding on each side (32px) + 18px card padding on each side (36px) = 68px
+    const availableWidth = windowWidth - 72;
+    return Math.max(200, Math.min(availableWidth, 220));
+  }, [windowWidth]);
 
   const otherCategoryIds = useMemo(() => {
     const active = categorySpending.filter((c) => c.total > 0 && !c.isIncome);
@@ -132,10 +140,10 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
     return active.slice(3).map((c) => c.id);
   }, [categorySpending]);
 
-  const { arcs, primaryCategories } = useMemo(() => {
+  const { arcs, primaryCategories, innerRadius } = useMemo(() => {
     const active = categorySpending.filter((c) => c.total > 0 && !c.isIncome);
     if (active.length === 0 || totalExpense === 0) {
-      return { arcs: [], primaryCategories: [] };
+      return { arcs: [], primaryCategories: [], innerRadius: 0 };
     }
 
     const items: Array<{ id: string; ids?: string[]; name: string; total: number; color: string }> = [];
@@ -170,22 +178,30 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
       });
     }
 
-    const cx = 95;
-    const cy = 95;
-    const r = 54;
-    const R = 86;
-    const gapRad = 0.045;
+    const cx = chartSize / 2;
+    const cy = chartSize / 2;
+    // Clearance margin for pop-out displacement so sector is never clipped
+    const margin = 12;
+    const R = Math.round(cx - margin);
+    const ringThickness = Math.round(R * 0.36);
+    const r = R - ringThickness;
+    const gapRad = items.length > 1 ? 0.04 : 0;
 
     let currentAngle = 0;
     const arcList: DonutArcPath[] = [];
 
-    items.forEach((item) => {
-      const sliceFraction = item.total / totalExpense;
-      const sliceAngle = sliceFraction * (2 * Math.PI);
-      const a1 = currentAngle + gapRad / 2;
-      const a2 = currentAngle + sliceAngle - gapRad / 2;
+    // Calculate sum of active chart items to guarantee complete 360-degree circle
+    const chartTotal = items.reduce((sum, item) => sum + item.total, 0);
+    const effectiveTotal = chartTotal > 0 ? chartTotal : totalExpense;
 
-      const pathString = describeAnnularSector({ cx, cy, r, R, a1, a2, rc: 5 });
+    items.forEach((item) => {
+      const sliceFraction = effectiveTotal > 0 ? item.total / effectiveTotal : 0;
+      const sliceAngle = sliceFraction * (2 * Math.PI);
+      const effectiveGap = Math.min(gapRad, sliceAngle * 0.3);
+      const a1 = currentAngle + effectiveGap / 2;
+      const a2 = currentAngle + sliceAngle - effectiveGap / 2;
+
+      const pathString = describeAnnularSector({ cx, cy, r, R, a1, a2, rc: 2.5 });
       const midAngle = (a1 + a2) / 2;
 
       // Pop-out radial displacement vector
@@ -208,16 +224,22 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
       currentAngle += sliceAngle;
     });
 
-    return { arcs: arcList, primaryCategories: items };
-  }, [categorySpending, totalExpense]);
+    return { arcs: arcList, primaryCategories: items, innerRadius: r };
+  }, [categorySpending, totalExpense, chartSize]);
 
   const activeArc = useMemo(() => {
     return arcs.find((a) => a.id === selectedId) || null;
   }, [arcs, selectedId]);
 
+  const chartTotal = useMemo(() => {
+    return arcs.reduce((sum, a) => sum + a.total, 0);
+  }, [arcs]);
+
+  const displayTotal = totalExpense > 0 ? totalExpense : chartTotal;
+
   const formattedTotal = hideBalances
     ? '••••••'
-    : formatAdaptiveCardCurrency(totalExpense, true, undefined, true);
+    : formatAdaptiveCardCurrency(displayTotal, true, undefined, true);
 
   if (categorySpending.length === 0 || totalExpense === 0) {
     return (
@@ -251,8 +273,8 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
       </View>
 
       {/* 2D Donut Dial with Interactive Pop-Out Geometry */}
-      <View style={styles.dialCanvasContainer}>
-        <Svg width={190} height={190} viewBox="0 0 190 190">
+      <View style={[styles.dialCanvasContainer, { width: chartSize, height: chartSize }]}>
+        <Svg width={chartSize} height={chartSize} viewBox={`0 0 ${chartSize} ${chartSize}`}>
           <G>
             {arcs.map((arc) => {
               const isSelected = selectedId === arc.id;
@@ -272,41 +294,64 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
           </G>
         </Svg>
 
-        {/* Center Spotlight Readout */}
-        <Pressable
-          style={[
-            styles.centerSpotlight,
-            { backgroundColor: isDark ? '#020617' : '#ffffff', borderColor: colors.border },
-          ]}
-          onPress={() => setSelectedId(null)}
-        >
-          {activeArc ? (
-            <View style={styles.centerContent}>
-              <View style={[styles.centerColorPill, { backgroundColor: activeArc.color }]}>
-                <Text style={styles.centerPillText}>{activeArc.percent}%</Text>
-              </View>
-              <Text style={[styles.centerCategoryName, { color: colors.textPrimary }]} numberOfLines={1}>
-                {activeArc.name}
-              </Text>
-              <Text style={[styles.centerAmount, { color: colors.primaryLight || colors.primary }]}>
-                {hideBalances ? '••••' : formatAdaptiveCardCurrency(activeArc.total, true, undefined, true)}
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.centerContent}>
-              <Text style={[styles.centerOutflowLabel, { color: colors.textSecondary }]}>TOTAL OUTFLOW</Text>
-              <Text style={[styles.centerMainAmount, { color: colors.textPrimary }]}>{formattedTotal}</Text>
-              <Text style={[styles.centerSubLabel, { color: colors.textMuted }]}>{arcs.length} categories</Text>
-            </View>
+        {/* Transparent tap target in center hole to clear selection */}
+        {selectedId && innerRadius > 0 ? (
+          <Pressable
+            style={[
+              styles.centerTouchTarget,
+              {
+                width: innerRadius * 2,
+                height: innerRadius * 2,
+                borderRadius: innerRadius,
+              },
+            ]}
+            onPress={() => setSelectedId(null)}
+          />
+        ) : null}
+      </View>
+
+      {/* Total Outflow Heading & Summary Bar (Heading for both graph and table) */}
+      <View style={styles.outflowHeaderContainer}>
+        <View style={styles.outflowHeaderLeft}>
+          <Text style={[styles.outflowHeadingTitle, { color: colors.textSecondary }]}>
+            TOTAL OUTFLOW
+          </Text>
+          <Text style={[styles.outflowHeadingSubtitle, { color: colors.textMuted }]}>
+            {activeArc ? `${activeArc.name} • ${activeArc.percent}% of total` : `${arcs.length} categories`}
+          </Text>
+        </View>
+
+        <View style={styles.outflowHeaderRight}>
+          <Text
+            style={[
+              styles.outflowHeadingAmount,
+              { color: activeArc ? activeArc.color : colors.textPrimary },
+            ]}
+          >
+            {hideBalances
+              ? activeArc
+                ? `${activeArc.percent}%`
+                : '100% Outflow'
+              : activeArc
+                ? formatAdaptiveCardCurrency(activeArc.total, true, undefined, true)
+                : formattedTotal}
+          </Text>
+          {activeArc && (
+            <Pressable
+              onPress={() => setSelectedId(null)}
+              hitSlop={8}
+              style={[styles.resetSelectionBtn, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}
+            >
+              <Text style={[styles.resetSelectionText, { color: colors.textSecondary }]}>Show all</Text>
+            </Pressable>
           )}
-        </Pressable>
+        </View>
       </View>
 
       {/* Category List Rows with Percentage Pills & MoM Deltas */}
       <View style={[styles.categoryRowsContainer, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
         {arcs.map((arc, idx) => {
           const isSelected = selectedId === arc.id;
-          const delta = categoryDeltas?.get(arc.id);
           const isLast = idx === arcs.length - 1;
 
           return (
@@ -326,19 +371,7 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
               {/* Left Column: Color Dot + Category Name */}
               <View style={styles.categoryLeft}>
                 <View style={[styles.colorDot, { backgroundColor: arc.color }]} />
-                <View>
-                  <Text style={[styles.categoryRowName, { color: colors.textPrimary }]}>{arc.name}</Text>
-                  {delta && (
-                    <Text
-                      style={[
-                        styles.categoryDeltaText,
-                        { color: delta.isIncrease ? colors.expense : colors.income },
-                      ]}
-                    >
-                      {delta.isNew ? 'New this month' : `${delta.isIncrease ? '+' : ''}${delta.deltaPercent}% MoM`}
-                    </Text>
-                  )}
-                </View>
+                <Text style={[styles.categoryRowName, { color: colors.textPrimary }]}>{arc.name}</Text>
               </View>
 
               {/* Right Column: Amount + Percent Pill + Chevron */}
@@ -432,63 +465,52 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    marginVertical: 12,
+    alignSelf: 'center',
+    marginTop: 8,
+    marginBottom: 4,
   },
-  centerSpotlight: {
+  centerTouchTarget: {
     position: 'absolute',
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: '#020617',
-    borderWidth: 1,
-    borderColor: '#1e293b',
+  },
+  outflowHeaderContainer: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    padding: 6,
+    justifyContent: 'space-between',
+    marginTop: 10,
+    marginBottom: 8,
+    paddingHorizontal: 4,
   },
-  centerContent: {
-    alignItems: 'center',
-    justifyContent: 'center',
+  outflowHeaderLeft: {
+    flex: 1,
   },
-  centerOutflowLabel: {
-    color: '#64748b',
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-  },
-  centerMainAmount: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '700',
-    fontFamily: 'JetBrainsMono-Bold',
-    marginVertical: 2,
-  },
-  centerSubLabel: {
-    color: '#64748b',
-    fontSize: 9,
-  },
-  centerColorPill: {
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 6,
-    marginBottom: 2,
-  },
-  centerPillText: {
-    color: '#ffffff',
-    fontSize: 9,
-    fontWeight: '700',
-    fontFamily: 'JetBrainsMono-Bold',
-  },
-  centerCategoryName: {
-    color: '#f8fafc',
+  outflowHeadingTitle: {
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
   },
-  centerAmount: {
-    color: '#c4b5fd',
+  outflowHeadingSubtitle: {
     fontSize: 12,
+    marginTop: 2,
+  },
+  outflowHeaderRight: {
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  outflowHeadingAmount: {
+    fontSize: 20,
     fontWeight: '700',
     fontFamily: 'JetBrainsMono-Bold',
+  },
+  resetSelectionBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  resetSelectionText: {
+    fontSize: 10,
+    fontWeight: '600',
   },
   categoryRowsContainer: {
     backgroundColor: 'rgba(2, 6, 23, 0.45)',
@@ -525,11 +547,6 @@ const styles = StyleSheet.create({
     color: '#f8fafc',
     fontSize: 13,
     fontWeight: '600',
-  },
-  categoryDeltaText: {
-    fontSize: 10,
-    fontFamily: 'JetBrainsMono-Bold',
-    marginTop: 1,
   },
   categoryRight: {
     flexDirection: 'row',

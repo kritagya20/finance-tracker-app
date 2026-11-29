@@ -5,7 +5,7 @@ import {
   Calendar as CalendarIcon,
   ArrowUpRight,
   Sparkles,
-  TrendingUp,
+  Coffee,
 } from '../icons';
 import { IntegerMoney, Transaction } from '@/domain/models/types';
 import { formatCurrency, formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
@@ -57,10 +57,15 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
     maxSpendAmount,
     maxSpendDay,
     zeroSpendCount,
-    activeSpendCount,
     totalMonthExpense,
     longestZeroStreak,
-    avgOnActiveDays,
+    topSpendDayName,
+    topSpendDayAvg,
+    topSpendDayShare,
+    weekendAvg,
+    weekdayAvg,
+    weekendPct,
+    weekdayPct,
   } = useMemo(() => {
     const spends: number[] = [];
     let zeroCount = 0;
@@ -71,13 +76,34 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
     let currentStreak = 0;
     let longestStreak = 0;
 
+    // Day of week accumulators: 0 = Sun, 1 = Mon, ..., 6 = Sat
+    const dayTotals = [0, 0, 0, 0, 0, 0, 0];
+    const dayCounts = [0, 0, 0, 0, 0, 0, 0];
+    let weekendTotal = 0;
+    let weekendDaysCount = 0;
+    let weekdayTotal = 0;
+    let weekdayDaysCount = 0;
+
     for (let d = 1; d <= daysInMonth; d++) {
       const isFuture = isCurrentMonth && d > currentDay;
       if (isFuture) continue;
 
+      const dateObj = new Date(year, month, d);
+      const dow = dateObj.getDay();
       const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
       const amount = dailySpending.get(dateKey) || 0;
       totalExpense += amount;
+
+      dayTotals[dow] += amount;
+      dayCounts[dow] += 1;
+
+      if (dow === 0 || dow === 6) {
+        weekendTotal += amount;
+        weekendDaysCount += 1;
+      } else {
+        weekdayTotal += amount;
+        weekdayDaysCount += 1;
+      }
 
       if (amount === 0) {
         zeroCount++;
@@ -99,7 +125,31 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
     spends.sort((a, b) => a - b);
     const firstQuartile = spends.length > 0 ? spends[Math.floor(spends.length * 0.25)] : 0;
     const secondQuartile = spends.length > 0 ? spends[Math.floor(spends.length * 0.6)] : 0;
-    const avgActive = activeCount > 0 ? Math.round(totalExpense / activeCount) : 0;
+
+    // Day of week with highest spending (Weekly Trigger Day)
+    const dayNamesPlural = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+    let maxDayOfWeekIdx = -1;
+    let maxDayOfWeekTotal = 0;
+    for (let i = 0; i < 7; i++) {
+      if (dayTotals[i] > maxDayOfWeekTotal) {
+        maxDayOfWeekTotal = dayTotals[i];
+        maxDayOfWeekIdx = i;
+      }
+    }
+
+    const topDayName = maxDayOfWeekIdx !== -1 && maxDayOfWeekTotal > 0 ? dayNamesPlural[maxDayOfWeekIdx] : null;
+    const topDayAvg = maxDayOfWeekIdx !== -1 && dayCounts[maxDayOfWeekIdx] > 0
+      ? Math.round(maxDayOfWeekTotal / dayCounts[maxDayOfWeekIdx])
+      : 0;
+    const topDayShare = totalExpense > 0 && maxDayOfWeekTotal > 0
+      ? Math.round((maxDayOfWeekTotal / totalExpense) * 100)
+      : 0;
+
+    // Weekend vs Weekday analysis
+    const wkndAvg = weekendDaysCount > 0 ? Math.round(weekendTotal / weekendDaysCount) : 0;
+    const wkdayAvg = weekdayDaysCount > 0 ? Math.round(weekdayTotal / weekdayDaysCount) : 0;
+    const wkndPct = totalExpense > 0 ? Math.round((weekendTotal / totalExpense) * 100) : 0;
+    const wkdayPct = totalExpense > 0 ? Math.max(0, 100 - wkndPct) : 0;
 
     return {
       pastDaySpends: spends,
@@ -108,10 +158,15 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
       maxSpendAmount: maxAmt,
       maxSpendDay: maxDay,
       zeroSpendCount: zeroCount,
-      activeSpendCount: activeCount,
       totalMonthExpense: totalExpense,
       longestZeroStreak: longestStreak,
-      avgOnActiveDays: avgActive,
+      topSpendDayName: topDayName,
+      topSpendDayAvg: topDayAvg,
+      topSpendDayShare: topDayShare,
+      weekendAvg: wkndAvg,
+      weekdayAvg: wkdayAvg,
+      weekendPct: wkndPct,
+      weekdayPct: wkdayPct,
     };
   }, [year, month, daysInMonth, isCurrentMonth, currentDay, dailySpending]);
 
@@ -301,7 +356,7 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
                 : '₹0'}
             </Text>
             <Text style={[styles.insightCardSubtext, { color: colors.textMuted }]} numberOfLines={1}>
-              {maxSpendDay ? `on ${maxSpendDay} ${monthNames[month]}` : 'No expenses logged'}
+              {maxSpendDay ? `Highest on ${maxSpendDay} ${monthNames[month]}` : 'No spend logged'}
             </Text>
           </View>
 
@@ -314,47 +369,57 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
               <Text style={[styles.insightCardLabel, { color: colors.textSecondary }]}>NO-SPEND DAYS</Text>
             </View>
             <Text style={[styles.insightCardValue, { color: '#34d399' }]}>
-              {zeroSpendCount}
-              <Text style={[styles.insightValueSub, { color: colors.textMuted }]}> / {elapsedDays}d</Text>
+              {zeroSpendCount} {zeroSpendCount === 1 ? 'Day' : 'Days'}
             </Text>
             <Text style={[styles.insightCardSubtext, { color: colors.textMuted }]} numberOfLines={1}>
-              {elapsedDays > 0 ? `${Math.round((zeroSpendCount / elapsedDays) * 100)}% of month disciplined` : '0%'}
+              {longestZeroStreak > 1
+                ? `${longestZeroStreak}d max clean streak`
+                : `${zeroSpendCount} clean days`}
             </Text>
           </View>
         </View>
 
-        {/* Row 2: Active Spend Days & Avg on Spend Days */}
+        {/* Row 2: Top Spend Day & Weekend vs Weekday Pattern */}
         <View style={styles.insightsRow}>
-          {/* Card 3: Active Spend Days & Streak */}
+          {/* Card 3: Top Spend Day of Week */}
           <View style={[styles.insightCard, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
             <View style={styles.insightHeaderRow}>
               <View style={[styles.insightIconDot, { backgroundColor: 'rgba(167, 139, 250, 0.15)' }]}>
                 <CalendarIcon size={12} color="#a78bfa" />
               </View>
-              <Text style={[styles.insightCardLabel, { color: colors.textSecondary }]}>ACTIVE DAYS</Text>
+              <Text style={[styles.insightCardLabel, { color: colors.textSecondary }]}>TOP SPEND DAY</Text>
             </View>
-            <Text style={[styles.insightCardValue, { color: colors.textPrimary }]}>
-              {activeSpendCount}
-              <Text style={[styles.insightValueSub, { color: colors.textMuted }]}> days</Text>
+            <Text style={[styles.insightCardValue, { color: colors.textPrimary }]} numberOfLines={1}>
+              {topSpendDayName || 'None'}
             </Text>
             <Text style={[styles.insightCardSubtext, { color: colors.textMuted }]} numberOfLines={1}>
-              {longestZeroStreak > 1 ? `${longestZeroStreak}d max clean streak` : 'Consistent activity'}
+              {topSpendDayName
+                ? `${topSpendDayShare}% of monthly spend`
+                : 'No spend logged'}
             </Text>
           </View>
 
-          {/* Card 4: Avg on Active Spend Days */}
+          {/* Card 4: Weekend vs Weekday Habit Split */}
           <View style={[styles.insightCard, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
             <View style={styles.insightHeaderRow}>
               <View style={[styles.insightIconDot, { backgroundColor: 'rgba(56, 189, 248, 0.15)' }]}>
-                <TrendingUp size={12} color="#38bdf8" />
+                <Coffee size={12} color="#38bdf8" />
               </View>
-              <Text style={[styles.insightCardLabel, { color: colors.textSecondary }]}>AVG ON SPEND DAYS</Text>
+              <Text style={[styles.insightCardLabel, { color: colors.textSecondary }]}>WEEKEND VS WEEKDAY</Text>
             </View>
-            <Text style={[styles.insightCardValue, { color: '#38bdf8' }]}>
-              {hideBalances ? '••••' : formatCurrency(avgOnActiveDays, undefined, false)}
+            <Text style={[styles.insightCardValue, { color: '#38bdf8' }]} numberOfLines={1}>
+              {totalMonthExpense === 0
+                ? '0% Spent'
+                : weekendPct >= 50
+                ? `${weekendPct}% Weekend`
+                : `${weekdayPct}% Weekday`}
             </Text>
             <Text style={[styles.insightCardSubtext, { color: colors.textMuted }]} numberOfLines={1}>
-              per active spending day
+              {totalMonthExpense === 0
+                ? 'No spend logged'
+                : weekendPct >= 50
+                ? 'Heavier on weekends'
+                : 'Routine weekday spend'}
             </Text>
           </View>
         </View>
@@ -498,36 +563,37 @@ const styles = StyleSheet.create({
   insightCard: {
     flex: 1,
     backgroundColor: '#020617',
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: '#1e293b',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     justifyContent: 'space-between',
+    minHeight: 82,
   },
   insightHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 4,
+    marginBottom: 6,
   },
   insightIconDot: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
   insightCardLabel: {
     color: '#64748b',
-    fontSize: 9,
+    fontSize: 9.5,
     fontFamily: 'Inter-SemiBold',
     fontWeight: '600',
     letterSpacing: 0.5,
   },
   insightCardValue: {
     color: '#f8fafc',
-    fontSize: 14,
+    fontSize: 15,
     fontFamily: 'JetBrainsMono-Bold',
     fontWeight: '700',
     letterSpacing: -0.2,
@@ -540,9 +606,9 @@ const styles = StyleSheet.create({
   },
   insightCardSubtext: {
     color: '#94a3b8',
-    fontSize: 10,
+    fontSize: 11,
     fontFamily: 'Inter-Regular',
-    marginTop: 2,
+    marginTop: 3,
   },
   swipeHintRow: {
     alignItems: 'center',

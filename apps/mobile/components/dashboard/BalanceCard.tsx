@@ -29,6 +29,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
   const totalFormatted = formatAdaptiveCardCurrency(total, false);
   const incomeFormatted = formatAdaptiveCardCurrency(income, true);
   const spentFormatted = formatAdaptiveCardCurrency(spent, true);
+  const spentRatio = income > 0 ? Math.round((spent / income) * 100) : 0;
 
   return (
     <View style={styles.outerContainer}>
@@ -144,7 +145,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                 ]}
                 numberOfLines={1}
               >
-                {hideBalances ? '••••••' : incomeFormatted}
+                {hideBalances ? '100%' : incomeFormatted}
               </Text>
             </View>
 
@@ -191,7 +192,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                 ]}
                 numberOfLines={1}
               >
-                {hideBalances ? '••••••' : spentFormatted}
+                {hideBalances ? `${spentRatio}%` : spentFormatted}
               </Text>
             </View>
           </View>

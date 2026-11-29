@@ -129,11 +129,233 @@ const FALLBACK_TRANSACTIONS: Transaction[] = [
     createdAt: nowMs - oneDay * 6,
     updatedAt: nowMs - oneDay * 6,
   },
+  {
+    id: 'tx_swiggy_10d',
+    accountId: 'acc_hdfc',
+    categoryId: 'cat_dining',
+    type: 'EXPENSE',
+    amount: 85000, // ₹850.00
+    currency: 'INR',
+    merchantName: 'Swiggy Gourmet',
+    date: new Date(nowMs - oneDay * 10).toISOString(),
+    source: 'AUTO_SMS',
+    notes: 'Dinner with friends',
+    createdAt: nowMs - oneDay * 10,
+    updatedAt: nowMs - oneDay * 10,
+  },
+  {
+    id: 'tx_netflix_12d',
+    accountId: 'acc_hdfc',
+    categoryId: 'cat_entertainment',
+    type: 'EXPENSE',
+    amount: 64900, // ₹649.00
+    currency: 'INR',
+    merchantName: 'Netflix India',
+    date: new Date(nowMs - oneDay * 12).toISOString(),
+    source: 'AUTO_SMS',
+    notes: 'Premium streaming plan',
+    createdAt: nowMs - oneDay * 12,
+    updatedAt: nowMs - oneDay * 12,
+  },
+  {
+    id: 'tx_shell_15d',
+    accountId: 'acc_hdfc',
+    categoryId: 'cat_fuel',
+    type: 'EXPENSE',
+    amount: 210000, // ₹2,100.00
+    currency: 'INR',
+    merchantName: 'Shell Fuel Station',
+    date: new Date(nowMs - oneDay * 15).toISOString(),
+    source: 'MANUAL',
+    notes: 'Full tank fuel',
+    createdAt: nowMs - oneDay * 15,
+    updatedAt: nowMs - oneDay * 15,
+  },
+  {
+    id: 'tx_reliance_18d',
+    accountId: 'acc_hdfc',
+    categoryId: 'cat_shopping',
+    type: 'EXPENSE',
+    amount: 340000, // ₹3,400.00
+    currency: 'INR',
+    merchantName: 'Reliance Digital',
+    date: new Date(nowMs - oneDay * 18).toISOString(),
+    source: 'AUTO_SMS',
+    notes: 'Wireless headphones',
+    createdAt: nowMs - oneDay * 18,
+    updatedAt: nowMs - oneDay * 18,
+  },
+  {
+    id: 'tx_consulting_20d',
+    accountId: 'acc_icici',
+    categoryId: 'cat_salary',
+    type: 'INCOME',
+    amount: 1500000, // ₹15,000.00
+    currency: 'INR',
+    merchantName: 'Consulting Advisory',
+    date: new Date(nowMs - oneDay * 20).toISOString(),
+    source: 'AUTO_SMS',
+    notes: 'Project consultation fee',
+    createdAt: nowMs - oneDay * 20,
+    updatedAt: nowMs - oneDay * 20,
+  },
+  {
+    id: 'tx_pharmacy_22d',
+    accountId: 'acc_hdfc',
+    categoryId: 'cat_health',
+    type: 'EXPENSE',
+    amount: 75000, // ₹750.00
+    currency: 'INR',
+    merchantName: 'Apollo Pharmacy',
+    date: new Date(nowMs - oneDay * 22).toISOString(),
+    source: 'MANUAL',
+    notes: 'Health supplements',
+    createdAt: nowMs - oneDay * 22,
+    updatedAt: nowMs - oneDay * 22,
+  },
+  {
+    id: 'tx_investment_25d',
+    accountId: 'acc_hdfc',
+    categoryId: 'cat_investment',
+    type: 'TRANSFER',
+    amount: 1000000, // ₹10,000.00
+    currency: 'INR',
+    merchantName: 'Zerodha Coin SIP',
+    date: new Date(nowMs - oneDay * 25).toISOString(),
+    source: 'AUTO_SMS',
+    notes: 'Index Fund Monthly SIP',
+    createdAt: nowMs - oneDay * 25,
+    updatedAt: nowMs - oneDay * 25,
+  },
+  // Last Month (October) Transactions
+  {
+    id: 'tx_salary_oct',
+    accountId: 'acc_icici',
+    categoryId: 'cat_salary',
+    type: 'INCOME',
+    amount: 8500000, // ₹85,000.00
+    currency: 'INR',
+    merchantName: 'Monthly Salary Credit',
+    date: new Date(nowMs - oneDay * 35).toISOString(),
+    source: 'AUTO_SMS',
+    notes: 'October 2026 Salary',
+    createdAt: nowMs - oneDay * 35,
+    updatedAt: nowMs - oneDay * 35,
+  },
+  {
+    id: 'tx_maintenance_oct',
+    accountId: 'acc_hdfc',
+    categoryId: 'cat_bills',
+    type: 'EXPENSE',
+    amount: 450000, // ₹4,500.00
+    currency: 'INR',
+    merchantName: 'Apartment Maintenance',
+    date: new Date(nowMs - oneDay * 36).toISOString(),
+    source: 'MANUAL',
+    notes: 'October Maintenance fee',
+    createdAt: nowMs - oneDay * 36,
+    updatedAt: nowMs - oneDay * 36,
+  },
+  {
+    id: 'tx_groceries_oct',
+    accountId: 'acc_hdfc',
+    categoryId: 'cat_groceries',
+    type: 'EXPENSE',
+    amount: 320000, // ₹3,200.00
+    currency: 'INR',
+    merchantName: "Nature's Basket",
+    date: new Date(nowMs - oneDay * 38).toISOString(),
+    source: 'MANUAL',
+    notes: 'Monthly grocery refill',
+    createdAt: nowMs - oneDay * 38,
+    updatedAt: nowMs - oneDay * 38,
+  },
+  {
+    id: 'tx_dining_oct',
+    accountId: 'acc_hdfc',
+    categoryId: 'cat_dining',
+    type: 'EXPENSE',
+    amount: 142000, // ₹1,420.00
+    currency: 'INR',
+    merchantName: 'Weekend Bistro',
+    date: new Date(nowMs - oneDay * 42).toISOString(),
+    source: 'MANUAL',
+    notes: 'Family dinner',
+    createdAt: nowMs - oneDay * 42,
+    updatedAt: nowMs - oneDay * 42,
+  },
+  {
+    id: 'tx_fuel_oct',
+    accountId: 'acc_hdfc',
+    categoryId: 'cat_fuel',
+    type: 'EXPENSE',
+    amount: 189000, // ₹1,890.00
+    currency: 'INR',
+    merchantName: 'IndianOil Fuel Point',
+    date: new Date(nowMs - oneDay * 45).toISOString(),
+    source: 'AUTO_SMS',
+    notes: 'Petrol top-up',
+    createdAt: nowMs - oneDay * 45,
+    updatedAt: nowMs - oneDay * 45,
+  },
+  // 2 Months Ago (September) Transactions
+  {
+    id: 'tx_salary_sep',
+    accountId: 'acc_icici',
+    categoryId: 'cat_salary',
+    type: 'INCOME',
+    amount: 8500000, // ₹85,000.00
+    currency: 'INR',
+    merchantName: 'Monthly Salary Credit',
+    date: new Date(nowMs - oneDay * 65).toISOString(),
+    source: 'AUTO_SMS',
+    notes: 'September 2026 Salary',
+    createdAt: nowMs - oneDay * 65,
+    updatedAt: nowMs - oneDay * 65,
+  },
+  {
+    id: 'tx_maintenance_sep',
+    accountId: 'acc_hdfc',
+    categoryId: 'cat_bills',
+    type: 'EXPENSE',
+    amount: 450000, // ₹4,500.00
+    currency: 'INR',
+    merchantName: 'Apartment Maintenance',
+    date: new Date(nowMs - oneDay * 66).toISOString(),
+    source: 'MANUAL',
+    notes: 'September Maintenance fee',
+    createdAt: nowMs - oneDay * 66,
+    updatedAt: nowMs - oneDay * 66,
+  },
+  {
+    id: 'tx_groceries_sep',
+    accountId: 'acc_hdfc',
+    categoryId: 'cat_groceries',
+    type: 'EXPENSE',
+    amount: 380000, // ₹3,800.00
+    currency: 'INR',
+    merchantName: 'BigBasket Fresh',
+    date: new Date(nowMs - oneDay * 69).toISOString(),
+    source: 'MANUAL',
+    notes: 'Household bulk groceries',
+    createdAt: nowMs - oneDay * 69,
+    updatedAt: nowMs - oneDay * 69,
+  },
+];
+
+const FALLBACK_BUDGETS: Budget[] = [
+  { id: 'bgt_all', categoryId: 'ALL', limitAmount: 5000000, period: 'MONTHLY', alertThresholdPercent: 80 },
+  { id: 'bgt_groceries', categoryId: 'cat_groceries', limitAmount: 1500000, period: 'MONTHLY', alertThresholdPercent: 80 },
+  { id: 'bgt_dining', categoryId: 'cat_dining', limitAmount: 800000, period: 'MONTHLY', alertThresholdPercent: 80 },
+  { id: 'bgt_shopping', categoryId: 'cat_shopping', limitAmount: 1000000, period: 'MONTHLY', alertThresholdPercent: 80 },
+  { id: 'bgt_fuel', categoryId: 'cat_fuel', limitAmount: 600000, period: 'MONTHLY', alertThresholdPercent: 80 },
+  { id: 'bgt_bills', categoryId: 'cat_bills', limitAmount: 1200000, period: 'MONTHLY', alertThresholdPercent: 80 },
 ];
 
 let inMemoryTransactions = [...FALLBACK_TRANSACTIONS];
 let inMemoryAccounts = [...FALLBACK_ACCOUNTS];
 let inMemoryCategories = [...DEFAULT_CATEGORIES];
+let inMemoryBudgets = [...FALLBACK_BUDGETS];
 
 export class SqliteFinanceRepository implements IFinanceRepository {
   private db: any;
@@ -168,7 +390,8 @@ export class SqliteFinanceRepository implements IFinanceRepository {
         bgClass TEXT NOT NULL,
         textClass TEXT NOT NULL,
         isIncome INTEGER NOT NULL DEFAULT 0,
-        isDefault INTEGER NOT NULL DEFAULT 0
+        isDefault INTEGER NOT NULL DEFAULT 0,
+        categoryType TEXT
       );
 
       CREATE TABLE IF NOT EXISTS transactions (
@@ -221,6 +444,25 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       CREATE INDEX IF NOT EXISTS idx_tx_account ON transactions(accountId);
       CREATE INDEX IF NOT EXISTS idx_tx_type ON transactions(type);
     `);
+
+    // Ensure categoryType column exists for existing databases
+    try {
+      await this.db.execAsync(`ALTER TABLE categories ADD COLUMN categoryType TEXT;`);
+    } catch {
+      // Column already exists
+    }
+
+    // Backfill standard categoryType for default categories if unassigned
+    try {
+      await this.db.runAsync(
+        `UPDATE categories SET categoryType = 'WANT' WHERE id IN ('cat_dining', 'cat_entertainment', 'cat_shopping') AND (categoryType IS NULL OR categoryType = '');`
+      );
+      await this.db.runAsync(
+        `UPDATE categories SET categoryType = 'NEED' WHERE id IN ('cat_groceries', 'cat_fuel', 'cat_bills') AND (categoryType IS NULL OR categoryType = '');`
+      );
+    } catch {
+      // Fallback
+    }
   }
 
   async getSummary(): Promise<FinanceSummary> {
@@ -491,7 +733,7 @@ export class SqliteFinanceRepository implements IFinanceRepository {
     }
 
     await this.db.runAsync(
-      `INSERT INTO categories (id, name, iconName, colorHex, bgClass, textClass, isIncome, isDefault) VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
+      `INSERT INTO categories (id, name, iconName, colorHex, bgClass, textClass, isIncome, isDefault, categoryType) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
       [
         created.id,
         created.name,
@@ -500,6 +742,7 @@ export class SqliteFinanceRepository implements IFinanceRepository {
         created.bgClass,
         created.textClass,
         created.isIncome ? 1 : 0,
+        created.categoryType || null,
       ]
     );
     return created;
@@ -516,8 +759,17 @@ export class SqliteFinanceRepository implements IFinanceRepository {
     }
 
     await this.db.runAsync(
-      `UPDATE categories SET name=?, iconName=?, colorHex=?, bgClass=?, textClass=? WHERE id=?`,
-      [updated.name, updated.iconName, updated.colorHex, updated.bgClass, updated.textClass, id]
+      `UPDATE categories SET name=?, iconName=?, colorHex=?, bgClass=?, textClass=?, isIncome=?, categoryType=? WHERE id=?`,
+      [
+        updated.name,
+        updated.iconName,
+        updated.colorHex,
+        updated.bgClass,
+        updated.textClass,
+        updated.isIncome ? 1 : 0,
+        updated.categoryType || null,
+        id,
+      ]
     );
     return updated;
   }
@@ -532,7 +784,7 @@ export class SqliteFinanceRepository implements IFinanceRepository {
   }
 
   async getBudgets(): Promise<Budget[]> {
-    if (!this.db) return [];
+    if (!this.db) return [...inMemoryBudgets];
     return await this.db.getAllAsync('SELECT * FROM budgets');
   }
 
@@ -546,6 +798,12 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       alertThresholdPercent: 80,
     };
     if (!this.db) {
+      const idx = inMemoryBudgets.findIndex((b) => b.categoryId === categoryId);
+      if (idx !== -1) {
+        inMemoryBudgets[idx] = budget;
+      } else {
+        inMemoryBudgets.push(budget);
+      }
       return budget;
     }
 

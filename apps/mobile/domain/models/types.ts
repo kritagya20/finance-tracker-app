@@ -55,6 +55,8 @@ export interface Account {
   isActive: boolean;
 }
 
+export type CategoryType = 'NEED' | 'WANT' | 'SAVING';
+
 export interface Category {
   id: string;
   name: string;
@@ -65,6 +67,7 @@ export interface Category {
   isIncome?: boolean;
   isInvestment?: boolean;
   isDefault?: boolean;
+  categoryType?: CategoryType | null;
 }
 
 export interface Budget {

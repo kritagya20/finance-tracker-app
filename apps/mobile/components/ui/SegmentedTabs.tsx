@@ -102,7 +102,7 @@ const styles = StyleSheet.create({
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0f172a', // Solid Slate-900 continuous capsule
+    backgroundColor: 'transparent',
     borderRadius: 18,
     borderWidth: 1,
     borderColor: '#1e293b', // Slate-800

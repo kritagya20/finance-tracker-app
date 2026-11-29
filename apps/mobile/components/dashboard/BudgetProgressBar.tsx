@@ -56,13 +56,14 @@ export const BudgetProgressBar: React.FC<BudgetProgressBarProps> = ({
   const dailyPaceRupees = Math.ceil(monthlySpent / (100 * currentDay));
   const dailyPacePaise = dailyPaceRupees * 100;
   const isPacingHealthy = spentPercent <= monthProgressPercent;
+  const dailyBurnPct = currentDay > 0 ? (spentPercent / currentDay) : 0;
 
   const formattedPace = hideBalances
-    ? '••••/d'
+    ? `${dailyBurnPct.toFixed(1)}%/d`
     : `${formatAdaptiveCardCurrency(dailyPacePaise, true, undefined, true)}/d`;
 
   const formattedSpent = hideBalances
-    ? '••••••'
+    ? `${spentPercent}%`
     : formatAdaptiveCardCurrency(monthlySpent, true, undefined, true);
 
   return (

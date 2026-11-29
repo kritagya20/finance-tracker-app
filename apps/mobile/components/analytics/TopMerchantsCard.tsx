@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Store, Wallet, ChevronRight } from '../icons';
 import { IntegerMoney } from '@/domain/models/types';
@@ -29,6 +29,10 @@ export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
   const { colors, isDark } = useTheme();
   const displayTitle = title || (isIncome ? 'Top Income Sources' : 'Top Spending Destinations');
   const HeaderIcon = isIncome ? Wallet : Store;
+
+  const totalMerchantAmount = useMemo(() => {
+    return merchants.reduce((sum, m) => sum + m.amount, 0);
+  }, [merchants]);
 
   if (!merchants || merchants.length === 0) {
     return (
@@ -138,7 +142,7 @@ export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
                   ]}
                 >
                   {isIncome ? '+ ' : ''}
-                  {hideBalances ? '••••••' : formatAdaptiveCardCurrency(m.amount, true, undefined, true)}
+                  {hideBalances ? `${totalMerchantAmount > 0 ? Math.round((m.amount / totalMerchantAmount) * 100) : 0}%` : formatAdaptiveCardCurrency(m.amount, true, undefined, true)}
                 </Text>
                 <ChevronRight size={14} color={colors.textMuted} />
               </View>

@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Trash2, Tag } from '../icons';
-import { Category, Budget } from '@/domain/models/types';
+import { Trash2, Tag, Lock } from '../icons';
+import { Category, Budget, CategoryType } from '@/domain/models/types';
 import { useTheme } from '../../context/ThemeContext';
 import { LockedInputField } from '../ui/LockedInputField';
 
@@ -49,6 +49,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
 
   const [name, setName] = useState('');
   const [isIncome, setIsIncome] = useState(false);
+  const [categoryType, setCategoryType] = useState<CategoryType>('NEED');
   const [budgetInput, setBudgetInput] = useState('');
   const [nameError, setNameError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -57,12 +58,17 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
     if (category) {
       setName(category.name || '');
       setIsIncome(category.isIncome || false);
+      setCategoryType(
+        category.categoryType ||
+        (category.isInvestment ? 'SAVING' : 'WANT')
+      );
       const budget = existingBudget?.limitAmount ?? (category as any).budgetLimitPaise;
       setBudgetInput(budget ? Math.round(budget / 100).toString() : '');
       setNameError('');
     } else {
       setName('');
       setIsIncome(false);
+      setCategoryType('NEED');
       setBudgetInput('');
       setNameError('');
     }
@@ -85,6 +91,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
         ...category,
         name: name.trim(),
         isIncome,
+        categoryType: isIncome ? null : categoryType,
       };
       await onSaveCategory(updatedCategory, budgetLimitPaise);
       onClose();
@@ -95,7 +102,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, { backgroundColor: colors.modalBackdrop }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
         <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
@@ -170,6 +177,121 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
               }
               style={{ marginBottom: 8 }}
             />
+
+            {/* Category Type (Need, Want, Saving) - Only for Expense categories */}
+            {!isIncome && (
+              isDefaultCategory ? (
+                <LockedInputField
+                  label="Category Type"
+                  value={
+                    categoryType === 'NEED'
+                      ? 'Need'
+                      : categoryType === 'WANT'
+                      ? 'Want'
+                      : 'Saving'
+                  }
+                  editable={false}
+                  leftIcon={
+                    <View
+                      style={[
+                        styles.tagBadge,
+                        {
+                          backgroundColor: `${
+                            categoryType === 'NEED'
+                              ? '#0ea5e9'
+                              : categoryType === 'WANT'
+                              ? '#8b5cf6'
+                              : '#10b981'
+                          }1A`,
+                          borderColor: `${
+                            categoryType === 'NEED'
+                              ? '#0ea5e9'
+                              : categoryType === 'WANT'
+                              ? '#8b5cf6'
+                              : '#10b981'
+                          }40`,
+                        },
+                      ]}
+                    >
+                      <Tag
+                        size={16}
+                        color={
+                          categoryType === 'NEED'
+                            ? '#38bdf8'
+                            : categoryType === 'WANT'
+                            ? '#a78bfa'
+                            : '#34d399'
+                        }
+                      />
+                    </View>
+                  }
+                  style={{ marginBottom: 8 }}
+                />
+              ) : (
+                <View className="mb-2">
+                  <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
+                    Category Type
+                  </Text>
+
+                  <View
+                    style={[
+                      styles.typeSegmentContainer,
+                      { backgroundColor: colors.bgApp, borderColor: colors.border },
+                    ]}
+                  >
+                    {(['NEED', 'WANT', 'SAVING'] as const).map((t) => {
+                      const isSelected = categoryType === t;
+                      let activeBg = 'rgba(14, 165, 233, 0.15)'; // Need
+                      let activeBorder = 'rgba(14, 165, 233, 0.4)';
+                      let activeText = '#38bdf8';
+                      let label = 'Need';
+
+                      if (t === 'WANT') {
+                        activeBg = 'rgba(139, 92, 246, 0.15)';
+                        activeBorder = 'rgba(139, 92, 246, 0.4)';
+                        activeText = '#a78bfa';
+                        label = 'Want';
+                      } else if (t === 'SAVING') {
+                        activeBg = 'rgba(16, 185, 129, 0.15)';
+                        activeBorder = 'rgba(16, 185, 129, 0.4)';
+                        activeText = '#34d399';
+                        label = 'Saving';
+                      }
+
+                      return (
+                        <Pressable
+                          key={t}
+                          onPress={() => {
+                            Haptics.selectionAsync().catch(() => {});
+                            setCategoryType(t);
+                          }}
+                          style={[
+                            styles.typeSegmentBtn,
+                            isSelected && {
+                              backgroundColor: activeBg,
+                              borderColor: activeBorder,
+                              borderWidth: 1,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.typeSegmentText,
+                              {
+                                color: isSelected ? activeText : colors.textSecondary,
+                                fontFamily: isSelected ? 'Inter-Bold' : 'Inter-Medium',
+                              },
+                            ]}
+                          >
+                            {label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              )
+            )}
 
             {/* Monthly Budget Limit */}
             <View className="mb-2">
@@ -267,7 +389,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 500,
     alignSelf: 'center',
-    backgroundColor: '#0f172a',
+    backgroundColor: 'transparent',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderTopWidth: 1,
@@ -334,5 +456,24 @@ const styles = StyleSheet.create({
     marginLeft: 8,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  typeSegmentContainer: {
+    flexDirection: 'row',
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 3,
+    gap: 4,
+  },
+  typeSegmentBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  typeSegmentText: {
+    fontSize: 11,
+    letterSpacing: -0.2,
   },
 });

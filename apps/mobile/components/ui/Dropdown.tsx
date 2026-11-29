@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { ChevronDown, Check, X } from '../icons';
+import { useTheme } from '../../context/ThemeContext';
 
 export interface DropdownOption {
   label: string;
@@ -44,6 +45,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
 }) => {
   const [internalIsOpen, setInternalIsOpen] = useState(false);
   const isDropdownOpen = controlledIsOpen !== undefined ? controlledIsOpen : internalIsOpen;
+  const { colors, isDark } = useTheme();
 
   const setIsOpen = (open: boolean) => {
     setInternalIsOpen(open);
@@ -67,7 +69,9 @@ export const Dropdown: React.FC<DropdownProps> = ({
         activeOpacity={0.85}
         style={[
           styles.trigger,
-          isActive ? styles.triggerActive : styles.triggerInactive,
+          isActive
+            ? styles.triggerActive
+            : [styles.triggerInactive, { backgroundColor: colors.bgCard, borderColor: colors.border }],
         ]}
         hitSlop={6}
       >
@@ -75,7 +79,9 @@ export const Dropdown: React.FC<DropdownProps> = ({
         <Text
           style={[
             styles.triggerText,
-            isActive ? styles.triggerTextActive : styles.triggerTextInactive,
+            isActive
+              ? styles.triggerTextActive
+              : [styles.triggerTextInactive, { color: colors.textPrimary }],
           ]}
           numberOfLines={1}
         >
@@ -84,7 +90,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
         <View style={styles.chevronWrapper}>
           <ChevronDown
             size={12}
-            color={isActive ? '#ffffff' : '#94a3b8'}
+            color={isActive ? '#ffffff' : colors.textSecondary}
             strokeWidth={2.4}
           />
         </View>
@@ -96,7 +102,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
         animationType="slide"
         onRequestClose={() => setIsOpen(false)}
       >
-        <View style={styles.backdrop}>
+        <View style={[styles.backdrop, { backgroundColor: colors.modalBackdrop }]}>
           <Pressable
             style={StyleSheet.absoluteFill}
             onPress={() => setIsOpen(false)}
@@ -104,13 +110,13 @@ export const Dropdown: React.FC<DropdownProps> = ({
             accessibilityLabel="Dismiss options"
           />
 
-          <View style={styles.sheetContainer}>
+          <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
             {/* Pull Handle */}
-            <View style={styles.handle} />
+            <View style={[styles.handle, { backgroundColor: colors.borderSubtle || colors.border }]} />
 
             {/* Header */}
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>{label}</Text>
+            <View style={[styles.sheetHeader, { borderBottomColor: colors.borderDivider || colors.border }]}>
+              <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{label}</Text>
             </View>
 
             {/* Options List */}
@@ -132,7 +138,11 @@ export const Dropdown: React.FC<DropdownProps> = ({
                     }}
                     style={[
                       styles.optionItem,
-                      isSelected && styles.optionSelected,
+                      { backgroundColor: colors.bgApp, borderColor: colors.border },
+                      isSelected && {
+                        backgroundColor: colors.primaryBg,
+                        borderColor: colors.primaryBorder,
+                      },
                     ]}
                   >
                     <View style={styles.optionLeft}>
@@ -140,7 +150,12 @@ export const Dropdown: React.FC<DropdownProps> = ({
                       <Text
                         style={[
                           styles.optionLabel,
-                          isSelected && styles.optionLabelSelected,
+                          {
+                            color: isSelected
+                              ? (isDark ? '#ffffff' : colors.primary)
+                              : colors.textPrimary,
+                            fontFamily: isSelected ? 'Inter-Bold' : 'Inter-Medium',
+                          },
                         ]}
                         numberOfLines={1}
                       >
@@ -152,11 +167,11 @@ export const Dropdown: React.FC<DropdownProps> = ({
                     <View
                       style={[
                         styles.radioIndicator,
-                        isSelected && styles.radioIndicatorSelected,
+                        { borderColor: isSelected ? colors.primary : (isDark ? '#475569' : colors.border) },
                       ]}
                     >
                       {isSelected && (
-                        <View style={styles.radioDot} />
+                        <View style={[styles.radioDot, { backgroundColor: colors.primary }]} />
                       )}
                     </View>
                   </Pressable>
@@ -181,9 +196,9 @@ const styles = StyleSheet.create({
     borderRadius: 9999,
   },
   triggerInactive: {
-    backgroundColor: '#0f172a', // Solid Slate-900 surface
+    backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: '#334155', // Slate-700
+    borderColor: '#334155',
   },
   triggerActive: {
     backgroundColor: '#7c3aed', // Solid Violet-600
@@ -227,7 +242,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 500,
     maxHeight: '80%',
-    backgroundColor: '#0f172a', // Slate-900 surface
+    backgroundColor: 'transparent',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderTopWidth: 1,
@@ -298,7 +313,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderRadius: 16,
-    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    backgroundColor: 'transparent',
     borderWidth: 1,
     borderColor: 'transparent',
   },

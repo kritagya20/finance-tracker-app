@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import Svg, { Path, Line, Circle, Defs, LinearGradient, Stop, Text as SvgText, G } from 'react-native-svg';
 import { Activity, Calendar, ChevronRight } from '../icons';
@@ -15,7 +15,7 @@ interface SpendingVelocityCardProps {
   periodStart: Date;
   periodEnd: Date;
   hideBalances?: boolean;
-  timeframe?: 'WEEK' | 'MONTH' | 'YEAR';
+  timeframe?: 'WEEK' | 'MONTH' | 'QUARTER' | 'YEAR';
   onSelectTransaction?: (tx: Transaction) => void;
 }
 
@@ -32,6 +32,51 @@ interface XTick {
   x: number;
 }
 
+/**
+ * Calculates a clean Y-axis scale where:
+ * 1. maxScale is slightly more than the highest value reached (~8% to 15% headroom).
+ * 2. Divided into numIntervals equal intervals with round rupee increments.
+ */
+function calculateNiceYScale(highestPaise: number, numIntervals: number = 4): {
+  maxScalePaise: number;
+  stepPaise: number;
+} {
+  if (highestPaise <= 0) {
+    const defaultTopInRupees = 10000;
+    const stepInRupees = defaultTopInRupees / numIntervals;
+    return {
+      maxScalePaise: defaultTopInRupees * 100,
+      stepPaise: stepInRupees * 100,
+    };
+  }
+
+  const highestInRupees = highestPaise / 100;
+  // Ensure the top has at least 8% to 15% headroom above the highest value
+  const minCeiling = highestInRupees * 1.08;
+  const minStep = minCeiling / numIntervals;
+
+  const exponent = Math.floor(Math.log10(minStep));
+  const base = Math.pow(10, exponent);
+
+  // Candidate multipliers for steps
+  const multipliers = [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 7.5, 10];
+  let chosenStep = 10 * base;
+
+  for (const m of multipliers) {
+    const candStep = Math.ceil(m * base);
+    if (candStep * numIntervals >= minCeiling) {
+      chosenStep = candStep;
+      break;
+    }
+  }
+
+  const maxScaleInRupees = chosenStep * numIntervals;
+  return {
+    maxScalePaise: maxScaleInRupees * 100,
+    stepPaise: chosenStep * 100,
+  };
+}
+
 export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
   transactions,
   totalExpense,
@@ -46,13 +91,36 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
   const [selectedPoint, setSelectedPoint] = useState<DataPoint | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
-  const totalDays = useMemo(() => {
+  const { totalDays, activeDays, isCurrentPeriod } = useMemo(() => {
     const diffTime = Math.abs(periodEnd.getTime() - periodStart.getTime());
-    const days = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    return Math.max(days, 1);
+    const fullDays = Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
+
+    const now = new Date();
+    const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    const startMidnight = new Date(periodStart.getFullYear(), periodStart.getMonth(), periodStart.getDate(), 0, 0, 0, 0);
+    const endMidnight = new Date(periodEnd.getFullYear(), periodEnd.getMonth(), periodEnd.getDate(), 23, 59, 59, 999);
+
+    const isCurrent = todayMidnight >= startMidnight && todayMidnight <= endMidnight;
+    const isPast = todayMidnight > endMidnight;
+
+    let elapsed = fullDays;
+    if (isCurrent) {
+      const elapsedMs = todayMidnight.getTime() - startMidnight.getTime();
+      const elapsedDaysCount = Math.floor(elapsedMs / (1000 * 60 * 60 * 24)) + 1;
+      elapsed = Math.max(1, Math.min(fullDays, elapsedDaysCount));
+    } else if (!isPast) {
+      // Future period
+      elapsed = 1;
+    }
+
+    return {
+      totalDays: fullDays,
+      activeDays: elapsed,
+      isCurrentPeriod: isCurrent,
+    };
   }, [periodStart, periodEnd]);
 
-  const { dataPoints, maxScale } = useMemo(() => {
+  const { dataPoints, maxScale, step } = useMemo(() => {
     const dailyMap = new Map<number, number>();
 
     transactions.forEach((tx) => {
@@ -63,65 +131,67 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
           totalDays,
           Math.max(1, Math.floor((txDate.getTime() - periodStart.getTime()) / (1000 * 60 * 60 * 24)) + 1)
         );
-        dailyMap.set(dayIndex, (dailyMap.get(dayIndex) || 0) + tx.amount);
+        if (dayIndex >= 1 && dayIndex <= activeDays) {
+          dailyMap.set(dayIndex, (dailyMap.get(dayIndex) || 0) + tx.amount);
+        }
       }
     });
 
-    const rawCumulatives: number[] = [];
-    let running = 0;
-    for (let day = 1; day <= totalDays; day++) {
-      running += dailyMap.get(day) || 0;
-      rawCumulatives.push(running);
-    }
-
     const points: DataPoint[] = [];
-    for (let day = 1; day <= totalDays; day++) {
+    let running = 0;
+    for (let day = 1; day <= activeDays; day++) {
       const pointDate = new Date(periodStart);
       pointDate.setDate(periodStart.getDate() + (day - 1));
       const dateStr = formatDateDDMMYYYY(pointDate);
+      const dayAmount = dailyMap.get(day) || 0;
+      running += dayAmount;
 
       points.push({
         day,
         dateStr,
-        cumulative: rawCumulatives[day - 1],
-        daily: dailyMap.get(day) || 0,
+        cumulative: running,
+        daily: dayAmount,
       });
     }
 
-    const effectiveSpend = Math.max(totalExpense, 100000);
-    const targetCeiling = effectiveSpend * 1.05;
-    const rawStep = targetCeiling / 4;
-    let step = 50000;
-    if (rawStep > 500000) {
-      step = Math.ceil(rawStep / 50000) * 50000;
-    } else {
-      step = Math.ceil(rawStep / 25000) * 25000;
-    }
-    const maxScaleVal = Math.max(step * 4, 100000);
+    const highestVal = points.length > 0 ? points[points.length - 1].cumulative : totalExpense;
+    const { maxScalePaise, stepPaise } = calculateNiceYScale(highestVal, 4);
 
-    return { dataPoints: points, maxScale: maxScaleVal };
-  }, [transactions, periodStart, periodEnd, totalDays, totalExpense]);
+    return {
+      dataPoints: points,
+      maxScale: maxScalePaise,
+      step: stepPaise,
+    };
+  }, [transactions, periodStart, periodEnd, totalDays, activeDays, totalExpense]);
 
-  const chartWidth = 340;
-  const chartHeight = 160;
-  const paddingLeft = 48;
-  const paddingRight = 14;
-  const paddingTop = 16;
-  const paddingBottom = 24;
+  const [containerWidth, setContainerWidth] = useState(0);
 
-  const plotWidth = chartWidth - paddingLeft - paddingRight;
+  const chartWidth = containerWidth > 100 ? containerWidth : 350;
+  const chartHeight = 220;
+  const paddingLeft = 34;
+  const paddingRight = 6;
+  const paddingTop = 14;
+  const paddingBottom = 26;
+
+  const plotWidth = Math.max(100, chartWidth - paddingLeft - paddingRight);
   const plotHeight = chartHeight - paddingTop - paddingBottom;
 
-  const getX = (day: number) => {
-    if (totalDays <= 1) return paddingLeft + plotWidth / 2;
-    return paddingLeft + ((day - 1) / (totalDays - 1)) * plotWidth;
-  };
+  const getX = useCallback(
+    (day: number) => {
+      if (activeDays <= 1) return paddingLeft + plotWidth / 2;
+      return paddingLeft + ((day - 1) / (activeDays - 1)) * plotWidth;
+    },
+    [activeDays, plotWidth, paddingLeft]
+  );
 
-  const getY = (amount: number) => {
-    if (maxScale === 0) return paddingTop + plotHeight;
-    const ratio = Math.min(1, Math.max(0, amount / maxScale));
-    return paddingTop + plotHeight - ratio * plotHeight;
-  };
+  const getY = useCallback(
+    (amount: number) => {
+      if (maxScale === 0) return paddingTop + plotHeight;
+      const ratio = Math.min(1, Math.max(0, amount / maxScale));
+      return paddingTop + plotHeight - ratio * plotHeight;
+    },
+    [maxScale, paddingTop, plotHeight]
+  );
 
   const curvePoints = useMemo(() => {
     return dataPoints.map((p) => ({
@@ -129,7 +199,7 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
       y: getY(p.cumulative),
       point: p,
     }));
-  }, [dataPoints, maxScale]);
+  }, [dataPoints, getX, getY]);
 
   // Monotone Cubic Hermite Spline (Fritsch-Carlson algorithm)
   const pathD = useMemo(() => {
@@ -205,10 +275,11 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
   }, [curvePoints, pathD, paddingTop, plotHeight]);
 
   const yTicks = useMemo(() => {
-    const tiers = [1, 0.75, 0.5, 0.25, 0];
-    return tiers.map((ratio) => {
-      const value = maxScale * ratio;
-      const y = paddingTop + plotHeight - ratio * plotHeight;
+    const numIntervals = 4;
+    const ticks: Array<{ y: number; label: string; value: number }> = [];
+    for (let i = numIntervals; i >= 0; i--) {
+      const value = i * step;
+      const y = paddingTop + ((numIntervals - i) / numIntervals) * plotHeight;
       const inRupees = value / 100;
       let label = '0';
       if (inRupees >= 10000000) {
@@ -223,19 +294,31 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
       } else if (inRupees > 0) {
         label = `${Math.round(inRupees)}`;
       }
-      return { y, label, value };
-    });
-  }, [maxScale, paddingTop, plotHeight]);
+      ticks.push({ y, label, value });
+    }
+    return ticks;
+  }, [step, paddingTop, plotHeight]);
 
   const xTicks = useMemo<XTick[]>(() => {
-    if (totalDays <= 1) {
-      return [{ day: 1, label: '1', x: paddingLeft + plotWidth / 2 }];
+    if (activeDays <= 1) {
+      const d = new Date(periodStart);
+      const label =
+        timeframe === 'WEEK'
+          ? d.toLocaleDateString('en-US', { weekday: 'short' })
+          : timeframe === 'YEAR'
+            ? d.toLocaleDateString('en-US', { month: 'short' })
+            : `${d.getDate()}`;
+      return [{ day: 1, label, x: paddingLeft + plotWidth / 2 }];
     }
 
     if (timeframe === 'WEEK' || totalDays <= 7) {
-      const days = [1, 3, 5, 7].filter((d) => d <= totalDays);
-      if (days[days.length - 1] !== totalDays) days.push(totalDays);
-      return days.map((day) => {
+      // Days that have occurred up to activeDays
+      const allDays = Array.from({ length: activeDays }, (_, i) => i + 1);
+      const stepInterval = activeDays > 4 ? 2 : 1;
+      const selectedDays = allDays.filter((d, i) => i % stepInterval === 0 || d === activeDays);
+      const uniqueDays = Array.from(new Set(selectedDays)).sort((a, b) => a - b);
+
+      return uniqueDays.map((day) => {
         const d = new Date(periodStart);
         d.setDate(periodStart.getDate() + (day - 1));
         const label = d.toLocaleDateString('en-US', { weekday: 'short' });
@@ -244,7 +327,17 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
     }
 
     if (timeframe === 'MONTH' || (totalDays >= 8 && totalDays <= 35)) {
-      const dayCandidates = [1, 10, 20, totalDays];
+      // Strictly up to activeDays (present date)
+      const dayCandidates: number[] = [1];
+      if (activeDays >= 24) {
+        dayCandidates.push(10, 20);
+      } else if (activeDays >= 14) {
+        dayCandidates.push(Math.round(activeDays / 2));
+      } else if (activeDays >= 6) {
+        dayCandidates.push(Math.round(activeDays / 2));
+      }
+      dayCandidates.push(activeDays);
+
       const uniqueDays = Array.from(new Set(dayCandidates)).sort((a, b) => a - b);
       return uniqueDays.map((day) => ({
         day,
@@ -253,10 +346,16 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
       }));
     }
 
-    if (timeframe === 'YEAR' || totalDays >= 120) {
-      const ratios = [0, 0.25, 0.5, 0.75, 1];
-      return ratios.map((ratio) => {
-        const day = Math.max(1, Math.min(totalDays, Math.round(1 + ratio * (totalDays - 1))));
+    if (timeframe === 'QUARTER' || (totalDays >= 36 && totalDays <= 110)) {
+      // Up to the current month in the quarter
+      const candDays = [1];
+      if (activeDays > 45) {
+        candDays.push(Math.round(activeDays / 2));
+      }
+      candDays.push(activeDays);
+      const uniqueDays = Array.from(new Set(candDays)).sort((a, b) => a - b);
+
+      return uniqueDays.map((day) => {
         const d = new Date(periodStart);
         d.setDate(periodStart.getDate() + (day - 1));
         const label = d.toLocaleDateString('en-US', { month: 'short' });
@@ -264,17 +363,36 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
       });
     }
 
-    const count = 4;
+    if (timeframe === 'YEAR' || totalDays >= 120) {
+      // Up to the current month in the year
+      const candDays = [1];
+      if (activeDays > 180) {
+        candDays.push(Math.round(activeDays * 0.33), Math.round(activeDays * 0.66));
+      } else if (activeDays > 60) {
+        candDays.push(Math.round(activeDays / 2));
+      }
+      candDays.push(activeDays);
+      const uniqueDays = Array.from(new Set(candDays)).sort((a, b) => a - b);
+
+      return uniqueDays.map((day) => {
+        const d = new Date(periodStart);
+        d.setDate(periodStart.getDate() + (day - 1));
+        const label = d.toLocaleDateString('en-US', { month: 'short' });
+        return { day, label, x: getX(day) };
+      });
+    }
+
+    const count = Math.min(4, activeDays);
     const ticks: XTick[] = [];
     for (let i = 0; i < count; i++) {
-      const ratio = i / (count - 1);
-      const day = Math.max(1, Math.min(totalDays, Math.round(1 + ratio * (totalDays - 1))));
+      const ratio = count > 1 ? i / (count - 1) : 0;
+      const day = Math.max(1, Math.min(activeDays, Math.round(1 + ratio * (activeDays - 1))));
       const d = new Date(periodStart);
       d.setDate(periodStart.getDate() + (day - 1));
       ticks.push({ day, label: formatDateDDMMYYYY(d).slice(0, 5), x: getX(day) });
     }
     return ticks;
-  }, [timeframe, totalDays, periodStart, plotWidth, paddingLeft]);
+  }, [timeframe, activeDays, totalDays, periodStart, plotWidth, paddingLeft, getX]);
 
   return (
     <View style={[styles.cardContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
@@ -296,7 +414,10 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
       </View>
 
       {/* SVG Chart Container */}
-      <View style={styles.chartWrapper}>
+      <View
+        style={styles.chartWrapper}
+        onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}
+      >
         <Svg width={chartWidth} height={chartHeight} viewBox={`0 0 ${chartWidth} ${chartHeight}`}>
           <Defs>
             <LinearGradient id="velocityGrad" x1="0" y1="0" x2="0" y2="1">
@@ -339,7 +460,7 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
               fill={colors.textSecondary}
               fontSize={10}
               fontFamily="JetBrainsMono-Bold"
-              textAnchor="middle"
+              textAnchor={idx === 0 ? 'start' : idx === xTicks.length - 1 ? 'end' : 'middle'}
             >
               {xt.label}
             </SvgText>
@@ -363,10 +484,16 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
                 <Circle
                   cx={cp.x}
                   cy={cp.y}
-                  r={isSelected ? 6 : 4}
+                  r={isSelected ? 6.5 : 4.5}
                   fill={isSelected ? '#c4b5fd' : '#8b5cf6'}
                   stroke={colors.bgCard}
                   strokeWidth={2}
+                />
+                <Circle
+                  cx={cp.x}
+                  cy={cp.y}
+                  r={18}
+                  fill="transparent"
                   onPress={() => setSelectedPoint(isSelected ? null : cp.point)}
                 />
               </G>
@@ -388,7 +515,7 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
             <View>
               <Text style={[styles.bannerDateText, { color: colors.textPrimary }]}>{selectedPoint.dateStr}</Text>
               <Text style={[styles.bannerSpendText, { color: colors.textSecondary }]}>
-                Day Spend: {hideBalances ? '••••' : formatAdaptiveCardCurrency(selectedPoint.daily, true, undefined, true)} • Cumulative: {hideBalances ? '••••••' : formatAdaptiveCardCurrency(selectedPoint.cumulative, true, undefined, true)}
+                Day Spend: {hideBalances ? `${totalExpense > 0 ? Math.round((selectedPoint.daily / totalExpense) * 100) : 0}%` : formatAdaptiveCardCurrency(selectedPoint.daily, true, undefined, true)} • Cumulative: {hideBalances ? `${totalExpense > 0 ? Math.round((selectedPoint.cumulative / totalExpense) * 100) : 0}%` : formatAdaptiveCardCurrency(selectedPoint.cumulative, true, undefined, true)}
               </Text>
             </View>
           </View>
@@ -420,13 +547,15 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     borderWidth: 1,
     borderColor: '#1e293b',
-    padding: 18,
+    paddingHorizontal: 12,
+    paddingVertical: 16,
     marginVertical: 8,
   },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingHorizontal: 4,
     marginBottom: 6,
   },
   headerTitleRow: {
@@ -460,6 +589,7 @@ const styles = StyleSheet.create({
     fontFamily: 'JetBrainsMono-Bold',
   },
   chartWrapper: {
+    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
     marginVertical: 4,

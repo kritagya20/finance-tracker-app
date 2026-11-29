@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Tag, Check } from '../icons';
-import { Category } from '@/domain/models/types';
+import { Category, CategoryType } from '@/domain/models/types';
 import { useTheme } from '../../context/ThemeContext';
 
 interface AddCategoryDrawerProps {
@@ -26,6 +26,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
   const { colors } = useTheme();
   const [name, setName] = useState('');
   const [isIncome, setIsIncome] = useState(false);
+  const [categoryType, setCategoryType] = useState<CategoryType>('NEED');
   const [selectedColor, setSelectedColor] = useState(COLOR_PALETTE[0]);
   const [error, setError] = useState('');
 
@@ -44,11 +45,13 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
       bgClass: 'bg-violet-500/10',
       textClass: 'text-violet-400',
       isIncome,
+      categoryType: isIncome ? null : categoryType,
       isDefault: false,
     });
 
     setName('');
     setIsIncome(false);
+    setCategoryType('NEED');
     setSelectedColor(COLOR_PALETTE[0]);
     setError('');
     onClose();
@@ -56,7 +59,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, { backgroundColor: colors.modalBackdrop }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {/* Pull Handle */}
@@ -157,6 +160,67 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
               </View>
               {error ? <Text style={styles.errorText}>{error}</Text> : null}
             </View>
+
+            {/* Category Type (Need, Want, Saving) - Only for Expenses */}
+            {!isIncome && (
+              <View className="gap-y-1.5">
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                  Category Type
+                </Text>
+
+                <View style={[styles.typeSegmentContainer, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
+                  {(['NEED', 'WANT', 'SAVING'] as const).map((t) => {
+                    const isSelected = categoryType === t;
+                    let activeBg = 'rgba(14, 165, 233, 0.15)'; // Need
+                    let activeBorder = 'rgba(14, 165, 233, 0.4)';
+                    let activeText = '#38bdf8';
+                    let label = 'Need';
+
+                    if (t === 'WANT') {
+                      activeBg = 'rgba(139, 92, 246, 0.15)';
+                      activeBorder = 'rgba(139, 92, 246, 0.4)';
+                      activeText = '#a78bfa';
+                      label = 'Want';
+                    } else if (t === 'SAVING') {
+                      activeBg = 'rgba(16, 185, 129, 0.15)';
+                      activeBorder = 'rgba(16, 185, 129, 0.4)';
+                      activeText = '#34d399';
+                      label = 'Saving';
+                    }
+
+                    return (
+                      <Pressable
+                        key={t}
+                        onPress={() => {
+                          Haptics.selectionAsync().catch(() => {});
+                          setCategoryType(t);
+                        }}
+                        style={[
+                          styles.typeSegmentBtn,
+                          isSelected && {
+                            backgroundColor: activeBg,
+                            borderColor: activeBorder,
+                            borderWidth: 1,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.typeSegmentText,
+                            {
+                              color: isSelected ? activeText : colors.textSecondary,
+                              fontFamily: isSelected ? 'Inter-Bold' : 'Inter-Medium',
+                            },
+                          ]}
+                        >
+                          {label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
 
             {/* Color Palette Selector */}
             <View className="gap-y-2.5">
@@ -407,5 +471,24 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter-Bold',
     fontWeight: '700',
     color: '#ffffff',
+  },
+  typeSegmentContainer: {
+    flexDirection: 'row',
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 3,
+    gap: 4,
+  },
+  typeSegmentBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  typeSegmentText: {
+    fontSize: 11,
+    letterSpacing: -0.2,
   },
 });

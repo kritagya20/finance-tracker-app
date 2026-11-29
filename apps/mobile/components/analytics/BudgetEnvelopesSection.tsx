@@ -94,6 +94,10 @@ export const BudgetEnvelopesSection: React.FC<BudgetEnvelopesSectionProps> = ({
     return items;
   }, [categorySpending, categories, budgets]);
 
+  const totalCategorizedSpend = useMemo(() => {
+    return envelopes.reduce((sum, e) => sum + e.spent, 0);
+  }, [envelopes]);
+
   if (envelopes.length === 0) {
     return null;
   }
@@ -152,11 +156,15 @@ export const BudgetEnvelopesSection: React.FC<BudgetEnvelopesSectionProps> = ({
 
                 <View style={styles.amountGroup}>
                   <Text style={[styles.spentAmount, { color: colors.textPrimary }]}>
-                    {hideBalances ? '••••' : formatCurrency(env.spent)}
+                    {hideBalances
+                      ? env.limit > 0
+                        ? `${env.percent}%`
+                        : `${totalCategorizedSpend > 0 ? Math.round((env.spent / totalCategorizedSpend) * 100) : 0}%`
+                      : formatCurrency(env.spent)}
                   </Text>
                   {env.limit > 0 && (
                     <Text style={[styles.limitAmount, { color: colors.textSecondary }]}>
-                      / {hideBalances ? '••••' : formatCurrency(env.limit)}
+                      {hideBalances ? ' / 100%' : ` / ${formatCurrency(env.limit)}`}
                     </Text>
                   )}
                   <ChevronRight size={14} color={colors.textMuted} style={{ marginLeft: 4 }} />

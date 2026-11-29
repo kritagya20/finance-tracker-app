@@ -35,6 +35,7 @@ agent/
 *.md
 **/*.md
 !apps/mobile/TYPOGRAPHY_SYSTEM.md
+!apps/mobile/docs/**
 !agent/DESIGN_SYSTEM.md
 
 # Expo cache & runtime

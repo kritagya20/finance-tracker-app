@@ -8,6 +8,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     colorHex: '#f59e0b',
     bgClass: 'bg-amber-500/15 dark:bg-amber-500/20',
     textClass: 'text-amber-600 dark:text-amber-400',
+    categoryType: 'WANT',
     isDefault: true,
   },
   {
@@ -17,6 +18,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     colorHex: '#10b981',
     bgClass: 'bg-emerald-500/15 dark:bg-emerald-500/20',
     textClass: 'text-emerald-600 dark:text-emerald-400',
+    categoryType: 'NEED',
     isDefault: true,
   },
   {
@@ -26,6 +28,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     colorHex: '#38bdf8',
     bgClass: 'bg-sky-500/15 dark:bg-sky-500/20',
     textClass: 'text-sky-600 dark:text-sky-400',
+    categoryType: 'NEED',
     isDefault: true,
   },
   {
@@ -35,6 +38,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     colorHex: '#a855f7',
     bgClass: 'bg-violet-500/15 dark:bg-violet-500/20',
     textClass: 'text-violet-600 dark:text-violet-400',
+    categoryType: 'NEED',
     isDefault: true,
   },
   {
@@ -44,6 +48,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     colorHex: '#ec4899',
     bgClass: 'bg-pink-500/15 dark:bg-pink-500/20',
     textClass: 'text-pink-600 dark:text-pink-400',
+    categoryType: 'WANT',
     isDefault: true,
   },
   {
@@ -53,6 +58,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     colorHex: '#f97316',
     bgClass: 'bg-orange-500/15 dark:bg-orange-500/20',
     textClass: 'text-orange-600 dark:text-orange-400',
+    categoryType: 'WANT',
     isDefault: true,
   },
   {
