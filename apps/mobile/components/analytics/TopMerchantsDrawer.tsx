@@ -4,6 +4,7 @@ import { Store } from '../icons';
 import { Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
+import { getCategoryById } from '@/domain/engine/categories';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
@@ -61,15 +62,15 @@ export const TopMerchantsDrawer: React.FC<TopMerchantsDrawerProps> = ({
           <View style={{ borderBottomColor: colors.borderDivider }} className="p-4 flex-row gap-x-3 border-b">
             <View style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }} className="flex-1 p-3.5 rounded-2xl border">
               <Text style={{ color: colors.textSecondary }} className="text-xs font-sans font-medium uppercase tracking-wider">
-                Total Outflow
+                {isIncome ? 'Total Inflow' : 'Total Outflow'}
               </Text>
-              <Text className="text-rose-400 font-mono text-xl font-bold mt-0.5">
+              <Text className={`${isIncome ? 'text-emerald-400' : 'text-rose-400'} font-mono text-xl font-bold mt-0.5`}>
                 {hideBalances ? '••••••' : formatCurrency(totalAmount)}
               </Text>
             </View>
             <View style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }} className="flex-1 p-3.5 rounded-2xl border">
               <Text style={{ color: colors.textSecondary }} className="text-xs font-sans font-medium uppercase tracking-wider">
-                Avg per Order
+                {isIncome ? 'Avg per Credit' : 'Avg per Order'}
               </Text>
               <Text style={{ color: colors.primaryLight }} className="font-mono text-xl font-bold mt-0.5">
                 {hideBalances ? '••••••' : formatCurrency(avgAmount)}
@@ -99,11 +100,16 @@ export const TopMerchantsDrawer: React.FC<TopMerchantsDrawerProps> = ({
                       {tx.merchantName}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      {formatDateDDMMYYYY(tx.date)} • {tx.categoryId}
+                      {formatDateDDMMYYYY(tx.date)} • {getCategoryById(tx.categoryId).name}
                     </Text>
                   </View>
-                  <Text style={{ color: colors.textPrimary }} className="font-mono text-sm font-bold">
-                    {hideBalances ? '••••••' : formatCurrency(tx.amount)}
+                  <Text
+                    style={{
+                      color: isIncome ? '#34d399' : colors.textPrimary,
+                    }}
+                    className="font-mono text-sm font-bold"
+                  >
+                    {hideBalances ? '••••••' : `${isIncome ? '+' : '-'}${formatCurrency(tx.amount)}`}
                   </Text>
                 </Pressable>
               ))

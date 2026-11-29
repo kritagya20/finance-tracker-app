@@ -1,44 +1,66 @@
-import React, { useRef } from 'react';
+import React, { useRef, useImperativeHandle } from 'react';
 import { View, Text, TextInput, Pressable, Platform, StyleSheet } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../../context/ThemeContext';
+
+export interface MpinInputRef {
+  focus: () => void;
+  blur: () => void;
+  clear: () => void;
+}
 
 export interface MpinInputProps {
   length?: number; // 4 for OTP, 6 for MPIN
   value?: string;
   onChange?: (val: string) => void;
   onComplete?: (pin: string) => void;
+  onFocus?: () => void;
   onBlur?: () => void;
   hasError?: boolean;
   isSuccess?: boolean;
   showValue?: boolean;
   autoFocus?: boolean;
+  disabled?: boolean;
   cellWidth?: number;
   cellHeight?: number;
 }
 
-export const MpinInput: React.FC<MpinInputProps> = ({
+export const MpinInput = React.forwardRef<MpinInputRef, MpinInputProps>(({
   length = 6,
   value,
   onChange,
   onComplete,
+  onFocus,
   onBlur,
   hasError = false,
   isSuccess = false,
   showValue = false,
   autoFocus = true,
+  disabled = false,
   cellWidth: customWidth,
   cellHeight: customHeight,
-}) => {
+}, ref) => {
   const { colors, isDark } = useTheme();
   const [internalVal, setInternalVal] = React.useState('');
+  const [isFocused, setIsFocused] = React.useState(autoFocus && !disabled);
   const inputRef = useRef<TextInput>(null);
+
+  useImperativeHandle(ref, () => ({
+    focus: () => {
+      if (!disabled) {
+        inputRef.current?.focus();
+      }
+    },
+    blur: () => inputRef.current?.blur(),
+    clear: () => handleChangeText(''),
+  }));
 
   const currentVal = value !== undefined ? value : internalVal;
   const digits = currentVal.split('');
   const cells = Array.from({ length }, (_, i) => digits[i] || '');
 
   const handleChangeText = (text: string) => {
+    if (disabled) return;
     const cleaned = text.replace(/[^0-9]/g, '');
     if (cleaned.length <= length) {
       if (Platform.OS !== 'web') {
@@ -65,18 +87,29 @@ export const MpinInput: React.FC<MpinInputProps> = ({
 
   return (
     <Pressable
-      onPress={() => inputRef.current?.focus()}
-      style={styles.container}
+      onPress={() => !disabled && inputRef.current?.focus()}
+      disabled={disabled}
+      accessibilityRole="none"
+      accessibilityState={{ disabled }}
+      style={[styles.container, disabled && { opacity: 0.45 }]}
     >
       {/* Hidden Native TextInput */}
       <TextInput
         ref={inputRef}
         value={currentVal}
         onChangeText={handleChangeText}
-        onBlur={onBlur}
+        onFocus={() => {
+          setIsFocused(true);
+          onFocus?.();
+        }}
+        onBlur={() => {
+          setIsFocused(false);
+          onBlur?.();
+        }}
+        editable={!disabled}
         keyboardType="number-pad"
         maxLength={length}
-        autoFocus={autoFocus}
+        autoFocus={autoFocus && !disabled}
         caretHidden
         style={styles.hiddenInput}
       />
@@ -85,12 +118,15 @@ export const MpinInput: React.FC<MpinInputProps> = ({
       <View style={styles.cellsRow}>
         {cells.map((cell, idx) => {
           const isFilled = cell.length > 0;
-          const isCurrent = idx === currentVal.length;
+          const isCurrent = !disabled && isFocused && idx === currentVal.length;
 
           let borderColor = isDark ? 'rgba(51, 65, 85, 0.8)' : colors.border;
           let backgroundColor = isDark ? 'rgba(2, 6, 23, 0.75)' : colors.bgCardSubtle;
 
-          if (hasError) {
+          if (disabled) {
+            borderColor = isDark ? 'rgba(51, 65, 85, 0.35)' : colors.borderDivider;
+            backgroundColor = isDark ? 'rgba(15, 23, 42, 0.45)' : colors.bgApp;
+          } else if (hasError) {
             borderColor = colors.expense;
             backgroundColor = isDark ? 'rgba(244, 63, 94, 0.12)' : 'rgba(244, 63, 94, 0.08)';
           } else if (isSuccess) {
@@ -136,7 +172,11 @@ export const MpinInput: React.FC<MpinInputProps> = ({
                   style={[
                     styles.emptyDot,
                     {
-                      backgroundColor: isDark
+                      backgroundColor: disabled
+                        ? isDark
+                          ? 'rgba(100, 116, 139, 0.2)'
+                          : 'rgba(148, 163, 184, 0.3)'
+                        : isDark
                         ? 'rgba(100, 116, 139, 0.45)'
                         : 'rgba(148, 163, 184, 0.6)',
                     },
@@ -149,7 +189,9 @@ export const MpinInput: React.FC<MpinInputProps> = ({
       </View>
     </Pressable>
   );
-};
+});
+
+MpinInput.displayName = 'MpinInput';
 
 const styles = StyleSheet.create({
   container: {
@@ -182,34 +224,25 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
-    flexShrink: 0,
-    flexGrow: 0,
-  },
-  digitText: {
-    fontFamily: 'JetBrainsMono',
-    fontSize: 22,
-    fontWeight: '700',
-    color: '#f8fafc',
-    textAlign: 'center',
-    lineHeight: 28,
   },
   filledDot: {
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: '#8b5cf6',
+  },
+  emptyDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   cursorBar: {
     width: 2,
     height: 20,
     borderRadius: 1,
-    backgroundColor: '#8b5cf6',
   },
-  emptyDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: 'rgba(100, 116, 139, 0.45)',
+  digitText: {
+    fontFamily: 'JetBrainsMono-Bold',
+    fontSize: 20,
+    fontWeight: '700',
   },
 });

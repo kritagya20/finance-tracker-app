@@ -16,6 +16,7 @@ interface SpendingVelocityCardProps {
   periodEnd: Date;
   hideBalances?: boolean;
   timeframe?: 'WEEK' | 'MONTH' | 'QUARTER' | 'YEAR';
+  periodLabel?: string;
   onSelectTransaction?: (tx: Transaction) => void;
 }
 
@@ -85,11 +86,36 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
   periodEnd,
   hideBalances = false,
   timeframe = 'MONTH',
+  periodLabel,
   onSelectTransaction,
 }) => {
   const { colors, isDark } = useTheme();
   const [selectedPoint, setSelectedPoint] = useState<DataPoint | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+
+  const timePrefix = useMemo(() => {
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    if (periodLabel) {
+      const parts = periodLabel.split(' ');
+      if (parts.length === 2 && parts[1].length === 4) {
+        return `${parts[0]} '${parts[1].slice(2)}`;
+      }
+      return periodLabel;
+    }
+    if (timeframe === 'MONTH' || !timeframe) {
+      const m = monthNames[periodStart.getMonth()];
+      const yr = periodStart.getFullYear().toString().slice(-2);
+      return `${m} '${yr}`;
+    }
+    if (timeframe === 'YEAR') {
+      return `${periodStart.getFullYear()}`;
+    }
+    if (timeframe === 'QUARTER') {
+      const q = Math.floor(periodStart.getMonth() / 3) + 1;
+      return `Q${q} '${periodStart.getFullYear().toString().slice(-2)}`;
+    }
+    return `${periodStart.getDate()} ${monthNames[periodStart.getMonth()]} - ${periodEnd.getDate()} ${monthNames[periodEnd.getMonth()]}`;
+  }, [periodLabel, timeframe, periodStart, periodEnd]);
 
   const { totalDays, activeDays, isCurrentPeriod } = useMemo(() => {
     const diffTime = Math.abs(periodEnd.getTime() - periodStart.getTime());
@@ -398,13 +424,17 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
     <View style={[styles.cardContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
       {/* Header */}
       <View style={styles.cardHeader}>
-        <View style={styles.headerTitleRow}>
+        <View style={[styles.headerTitleRow, { flex: 1, marginRight: 8 }]}>
           <View style={[styles.headerIconWrapper, { backgroundColor: colors.primaryBg }]}>
             <Activity size={16} color={colors.primaryLight || colors.primary} />
           </View>
-          <View>
-            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Spending Velocity</Text>
-            <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]}>Cumulative trajectory & pace</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+              Spending Velocity
+            </Text>
+            <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
+              {timePrefix} (Cumulative trajectory & pace)
+            </Text>
           </View>
         </View>
 

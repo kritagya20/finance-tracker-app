@@ -30,7 +30,6 @@ import { DateSpendDrawer } from '../../components/analytics/DateSpendDrawer';
 import { TopMerchantsDrawer } from '../../components/analytics/TopMerchantsDrawer';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
-import { VelocitySpendDrawer } from '../../components/analytics/VelocitySpendDrawer';
 import { TransactionDetailDrawer } from '../../components/activity/TransactionDetailDrawer';
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
 import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository';
@@ -125,6 +124,7 @@ export default function AnalyticsScreen() {
   const [timeframe, setTimeframe] = useState<AnalyticsTimeframe>('MONTH');
   const [referenceDate, setReferenceDate] = useState<Date>(() => new Date());
   const [isTimeframeModalOpen, setIsTimeframeModalOpen] = useState(false);
+  const [selectedCategoryDialId, setSelectedCategoryDialId] = useState<string | null>(null);
 
   // Drill-down drawers state
   const [selectedCalendarDate, setSelectedCalendarDate] = useState<string | null>(null);
@@ -651,7 +651,10 @@ export default function AnalyticsScreen() {
 
           {activeTab !== 'habits' && (
             <TouchableOpacity
-              onPress={() => setIsTimeframeModalOpen(true)}
+              onPress={() => {
+                if (selectedCategoryDialId) setSelectedCategoryDialId(null);
+                setIsTimeframeModalOpen(true);
+              }}
               activeOpacity={0.8}
               style={[styles.timeframeButton, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
               accessibilityRole="button"
@@ -675,7 +678,10 @@ export default function AnalyticsScreen() {
               { key: 'habits', label: 'Habits', icon: Calendar },
             ]}
             activeTab={activeTab}
-            onTabChange={(tab) => setActiveTab(tab as DomainTab)}
+            onTabChange={(tab) => {
+              if (selectedCategoryDialId) setSelectedCategoryDialId(null);
+              setActiveTab(tab as DomainTab);
+            }}
             showIcons={false}
             size="md"
           />
@@ -685,20 +691,28 @@ export default function AnalyticsScreen() {
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
+          onScrollBeginDrag={() => {
+            if (selectedCategoryDialId) setSelectedCategoryDialId(null);
+          }}
         >
           {/* TAB 1: SPENDING DOMAIN */}
           {activeTab === 'spending' && (
             <>
               {/* 1. Daily Safe-to-Spend Hero Pace Gauge */}
-              <SpendingPaceCard
-                monthlyBudget={totalBudget}
-                monthToDateSpending={totalExpense}
-                remainingDays={remainingDays}
-                totalDaysInPeriod={totalDaysInPeriod}
-                timeframeLabel={period.label}
-                hideBalances={hideBalances}
-                onConfigureBudget={() => router.push('/(tabs)/profile')}
-              />
+              <Pressable
+                disabled={!selectedCategoryDialId}
+                onPress={() => setSelectedCategoryDialId(null)}
+              >
+                <SpendingPaceCard
+                  monthlyBudget={totalBudget}
+                  monthToDateSpending={totalExpense}
+                  remainingDays={remainingDays}
+                  totalDaysInPeriod={totalDaysInPeriod}
+                  timeframeLabel={period.label}
+                  hideBalances={hideBalances}
+                  onConfigureBudget={() => router.push('/(tabs)/profile')}
+                />
+              </Pressable>
 
               {/* 2. Category Breakdown Donut Dial & MoM Deltas */}
               <CategoryDonutDial
@@ -708,6 +722,8 @@ export default function AnalyticsScreen() {
                 periodLabel={period.label}
                 categoryDeltas={categoryDeltas}
                 hideBalances={hideBalances}
+                selectedCategoryId={selectedCategoryDialId}
+                onSelectCategory={setSelectedCategoryDialId}
                 onSelectTransaction={(tx) => setInspectingTx(tx)}
                 onEditTransaction={(tx) => setEditingTx(tx)}
                 onDeleteTransaction={async (id) => {
@@ -717,34 +733,44 @@ export default function AnalyticsScreen() {
               />
 
               {/* 3. Top Spending Destinations Ranking */}
-              <TopMerchantsCard
-                title="Top Spending Destinations"
-                isIncome={false}
-                merchants={topMerchants}
-                hideBalances={hideBalances}
-                onSelectMerchant={(merchantName) => {
-                  setSelectedMerchantName(merchantName);
-                  setSelectedMerchantIsIncome(false);
-                  setIsMerchantDrawerOpen(true);
-                }}
-              />
+              <Pressable
+                disabled={!selectedCategoryDialId}
+                onPress={() => setSelectedCategoryDialId(null)}
+              >
+                <TopMerchantsCard
+                  title="Top Spending Destinations"
+                  isIncome={false}
+                  merchants={topMerchants}
+                  hideBalances={hideBalances}
+                  onSelectMerchant={(merchantName) => {
+                    setSelectedMerchantName(merchantName);
+                    setSelectedMerchantIsIncome(false);
+                    setIsMerchantDrawerOpen(true);
+                  }}
+                />
+              </Pressable>
 
               {/* 4. Category Budget Envelopes Section */}
-              <BudgetEnvelopesSection
-                categorySpending={categorySpending}
-                categories={categories}
-                budgets={budgets}
-                transactions={periodTransactions}
-                periodLabel={period.label}
-                categoryDeltas={categoryDeltas}
-                hideBalances={hideBalances}
-                onSelectTransaction={(tx) => setInspectingTx(tx)}
-                onEditTransaction={(tx) => setEditingTx(tx)}
-                onDeleteTransaction={async (id) => {
-                  await repo.deleteTransaction(id);
-                  await loadData();
-                }}
-              />
+              <Pressable
+                disabled={!selectedCategoryDialId}
+                onPress={() => setSelectedCategoryDialId(null)}
+              >
+                <BudgetEnvelopesSection
+                  categorySpending={categorySpending}
+                  categories={categories}
+                  budgets={budgets}
+                  transactions={periodTransactions}
+                  periodLabel={period.label}
+                  categoryDeltas={categoryDeltas}
+                  hideBalances={hideBalances}
+                  onSelectTransaction={(tx) => setInspectingTx(tx)}
+                  onEditTransaction={(tx) => setEditingTx(tx)}
+                  onDeleteTransaction={async (id) => {
+                    await repo.deleteTransaction(id);
+                    await loadData();
+                  }}
+                />
+              </Pressable>
             </>
           )}
 
@@ -820,6 +846,7 @@ export default function AnalyticsScreen() {
                 periodStart={period.start}
                 periodEnd={period.end}
                 timeframe={timeframe}
+                periodLabel={period.label}
                 hideBalances={hideBalances}
                 onSelectTransaction={(tx) => setInspectingTx(tx)}
               />

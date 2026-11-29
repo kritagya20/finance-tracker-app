@@ -208,7 +208,7 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
       currency: 'INR',
       date: new Date().toISOString(),
       source: 'MANUAL',
-      notes: notes.trim() || undefined,
+      notes: notes.trim().slice(0, 256) || undefined,
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };
@@ -488,21 +488,34 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
 
             {/* Notes Field */}
             <View className="mb-2">
-              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                Notes
-              </Text>
+              <View className="flex-row items-center justify-between mb-1.5">
+                <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
+                  Notes
+                </Text>
+                <Text style={{ color: colors.textMuted }} className="text-[10px] font-mono">
+                  {notes.length}/256
+                </Text>
+              </View>
               <TextInput
                 value={notes}
-                onChangeText={setNotes}
+                onChangeText={(t) => setNotes(t.slice(0, 256))}
+                maxLength={256}
                 placeholder="Add additional remarks or tags..."
                 placeholderTextColor={colors.textMuted}
                 multiline
                 numberOfLines={2}
+                textAlignVertical="top"
                 style={[
-                  { backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary },
+                  {
+                    backgroundColor: colors.bgApp,
+                    borderColor: colors.border,
+                    color: colors.textPrimary,
+                    minHeight: 64,
+                    textAlignVertical: 'top',
+                  },
                   Platform.select({ web: { outlineStyle: 'none' } as any }),
                 ]}
-                className="px-4 py-3 rounded-xl border font-sans text-sm h-16 outline-none"
+                className="px-4 py-3 rounded-xl border font-sans text-sm outline-none"
               />
             </View>
           </ScrollView>

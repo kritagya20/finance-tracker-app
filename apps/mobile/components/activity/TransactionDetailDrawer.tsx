@@ -3,6 +3,7 @@ import { View, Text, Modal, Pressable, ScrollView, StyleSheet, Platform } from '
 import { X, Pencil, Trash2, Tag, Building2, Calendar, FileText } from '../icons';
 import { Transaction, Category, Account } from '@/domain/models/types';
 import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
+import { getCategoryById } from '@/domain/engine/categories';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 
@@ -40,6 +41,8 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
   const getCategoryName = () => {
     const matched = categories.find((c) => c.id === transaction.categoryId);
     if (matched) return matched.name;
+    const fromDomain = getCategoryById(transaction.categoryId);
+    if (fromDomain && fromDomain.name && fromDomain.id !== 'cat_other') return fromDomain.name;
     // Fallback format from id e.g. cat_fuel -> Fuel & Transport
     const raw = transaction.categoryId || '';
     if (raw.toLowerCase().includes('fuel')) return 'Fuel & Transport';
@@ -188,13 +191,36 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
               </View>
 
               {transaction.notes ? (
-                <View style={[styles.metadataRow, { borderBottomWidth: 0 }]}>
-                  <View style={styles.metadataLabelGroup}>
+                <View
+                  style={[
+                    styles.metadataRow,
+                    {
+                      borderBottomWidth: 0,
+                      alignItems: 'flex-start',
+                      paddingVertical: 12,
+                    },
+                  ]}
+                >
+                  <View style={[styles.metadataLabelGroup, { paddingTop: 2 }]}>
                     <FileText size={16} color={colors.textSecondary} />
                     <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Notes</Text>
                   </View>
-                  <View style={{ flex: 1, paddingLeft: 16, alignItems: 'flex-end' }}>
-                    <Text style={[styles.metadataValueText, { color: colors.textPrimary, maxWidth: '100%', textAlign: 'right' }]} numberOfLines={3}>
+                  <View style={{ flex: 1, paddingLeft: 24, alignItems: 'flex-start' }}>
+                    <Text
+                      style={[
+                        styles.metadataValueText,
+                        {
+                          color: colors.textPrimary,
+                          textAlign: 'left',
+                          maxWidth: '100%',
+                          lineHeight: 20,
+                        },
+                        Platform.select({
+                          web: { wordBreak: 'break-word', overflowWrap: 'anywhere' } as any,
+                        }),
+                      ]}
+                      selectable
+                    >
                       {transaction.notes}
                     </Text>
                   </View>

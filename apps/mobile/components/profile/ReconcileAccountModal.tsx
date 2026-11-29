@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -8,18 +8,16 @@ import {
   ScrollView,
   StyleSheet,
   Platform,
-  TouchableOpacity,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import {
-  ShieldCheck,
   Check,
   SlidersHorizontal,
   Landmark,
   CreditCard,
   Wallet,
-  Sparkles,
-  Info,
+  Trash2,
+  AlertCircle,
 } from '../icons';
 import { Account, IntegerMoney } from '@/domain/models/types';
 import { parseKeypadToPaise, formatCurrency } from '@/domain/engine/moneyUtils';
@@ -29,67 +27,107 @@ import { commonDrawerStyles } from '../ui/DrawerShell';
 interface ReconcileAccountModalProps {
   visible: boolean;
   onClose: () => void;
-  accounts: Account[];
+  account?: Account | null;
+  accounts?: Account[];
   preselectedAccountId?: string;
   onReconcile: (accountId: string, newBalancePaise: IntegerMoney, notes?: string) => Promise<void> | void;
   onSetTrackingOnly?: (accountId: string) => Promise<void> | void;
+  onDeleteAccount?: (accountId: string) => Promise<void> | void;
 }
 
 export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
   visible,
   onClose,
+  account,
   accounts,
   preselectedAccountId,
   onReconcile,
   onSetTrackingOnly,
+  onDeleteAccount,
 }) => {
   const { colors, isDark } = useTheme();
 
-  const activeAccounts = accounts.filter((a) => a.isActive);
-  const [selectedAccountId, setSelectedAccountId] = useState<string>(
-    preselectedAccountId || activeAccounts[0]?.id || ''
-  );
+  const targetAccount = useMemo(() => {
+    if (account) return account;
+    if (preselectedAccountId && accounts) {
+      const found = accounts.find((a) => a.id === preselectedAccountId);
+      if (found) return found;
+    }
+    if (accounts && accounts.length > 0) {
+      return accounts.find((a) => a.isActive && !a.isBalanceCalibrated) || accounts[0];
+    }
+    return null;
+  }, [account, accounts, preselectedAccountId]);
+
   const [balanceInput, setBalanceInput] = useState('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
-    if (visible) {
-      const initialId = preselectedAccountId || activeAccounts[0]?.id || '';
-      setSelectedAccountId(initialId);
-      const acc = activeAccounts.find((a) => a.id === initialId);
-      if (acc && acc.isBalanceCalibrated && acc.currentBalance > 0) {
-        setBalanceInput((acc.currentBalance / 100).toFixed(2).replace(/\.00$/, ''));
+    if (visible && targetAccount) {
+      if (targetAccount.isBalanceCalibrated && targetAccount.currentBalance !== undefined) {
+        setBalanceInput((targetAccount.currentBalance / 100).toFixed(2).replace(/\.00$/, ''));
       } else {
         setBalanceInput('');
       }
       setNotes('');
       setError('');
       setIsSubmitting(false);
+      setShowDeleteConfirm(false);
+      setIsDeleting(false);
     }
-  }, [visible, preselectedAccountId, accounts]);
+  }, [visible, targetAccount]);
 
-  const selectedAccount = activeAccounts.find((a) => a.id === selectedAccountId);
+  const isDefaultAccount = (acc?: Account | null) => {
+    if (!acc) return false;
+    const t = acc.type?.toUpperCase() || '';
+    return t === 'CASH' || acc.id === 'acc_cash' || acc.name?.toLowerCase().trim() === 'cash wallet';
+  };
 
-  const handleSelectAccount = (id: string) => {
-    Haptics.selectionAsync().catch(() => {});
-    setSelectedAccountId(id);
-    const acc = activeAccounts.find((a) => a.id === id);
-    if (acc && acc.isBalanceCalibrated && acc.currentBalance > 0) {
-      setBalanceInput((acc.currentBalance / 100).toFixed(2).replace(/\.00$/, ''));
-    } else {
-      setBalanceInput('');
+  const getAccountIcon = (type?: string) => {
+    const t = type?.toUpperCase() || '';
+    if (t === 'CREDIT' || t === 'CREDIT_CARD') {
+      return (
+        <View className="size-11 rounded-2xl bg-purple-500/15 border border-purple-500/30 items-center justify-center">
+          <CreditCard size={20} color="#a855f7" />
+        </View>
+      );
     }
+    if (t === 'WALLET' || t === 'CASH') {
+      return (
+        <View className="size-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 items-center justify-center">
+          <Wallet size={20} color="#34d399" />
+        </View>
+      );
+    }
+    return (
+      <View className="size-11 rounded-2xl bg-sky-500/15 border border-sky-500/30 items-center justify-center">
+        <Landmark size={20} color="#38bdf8" />
+      </View>
+    );
+  };
+
+  const getBadgeInfo = (type?: string) => {
+    const t = type?.toUpperCase() || '';
+    if (t === 'CREDIT' || t === 'CREDIT_CARD') {
+      return { label: 'Credit Card', bg: 'bg-purple-500/15', border: 'border-purple-500/30', text: 'text-purple-400' };
+    }
+    if (t === 'WALLET' || t === 'CASH') {
+      return { label: 'Cash Wallet', bg: 'bg-emerald-500/15', border: 'border-emerald-500/30', text: 'text-emerald-400' };
+    }
+    return { label: 'Bank Account', bg: 'bg-sky-500/15', border: 'border-sky-500/30', text: 'text-sky-400' };
   };
 
   const handleSave = async () => {
-    if (!selectedAccountId) {
-      setError('Please select an account');
+    if (!targetAccount) {
+      setError('No account selected');
       return;
     }
     if (!balanceInput.trim() && balanceInput.trim() !== '0') {
-      setError('Please enter your current balance');
+      setError('Please enter your actual balance');
       return;
     }
 
@@ -103,9 +141,9 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
     setIsSubmitting(true);
     try {
       await onReconcile(
-        selectedAccountId,
+        targetAccount.id,
         paise,
-        notes.trim() || 'Manual balance calibration'
+        notes.trim().slice(0, 256) || 'Manual balance calibration'
       );
       onClose();
     } catch {
@@ -116,28 +154,31 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
   };
 
   const handleTrackingOnly = async () => {
-    if (!selectedAccountId || !onSetTrackingOnly) return;
+    if (!targetAccount || !onSetTrackingOnly) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setIsSubmitting(true);
     try {
-      await onSetTrackingOnly(selectedAccountId);
+      await onSetTrackingOnly(targetAccount.id);
       onClose();
     } catch {
-      setError('Failed to update mode.');
+      setError('Failed to update tracking mode.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const getAccountIcon = (type: string) => {
-    const t = type?.toUpperCase() || '';
-    if (t === 'CREDIT' || t === 'CREDIT_CARD') {
-      return <CreditCard size={18} color="#a855f7" />;
+  const handleDelete = async () => {
+    if (!targetAccount || isDefaultAccount(targetAccount) || !onDeleteAccount) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    setIsDeleting(true);
+    try {
+      await onDeleteAccount(targetAccount.id);
+      onClose();
+    } catch {
+      setError('Failed to delete account. Please try again.');
+    } finally {
+      setIsDeleting(false);
     }
-    if (t === 'WALLET' || t === 'CASH') {
-      return <Wallet size={18} color="#34d399" />;
-    }
-    return <Landmark size={18} color="#38bdf8" />;
   };
 
   return (
@@ -146,181 +187,143 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {/* Pull Handle */}
-          <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto my-2.5" />
+          <View style={{ backgroundColor: colors.borderSubtle }} className="w-10 h-1 rounded-full mx-auto my-3" />
 
           {/* Header */}
-          <View style={{ borderBottomColor: colors.borderDivider }} className="px-5 py-3.5 border-b flex-row items-center justify-between">
-            <View>
-              <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-                Calibrate Account Balance
-              </Text>
-              <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                Align with your bank without sharing credentials
-              </Text>
-            </View>
-            <View className="size-8 rounded-full bg-emerald-500/10 border border-emerald-500/20 items-center justify-center">
-              <ShieldCheck size={18} color="#10b981" />
-            </View>
+          <View style={{ borderBottomColor: colors.borderDivider }} className="px-6 py-4 border-b">
+            <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
+              Calibrate Account Balance
+            </Text>
+            <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+              100% Private • Direct on-device ledger adjustment
+            </Text>
           </View>
 
-          <ScrollView className="flex-1 p-5 gap-y-4" showsVerticalScrollIndicator={false}>
-            {/* Privacy Assurance Banner */}
-            <View
-              style={{
-                backgroundColor: isDark ? 'rgba(16, 185, 129, 0.08)' : '#f0fdf4',
-                borderColor: isDark ? 'rgba(16, 185, 129, 0.25)' : '#bbf7d0',
-              }}
-              className="p-3.5 rounded-2xl border flex-row items-start gap-x-2.5"
-            >
-              <ShieldCheck size={18} color="#10b981" className="mt-0.5" />
-              <View className="flex-1">
-                <Text style={{ color: isDark ? '#34d399' : '#15803d' }} className="text-xs font-bold font-sans">
-                  100% Private & Local
-                </Text>
-                <Text style={{ color: isDark ? '#a7f3d0' : '#166534' }} className="text-[11px] font-sans mt-0.5 leading-4">
-                  This app never connects to your bank or cloud aggregators. Calibrating aligns your on-device ledger with your actual bank balance in 2 seconds.
-                </Text>
-              </View>
-            </View>
-
-            {/* Account Selector (if multiple) */}
-            {activeAccounts.length > 1 && (
-              <View className="gap-y-1.5">
-                <Text style={{ color: colors.textSecondary }} className="text-xs font-medium font-sans">
-                  Select Account
-                </Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ gap: 8, paddingBottom: 4 }}
-                >
-                  {activeAccounts.map((acc) => {
-                    const isSelected = acc.id === selectedAccountId;
-                    return (
-                      <Pressable
-                        key={acc.id}
-                        onPress={() => handleSelectAccount(acc.id)}
-                        style={[
-                          {
-                            backgroundColor: isSelected
-                              ? 'rgba(124, 58, 237, 0.15)'
-                              : colors.bgApp,
-                            borderColor: isSelected ? colors.primary : colors.border,
-                          },
-                        ]}
-                        className="py-2.5 px-3.5 rounded-2xl border flex-row items-center gap-x-2 active:scale-95"
-                      >
-                        {getAccountIcon(acc.type)}
-                        <View>
-                          <Text
-                            style={{
-                              color: isSelected ? colors.primaryLight : colors.textPrimary,
-                            }}
-                            className="text-xs font-semibold font-sans"
-                            numberOfLines={1}
-                          >
-                            {acc.name}
-                          </Text>
-                          <Text style={{ color: colors.textSecondary }} className="text-[10px] font-mono">
-                            {acc.isBalanceCalibrated
-                              ? formatCurrency(acc.currentBalance)
-                              : 'Uncalibrated'}
-                          </Text>
-                        </View>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-              </View>
-            )}
-
-            {/* Active Account Banner */}
-            {selectedAccount && (
+          <ScrollView
+            className="flex-1 px-6 py-5"
+            contentContainerStyle={{ gap: 20, paddingBottom: 36 }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            {/* Specific Account Card */}
+            {targetAccount && (
               <View
                 style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
-                className="p-3 rounded-2xl border flex-row items-center justify-between"
+                className="p-4 rounded-3xl border"
               >
-                <View className="flex-row items-center gap-x-2.5">
-                  <View className="size-8 rounded-xl bg-violet-500/10 items-center justify-center">
-                    {getAccountIcon(selectedAccount.type)}
-                  </View>
-                  <View>
-                    <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
-                      {selectedAccount.name}
-                    </Text>
-                    <Text style={{ color: colors.textSecondary }} className="text-[10px] font-sans">
-                      Current in app:{' '}
-                      <Text className="font-mono font-semibold">
-                        {selectedAccount.isBalanceCalibrated
-                          ? formatCurrency(selectedAccount.currentBalance)
-                          : 'Tracking Spend Only'}
+                <View className="flex-row items-center justify-between mb-3.5">
+                  <View className="flex-row items-center gap-x-3 flex-1 mr-2">
+                    {getAccountIcon(targetAccount.type)}
+                    <View className="flex-1">
+                      <Text style={{ color: colors.textPrimary }} className="text-base font-bold font-sans capitalize" numberOfLines={1}>
+                        {targetAccount.name}
                       </Text>
+                      <Text style={{ color: colors.textSecondary }} className="text-xs font-mono mt-0.5">
+                        {targetAccount.maskNumber ? `•••• ${targetAccount.maskNumber}  •  ` : ''}
+                        {getBadgeInfo(targetAccount.type).label}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View
+                    style={{
+                      backgroundColor: targetAccount.isBalanceCalibrated
+                        ? 'rgba(16, 185, 129, 0.12)'
+                        : 'rgba(245, 158, 11, 0.12)',
+                      borderColor: targetAccount.isBalanceCalibrated
+                        ? 'rgba(16, 185, 129, 0.3)'
+                        : 'rgba(245, 158, 11, 0.3)',
+                    }}
+                    className="px-2.5 py-1 rounded-full border"
+                  >
+                    <Text
+                      style={{
+                        color: targetAccount.isBalanceCalibrated ? '#10b981' : '#f59e0b',
+                      }}
+                      className="text-[10px] font-bold font-sans"
+                    >
+                      {targetAccount.isBalanceCalibrated ? 'Calibrated' : 'Spend Only'}
                     </Text>
                   </View>
                 </View>
 
+                {/* Current Recorded Balance row */}
                 <View
-                  style={{
-                    backgroundColor: selectedAccount.isBalanceCalibrated
-                      ? 'rgba(16, 185, 129, 0.12)'
-                      : 'rgba(245, 158, 11, 0.12)',
-                    borderColor: selectedAccount.isBalanceCalibrated
-                      ? 'rgba(16, 185, 129, 0.3)'
-                      : 'rgba(245, 158, 11, 0.3)',
-                  }}
-                  className="px-2 py-0.5 rounded-md border"
+                  style={{ borderTopColor: colors.borderDivider }}
+                  className="pt-3 border-t flex-row items-center justify-between"
                 >
-                  <Text
-                    style={{
-                      color: selectedAccount.isBalanceCalibrated ? '#10b981' : '#f59e0b',
-                    }}
-                    className="text-[10px] font-bold font-sans"
-                  >
-                    {selectedAccount.isBalanceCalibrated ? 'Calibrated' : 'Spend Only'}
+                  <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
+                    Current App Ledger:
+                  </Text>
+                  <Text style={{ color: colors.textPrimary }} className="text-sm font-bold font-mono">
+                    {targetAccount.isBalanceCalibrated === false
+                      ? 'Spend Only (No Balance)'
+                      : formatCurrency(targetAccount.currentBalance)}
                   </Text>
                 </View>
               </View>
             )}
 
-            {/* Actual Balance Input */}
-            <View className="gap-y-1.5">
-              <Text style={{ color: colors.textSecondary }} className="text-xs font-medium font-sans">
+            {/* Actual Balance Input Section */}
+            <View className="gap-y-2">
+              <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold font-sans">
                 Actual Bank Balance Now (₹) <Text className="text-rose-500">*</Text>
               </Text>
-              <TextInput
-                value={balanceInput}
-                onChangeText={(t) => {
-                  setBalanceInput(t);
-                  if (error) setError('');
+
+              <View
+                style={{
+                  backgroundColor: colors.bgApp,
+                  borderColor: error ? '#f43f5e' : colors.border,
                 }}
-                keyboardType="numeric"
-                placeholder="e.g. 45200.00"
-                placeholderTextColor={colors.textMuted}
-                style={[
-                  {
-                    backgroundColor: colors.bgApp,
-                    borderColor: error ? '#f43f5e' : colors.border,
-                    color: colors.textPrimary,
-                  },
-                  Platform.select({ web: { outlineStyle: 'none' } as any }),
-                ]}
-                className="h-14 w-full rounded-2xl border px-4 text-lg font-mono font-bold outline-none"
-              />
-              {error ? <Text className="text-rose-500 text-xs mt-0.5">{error}</Text> : null}
-              <Text style={{ color: colors.textMuted }} className="text-[11px] font-sans mt-0.5">
-                Check your bank app once and enter the amount. All future debits and credits will adjust from this baseline.
-              </Text>
+                className="h-14 w-full rounded-2xl border px-4 flex-row items-center"
+              >
+                <Text style={{ color: colors.primary }} className="text-xl font-bold font-mono mr-2">
+                  ₹
+                </Text>
+                <TextInput
+                  value={balanceInput}
+                  onChangeText={(t) => {
+                    setBalanceInput(t);
+                    if (error) setError('');
+                  }}
+                  keyboardType="numeric"
+                  placeholder="0.00"
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    {
+                      color: colors.textPrimary,
+                      flex: 1,
+                    },
+                    Platform.select({ web: { outlineStyle: 'none' } as any }),
+                  ]}
+                  className="h-full text-lg font-mono font-bold outline-none"
+                />
+              </View>
+
+              {error ? (
+                <Text className="text-rose-500 text-xs font-sans mt-0.5">{error}</Text>
+              ) : (
+                <Text style={{ color: colors.textMuted }} className="text-[11px] font-sans leading-4 mt-0.5">
+                  Check your bank app and enter your actual balance. Future transactions will adjust from this baseline.
+                </Text>
+              )}
             </View>
 
-            {/* Optional Notes */}
-            <View className="gap-y-1.5">
-              <Text style={{ color: colors.textSecondary }} className="text-xs font-medium font-sans">
-                Calibration Note (Optional)
-              </Text>
+            {/* Calibration Note Section */}
+            <View className="gap-y-2">
+              <View className="flex-row items-center justify-between">
+                <Text style={{ color: colors.textSecondary }} className="text-xs font-medium font-sans">
+                  Calibration Note (Optional)
+                </Text>
+                <Text style={{ color: colors.textMuted }} className="text-[10px] font-mono">
+                  {notes.length}/256
+                </Text>
+              </View>
               <TextInput
                 value={notes}
-                onChangeText={setNotes}
-                placeholder="e.g. After salary credit & rent payment"
+                onChangeText={(t) => setNotes(t.slice(0, 256))}
+                maxLength={256}
+                placeholder="e.g. Starting baseline, salary credit..."
                 placeholderTextColor={colors.textMuted}
                 style={[
                   {
@@ -330,12 +333,12 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
                   },
                   Platform.select({ web: { outlineStyle: 'none' } as any }),
                 ]}
-                className="h-11 w-full rounded-2xl border px-4 text-xs font-sans outline-none"
+                className="h-12 w-full rounded-2xl border px-4 text-xs font-sans outline-none"
               />
             </View>
 
             {/* Action Buttons */}
-            <View className="pt-2 gap-y-2.5 pb-6">
+            <View className="gap-y-3 pt-1">
               <Pressable
                 onPress={handleSave}
                 disabled={isSubmitting}
@@ -368,6 +371,86 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
                 </Pressable>
               )}
             </View>
+
+            {/* Delete Account Function inside this tab */}
+            {targetAccount && onDeleteAccount && !isDefaultAccount(targetAccount) && (
+              <View style={{ borderTopColor: colors.borderDivider }} className="pt-4 mt-2">
+                {!showDeleteConfirm ? (
+                  <Pressable
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                      setShowDeleteConfirm(true);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Delete Account"
+                    style={{
+                      backgroundColor: isDark ? 'rgba(244, 63, 94, 0.08)' : '#fff1f2',
+                      borderColor: isDark ? 'rgba(244, 63, 94, 0.25)' : '#fecdd3',
+                    }}
+                    className="h-12 rounded-2xl border flex-row items-center justify-center gap-x-2 active:opacity-75"
+                  >
+                    <Trash2 size={16} color="#f43f5e" />
+                    <Text className="text-rose-500 font-bold font-sans text-xs">
+                      Delete Account
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <View
+                    style={{
+                      backgroundColor: isDark ? 'rgba(244, 63, 94, 0.12)' : '#fff1f2',
+                      borderColor: isDark ? 'rgba(244, 63, 94, 0.35)' : '#fda4af',
+                    }}
+                    className="p-4 rounded-2xl border gap-y-3"
+                  >
+                    <View className="flex-row items-center gap-x-2.5">
+                      <View className="size-8 rounded-xl bg-rose-500/20 items-center justify-center">
+                        <AlertCircle size={18} color="#f43f5e" />
+                      </View>
+                      <View className="flex-1">
+                        <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
+                          Delete "{targetAccount.name}"?
+                        </Text>
+                        <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
+                          Transactions linked to this account will remain in your history.
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View className="flex-row gap-x-2.5 pt-1">
+                      <Pressable
+                        onPress={() => setShowDeleteConfirm(false)}
+                        disabled={isDeleting}
+                        style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
+                        className="flex-1 h-10 rounded-xl border items-center justify-center active:scale-95"
+                      >
+                        <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
+                          Cancel
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        onPress={handleDelete}
+                        disabled={isDeleting}
+                        style={{ backgroundColor: '#f43f5e' }}
+                        className="flex-1 h-10 rounded-xl items-center justify-center active:scale-95"
+                      >
+                        <Text className="text-white text-xs font-bold font-sans">
+                          {isDeleting ? 'Deleting...' : 'Yes, Delete'}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                )}
+              </View>
+            )}
+
+            {targetAccount && isDefaultAccount(targetAccount) && (
+              <View className="pt-2 pb-1 items-center">
+                <Text style={{ color: colors.textMuted }} className="text-[11px] font-sans">
+                  Primary cash wallet cannot be deleted
+                </Text>
+              </View>
+            )}
           </ScrollView>
         </View>
       </View>
@@ -379,7 +462,7 @@ const styles = StyleSheet.create({
   backdrop: commonDrawerStyles.backdrop,
   sheetContainer: {
     ...commonDrawerStyles.sheetContainer,
-    maxHeight: '85%',
+    maxHeight: '88%',
     flexDirection: 'column',
   },
 });

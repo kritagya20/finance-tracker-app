@@ -685,7 +685,7 @@ export default function ProfileMainScreen() {
                       Backup Data
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Zero-Knowledge Encrypted Server Backup
+                      Secure Encrypted Backup
                     </Text>
                   </View>
                 </View>
@@ -715,7 +715,7 @@ export default function ProfileMainScreen() {
                       Support & Guidance
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      FAQs, Privacy Architecture & Helpdesk
+                      FAQs, Privacy & Helpdesk
                     </Text>
                   </View>
                 </View>
@@ -738,7 +738,7 @@ export default function ProfileMainScreen() {
                       About Finance Tracker
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Version 1.0.0 • Local-First Zero-Knowledge
+                      Version 1.0.0 • Developer & App Info
                     </Text>
                   </View>
                 </View>

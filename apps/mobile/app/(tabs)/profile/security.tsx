@@ -57,10 +57,10 @@ export default function SecurityScreen() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgApp }}>
       <View style={{ borderBottomColor: colors.borderDivider, backgroundColor: colors.bgApp }} className="px-4 py-3 border-b">
         <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-          Security & Credential Isolation
+          Security & Privacy
         </Text>
         <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-          Biometric challenge & 6-digit MPIN management
+          Biometric lock & 6-digit MPIN management
         </Text>
       </View>
 
@@ -78,7 +78,7 @@ export default function SecurityScreen() {
                   Face ID / Biometric Lock
                 </Text>
                 <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                  Hardware identity challenge {biometricsEnabled ? 'active' : 'disabled'}
+                  Biometric unlock {biometricsEnabled ? 'enabled' : 'disabled'}
                 </Text>
               </View>
             </View>
@@ -105,7 +105,7 @@ export default function SecurityScreen() {
                   Change 6-Digit MPIN
                 </Text>
                 <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                  Multi-stage identity verification required
+                  Update your personal security PIN
                 </Text>
               </View>
             </View>

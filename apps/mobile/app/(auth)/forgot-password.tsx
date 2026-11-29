@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -11,12 +11,13 @@ import {
 import { useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { ArrowLeft } from '../../components/icons';
-import { MpinInput } from '../../components/ui/MpinInput';
+import { MpinInput, MpinInputRef } from '../../components/ui/MpinInput';
 import { useTheme } from '../../context/ThemeContext';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const confirmMpinRef = useRef<MpinInputRef>(null);
   const [step, setStep] = useState<1 | 2>(1);
   const [identifier, setIdentifier] = useState('');
   const [otp, setOtp] = useState('');
@@ -158,12 +159,44 @@ export default function ForgotPasswordScreen() {
               <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium', paddingTop: 8 }}>
                 New 6-Digit MPIN <Text style={{ color: colors.expense }}>*</Text>
               </Text>
-              <MpinInput length={6} value={newMpin} onChange={setNewMpin} showValue={false} />
+              <MpinInput
+                length={6}
+                value={newMpin}
+                onChange={(val) => {
+                  setNewMpin(val);
+                  if (val.length < 6 && confirmMpin) {
+                    setConfirmMpin('');
+                  }
+                }}
+                onComplete={() => {
+                  setTimeout(() => {
+                    confirmMpinRef.current?.focus();
+                  }, 50);
+                }}
+                autoFocus={false}
+                showValue={false}
+              />
 
-              <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium', paddingTop: 8 }}>
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: '500',
+                  color: newMpin.length < 6 ? colors.textMuted : colors.textSecondary,
+                  fontFamily: 'Inter-Medium',
+                  paddingTop: 8,
+                }}
+              >
                 Confirm New 6-Digit MPIN <Text style={{ color: colors.expense }}>*</Text>
               </Text>
-              <MpinInput length={6} value={confirmMpin} onChange={setConfirmMpin} showValue={false} />
+              <MpinInput
+                ref={confirmMpinRef}
+                length={6}
+                value={confirmMpin}
+                onChange={setConfirmMpin}
+                disabled={newMpin.length < 6}
+                autoFocus={false}
+                showValue={false}
+              />
 
               {error ? <Text style={{ fontSize: 12, color: colors.expense, textAlign: 'center' }}>{error}</Text> : null}
 

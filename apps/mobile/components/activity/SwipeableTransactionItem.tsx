@@ -14,6 +14,7 @@ import {
   ArrowLeft,
 } from '../icons';
 import { Transaction } from '@/domain/models/types';
+import { getCategoryById } from '@/domain/engine/categories';
 
 interface SwipeableTransactionItemProps {
   transaction: Transaction;
@@ -79,7 +80,7 @@ export const SwipeableTransactionItem: React.FC<SwipeableTransactionItemProps> =
               {transaction.merchantName}
             </Text>
             <Text className="text-slate-400 text-xs font-sans mt-0.5">
-              {transaction.categoryId} • {transaction.source}
+              {getCategoryById(transaction.categoryId).name} • {transaction.source}
             </Text>
           </View>
         </View>

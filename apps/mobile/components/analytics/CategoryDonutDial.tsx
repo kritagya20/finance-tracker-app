@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { View, Text, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
-import Svg, { Path, G, Circle } from 'react-native-svg';
+import Svg, { Path, G, Circle, Rect } from 'react-native-svg';
 import { ChevronRight, PieChart } from '../icons';
 import { useTheme } from '../../context/ThemeContext';
 import { Transaction } from '@/domain/models/types';
@@ -22,6 +22,8 @@ export interface CategoryDonutDialProps {
   periodLabel?: string;
   hideBalances?: boolean;
   categoryDeltas?: Map<string, { deltaAmount: number; deltaPercent: number; isIncrease: boolean; isNew?: boolean }>;
+  selectedCategoryId?: string | null;
+  onSelectCategory?: (id: string | null) => void;
   onSelectTransaction?: (tx: Transaction) => void;
   onEditTransaction?: (tx: Transaction) => void;
   onDeleteTransaction?: (id: string) => void;
@@ -118,13 +120,23 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
   periodLabel = 'Sep 2026',
   hideBalances = false,
   categoryDeltas,
+  selectedCategoryId,
+  onSelectCategory,
   onSelectTransaction,
   onEditTransaction,
   onDeleteTransaction,
 }) => {
   const { colors, isDark } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [internalSelectedId, setInternalSelectedId] = useState<string | null>(null);
+
+  const selectedId = selectedCategoryId !== undefined ? selectedCategoryId : internalSelectedId;
+  const setSelectedId = (id: string | null) => {
+    if (onSelectCategory) {
+      onSelectCategory(id);
+    }
+    setInternalSelectedId(id);
+  };
   const [drawerCategory, setDrawerCategory] = useState<DonutArcPath | null>(null);
 
   // Responsive chart sizing based on screen width
@@ -258,7 +270,14 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
   }
 
   return (
-    <View style={[styles.cardContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+    <>
+      <Pressable
+      style={[styles.cardContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
+      onPress={() => {
+        if (selectedId) setSelectedId(null);
+      }}
+      disabled={!selectedId}
+    >
       {/* Header */}
       <View style={styles.cardHeader}>
         <View style={styles.headerTitleRow}>
@@ -275,6 +294,16 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
       {/* 2D Donut Dial with Interactive Pop-Out Geometry */}
       <View style={[styles.dialCanvasContainer, { width: chartSize, height: chartSize }]}>
         <Svg width={chartSize} height={chartSize} viewBox={`0 0 ${chartSize} ${chartSize}`}>
+          {selectedId ? (
+            <Rect
+              x={0}
+              y={0}
+              width={chartSize}
+              height={chartSize}
+              fill="transparent"
+              onPress={() => setSelectedId(null)}
+            />
+          ) : null}
           <G>
             {arcs.map((arc) => {
               const isSelected = selectedId === arc.id;
@@ -311,7 +340,13 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
       </View>
 
       {/* Total Outflow Heading & Summary Bar (Heading for both graph and table) */}
-      <View style={styles.outflowHeaderContainer}>
+      <Pressable
+        style={styles.outflowHeaderContainer}
+        onPress={() => {
+          if (selectedId) setSelectedId(null);
+        }}
+        disabled={!selectedId}
+      >
         <View style={styles.outflowHeaderLeft}>
           <Text style={[styles.outflowHeadingTitle, { color: colors.textSecondary }]}>
             TOTAL OUTFLOW
@@ -336,17 +371,8 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
                 ? formatAdaptiveCardCurrency(activeArc.total, true, undefined, true)
                 : formattedTotal}
           </Text>
-          {activeArc && (
-            <Pressable
-              onPress={() => setSelectedId(null)}
-              hitSlop={8}
-              style={[styles.resetSelectionBtn, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}
-            >
-              <Text style={[styles.resetSelectionText, { color: colors.textSecondary }]}>Show all</Text>
-            </Pressable>
-          )}
         </View>
-      </View>
+      </Pressable>
 
       {/* Category List Rows with Percentage Pills & MoM Deltas */}
       <View style={[styles.categoryRowsContainer, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
@@ -364,8 +390,12 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
                 isSelected && { backgroundColor: isDark ? 'rgba(139, 92, 246, 0.15)' : 'rgba(124, 58, 237, 0.08)' },
               ]}
               onPress={() => {
-                setSelectedId(arc.id);
-                setDrawerCategory(arc);
+                if (selectedId === arc.id) {
+                  setSelectedId(null);
+                } else {
+                  setSelectedId(arc.id);
+                  setDrawerCategory(arc);
+                }
               }}
             >
               {/* Left Column: Color Dot + Category Name */}
@@ -388,25 +418,26 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
           );
         })}
       </View>
+    </Pressable>
 
-      {/* Drill-down Drawer for Clicked Category */}
-      {drawerCategory && (
-        <CategorySpendDrawer
-          visible={!!drawerCategory}
-          onClose={() => setDrawerCategory(null)}
-          categoryId={drawerCategory.ids || drawerCategory.id}
-          categoryName={drawerCategory.name}
-          categoryColor={drawerCategory.color}
-          totalSpent={drawerCategory.total}
-          periodLabel={periodLabel}
-          transactions={transactions}
-          hideBalances={hideBalances}
-          onSelectTransaction={onSelectTransaction}
-          onEditTransaction={onEditTransaction}
-          onDeleteTransaction={onDeleteTransaction}
-        />
-      )}
-    </View>
+    {/* Drill-down Drawer for Clicked Category */}
+    {drawerCategory && (
+      <CategorySpendDrawer
+        visible={!!drawerCategory}
+        onClose={() => setDrawerCategory(null)}
+        categoryId={drawerCategory.ids || drawerCategory.id}
+        categoryName={drawerCategory.name}
+        categoryColor={drawerCategory.color}
+        totalSpent={drawerCategory.total}
+        periodLabel={periodLabel}
+        transactions={transactions}
+        hideBalances={hideBalances}
+        onSelectTransaction={onSelectTransaction}
+        onEditTransaction={onEditTransaction}
+        onDeleteTransaction={onDeleteTransaction}
+      />
+    )}
+  </>
   );
 };
 
@@ -501,16 +532,6 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
     fontFamily: 'JetBrainsMono-Bold',
-  },
-  resetSelectionBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  resetSelectionText: {
-    fontSize: 10,
-    fontWeight: '600',
   },
   categoryRowsContainer: {
     backgroundColor: 'rgba(2, 6, 23, 0.45)',

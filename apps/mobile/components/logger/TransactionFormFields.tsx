@@ -138,14 +138,20 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
 
       {/* Notes / Memo (Non-mandatory plain label, NO asterisk, NO (optional) word) */}
       <View>
-        <Text className="text-slate-300 text-xs font-medium font-sans mb-1.5">
-          Notes / Memo
-        </Text>
+        <View className="flex-row items-center justify-between mb-1.5">
+          <Text className="text-slate-300 text-xs font-medium font-sans">
+            Notes / Memo
+          </Text>
+          <Text className="text-slate-500 text-[10px] font-mono">
+            {notes.length}/256
+          </Text>
+        </View>
         <View className="h-12 rounded-xl bg-slate-900 border border-slate-800 px-3.5 flex-row items-center">
           <FileText size={18} color="#64748b" className="mr-2" />
           <TextInput
             value={notes}
-            onChangeText={onNotesChange}
+            onChangeText={(t) => onNotesChange(t.slice(0, 256))}
+            maxLength={256}
             placeholder="Add notes or tags"
             placeholderTextColor="#64748b"
             style={Platform.select({ web: { outlineStyle: 'none' } as any })}

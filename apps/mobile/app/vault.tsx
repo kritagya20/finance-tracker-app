@@ -38,7 +38,7 @@ export default function VaultScreen() {
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(fileUri, {
           mimeType: 'application/json',
-          dialogTitle: 'Export Zero-Knowledge Encrypted Financial Vault',
+          dialogTitle: 'Export Secure Financial Backup',
         });
       } else {
         Alert.alert('Backup Saved', `Saved to ${fileUri}`);
@@ -93,11 +93,11 @@ export default function VaultScreen() {
             onPress={handleExportBackup}
             disabled={isExporting}
             accessibilityRole="button"
-            accessibilityLabel="Export Vault Backup Blob"
+            accessibilityLabel="Export Secure Backup File"
             className="w-full h-14 rounded-2xl bg-violet-600 active:bg-violet-700 items-center justify-center shadow-xl active:scale-97"
           >
             <Text className="text-white text-base font-bold font-sans">
-              {isExporting ? 'Generating Vault Snapshot...' : 'Export Vault Backup Blob'}
+              {isExporting ? 'Generating Backup...' : 'Export Secure Backup'}
             </Text>
           </Pressable>
         </View>

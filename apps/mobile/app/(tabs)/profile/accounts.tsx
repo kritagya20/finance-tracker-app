@@ -7,16 +7,13 @@ import {
   Landmark,
   Wallet,
   Plus,
-  CheckCircle2,
-  Trash2,
   Search,
-  SlidersHorizontal,
   ShieldCheck,
+  ChevronRight,
 } from '../../../components/icons';
 import { SqliteFinanceRepository } from '../../../services/SqliteFinanceRepository';
 import { AddAccountDrawer } from '../../../components/profile/AddAccountDrawer';
 import { ReconcileAccountModal } from '../../../components/profile/ReconcileAccountModal';
-import { ConfirmDeleteModal } from '../../../components/common/ConfirmDeleteModal';
 import { EmptyState } from '../../../components/common/EmptyState';
 import { Account } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
@@ -40,7 +37,6 @@ export default function AccountsScreen() {
   const [filter, setFilter] = useState<InstrumentFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
-  const [accountToDelete, setAccountToDelete] = useState<Account | null>(null);
   const [accountToReconcile, setAccountToReconcile] = useState<Account | null>(null);
 
   const repo = useMemo(() => new SqliteFinanceRepository(), []);
@@ -135,15 +131,16 @@ export default function AccountsScreen() {
     setIsAddDrawerOpen(false);
   };
 
-  const handleConfirmDelete = async () => {
-    if (!accountToDelete || isDefaultAccount(accountToDelete)) return;
+  const handleDeleteAccount = async (accountId: string) => {
+    const acc = accounts.find((a) => a.id === accountId);
+    if (!acc || isDefaultAccount(acc)) return;
     try {
-      await repo.deleteAccount(accountToDelete.id);
+      await repo.deleteAccount(accountId);
       await loadAccounts();
     } catch {
-      setAccounts((prev) => prev.filter((a) => a.id !== accountToDelete.id));
+      setAccounts((prev) => prev.filter((a) => a.id !== accountId));
     }
-    setAccountToDelete(null);
+    setAccountToReconcile(null);
   };
 
   const handleReconcile = async (accountId: string, amountPaise: number, notes?: string) => {
@@ -286,50 +283,62 @@ export default function AccountsScreen() {
                     100% Private On-Device Ledgers
                   </Text>
                   <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
-                    No bank credentials or aggregators. Tap any balance or slider icon to calibrate with your actual bank balance.
+                    No bank credentials or aggregators. Tap any payment option to calibrate balance or manage settings.
                   </Text>
                 </View>
               </View>
 
               <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border overflow-hidden shadow-sm">
                 {filteredAccounts.map((acc, index) => {
-                const badge = getBadgeInfo(acc.type);
-                const isDefault = isDefaultAccount(acc);
+                  const badge = getBadgeInfo(acc.type);
 
-                return (
-                  <View
-                    key={acc.id}
-                    style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: index === filteredAccounts.length - 1 ? 0 : 1 }}
-                    className="p-4 flex-row items-center justify-between"
-                  >
-                    <View className="flex-row items-center gap-x-3 flex-1 mr-3">
-                      {getAccountIcon(acc.type)}
-                      <View className="flex-1">
-                        <View className="flex-row items-center gap-x-2">
-                          <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans capitalize" numberOfLines={1}>
-                            {acc.name}
-                          </Text>
-                          <View className={`px-2 py-0.5 rounded-md border ${badge.bg} ${badge.border}`}>
-                            <Text className={`text-[10px] font-sans font-bold uppercase ${badge.text}`}>
-                              {badge.label}
+                  return (
+                    <Pressable
+                      key={acc.id}
+                      onPress={() => {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                        setAccountToReconcile(acc);
+                      }}
+                      style={({ pressed }) => [
+                        {
+                          borderBottomColor: colors.borderDivider,
+                          borderBottomWidth: index === filteredAccounts.length - 1 ? 0 : 1,
+                          backgroundColor: pressed
+                            ? isDark
+                              ? 'rgba(255, 255, 255, 0.04)'
+                              : 'rgba(0, 0, 0, 0.03)'
+                            : 'transparent',
+                        },
+                      ]}
+                      className="p-4 flex-row items-center justify-between"
+                      accessibilityRole="button"
+                      accessibilityLabel={`Manage ${acc.name}`}
+                    >
+                      <View className="flex-row items-center gap-x-3.5 flex-1 mr-3">
+                        {getAccountIcon(acc.type)}
+                        <View className="flex-1">
+                          <View className="flex-row items-center gap-x-2">
+                            <Text
+                              style={{ color: colors.textPrimary }}
+                              className="text-sm font-semibold font-sans capitalize"
+                              numberOfLines={1}
+                            >
+                              {acc.name}
                             </Text>
+                            <View className={`px-2 py-0.5 rounded-md border ${badge.bg} ${badge.border}`}>
+                              <Text className={`text-[10px] font-sans font-bold uppercase ${badge.text}`}>
+                                {badge.label}
+                              </Text>
+                            </View>
                           </View>
+                          <Text style={{ color: colors.textSecondary }} className="text-xs font-mono mt-1">
+                            {acc.maskNumber ? `•••• ${acc.maskNumber} • ` : ''}Active
+                          </Text>
                         </View>
-                        <Text style={{ color: colors.textSecondary }} className="text-xs font-mono mt-1">
-                          {acc.maskNumber ? `•••• ${acc.maskNumber} • ` : ''}Active
-                        </Text>
                       </View>
-                    </View>
 
-                    <View className="items-end gap-y-1">
-                      <View className="flex-row items-center gap-x-2">
-                        <Pressable
-                          onPress={() => {
-                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                            setAccountToReconcile(acc);
-                          }}
-                          className="active:opacity-75"
-                        >
+                      <View className="flex-row items-center gap-x-3">
+                        <View className="items-end">
                           <Text style={{ color: colors.textPrimary }} className="font-bold font-mono text-sm">
                             {hideBalances
                               ? '••••••'
@@ -337,66 +346,26 @@ export default function AccountsScreen() {
                               ? 'Spend Only'
                               : formatCurrency(acc.currentBalance)}
                           </Text>
-                        </Pressable>
-
-                        <Pressable
-                          onPress={() => {
-                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                            setAccountToReconcile(acc);
-                          }}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Calibrate ${acc.name}`}
-                          className="size-7 rounded-lg bg-violet-500/10 border border-violet-500/20 items-center justify-center active:scale-95"
-                          hitSlop={6}
-                        >
-                          <SlidersHorizontal size={13} color="#a855f7" />
-                        </Pressable>
-
-                        {!isDefault && (
-                          <Pressable
-                            onPress={() => {
-                              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                              setAccountToDelete(acc);
+                          <Text
+                            style={{
+                              color: acc.isBalanceCalibrated === false ? '#f59e0b' : colors.textMuted,
                             }}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Delete ${acc.name}`}
-                            className="size-7 rounded-lg bg-rose-500/10 border border-rose-500/20 items-center justify-center active:scale-95"
-                            hitSlop={6}
+                            className="text-[10px] font-sans mt-0.5"
                           >
-                            <Trash2 size={13} color="#fb7185" />
-                          </Pressable>
-                        )}
+                            {acc.isBalanceCalibrated === false ? 'Uncalibrated' : 'Balance'}
+                          </Text>
+                        </View>
+                        <ChevronRight size={16} color={colors.textMuted} />
                       </View>
-
-                      <Pressable
-                        onPress={() => {
-                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                          setAccountToReconcile(acc);
-                        }}
-                      >
-                        <Text
-                          style={{
-                            color: acc.isBalanceCalibrated === false ? '#f59e0b' : colors.textSecondary,
-                          }}
-                          className="text-[10px] font-sans"
-                        >
-                          {acc.isBalanceCalibrated === false
-                            ? 'Tap to calibrate'
-                            : acc.lastReconciledAt
-                            ? '✓ Calibrated'
-                            : 'Balance'}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                );
-              })}
+                    </Pressable>
+                  );
+                })}
               </View>
             </View>
           )}
         </ScrollView>
 
-        {/* Bottom CTA Button matching frontend */}
+        {/* Bottom CTA Button */}
         <View style={{ borderTopColor: colors.borderDivider, backgroundColor: colors.bgApp }} className="p-4 border-t">
           <Pressable
             onPress={() => {
@@ -421,22 +390,15 @@ export default function AccountsScreen() {
         onAddAccount={handleAddAccount}
       />
 
-      <ConfirmDeleteModal
-        visible={!!accountToDelete}
-        title="Delete Payment Account"
-        description={`Are you sure you want to remove "${accountToDelete?.name}"? Transactions associated with this account will remain in your history.`}
-        confirmLabel="Remove Account"
-        onConfirm={handleConfirmDelete}
-        onCancel={() => setAccountToDelete(null)}
-      />
-
       <ReconcileAccountModal
         visible={!!accountToReconcile}
         onClose={() => setAccountToReconcile(null)}
+        account={accountToReconcile}
         accounts={accounts}
         preselectedAccountId={accountToReconcile?.id}
         onReconcile={handleReconcile}
         onSetTrackingOnly={handleSetTrackingOnly}
+        onDeleteAccount={handleDeleteAccount}
       />
     </SafeAreaView>
   );
@@ -451,29 +413,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 8,
-    flexShrink: 0,
-    flexWrap: 'nowrap',
   },
   filterPillActive: {
     backgroundColor: '#7c3aed',
     borderWidth: 1,
-    borderColor: '#8b5cf6',
+    borderColor: '#7c3aed',
   },
   filterPillInactive: {
-    backgroundColor: '#0f172a',
     borderWidth: 1,
-    borderColor: '#334155',
   },
   filterPillText: {
     fontSize: 12,
-    fontFamily: 'Inter-SemiBold',
-    fontWeight: '600',
+    fontFamily: 'Inter_500Medium',
   },
   filterPillTextActive: {
     color: '#ffffff',
-  },
-  filterPillTextInactive: {
-    color: '#cbd5e1',
+    fontWeight: '600',
   },
 });
-
