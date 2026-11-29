@@ -1,0 +1,194 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  TextInput,
+  Pressable,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import * as SecureStore from 'expo-secure-store';
+import { ArrowLeft } from '../../components/icons';
+import { MpinInput } from '../../components/ui/MpinInput';
+import { useTheme } from '../../context/ThemeContext';
+
+export default function ForgotPasswordScreen() {
+  const router = useRouter();
+  const { colors } = useTheme();
+  const [step, setStep] = useState<1 | 2>(1);
+  const [identifier, setIdentifier] = useState('');
+  const [otp, setOtp] = useState('');
+  const [newMpin, setNewMpin] = useState('');
+  const [confirmMpin, setConfirmMpin] = useState('');
+  const [error, setError] = useState('');
+
+  const handleSendOtp = () => {
+    if (!identifier.trim()) {
+      setError('Please enter your mobile or email.');
+      return;
+    }
+    setError('');
+    setStep(2);
+  };
+
+  const handleResetComplete = async () => {
+    if (otp !== '1234' && otp.length !== 4) {
+      setError('Invalid OTP code. Enter 1234 for demo verification.');
+      return;
+    }
+    if (newMpin.length !== 6) {
+      setError('New MPIN must be 6 digits.');
+      return;
+    }
+    if (newMpin !== confirmMpin) {
+      setError('MPINs do not match.');
+      return;
+    }
+
+    try {
+      await SecureStore.setItemAsync('user_mpin', newMpin);
+    } catch {
+      // fallback
+    }
+
+    router.replace('/(auth)');
+  };
+
+  return (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      style={{ flex: 1, backgroundColor: colors.bgApp }}
+    >
+      <ScrollView
+        contentContainerStyle={{
+          flexGrow: 1,
+          justifyContent: 'space-between',
+          padding: 24,
+          maxWidth: 500,
+          alignSelf: 'center',
+          width: '100%',
+        }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={{ paddingTop: Platform.OS === 'ios' ? 16 : 24 }}>
+          <Pressable
+            onPress={() => router.back()}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 12,
+              backgroundColor: colors.bgCard,
+              borderWidth: 1,
+              borderColor: colors.border,
+              alignItems: 'center',
+              justifyContent: 'center',
+              marginBottom: 16,
+            }}
+          >
+            <ArrowLeft size={18} color={colors.textPrimary} />
+          </Pressable>
+        </View>
+
+        <View style={{ marginVertical: 'auto', gap: 16 }}>
+          <Text style={{ fontSize: 24, fontWeight: '700', color: colors.textPrimary, fontFamily: 'Inter-Bold' }}>
+            Reset Security MPIN
+          </Text>
+          <Text style={{ fontSize: 13, color: colors.textSecondary, fontFamily: 'Inter-Regular' }}>
+            Verify your registered identity to reset your lock screen PIN.
+          </Text>
+
+          {step === 1 ? (
+            <View style={{ gap: 12, paddingTop: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
+                Mobile Number or Email <Text style={{ color: colors.expense }}>*</Text>
+              </Text>
+              <TextInput
+                value={identifier}
+                onChangeText={setIdentifier}
+                placeholder="Enter registered mobile or email"
+                placeholderTextColor={colors.textMuted}
+                style={[
+                  {
+                    height: 48,
+                    width: '100%',
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    backgroundColor: colors.bgCard,
+                    paddingHorizontal: 16,
+                    fontSize: 14,
+                    fontWeight: '500',
+                    color: colors.textPrimary,
+                    fontFamily: 'Inter-Medium',
+                  },
+                  Platform.select({ web: { outlineStyle: 'none' } as any }),
+                ]}
+                className="outline-none"
+              />
+              {error ? <Text style={{ fontSize: 12, color: colors.expense }}>{error}</Text> : null}
+              <Pressable
+                onPress={handleSendOtp}
+                accessibilityRole="button"
+                accessibilityLabel="Send Reset OTP"
+                style={{
+                  height: 48,
+                  width: '100%',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 12,
+                  backgroundColor: colors.primary,
+                  marginTop: 12,
+                }}
+              >
+                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Send Reset OTP</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={{ gap: 16, paddingTop: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
+                Enter 4-Digit OTP Code (Demo: <Text style={{ fontFamily: 'JetBrainsMono-Bold', color: colors.primary }}>1234</Text>) <Text style={{ color: colors.expense }}>*</Text>
+              </Text>
+              <MpinInput length={4} value={otp} onChange={setOtp} showValue={true} />
+
+              <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium', paddingTop: 8 }}>
+                New 6-Digit MPIN <Text style={{ color: colors.expense }}>*</Text>
+              </Text>
+              <MpinInput length={6} value={newMpin} onChange={setNewMpin} showValue={false} />
+
+              <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium', paddingTop: 8 }}>
+                Confirm New 6-Digit MPIN <Text style={{ color: colors.expense }}>*</Text>
+              </Text>
+              <MpinInput length={6} value={confirmMpin} onChange={setConfirmMpin} showValue={false} />
+
+              {error ? <Text style={{ fontSize: 12, color: colors.expense, textAlign: 'center' }}>{error}</Text> : null}
+
+              <Pressable
+                onPress={handleResetComplete}
+                accessibilityRole="button"
+                accessibilityLabel="Save New MPIN and Log In"
+                style={{
+                  height: 48,
+                  width: '100%',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 12,
+                  backgroundColor: colors.primary,
+                  marginTop: 16,
+                }}
+              >
+                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Save New MPIN & Log In</Text>
+              </Pressable>
+            </View>
+          )}
+        </View>
+
+        <View />
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}

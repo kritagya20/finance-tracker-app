@@ -1,0 +1,934 @@
+package http
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	authHttp "github.com/kritagyasingh/finance-tracker-backend/internal/auth/delivery/http"
+	"github.com/kritagyasingh/finance-tracker-backend/internal/transaction/domain"
+	"github.com/kritagyasingh/finance-tracker-backend/internal/transaction/usecase"
+	"github.com/kritagyasingh/finance-tracker-backend/pkg/response"
+)
+
+type TransactionHandler struct {
+	txUC        *usecase.TransactionUseCase
+	accountUC   *usecase.AccountUseCase
+	categoryUC  *usecase.CategoryUseCase
+	budgetUC    *usecase.BudgetUseCase
+	analyticsUC *usecase.AnalyticsUseCase
+	smsUC       *usecase.SmsIngestUseCase
+}
+
+func NewTransactionHandler(
+	txUC *usecase.TransactionUseCase,
+	accountUC *usecase.AccountUseCase,
+	categoryUC *usecase.CategoryUseCase,
+	budgetUC *usecase.BudgetUseCase,
+	analyticsUC *usecase.AnalyticsUseCase,
+	smsUC *usecase.SmsIngestUseCase,
+) *TransactionHandler {
+	return &TransactionHandler{
+		txUC:        txUC,
+		accountUC:   accountUC,
+		categoryUC:  categoryUC,
+		budgetUC:    budgetUC,
+		analyticsUC: analyticsUC,
+		smsUC:       smsUC,
+	}
+}
+
+func (h *TransactionHandler) getUserID(r *http.Request) (uuid.UUID, bool) {
+	return authHttp.GetUserIDFromContext(r.Context())
+}
+
+func (h *TransactionHandler) respondDomainError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, domain.ErrTransactionNotFound):
+		response.Error(w, http.StatusNotFound, "TRANSACTION_NOT_FOUND", err.Error(), nil)
+	case errors.Is(err, domain.ErrAccountNotFound):
+		response.Error(w, http.StatusNotFound, "ACCOUNT_NOT_FOUND", err.Error(), nil)
+	case errors.Is(err, domain.ErrCategoryNotFound):
+		response.Error(w, http.StatusNotFound, "CATEGORY_NOT_FOUND", err.Error(), nil)
+	case errors.Is(err, domain.ErrBudgetNotFound):
+		response.Error(w, http.StatusNotFound, "BUDGET_NOT_FOUND", err.Error(), nil)
+	case errors.Is(err, domain.ErrDuplicateSms):
+		response.Error(w, http.StatusConflict, "DUPLICATE_SMS", err.Error(), nil)
+	case errors.Is(err, domain.ErrAccountInUse):
+		response.Error(w, http.StatusConflict, "ACCOUNT_IN_USE", err.Error(), nil)
+	case errors.Is(err, domain.ErrCategoryInUse):
+		response.Error(w, http.StatusConflict, "CATEGORY_IN_USE", err.Error(), nil)
+	case errors.Is(err, domain.ErrCannotModifyDefaultCategory):
+		response.Error(w, http.StatusForbidden, "CANNOT_MODIFY_DEFAULT_CATEGORY", err.Error(), nil)
+	case errors.Is(err, domain.ErrInvalidAmount),
+		errors.Is(err, domain.ErrInvalidSplitTotal),
+		errors.Is(err, domain.ErrInvalidTransferTarget),
+		errors.Is(err, domain.ErrMissingMerchant),
+		errors.Is(err, domain.ErrInvalidAccountName),
+		errors.Is(err, domain.ErrInvalidCategoryName),
+		errors.Is(err, domain.ErrInvalidBudgetLimit),
+		errors.Is(err, domain.ErrInsufficientBalance):
+		response.Error(w, http.StatusUnprocessableEntity, "VALIDATION_FAILED", err.Error(), nil)
+	case errors.Is(err, domain.ErrInvalidSmsPayload):
+		response.Error(w, http.StatusBadRequest, "INVALID_SMS_PAYLOAD", err.Error(), nil)
+	default:
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "An unexpected error occurred", nil)
+	}
+}
+
+// =====================================================================
+// Transaction Handlers
+// =====================================================================
+
+func (h *TransactionHandler) HandleCreateTransaction(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	var req CreateTransactionRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		return
+	}
+
+	txDate := time.Now().UTC()
+	if req.Date != nil && !req.Date.IsZero() {
+		txDate = *req.Date
+	}
+
+	res, err := h.txUC.CreateTransaction(r.Context(), userID, usecase.CreateTransactionRequest{
+		AccountID:            req.AccountID,
+		DestinationAccountID: req.DestinationAccountID,
+		CategoryID:           req.CategoryID,
+		Type:                 req.Type,
+		Amount:               req.Amount,
+		Currency:             req.Currency,
+		MerchantName:         req.MerchantName,
+		Date:                 txDate,
+		Source:               req.Source,
+		Notes:                req.Notes,
+		IsSplit:              req.IsSplit,
+		Splits:               req.Splits,
+	})
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusCreated, "Transaction recorded successfully", res, nil)
+}
+
+func (h *TransactionHandler) HandleGetTransaction(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	idStr := chi.URLParam(r, "id")
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid transaction ID format", nil)
+		return
+	}
+
+	tx, err := h.txUC.GetTransaction(r.Context(), userID, id)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Transaction retrieved successfully", tx, nil)
+}
+
+func (h *TransactionHandler) HandleListTransactions(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	q := r.URL.Query()
+	filter := domain.TransactionFilter{
+		Limit:  50,
+		Offset: 0,
+	}
+
+	if limitStr := q.Get("limit"); limitStr != "" {
+		if l, err := strconv.Atoi(limitStr); err == nil && l > 0 {
+			filter.Limit = l
+		}
+	}
+	if offsetStr := q.Get("offset"); offsetStr != "" {
+		if o, err := strconv.Atoi(offsetStr); err == nil && o >= 0 {
+			filter.Offset = o
+		}
+	}
+	if typeStr := q.Get("type"); typeStr != "" {
+		t := domain.TransactionType(typeStr)
+		filter.Type = &t
+	}
+	if catStr := q.Get("category_id"); catStr != "" {
+		if catID, err := uuid.Parse(catStr); err == nil {
+			filter.CategoryID = &catID
+		}
+	}
+	if accStr := q.Get("account_id"); accStr != "" {
+		if accID, err := uuid.Parse(accStr); err == nil {
+			filter.AccountID = &accID
+		}
+	}
+	if srcStr := q.Get("source"); srcStr != "" {
+		s := domain.TransactionSource(srcStr)
+		filter.Source = &s
+	}
+	if startStr := q.Get("start_date"); startStr != "" {
+		if st, err := time.Parse(time.RFC3339, startStr); err == nil {
+			filter.StartDate = &st
+		}
+	}
+	if endStr := q.Get("end_date"); endStr != "" {
+		if et, err := time.Parse(time.RFC3339, endStr); err == nil {
+			filter.EndDate = &et
+		}
+	}
+	if searchStr := q.Get("q"); searchStr != "" {
+		filter.SearchQuery = &searchStr
+	}
+
+	txs, total, err := h.txUC.ListTransactions(r.Context(), userID, filter)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	res := TransactionListResponseDTO{
+		Transactions: txs,
+		Total:        total,
+		Limit:        filter.Limit,
+		Offset:       filter.Offset,
+	}
+
+	response.JSON(w, http.StatusOK, "Transactions retrieved successfully", res, nil)
+}
+
+func (h *TransactionHandler) HandleUpdateTransaction(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	idStr := chi.URLParam(r, "id")
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid transaction ID format", nil)
+		return
+	}
+
+	var req UpdateTransactionRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		return
+	}
+
+	res, err := h.txUC.UpdateTransaction(r.Context(), userID, id, usecase.UpdateTransactionRequest{
+		AccountID:            req.AccountID,
+		DestinationAccountID: req.DestinationAccountID,
+		CategoryID:           req.CategoryID,
+		Type:                 req.Type,
+		Amount:               req.Amount,
+		MerchantName:         req.MerchantName,
+		Date:                 req.Date,
+		Notes:                req.Notes,
+		IsSplit:              req.IsSplit,
+		Splits:               req.Splits,
+	})
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Transaction updated successfully", res, nil)
+}
+
+func (h *TransactionHandler) HandleDeleteTransaction(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	idStr := chi.URLParam(r, "id")
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid transaction ID format", nil)
+		return
+	}
+
+	if err := h.txUC.DeleteTransaction(r.Context(), userID, id); err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Transaction deleted successfully", nil, nil)
+}
+
+// =====================================================================
+// Account Handlers
+// =====================================================================
+
+func (h *TransactionHandler) HandleCreateAccount(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	var req CreateAccountRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		return
+	}
+
+	acc, err := h.accountUC.CreateAccount(r.Context(), userID, usecase.CreateAccountRequest{
+		Name:            req.Name,
+		Type:            req.Type,
+		MaskNumber:      req.MaskNumber,
+		StartingBalance: req.StartingBalance,
+		Currency:        req.Currency,
+		InstitutionName: req.InstitutionName,
+		Color:           req.Color,
+	})
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusCreated, "Account created successfully", acc, nil)
+}
+
+func (h *TransactionHandler) HandleGetAccount(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	idStr := chi.URLParam(r, "id")
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid account ID format", nil)
+		return
+	}
+
+	acc, err := h.accountUC.GetAccount(r.Context(), userID, id)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Account retrieved successfully", acc, nil)
+}
+
+func (h *TransactionHandler) HandleListAccounts(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	accounts, err := h.accountUC.ListAccounts(r.Context(), userID)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Accounts retrieved successfully", accounts, nil)
+}
+
+func (h *TransactionHandler) HandleUpdateAccount(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	idStr := chi.URLParam(r, "id")
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid account ID format", nil)
+		return
+	}
+
+	var req UpdateAccountRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		return
+	}
+
+	acc, err := h.accountUC.UpdateAccount(r.Context(), userID, id, usecase.UpdateAccountRequest{
+		Name:            req.Name,
+		MaskNumber:      req.MaskNumber,
+		InstitutionName: req.InstitutionName,
+		Color:           req.Color,
+		IsActive:        req.IsActive,
+	})
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Account updated successfully", acc, nil)
+}
+
+func (h *TransactionHandler) HandleDeleteAccount(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	idStr := chi.URLParam(r, "id")
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid account ID format", nil)
+		return
+	}
+
+	if err := h.accountUC.DeleteAccount(r.Context(), userID, id); err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Account deleted successfully", nil, nil)
+}
+
+// =====================================================================
+// Category Handlers
+// =====================================================================
+
+func (h *TransactionHandler) HandleCreateCategory(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	var req CreateCategoryRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		return
+	}
+
+	cat, err := h.categoryUC.CreateCategory(r.Context(), userID, usecase.CreateCategoryRequest{
+		Name:           req.Name,
+		IconName:       req.IconName,
+		ColorHex:       req.ColorHex,
+		BgClass:        req.BgClass,
+		TextClass:      req.TextClass,
+		Classification: req.Classification,
+		IsIncome:       req.IsIncome,
+	})
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusCreated, "Category created successfully", cat, nil)
+}
+
+func (h *TransactionHandler) HandleGetCategory(w http.ResponseWriter, r *http.Request) {
+	idStr := chi.URLParam(r, "id")
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid category ID format", nil)
+		return
+	}
+
+	cat, err := h.categoryUC.GetCategory(r.Context(), id)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Category retrieved successfully", cat, nil)
+}
+
+func (h *TransactionHandler) HandleListCategories(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	categories, err := h.categoryUC.ListCategories(r.Context(), userID)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Categories retrieved successfully", categories, nil)
+}
+
+func (h *TransactionHandler) HandleUpdateCategory(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	idStr := chi.URLParam(r, "id")
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid category ID format", nil)
+		return
+	}
+
+	var req UpdateCategoryRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		return
+	}
+
+	cat, err := h.categoryUC.UpdateCategory(r.Context(), userID, id, usecase.UpdateCategoryRequest{
+		Name:           req.Name,
+		IconName:       req.IconName,
+		ColorHex:       req.ColorHex,
+		BgClass:        req.BgClass,
+		TextClass:      req.TextClass,
+		Classification: req.Classification,
+	})
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Category updated successfully", cat, nil)
+}
+
+func (h *TransactionHandler) HandleDeleteCategory(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	idStr := chi.URLParam(r, "id")
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid category ID format", nil)
+		return
+	}
+
+	if err := h.categoryUC.DeleteCategory(r.Context(), userID, id); err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Category deleted successfully", nil, nil)
+}
+
+// =====================================================================
+// Budget Handlers
+// =====================================================================
+
+func (h *TransactionHandler) HandleUpsertBudget(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	var req UpsertBudgetRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		return
+	}
+
+	budget, err := h.budgetUC.UpsertBudget(r.Context(), userID, usecase.UpsertBudgetRequest{
+		CategoryID:     req.CategoryID,
+		LimitAmount:    req.LimitAmount,
+		Period:         req.Period,
+		AlertThreshold: req.AlertThreshold,
+	})
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Budget envelope saved successfully", budget, nil)
+}
+
+func (h *TransactionHandler) HandleListBudgets(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	budgets, err := h.budgetUC.ListBudgets(r.Context(), userID)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Budgets retrieved successfully", budgets, nil)
+}
+
+func (h *TransactionHandler) HandleDeleteBudget(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	idStr := chi.URLParam(r, "id")
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid budget ID format", nil)
+		return
+	}
+
+	if err := h.budgetUC.DeleteBudget(r.Context(), userID, id); err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Budget deleted successfully", nil, nil)
+}
+
+// =====================================================================
+// Analytics Handlers
+// =====================================================================
+
+func (h *TransactionHandler) parseDateRange(r *http.Request) (time.Time, time.Time) {
+	q := r.URL.Query()
+	var start, end time.Time
+	if s := q.Get("start_date"); s != "" {
+		start, _ = time.Parse(time.RFC3339, s)
+	}
+	if e := q.Get("end_date"); e != "" {
+		end, _ = time.Parse(time.RFC3339, e)
+	}
+	return start, end
+}
+
+func (h *TransactionHandler) HandleGetSummary(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	sum, err := h.analyticsUC.GetSummary(r.Context(), userID)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Financial summary retrieved successfully", sum, nil)
+}
+
+func (h *TransactionHandler) HandleGetCashFlow(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	start, end := h.parseDateRange(r)
+	pts, err := h.analyticsUC.GetCashFlow(r.Context(), userID, start, end)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Cash flow retrieved successfully", pts, nil)
+}
+
+func (h *TransactionHandler) HandleGetCategorySpend(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	start, end := h.parseDateRange(r)
+	pts, err := h.analyticsUC.GetCategorySpend(r.Context(), userID, start, end)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Category spend retrieved successfully", pts, nil)
+}
+
+func (h *TransactionHandler) HandleGetTopMerchants(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	limit := 5
+	if lStr := r.URL.Query().Get("limit"); lStr != "" {
+		if l, err := strconv.Atoi(lStr); err == nil && l > 0 {
+			limit = l
+		}
+	}
+
+	start, end := h.parseDateRange(r)
+	pts, err := h.analyticsUC.GetTopMerchants(r.Context(), userID, start, end, limit)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Top merchants retrieved successfully", pts, nil)
+}
+
+func (h *TransactionHandler) HandleGetDailySpend(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	start, end := h.parseDateRange(r)
+	pts, err := h.analyticsUC.GetDailySpend(r.Context(), userID, start, end)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Daily spend retrieved successfully", pts, nil)
+}
+
+func (h *TransactionHandler) HandleGetNeedsWants(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	start, end := h.parseDateRange(r)
+	rep, err := h.analyticsUC.GetNeedsWants(r.Context(), userID, start, end)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Needs/wants report retrieved successfully", rep, nil)
+}
+
+func (h *TransactionHandler) HandleGetVelocity(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	start, end := h.parseDateRange(r)
+	rep, err := h.analyticsUC.GetVelocity(r.Context(), userID, start, end)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Spend velocity retrieved successfully", rep, nil)
+}
+
+// =====================================================================
+// Profile Handlers
+// =====================================================================
+
+func (h *TransactionHandler) HandleGetProfile(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	p, err := h.analyticsUC.GetProfile(r.Context(), userID)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "User profile retrieved successfully", p, nil)
+}
+
+func (h *TransactionHandler) HandleUpdateProfile(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	var req UpdateProfileRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		return
+	}
+
+	p, err := h.analyticsUC.UpsertProfile(r.Context(), userID, usecase.UpdateProfileRequest{
+		Currency:             req.Currency,
+		CurrencySymbol:       req.CurrencySymbol,
+		MonthlyIncome:        req.MonthlyIncome,
+		PrimaryGoal:          req.PrimaryGoal,
+		EmploymentType:       req.EmploymentType,
+		SavingsTargetPercent: req.SavingsTargetPercent,
+		BudgetStartDay:       req.BudgetStartDay,
+		OnboardingCompleted:  req.OnboardingCompleted,
+	})
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "User profile updated successfully", p, nil)
+}
+
+// =====================================================================
+// Notification Handlers
+// =====================================================================
+
+func (h *TransactionHandler) HandleListNotifications(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	unreadOnly := r.URL.Query().Get("unread_only") == "true"
+	limit := 50
+	if lStr := r.URL.Query().Get("limit"); lStr != "" {
+		if l, err := strconv.Atoi(lStr); err == nil && l > 0 {
+			limit = l
+		}
+	}
+
+	notes, err := h.analyticsUC.ListNotifications(r.Context(), userID, unreadOnly, limit)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Notifications retrieved successfully", notes, nil)
+}
+
+func (h *TransactionHandler) HandleMarkNotificationRead(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	idStr := chi.URLParam(r, "id")
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid notification ID format", nil)
+		return
+	}
+
+	if err := h.analyticsUC.MarkNotificationAsRead(r.Context(), userID, id); err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Notification marked as read", nil, nil)
+}
+
+func (h *TransactionHandler) HandleMarkAllNotificationsRead(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	if err := h.analyticsUC.MarkAllNotificationsAsRead(r.Context(), userID); err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "All notifications marked as read", nil, nil)
+}
+
+func (h *TransactionHandler) HandleDeleteNotification(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	idStr := chi.URLParam(r, "id")
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid notification ID format", nil)
+		return
+	}
+
+	if err := h.analyticsUC.DeleteNotification(r.Context(), userID, id); err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Notification deleted successfully", nil, nil)
+}
+
+func (h *TransactionHandler) HandleClearAllNotifications(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	if err := h.analyticsUC.ClearAllNotifications(r.Context(), userID); err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "All notifications cleared successfully", nil, nil)
+}
+
+// =====================================================================
+// SMS Ingest Handler
+// =====================================================================
+
+func (h *TransactionHandler) HandleIngestSMS(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	var req IngestSmsRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		return
+	}
+
+	ts := time.Now().UTC()
+	if req.Timestamp != nil && !req.Timestamp.IsZero() {
+		ts = *req.Timestamp
+	}
+
+	tx, err := h.smsUC.IngestSMS(r.Context(), userID, usecase.IngestSmsRequest{
+		Sender:    req.Sender,
+		Body:      req.Body,
+		Timestamp: ts,
+	})
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusCreated, "SMS parsed and transaction recorded successfully", tx, nil)
+}

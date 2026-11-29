@@ -1,0 +1,131 @@
+package http
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/kritagyasingh/finance-tracker-backend/internal/auth/domain"
+	"github.com/kritagyasingh/finance-tracker-backend/pkg/response"
+)
+
+type contextKey string
+
+const (
+	UserClaimsContextKey contextKey = "user_claims"
+	UserIDContextKey     contextKey = "user_id"
+)
+
+// AuthMiddleware extracts and validates the Bearer JWT token from Authorization header.
+func AuthMiddleware(tokenService domain.TokenService, sessionCache domain.SessionCache) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			authHeader := r.Header.Get("Authorization")
+			if authHeader == "" {
+				response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authorization header", nil)
+				return
+			}
+
+			parts := strings.SplitN(authHeader, " ", 2)
+			if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+				response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Invalid authorization header format", nil)
+				return
+			}
+
+			tokenStr := strings.TrimSpace(parts[1])
+			claims, err := tokenService.ValidateAccessToken(tokenStr)
+			if err != nil {
+				response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired authorization token", nil)
+				return
+			}
+
+			// Verify if token's JTI is blacklisted
+			if sessionCache != nil {
+				blacklisted, err := sessionCache.IsJTIBlacklisted(r.Context(), claims.JTI)
+				if err == nil && blacklisted {
+					response.Error(w, http.StatusUnauthorized, "TOKEN_REVOKED", "Token has been revoked", nil)
+					return
+				}
+			}
+
+			// Inject claims into request context
+			ctx := context.WithValue(r.Context(), UserClaimsContextKey, claims)
+			ctx = context.WithValue(ctx, UserIDContextKey, claims.UserID)
+
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+// RateLimitMiddleware applies a sliding window rate limit per client IP on the wrapped route.
+func RateLimitMiddleware(limiter domain.RateLimiter, limit int, window time.Duration, keyPrefix string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if limiter == nil {
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			clientIP := extractClientIP(r)
+			key := fmt.Sprintf("ratelimit:%s:%s", keyPrefix, clientIP)
+
+			allowed, err := limiter.Allow(r.Context(), key, limit, window)
+			if err == nil && !allowed {
+				response.Error(w, http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED", "Too many requests. Please try again later.", nil)
+				return
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// SecurityHeadersMiddleware attaches standard hardening HTTP security headers.
+func SecurityHeadersMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("X-XSS-Protection", "1; mode=block")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+
+		next.ServeHTTP(w, r)
+	})
+}
+
+// GetUserClaimsFromContext retrieves the decoded JWT claims from request context.
+func GetUserClaimsFromContext(ctx context.Context) (*domain.Claims, bool) {
+	claims, ok := ctx.Value(UserClaimsContextKey).(*domain.Claims)
+	return claims, ok
+}
+
+// GetUserIDFromContext retrieves the authenticated UserID from request context.
+func GetUserIDFromContext(ctx context.Context) (uuid.UUID, bool) {
+	id, ok := ctx.Value(UserIDContextKey).(uuid.UUID)
+	return id, ok
+}
+
+// extractClientIP extracts real client IP from forward headers or remote address.
+func extractClientIP(r *http.Request) string {
+	xff := r.Header.Get("X-Forwarded-For")
+	if xff != "" {
+		parts := strings.Split(xff, ",")
+		return strings.TrimSpace(parts[0])
+	}
+
+	xri := r.Header.Get("X-Real-IP")
+	if xri != "" {
+		return strings.TrimSpace(xri)
+	}
+
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err == nil {
+		return ip
+	}
+
+	return r.RemoteAddr
+}

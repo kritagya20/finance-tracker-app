@@ -1,0 +1,13 @@
+{
+  "name": "finance-tracker-app",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "start": "npm run --prefix apps/mobile start",
+    "android": "npm run --prefix apps/mobile android",
+    "ios": "npm run --prefix apps/mobile ios",
+    "web": "npm run --prefix apps/mobile web",
+    "type-check": "npm run --prefix apps/mobile type-check",
+    "server": "cd backend && go run cmd/api/main.go"
+  }
+}

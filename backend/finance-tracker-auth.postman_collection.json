@@ -1,0 +1,435 @@
+{
+  "info": {
+    "_postman_id": "7a3e8b42-d64e-4e89-9a67-9d7a2e2b9c01",
+    "name": "Finance Tracker API - Auth Module",
+    "description": "Production-grade authentication API collection for Ledger Finance Tracker. Includes dual mandatory credentials (Email + Mobile), Argon2id MPIN, JWT access tokens, token family rotation, and lockout protection.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "refreshToken",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Health & Diagnostics",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Checks if the Go backend API server is healthy and accepting connections."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. Public Authentication",
+      "item": [
+        {
+          "name": "User Signup (Dual Credentials + MPIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.success && jsonData.data && jsonData.data.tokens) {",
+                  "    pm.collectionVariables.set('accessToken', jsonData.data.tokens.access_token);",
+                  "    pm.collectionVariables.set('refreshToken', jsonData.data.tokens.refresh_token);",
+                  "    console.log('Saved new Access Token to collection variable: ' + jsonData.data.tokens.access_token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Kritagya Singh\",\n  \"email\": \"kritagya@example.com\",\n  \"mobile\": \"9876543210\",\n  \"mpin\": \"849201\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/signup",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "signup"]
+            },
+            "description": "Registers a new user account with dual mandatory credentials (Email + Mobile) and a 6-digit MPIN. Automatically captures the issued JWT access token for subsequent requests."
+          },
+          "response": []
+        },
+        {
+          "name": "User Login (Email + Mobile + MPIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.success && jsonData.data && jsonData.data.tokens) {",
+                  "    pm.collectionVariables.set('accessToken', jsonData.data.tokens.access_token);",
+                  "    pm.collectionVariables.set('refreshToken', jsonData.data.tokens.refresh_token);",
+                  "    console.log('Updated Access Token to collection variable: ' + jsonData.data.tokens.access_token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"kritagya@example.com\",\n  \"mobile\": \"9876543210\",\n  \"mpin\": \"849201\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "login"]
+            },
+            "description": "Authenticates the user using dual credentials and MPIN. Returns fresh tokens and sets HttpOnly refresh cookie."
+          },
+          "response": []
+        },
+        {
+          "name": "Rotate Tokens (Refresh)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.success && jsonData.data) {",
+                  "    pm.collectionVariables.set('accessToken', jsonData.data.access_token);",
+                  "    pm.collectionVariables.set('refreshToken', jsonData.data.refresh_token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refreshToken}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/refresh",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "refresh"]
+            },
+            "description": "Rotates refresh token. Detects token reuse anomalies; if an old/revoked token is used, all sessions in the token family are revoked."
+          },
+          "response": []
+        },
+        {
+          "name": "Forgot MPIN (Request OTP)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"kritagya@example.com\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/forgot-mpin",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "forgot-mpin"]
+            },
+            "description": "Sends a 6-digit OTP verification challenge to the registered email or mobile after verifying the account exists."
+          },
+          "response": []
+        },
+        {
+          "name": "Verify OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"kritagya@example.com\",\n  \"otp\": \"948201\",\n  \"purpose\": \"RESET_MPIN\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/verify-otp",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "verify-otp"]
+            },
+            "description": "Verifies 6-digit OTP challenge in constant time. Locks challenge after 3 incorrect attempts."
+          },
+          "response": []
+        },
+        {
+          "name": "Reset MPIN with OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"kritagya@example.com\",\n  \"otp\": \"948201\",\n  \"new_mpin\": \"482915\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/reset-mpin",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "reset-mpin"]
+            },
+            "description": "Resets user MPIN using verified OTP. Recomputes Argon2id salt/hash and revokes all active sessions."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3. Authenticated Endpoints",
+      "item": [
+        {
+          "name": "Get Current Profile (/me)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "me"]
+            },
+            "description": "Protected endpoint. Returns user profile when provided a valid JWT access token."
+          },
+          "response": []
+        },
+        {
+          "name": "Change MPIN (Authenticated)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_mpin\": \"849201\",\n  \"new_mpin\": \"391827\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/change-mpin",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "change-mpin"]
+            },
+            "description": "Step-up authenticated MPIN update. Verifies current MPIN before saving new Argon2id hash."
+          },
+          "response": []
+        },
+        {
+          "name": "User Logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.collectionVariables.set('accessToken', '');",
+                  "pm.collectionVariables.set('refreshToken', '');",
+                  "console.log('Logged out: Access and Refresh tokens cleared.');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/logout",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "logout"]
+            },
+            "description": "Revokes the active refresh token session, blacklists access token JTI, and clears cookies."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4. QA Security & Edge Cases",
+      "item": [
+        {
+          "name": "Security Test: Weak MPIN (Sequential Rejected)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Bad MPIN Test\",\n  \"email\": \"badmpin@example.com\",\n  \"mobile\": \"9876543211\",\n  \"mpin\": \"123456\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/signup",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "signup"]
+            },
+            "description": "Asserts 400 Bad Request with WEAK_MPIN code when sequential sequence (123456) is submitted."
+          },
+          "response": []
+        },
+        {
+          "name": "Security Test: Weak MPIN (Identical Digits Rejected)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"All Same Test\",\n  \"email\": \"allsame@example.com\",\n  \"mobile\": \"9876543212\",\n  \"mpin\": \"111111\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/signup",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "signup"]
+            },
+            "description": "Asserts 400 Bad Request when all digits are identical (111111)."
+          },
+          "response": []
+        },
+        {
+          "name": "Security Test: Lockout Attack (Wrong MPIN 5 times)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"kritagya@example.com\",\n  \"mobile\": \"9876543210\",\n  \"mpin\": \"000000\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "login"]
+            },
+            "description": "Send this request 5 times in a row. On the 5th attempt, asserts status 423 Locked with ACCOUNT_LOCKED."
+          },
+          "response": []
+        },
+        {
+          "name": "Security Test: Access Protected Route Without Token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "me"]
+            },
+            "description": "Asserts 401 Unauthorized when Authorization header is omitted."
+          },
+          "response": []
+        },
+        {
+          "name": "Security Test: Forgot MPIN (Unregistered Email Rejected)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"nonexistent_user@example.com\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/forgot-mpin",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "forgot-mpin"]
+            },
+            "description": "Asserts 404 Not Found with USER_NOT_FOUND error code when an unregistered email attempts to initiate forgot-mpin OTP reset."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
