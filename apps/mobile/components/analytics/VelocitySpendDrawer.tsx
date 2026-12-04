@@ -4,19 +4,22 @@ import { TrendingUp } from '../icons';
 import { Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
+import { getCategoryById } from '@/domain/engine/categories';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
 
-interface VelocitySpendDrawerProps {
+export interface VelocityDayPoint {
+  day: number;
+  dateStr: string;
+  cumulative: number;
+  daily: number;
+}
+
+export interface VelocitySpendDrawerProps {
   visible: boolean;
   onClose: () => void;
-  dayPoint: {
-    day: number;
-    dateStr: string;
-    cumulative: number;
-    daily: number;
-  } | null;
+  dayPoint: VelocityDayPoint | null;
   transactions: Transaction[];
   onSelectTransaction?: (tx: Transaction) => void;
 }
@@ -102,7 +105,7 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
                       {tx.merchantName}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      {tx.categoryId} • {formatDateDDMMYYYY(tx.date)}
+                      {getCategoryById(tx.categoryId).name} • {formatDateDDMMYYYY(tx.date)}
                     </Text>
                   </View>
                   <Text style={{ color: colors.textPrimary }} className="font-mono text-sm font-bold">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -10,12 +10,13 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
-import { MpinInput } from '../../components/ui/MpinInput';
+import { MpinInput, MpinInputRef } from '../../components/ui/MpinInput';
 import { useTheme } from '../../context/ThemeContext';
 
 export default function SignupScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const confirmMpinRef = useRef<MpinInputRef>(null);
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
 
   // Step 1: Full Name
@@ -337,17 +338,39 @@ export default function SignupScreen() {
                 <MpinInput
                   length={6}
                   value={mpin}
-                  onChange={setMpin}
+                  onChange={(val) => {
+                    setMpin(val);
+                    if (val.length < 6 && confirmMpin) {
+                      setConfirmMpin('');
+                    }
+                  }}
+                  onComplete={() => {
+                    setTimeout(() => {
+                      confirmMpinRef.current?.focus();
+                    }, 50);
+                  }}
+                  autoFocus={true}
                   showValue={false}
                 />
 
-                <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium', paddingTop: 8 }}>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '500',
+                    color: mpin.length < 6 ? colors.textMuted : colors.textSecondary,
+                    fontFamily: 'Inter-Medium',
+                    paddingTop: 8,
+                  }}
+                >
                   Confirm 6-Digit MPIN <Text style={{ color: colors.expense }}>*</Text>
                 </Text>
                 <MpinInput
+                  ref={confirmMpinRef}
                   length={6}
                   value={confirmMpin}
                   onChange={setConfirmMpin}
+                  disabled={mpin.length < 6}
+                  autoFocus={false}
                   showValue={false}
                 />
 

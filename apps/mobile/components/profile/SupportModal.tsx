@@ -7,22 +7,27 @@ import {
   ScrollView,
   StyleSheet,
   Linking,
+  LayoutAnimation,
   Platform,
+  UIManager,
 } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import {
+  LifeBuoy,
   ShieldCheck,
   Bug,
   ChevronRight,
-  X,
-  Mail,
-  LifeBuoy,
-  Info,
-  Lock,
   ChevronDown,
+  Mail,
+  ArrowUpRight,
 } from '../icons';
 import { ReportBugDrawer } from './ReportBugDrawer';
 import { useTheme } from '../../context/ThemeContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 interface SupportModalProps {
   visible: boolean;
@@ -33,46 +38,43 @@ interface FaqItem {
   id: string;
   question: string;
   answer: string;
-  badge?: string;
 }
 
 export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) => {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const [isReportBugOpen, setIsReportBugOpen] = useState(false);
-  const [expandedFaq, setExpandedFaq] = useState<string | null>('faq-1');
+  const [expandedFaq, setExpandedFaq] = useState<string | null>(null);
 
   const faqs: FaqItem[] = [
     {
       id: 'faq-1',
       question: 'How does on-device SMS parsing work?',
-      badge: 'Automatic',
       answer:
-        'When enabled, the app uses an on-device regex engine to detect Indian banking SMS notifications (HDFC, SBI, ICICI, Axis, and UPI). No SMS content or numbers are ever transmitted across any network or cloud server.',
+        'When SMS permissions are enabled, the app automatically extracts transaction amounts from your bank SMS notifications on-device. No SMS messages, account numbers, or personal details are ever uploaded or shared externally.',
     },
     {
       id: 'faq-2',
-      question: 'Can anyone access my ledger records?',
-      badge: 'Zero-Knowledge',
+      question: 'Can anyone access my financial records?',
       answer:
-        'No. Your financial records are secured with Argon2id master key derivation and AES-256-GCM hardware encryption. Only your physical device with biometric authentication or your 6-digit MPIN can decrypt the ledger.',
+        'No. Your financial data is stored exclusively on this physical device. Access is protected by biometric unlock (fingerprint or Face ID) or your secret 6-digit MPIN.',
     },
     {
       id: 'faq-3',
       question: 'How do I backup or transfer my data?',
-      badge: 'Encrypted Snapshot',
       answer:
-        'Navigate to Profile → Backup Data. You can generate an AES-256 encrypted JSON snapshot file at any time and store it in your personal Google Drive, iCloud, or local flash storage.',
+        'Go to Profile → Backup Data. You can generate a secure encrypted backup file at any time and save it safely to your personal Google Drive, iCloud, or local device storage.',
     },
     {
       id: 'faq-4',
-      question: 'How do I add custom categories or bank accounts?',
-      badge: 'Customizable',
+      question: 'How do I add custom categories or accounts?',
       answer:
-        'Go to Profile → Preferences & Management. Under "Categories", tap "+" to create custom expense envelopes with unique icons and colors. Under "Payment Options", configure bank accounts, credit cards, or digital wallets.',
+        'Go to Profile → Preferences & Management. In "Categories", tap "+" to create custom spending categories. In "Payment Options", you can configure bank accounts, credit cards, or cash wallets.',
     },
   ];
 
   const toggleFaq = (id: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setExpandedFaq(expandedFaq === id ? null : id);
   };
 
@@ -99,17 +101,26 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
             </View>
 
             {/* Header Bar */}
-            <View style={{ borderBottomColor: colors.borderDivider }} className="flex-row items-center px-5 pb-3 border-b">
+            <View
+              style={{ borderBottomColor: colors.borderDivider }}
+              className="flex-row items-center px-5 pb-3.5 border-b"
+            >
               <View className="flex-row items-center gap-x-3">
-                <View className="size-9 rounded-xl bg-teal-500/15 border border-teal-500/30 items-center justify-center">
-                  <ShieldCheck size={19} color="#2dd4bf" />
+                <View className="size-10 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 items-center justify-center">
+                  <LifeBuoy size={20} color="#818cf8" />
                 </View>
                 <View>
                   <Text
                     style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
-                    className="text-base font-bold"
+                    className="text-base font-bold font-sans"
                   >
-                    Support & Guidelines
+                    Support & Guidance
+                  </Text>
+                  <Text
+                    style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
+                    className="text-xs font-sans mt-0.5"
+                  >
+                    FAQs, Privacy & Helpdesk
                   </Text>
                 </View>
               </View>
@@ -118,30 +129,33 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
             {/* Scrollable Body */}
             <ScrollView
               showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ padding: 20, paddingBottom: 32 }}
-              className="flex-1 gap-y-4"
+              contentContainerStyle={{ padding: 20, paddingBottom: 36, gap: 18 }}
+              className="flex-1"
             >
               {/* Privacy & Security Banner */}
               <View
-                style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
-                className="p-4 rounded-2xl border"
+                style={{
+                  backgroundColor: isDark ? 'rgba(52, 211, 153, 0.08)' : '#f0fdf4',
+                  borderColor: isDark ? 'rgba(52, 211, 153, 0.22)' : '#bbf7d0',
+                }}
+                className="p-4 rounded-3xl border"
               >
-                <View className="flex-row items-start gap-x-3">
-                  <View className="size-8 rounded-xl bg-teal-500/20 items-center justify-center mt-0.5">
-                    <ShieldCheck size={16} color="#2dd4bf" />
+                <View className="flex-row items-start gap-x-3.5">
+                  <View className="size-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 items-center justify-center mt-0.5">
+                    <ShieldCheck size={20} color="#34d399" />
                   </View>
                   <View className="flex-1">
                     <Text
                       style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
-                      className="text-xs font-bold"
+                      className="text-xs font-bold font-sans"
                     >
-                      Strict Local Device Isolation
+                      100% Private & On-Device
                     </Text>
                     <Text
                       style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
-                      className="text-[11px] mt-1 leading-relaxed"
+                      className="text-[11px] font-sans mt-1 leading-relaxed"
                     >
-                      Finance Tracker will never ask for your banking credentials, PINs, or cloud logins. All calculations and SMS parsing are conducted 100% on your local processor.
+                      Finance Tracker runs entirely on your local device. We never ask for your banking passwords, credentials, or logins, and all calculations stay on your phone.
                     </Text>
                   </View>
                 </View>
@@ -151,132 +165,164 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
               <View className="gap-y-2">
                 <Text
                   style={{ fontFamily: 'Inter-Bold', color: colors.textSecondary }}
-                  className="text-[10px] uppercase tracking-wider px-1"
+                  className="text-[10px] uppercase tracking-wider px-1 font-bold"
                 >
                   Frequently Asked Questions
                 </Text>
 
                 <View
                   style={{ backgroundColor: colors.bgApp, borderColor: colors.border }}
-                  className="rounded-2xl border divide-y overflow-hidden"
+                  className="rounded-3xl border overflow-hidden"
                 >
-                  {faqs.map((faq) => {
+                  {faqs.map((faq, index) => {
                     const isExpanded = expandedFaq === faq.id;
+                    const isLast = index === faqs.length - 1;
                     return (
-                      <Pressable
+                      <View
                         key={faq.id}
-                        onPress={() => toggleFaq(faq.id)}
-                        className="p-3.5 active:opacity-80"
+                        style={{
+                          borderBottomColor: colors.borderDivider,
+                          borderBottomWidth: isLast ? 0 : 1,
+                        }}
                       >
-                        <View className="flex-row items-center justify-between">
-                          <View className="flex-1 pr-2">
-                            <Text
-                              style={{ fontFamily: 'Inter-SemiBold', color: colors.textPrimary }}
-                              className="text-xs font-semibold"
-                            >
-                              {faq.question}
-                            </Text>
-                            {faq.badge && (
-                              <View
-                                style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.borderSubtle }}
-                                className="self-start mt-1 px-2 py-0.5 rounded-full border"
-                              >
-                                <Text
-                                  style={{ fontFamily: 'Inter-Medium', color: colors.textSecondary }}
-                                  className="text-[10px]"
-                                >
-                                  {faq.badge}
-                                </Text>
-                              </View>
-                            )}
-                          </View>
+                        <Pressable
+                          onPress={() => toggleFaq(faq.id)}
+                          accessibilityRole="button"
+                          accessibilityState={{ expanded: isExpanded }}
+                          accessibilityLabel={faq.question}
+                          className="p-4 flex-row items-center justify-between active:opacity-75"
+                        >
+                          <Text
+                            style={{
+                              fontFamily: 'Inter-SemiBold',
+                              color: colors.textPrimary,
+                            }}
+                            className="text-xs font-sans flex-1 pr-3 leading-5"
+                          >
+                            {faq.question}
+                          </Text>
 
                           <View
-                            style={{ backgroundColor: colors.bgCardSubtle }}
-                            className={`size-6 rounded-full items-center justify-center transition-transform ${
-                              isExpanded ? 'rotate-180' : ''
-                            }`}
+                            style={{
+                              backgroundColor: colors.bgCardSubtle,
+                            }}
+                            className="size-7 rounded-full items-center justify-center"
                           >
-                            <ChevronDown size={14} color={colors.textSecondary} />
+                            <ChevronDown
+                              size={14}
+                              color={colors.textSecondary}
+                              style={isExpanded ? { transform: [{ rotate: '180deg' }] } : undefined}
+                            />
                           </View>
-                        </View>
+                        </Pressable>
 
                         {isExpanded && (
-                          <View style={{ borderTopColor: colors.borderDivider }} className="mt-2.5 pt-2 border-t">
+                          <View
+                            style={{ borderTopColor: colors.borderDivider }}
+                            className="px-4 pb-4 pt-1"
+                          >
                             <Text
                               style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
-                              className="text-[11px] leading-relaxed"
+                              className="text-xs font-sans leading-relaxed"
                             >
                               {faq.answer}
                             </Text>
                           </View>
                         )}
-                      </Pressable>
+                      </View>
                     );
                   })}
                 </View>
               </View>
 
-              {/* Report Bug Trigger Card */}
-              <Pressable
-                onPress={() => setIsReportBugOpen(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Report a Bug or Issue"
-                style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
-                className="p-4 rounded-2xl border flex-row items-center justify-between active:scale-[0.98]"
-              >
-                <View className="flex-row items-center gap-x-3 flex-1 mr-2">
-                  <View className="size-9 rounded-xl bg-amber-500/20 items-center justify-center">
-                    <Bug size={18} color="#fbbf24" />
-                  </View>
-                  <View className="flex-1">
-                    <Text
-                      style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
-                      className="text-xs font-bold"
-                    >
-                      Report a Bug or Defect
-                    </Text>
-                    <Text
-                      style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
-                      className="text-[11px] mt-0.5"
-                    >
-                      Submit reproducible steps with sanitized logs
-                    </Text>
-                  </View>
-                </View>
-                <ChevronRight size={16} color="#fbbf24" />
-              </Pressable>
-
-              {/* Direct Support Email */}
-              <Pressable
-                onPress={() => {
-                  Linking.openURL('mailto:support@financetracker.app').catch(() => {});
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Email Customer Support"
-                style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.borderSubtle }}
-                className="h-11 rounded-xl border flex-row items-center justify-center gap-x-2 active:scale-95"
-              >
-                <Mail size={15} color={colors.textSecondary} />
+              {/* Support Actions Section */}
+              <View className="gap-y-2">
                 <Text
-                  style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
-                  className="text-xs font-bold"
+                  style={{ fontFamily: 'Inter-Bold', color: colors.textSecondary }}
+                  className="text-[10px] uppercase tracking-wider px-1 font-bold"
                 >
-                  Email Technical Support
+                  Need More Help?
                 </Text>
-              </Pressable>
+
+                <View
+                  style={{ backgroundColor: colors.bgApp, borderColor: colors.border }}
+                  className="rounded-3xl border overflow-hidden"
+                >
+                  {/* Report Bug / Issue Row */}
+                  <Pressable
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                      setIsReportBugOpen(true);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Report a Bug or Issue"
+                    style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
+                    className="p-4 flex-row items-center justify-between active:opacity-75"
+                  >
+                    <View className="flex-row items-center gap-x-3.5 flex-1 mr-2">
+                      <View className="size-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 items-center justify-center">
+                        <Bug size={18} color="#fbbf24" />
+                      </View>
+                      <View className="flex-1">
+                        <Text
+                          style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
+                          className="text-xs font-bold font-sans"
+                        >
+                          Report a Bug or Issue
+                        </Text>
+                        <Text
+                          style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
+                          className="text-[11px] font-sans mt-0.5"
+                        >
+                          Submit diagnostics and reproducible steps
+                        </Text>
+                      </View>
+                    </View>
+                    <ChevronRight size={16} color={colors.textMuted} />
+                  </Pressable>
+
+                  {/* Email Support Row */}
+                  <Pressable
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                      Linking.openURL('mailto:kritagya2022@gmail.com?subject=Finance%20Tracker%20Support').catch(() => {});
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Email Developer Support"
+                    className="p-4 flex-row items-center justify-between active:opacity-75"
+                  >
+                    <View className="flex-row items-center gap-x-3.5 flex-1 mr-2">
+                      <View className="size-10 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 items-center justify-center">
+                        <Mail size={18} color="#818cf8" />
+                      </View>
+                      <View className="flex-1">
+                        <Text
+                          style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
+                          className="text-xs font-bold font-sans"
+                        >
+                          Email Technical Support
+                        </Text>
+                      </View>
+                    </View>
+                    <ArrowUpRight size={16} color={colors.textMuted} />
+                  </Pressable>
+                </View>
+              </View>
 
               {/* Dismiss CTA */}
               <Pressable
-                onPress={onClose}
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                  onClose();
+                }}
                 accessibilityRole="button"
                 accessibilityLabel="Dismiss Support Modal"
-                style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.borderSubtle }}
-                className="h-12 rounded-2xl border items-center justify-center active:scale-[0.98]"
+                style={{ backgroundColor: colors.primary }}
+                className="h-12 rounded-2xl items-center justify-center active:scale-[0.98] shadow-md shadow-violet-600/30 mt-1"
               >
                 <Text
-                  style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
-                  className="text-sm font-bold"
+                  style={{ fontFamily: 'Inter-Bold', color: '#ffffff' }}
+                  className="text-sm font-bold font-sans"
                 >
                   Close
                 </Text>

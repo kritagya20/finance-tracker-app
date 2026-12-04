@@ -3,7 +3,7 @@ import { View, Text, SafeAreaView, Pressable, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Key, Fingerprint, ShieldAlert, CheckCircle2 } from '../../../components/icons';
 import * as LocalAuthentication from 'expo-local-authentication';
-import * as SecureStore from 'expo-secure-store';
+import { setSecureItem, deleteSecureItem } from '@/lib/secureStorage';
 import { MpinInput } from '../../../components/ui/MpinInput';
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { useTheme } from '../../../context/ThemeContext';
@@ -40,16 +40,15 @@ export default function SecurityScreen() {
     } else if (mpinStep === 'CONFIRM') {
       if (pin === newMpin) {
         try {
-          await SecureStore.setItemAsync('user_mpin', newMpin);
+          await setSecureItem('user_mpin', newMpin);
+          await deleteSecureItem('is_authenticated');
         } catch {
           // fallback
         }
-        setSuccessMsg('MPIN updated successfully!');
-        setTimeout(() => {
-          setIsChangingMpin(false);
-          setMpinStep('CURRENT');
-          setSuccessMsg('');
-        }, 1500);
+        setIsChangingMpin(false);
+        setMpinStep('CURRENT');
+        setSuccessMsg('');
+        router.replace('/(auth)');
       }
     }
   };
@@ -58,10 +57,10 @@ export default function SecurityScreen() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgApp }}>
       <View style={{ borderBottomColor: colors.borderDivider, backgroundColor: colors.bgApp }} className="px-4 py-3 border-b">
         <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-          Security & Credential Isolation
+          Security & Privacy
         </Text>
         <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-          Biometric challenge & 6-digit MPIN management
+          Biometric lock & 6-digit MPIN management
         </Text>
       </View>
 
@@ -79,7 +78,7 @@ export default function SecurityScreen() {
                   Face ID / Biometric Lock
                 </Text>
                 <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                  Hardware identity challenge {biometricsEnabled ? 'active' : 'disabled'}
+                  Biometric unlock {biometricsEnabled ? 'enabled' : 'disabled'}
                 </Text>
               </View>
             </View>
@@ -106,7 +105,7 @@ export default function SecurityScreen() {
                   Change 6-Digit MPIN
                 </Text>
                 <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                  Multi-stage identity verification required
+                  Update your personal security PIN
                 </Text>
               </View>
             </View>

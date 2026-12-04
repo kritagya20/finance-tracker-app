@@ -37,13 +37,17 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
       return;
     }
 
-    const currentBalance = parseKeypadToPaise(balanceInput);
+    const hasInitialBalance = balanceInput.trim() !== '' && !isNaN(parseFloat(balanceInput));
+    const currentBalance = hasInitialBalance ? parseKeypadToPaise(balanceInput) : 0;
 
     onAddAccount({
       name: name.trim(),
       type,
       currency: 'INR',
       currentBalance,
+      initialBalance: hasInitialBalance ? currentBalance : undefined,
+      isBalanceCalibrated: hasInitialBalance,
+      lastReconciledAt: hasInitialBalance ? Date.now() : undefined,
       institutionName: institution.trim() || undefined,
       maskNumber: mask.trim() || undefined,
       isActive: true,
@@ -126,9 +130,14 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
 
             {/* Initial Balance */}
             <View className="gap-y-1.5">
-              <Text style={{ color: colors.textSecondary }} className="text-xs font-medium font-sans">
-                Opening Balance
-              </Text>
+              <View className="flex-row items-center justify-between">
+                <Text style={{ color: colors.textSecondary }} className="text-xs font-medium font-sans">
+                  Opening Balance
+                </Text>
+                <Text style={{ color: colors.textMuted }} className="text-[10px] font-sans">
+                  Optional
+                </Text>
+              </View>
               <TextInput
                 value={balanceInput}
                 onChangeText={setBalanceInput}
@@ -138,6 +147,9 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
                 style={[{ backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
                 className="h-12 w-full rounded-2xl border px-4 text-sm font-mono font-medium outline-none"
               />
+              <Text style={{ color: colors.textMuted }} className="text-[11px] font-sans">
+                Leave empty to track spending only without initial balance.
+              </Text>
             </View>
 
             {/* Bank Institution */}

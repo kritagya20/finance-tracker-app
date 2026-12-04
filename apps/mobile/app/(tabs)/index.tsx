@@ -9,7 +9,9 @@ import { RecentActivity } from '../../components/dashboard/RecentActivity';
 import { AddTransactionDrawer } from '../../components/activity/AddTransactionDrawer';
 import { TransactionDetailDrawer } from '../../components/activity/TransactionDetailDrawer';
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
+import { ReconcileAccountModal } from '../../components/profile/ReconcileAccountModal';
 import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository';
+import { NotificationService } from '../../services/NotificationService';
 import { Transaction, Category, Account } from '@/domain/models/types';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
@@ -24,20 +26,37 @@ export default function HomeScreen() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
+  const [isReconcileOpen, setIsReconcileOpen] = useState(false);
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [unreadCount, setUnreadCount] = useState(2);
   const [summary, setSummary] = useState({
     totalBalance: 14285000,
     monthlyIncome: 8500000,
     monthlySpent: 3245000,
     monthlyBudgetLimit: 5000000,
+    isBalanceCalibrated: true,
   });
 
   const repo = useMemo(() => new SqliteFinanceRepository(), []);
+
+  useEffect(() => {
+    let mounted = true;
+    const updateUnread = async () => {
+      const count = await NotificationService.getUnreadCount();
+      if (mounted) setUnreadCount(count);
+    };
+    updateUnread();
+    const unsubscribe = NotificationService.subscribe(updateUnread);
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, []);
 
   const loadData = useCallback(async () => {
     try {
@@ -48,12 +67,13 @@ export default function HomeScreen() {
         repo.getAccounts(),
       ]);
 
-      if (sumData && sumData.totalBalance !== 0) {
+      if (sumData) {
         setSummary({
           totalBalance: sumData.totalBalance,
           monthlyIncome: sumData.monthlyIncome,
           monthlySpent: sumData.monthlySpent,
           monthlyBudgetLimit: sumData.monthlyBudgetLimit || 5000000,
+          isBalanceCalibrated: sumData.isBalanceCalibrated !== false,
         });
       }
       if (txs && txs.length > 0) {
@@ -102,6 +122,24 @@ export default function HomeScreen() {
     setEditingTx(null);
   };
 
+  const handleReconcile = async (accountId: string, amountPaise: number, notes?: string) => {
+    try {
+      await repo.reconcileAccountBalance(accountId, amountPaise, notes);
+      await loadData();
+    } catch {
+      // fallback
+    }
+  };
+
+  const handleSetTrackingOnly = async (accountId: string) => {
+    try {
+      await repo.updateAccount(accountId, { isBalanceCalibrated: false });
+      await loadData();
+    } catch {
+      // fallback
+    }
+  };
+
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bgApp }]}>
       <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={colors.bgApp} />
@@ -112,7 +150,7 @@ export default function HomeScreen() {
           onToggleHideBalances={toggleHideBalances}
           onProfileClick={() => router.push('/(tabs)/profile')}
           onNotificationsClick={() => router.push('/notifications')}
-          unreadCount={2}
+          unreadCount={unreadCount}
         />
         <ScrollView
           style={[styles.scrollView, { backgroundColor: colors.bgApp }]}
@@ -130,6 +168,7 @@ export default function HomeScreen() {
           <BalanceCard
             summary={summary}
             hideBalances={hideBalances}
+            onCalibratePress={() => setIsReconcileOpen(true)}
           />
           <BudgetProgressBar
             summary={summary}
@@ -182,6 +221,15 @@ export default function HomeScreen() {
         transaction={editingTx}
         onClose={() => setIsEditOpen(false)}
         onSave={handleSaveEdit}
+      />
+
+      {/* Reconcile / Calibrate Balance Modal */}
+      <ReconcileAccountModal
+        visible={isReconcileOpen}
+        onClose={() => setIsReconcileOpen(false)}
+        accounts={accounts}
+        onReconcile={handleReconcile}
+        onSetTrackingOnly={handleSetTrackingOnly}
       />
     </SafeAreaView>
   );

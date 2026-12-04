@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -20,93 +20,39 @@ import {
   TrendingUp,
   Sparkles,
   ShieldCheck,
+  Landmark,
 } from '../components/icons';
 import { useTheme } from '../context/ThemeContext';
-
-interface NotificationItem {
-  id: string;
-  type: 'TRANSACTION' | 'ALERT' | 'SYSTEM';
-  title: string;
-  message: string;
-  time: string;
-  read: boolean;
-  icon: any;
-  color: string;
-  bgColor: string;
-}
-
-const INITIAL_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: 'n-1',
-    type: 'TRANSACTION',
-    title: 'Salary Credited',
-    message: 'Monthly salary of ₹85,000.00 has been credited to your HDFC account.',
-    time: '24 Nov, 10:00 AM',
-    read: false,
-    icon: CheckCircle2,
-    color: '#10b981',
-    bgColor: 'rgba(16, 185, 129, 0.14)',
-  },
-  {
-    id: 'n-2',
-    type: 'ALERT',
-    title: 'Budget Threshold Reached',
-    message: 'You have spent 88% of your monthly Dining Out limit.',
-    time: '26 Nov, 08:30 PM',
-    read: false,
-    icon: AlertTriangle,
-    color: '#f59e0b',
-    bgColor: 'rgba(245, 158, 11, 0.14)',
-  },
-  {
-    id: 'n-3',
-    type: 'SYSTEM',
-    title: 'Weekly Wealth Insight',
-    message: 'Great job! Your savings rate is at 90%, beating your baseline target.',
-    time: '27 Nov, 09:00 AM',
-    read: true,
-    icon: Sparkles,
-    color: '#8b5cf6',
-    bgColor: 'rgba(139, 92, 246, 0.14)',
-  },
-  {
-    id: 'n-4',
-    type: 'TRANSACTION',
-    title: 'Large Expense Detected',
-    message: 'Payment of ₹4,500.00 was recorded for Apartment Maintenance.',
-    time: '22 Nov, 02:15 PM',
-    read: true,
-    icon: CreditCard,
-    color: '#f43f5e',
-    bgColor: 'rgba(244, 63, 94, 0.14)',
-  },
-  {
-    id: 'n-5',
-    type: 'SYSTEM',
-    title: 'Local Vault Encrypted',
-    message: 'Your SQLite financial database was backed up and encrypted safely.',
-    time: '20 Nov, 11:30 PM',
-    read: true,
-    icon: ShieldCheck,
-    color: '#38bdf8',
-    bgColor: 'rgba(56, 189, 248, 0.14)',
-  },
-];
+import { NotificationService, NotificationItem } from '../services/NotificationService';
 
 export default function NotificationsScreen() {
   const { colors, isDark } = useTheme();
-  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+
+  useEffect(() => {
+    let mounted = true;
+    const fetchNotifs = async () => {
+      const list = await NotificationService.getNotifications();
+      if (mounted) setNotifications(list);
+    };
+    fetchNotifs();
+    const unsubscribe = NotificationService.subscribe(fetchNotifs);
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, []);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  const handleMarkAllAsRead = () => {
+  const handleMarkAllAsRead = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    await NotificationService.markAllAsRead();
   };
 
-  const handleClearAll = () => {
+  const handleClearAll = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    setNotifications([]);
+    await NotificationService.clearAll();
   };
 
   const handleToggleRead = (id: string) => {

@@ -1,7 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
-import { X } from '../icons';
-import { Transaction, TransactionType } from '@/domain/models/types';
+import { Landmark, Wallet, CreditCard } from '../icons';
+import { Transaction, TransactionType, Account, Category } from '@/domain/models/types';
+import { formatCurrency } from '@/domain/engine/moneyUtils';
+import { SqliteFinanceRepository } from '@/services/SqliteFinanceRepository';
+import {
+  DEFAULT_CATEGORIES,
+} from '@/domain/engine/categories';
+import { Dropdown, DropdownOption } from '../ui/Dropdown';
 import { useTheme } from '../../context/ThemeContext';
 
 interface EditTransactionDrawerProps {
@@ -11,8 +17,12 @@ interface EditTransactionDrawerProps {
   onSave: (updated: Transaction) => void;
 }
 
-const CATEGORIES = ['Groceries', 'Dining Out', 'Salary', 'Housing', 'Freelance', 'Utilities', 'Shopping', 'Travel'];
-const ACCOUNTS = ['HDFC Savings', 'ICICI Salary', 'UPI Pay', 'Cash Wallet'];
+const FALLBACK_ACCOUNTS: Account[] = [
+  { id: 'acc_hdfc', name: 'HDFC Bank', type: 'SAVINGS', currency: 'INR', maskNumber: '4102', currentBalance: 9545000, isActive: true },
+  { id: 'acc_icici', name: 'ICICI Salary', type: 'SAVINGS', currency: 'INR', maskNumber: '9821', currentBalance: 3500000, isActive: true },
+  { id: 'acc_cash', name: 'Cash Wallet', type: 'CASH', currency: 'INR', maskNumber: '7721', currentBalance: 1240000, isActive: true },
+  { id: 'acc_axis', name: 'Axis Bank', type: 'CREDIT_CARD', currency: 'INR', maskNumber: '1094', currentBalance: 0, isActive: true },
+];
 
 export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
   visible,
@@ -24,31 +34,118 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
   const [type, setType] = useState<TransactionType>('EXPENSE');
   const [merchantName, setMerchantName] = useState('');
   const [amountInput, setAmountInput] = useState('');
-  const [category, setCategory] = useState('Groceries');
-  const [account, setAccount] = useState('HDFC Savings');
+  const [categoryId, setCategoryId] = useState('cat_groceries');
+  const [fromAccountId, setFromAccountId] = useState('acc_hdfc');
+  const [toAccountId, setToAccountId] = useState('acc_icici');
   const [notes, setNotes] = useState('');
+
+  const [accounts, setAccounts] = useState<Account[]>(FALLBACK_ACCOUNTS);
+  const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
 
   const [merchantError, setMerchantError] = useState('');
   const [amountError, setAmountError] = useState('');
+  const [accountError, setAccountError] = useState('');
+
+  useEffect(() => {
+    let isMounted = true;
+    if (visible) {
+      const loadOptions = async () => {
+        try {
+          const repo = new SqliteFinanceRepository();
+          const [accs, cats] = await Promise.all([
+            repo.getAccounts(),
+            repo.getCategories(),
+          ]);
+          if (isMounted) {
+            if (accs && accs.length > 0) setAccounts(accs);
+            if (cats && cats.length > 0) setCategories(cats);
+          }
+        } catch {
+          // Keep defaults
+        }
+      };
+      loadOptions();
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [visible]);
 
   useEffect(() => {
     if (transaction) {
       setType(transaction.type);
       setMerchantName(transaction.merchantName);
       setAmountInput((transaction.amount / 100).toString());
-      setCategory(transaction.categoryId || 'Groceries');
-      setAccount(transaction.accountId || 'HDFC Savings');
+      setCategoryId(transaction.categoryId || 'cat_groceries');
+      setFromAccountId(transaction.accountId || 'acc_hdfc');
+      setToAccountId(transaction.destinationAccountId || 'acc_icici');
       setNotes(transaction.notes || '');
       setMerchantError('');
       setAmountError('');
+      setAccountError('');
     }
   }, [transaction]);
 
+  const expenseCategories = useMemo(
+    () => categories.filter((c) => !c.isIncome && c.id !== 'cat_transfer'),
+    [categories]
+  );
+
+  const incomeCategories = useMemo(
+    () => categories.filter((c) => !!c.isIncome && c.id !== 'cat_transfer'),
+    [categories]
+  );
+
+  // Account options formatted for registered payment methods dropdown
+  const accountOptions: DropdownOption[] = useMemo(() => {
+    return accounts.map((acc) => {
+      let icon = <Landmark size={18} color="#38bdf8" />;
+      if (acc.type === 'CASH') {
+        icon = <Wallet size={18} color="#34d399" />;
+      } else if (acc.type === 'CREDIT_CARD') {
+        icon = <CreditCard size={18} color="#c084fc" />;
+      }
+      return {
+        label: `${acc.name}${acc.maskNumber ? ` (••${acc.maskNumber})` : ''}`,
+        value: acc.id,
+        icon,
+        subtitle: `Balance: ${formatCurrency(acc.currentBalance)}`,
+      };
+    });
+  }, [accounts]);
+
   if (!transaction) return null;
+
+  const handleTypeChange = (newType: TransactionType) => {
+    setType(newType);
+    setMerchantError('');
+    setAmountError('');
+    setAccountError('');
+
+    if (newType === 'EXPENSE') {
+      if (!expenseCategories.some((c) => c.id === categoryId)) {
+        setCategoryId(expenseCategories[0]?.id || 'cat_groceries');
+      }
+    } else if (newType === 'INCOME') {
+      if (!incomeCategories.some((c) => c.id === categoryId)) {
+        setCategoryId(incomeCategories[0]?.id || 'cat_salary');
+      }
+    } else if (newType === 'TRANSFER') {
+      setCategoryId('cat_transfer');
+      if (fromAccountId === toAccountId && accounts.length > 1) {
+        const otherAcc = accounts.find((a) => a.id !== fromAccountId);
+        if (otherAcc) setToAccountId(otherAcc.id);
+      }
+    }
+  };
 
   const validateMerchant = () => {
     if (!merchantName.trim()) {
-      setMerchantError('Please enter a merchant or transaction name');
+      setMerchantError(
+        type === 'TRANSFER'
+          ? 'Please enter a transfer description'
+          : 'Please enter a merchant or description'
+      );
       return false;
     }
     setMerchantError('');
@@ -65,11 +162,27 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
     return true;
   };
 
+  const validateAccounts = () => {
+    if (type === 'TRANSFER') {
+      if (!fromAccountId || !toAccountId) {
+        setAccountError('Please select both source and destination accounts');
+        return false;
+      }
+      if (fromAccountId === toAccountId) {
+        setAccountError('Source and destination accounts must be different');
+        return false;
+      }
+    }
+    setAccountError('');
+    return true;
+  };
+
   const handleSave = () => {
     const isMValid = validateMerchant();
     const isAValid = validateAmount();
+    const isAccValid = validateAccounts();
 
-    if (!isMValid || !isAValid) return;
+    if (!isMValid || !isAValid || !isAccValid) return;
 
     const amountPaise = Math.round(parseFloat(amountInput) * 100);
 
@@ -78,9 +191,10 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
       merchantName: merchantName.trim(),
       amount: amountPaise,
       type: type,
-      categoryId: category,
-      accountId: account,
-      notes: notes.trim() || undefined,
+      categoryId: type === 'TRANSFER' ? 'cat_transfer' : categoryId,
+      accountId: fromAccountId,
+      destinationAccountId: type === 'TRANSFER' ? toAccountId : undefined,
+      notes: notes.trim().slice(0, 256) || undefined,
       updatedAt: Date.now(),
     };
 
@@ -113,7 +227,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
             {/* Transaction Type Segment Selector */}
             <View style={{ backgroundColor: colors.bgApp, borderColor: colors.border }} className="flex-row p-1 rounded-xl border mb-2">
               <Pressable
-                onPress={() => setType('EXPENSE')}
+                onPress={() => handleTypeChange('EXPENSE')}
                 className={`flex-1 py-2.5 rounded-lg items-center active:scale-95 ${
                   type === 'EXPENSE' ? 'bg-rose-500/20 border border-rose-500/40' : ''
                 }`}
@@ -127,7 +241,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                 </Text>
               </Pressable>
               <Pressable
-                onPress={() => setType('INCOME')}
+                onPress={() => handleTypeChange('INCOME')}
                 className={`flex-1 py-2.5 rounded-lg items-center active:scale-95 ${
                   type === 'INCOME' ? 'bg-emerald-500/20 border border-emerald-500/40' : ''
                 }`}
@@ -141,14 +255,14 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                 </Text>
               </Pressable>
               <Pressable
-                onPress={() => setType('TRANSFER')}
+                onPress={() => handleTypeChange('TRANSFER')}
                 className={`flex-1 py-2.5 rounded-lg items-center active:scale-95 ${
-                  type === 'TRANSFER' ? 'bg-violet-500/20 border border-violet-500/40' : ''
+                  type === 'TRANSFER' ? 'bg-indigo-500/20 border border-indigo-500/40' : ''
                 }`}
               >
                 <Text
                   className={`text-xs font-sans font-bold ${
-                    type === 'TRANSFER' ? 'text-violet-400' : 'text-slate-400'
+                    type === 'TRANSFER' ? 'text-indigo-400' : 'text-slate-400'
                   }`}
                 >
                   Transfer
@@ -159,16 +273,25 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
             {/* Merchant / Description */}
             <View className="mb-2">
               <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                Merchant / Description
+                {type === 'TRANSFER' ? 'Transfer Description' : 'Merchant / Description'}
                 <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
               </Text>
               <TextInput
                 value={merchantName}
                 onChangeText={setMerchantName}
                 onBlur={validateMerchant}
-                placeholder="Merchant name"
+                placeholder={
+                  type === 'TRANSFER'
+                    ? 'e.g. Savings transfer, Self transfer'
+                    : type === 'INCOME'
+                    ? 'e.g. Salary, Client payment, Freelance'
+                    : 'e.g. Swiggy, Amazon, Groceries'
+                }
                 placeholderTextColor={colors.textMuted}
-                style={[{ backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
+                style={[
+                  { backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary },
+                  Platform.select({ web: { outlineStyle: 'none' } as any }),
+                ]}
                 className="px-4 py-3 rounded-xl border font-sans text-sm outline-none"
               />
               {merchantError.length > 0 && (
@@ -191,7 +314,10 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                 placeholder="0.00"
                 placeholderTextColor={colors.textMuted}
                 keyboardType="decimal-pad"
-                style={[{ backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
+                style={[
+                  { backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary },
+                  Platform.select({ web: { outlineStyle: 'none' } as any }),
+                ]}
                 className="px-4 py-3 rounded-xl border font-mono text-base font-bold outline-none"
               />
               {amountError.length > 0 && (
@@ -201,100 +327,165 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
               )}
             </View>
 
-            {/* Category Selector Grid */}
-            <View className="mb-2">
-              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                Category
-                <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
-              </Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
-                {CATEGORIES.map((cat) => {
-                  const isSelected = category === cat;
-                  return (
-                    <Pressable
-                      key={cat}
-                      onPress={() => setCategory(cat)}
-                      style={[
-                        {
-                          backgroundColor: isSelected ? 'rgba(124, 58, 237, 0.2)' : colors.bgApp,
-                          borderColor: isSelected ? colors.primary : colors.border,
-                        },
-                      ]}
-                      className="mr-2 px-3 py-2 rounded-xl border active:scale-95"
-                    >
-                      <Text
-                        style={{ color: isSelected ? colors.primaryLight : colors.textSecondary }}
-                        className="text-xs font-sans font-medium"
+            {/* Category Selector Grid - ONLY for EXPENSE and INCOME */}
+            {type !== 'TRANSFER' && (
+              <View className="mb-2">
+                <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
+                  Category
+                  <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
+                  {(type === 'EXPENSE' ? expenseCategories : incomeCategories).map((cat) => {
+                    const isSelected = categoryId === cat.id;
+                    return (
+                      <Pressable
+                        key={cat.id}
+                        onPress={() => setCategoryId(cat.id)}
+                        style={[
+                          {
+                            backgroundColor: isSelected
+                              ? type === 'INCOME'
+                                ? 'rgba(16, 185, 129, 0.2)'
+                                : 'rgba(124, 58, 237, 0.2)'
+                              : colors.bgApp,
+                            borderColor: isSelected
+                              ? type === 'INCOME'
+                                ? '#10b981'
+                                : colors.primary
+                              : colors.border,
+                          },
+                        ]}
+                        className="mr-2 px-3.5 py-2 rounded-xl border active:scale-95"
                       >
-                        {cat}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            </View>
+                        <Text
+                          style={{
+                            color: isSelected
+                              ? type === 'INCOME'
+                                ? '#34d399'
+                                : colors.primaryLight
+                              : colors.textSecondary,
+                          }}
+                          className="text-xs font-sans font-medium"
+                        >
+                          {cat.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            )}
 
-            {/* Account Selector */}
-            <View className="mb-2">
-              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                Account
-                <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
-              </Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
-                {ACCOUNTS.map((acc) => {
-                  const isSelected = account === acc;
-                  return (
-                    <Pressable
-                      key={acc}
-                      onPress={() => setAccount(acc)}
-                      style={[
-                        {
-                          backgroundColor: isSelected ? 'rgba(16, 185, 129, 0.2)' : colors.bgApp,
-                          borderColor: isSelected ? '#10b981' : colors.border,
-                        },
-                      ]}
-                      className="mr-2 px-3 py-2 rounded-xl border active:scale-95"
-                    >
-                      <Text
-                        style={{ color: isSelected ? '#34d399' : colors.textSecondary }}
-                        className="text-xs font-sans font-medium"
-                      >
-                        {acc}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            </View>
+            {/* Registered Payment Methods / Accounts Section */}
+            {type === 'TRANSFER' ? (
+              /* DUAL DROPDOWNS: FROM BANK AND TO BANK (SELF-TRANSFER) */
+              <View className="gap-y-3 mb-2">
+                {/* From Bank Dropdown */}
+                <View>
+                  <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
+                    From Bank / Account (Debit)
+                    <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
+                  </Text>
+                  <Dropdown
+                    label="Select Source Bank"
+                    options={accountOptions}
+                    selectedValue={fromAccountId}
+                    onSelect={(val) => {
+                      setFromAccountId(val);
+                      setAccountError('');
+                    }}
+                    variant="form"
+                    inline={true}
+                  />
+                </View>
 
-            {/* Notes */}
+                {/* To Bank Dropdown */}
+                <View>
+                  <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
+                    To Bank / Account (Credit)
+                    <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
+                  </Text>
+                  <Dropdown
+                    label="Select Destination Bank"
+                    options={accountOptions}
+                    selectedValue={toAccountId}
+                    onSelect={(val) => {
+                      setToAccountId(val);
+                      setAccountError('');
+                    }}
+                    variant="form"
+                    inline={true}
+                  />
+                </View>
+
+                {accountError.length > 0 && (
+                  <Text className="text-rose-400 text-xs font-sans mt-0.5">
+                    {accountError}
+                  </Text>
+                )}
+              </View>
+            ) : (
+              /* SINGLE PAYMENT ACCOUNT DROPDOWN FOR EXPENSE / INCOME */
+              <View className="mb-2">
+                <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
+                  Payment Account
+                  <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
+                </Text>
+                <Dropdown
+                  label="Select Account"
+                  options={accountOptions}
+                  selectedValue={fromAccountId}
+                  onSelect={(val) => setFromAccountId(val)}
+                  variant="form"
+                  inline={true}
+                />
+              </View>
+            )}
+
+            {/* Notes Field */}
             <View className="mb-2">
-              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                Notes
-              </Text>
+              <View className="flex-row items-center justify-between mb-1.5">
+                <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
+                  Notes
+                </Text>
+                <Text style={{ color: colors.textMuted }} className="text-[10px] font-mono">
+                  {notes.length}/256
+                </Text>
+              </View>
               <TextInput
                 value={notes}
-                onChangeText={setNotes}
-                placeholder="Remarks..."
+                onChangeText={(t) => setNotes(t.slice(0, 256))}
+                maxLength={256}
+                placeholder="Add additional remarks or tags..."
                 placeholderTextColor={colors.textMuted}
                 multiline
                 numberOfLines={2}
-                style={[{ backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
-                className="px-4 py-3 rounded-xl border font-sans text-sm h-16 outline-none"
+                textAlignVertical="top"
+                style={[
+                  {
+                    backgroundColor: colors.bgApp,
+                    borderColor: colors.border,
+                    color: colors.textPrimary,
+                    minHeight: 64,
+                    textAlignVertical: 'top',
+                  },
+                  Platform.select({ web: { outlineStyle: 'none' } as any }),
+                ]}
+                className="px-4 py-3 rounded-xl border font-sans text-sm outline-none"
               />
             </View>
           </ScrollView>
 
-          {/* Primary CTA */}
+          {/* Primary CTA Button */}
           <Pressable
             onPress={handleSave}
             accessibilityRole="button"
-            accessibilityLabel="Update Changes"
+            accessibilityLabel="Save Changes"
             style={{ backgroundColor: colors.primary }}
             className="h-12 rounded-xl items-center justify-center active:scale-[0.97] mt-2 shadow-lg"
           >
             <Text className="text-white font-bold font-sans text-base">
-              Update Changes
+              Save Changes
             </Text>
           </Pressable>
         </View>
@@ -315,13 +506,11 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 500,
     alignSelf: 'center',
-    backgroundColor: '#0f172a', // Slate-900
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderTopWidth: 1,
     borderLeftWidth: 1,
     borderRightWidth: 1,
-    borderColor: '#1e293b', // Slate-800
     padding: 20,
     maxHeight: '90%',
     ...Platform.select({

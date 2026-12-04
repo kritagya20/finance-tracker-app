@@ -3,6 +3,7 @@ import { View, Text, Modal, Pressable, ScrollView, StyleSheet, Platform } from '
 import { X, Pencil, Trash2, Tag, Building2, Calendar, FileText } from '../icons';
 import { Transaction, Category, Account } from '@/domain/models/types';
 import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
+import { getCategoryById } from '@/domain/engine/categories';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 
@@ -25,7 +26,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
   onEdit,
   onDelete,
 }) => {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { hideBalances } = usePrivacy();
   if (!transaction) return null;
 
@@ -40,6 +41,8 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
   const getCategoryName = () => {
     const matched = categories.find((c) => c.id === transaction.categoryId);
     if (matched) return matched.name;
+    const fromDomain = getCategoryById(transaction.categoryId);
+    if (fromDomain && fromDomain.name && fromDomain.id !== 'cat_other') return fromDomain.name;
     // Fallback format from id e.g. cat_fuel -> Fuel & Transport
     const raw = transaction.categoryId || '';
     if (raw.toLowerCase().includes('fuel')) return 'Fuel & Transport';
@@ -60,6 +63,18 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
     if (raw.toLowerCase().includes('sbi')) return 'State Bank of India';
     if (raw.toLowerCase().includes('axis')) return 'Axis Bank';
     return raw.replace(/^acc_/, '').replace(/_/g, ' ').toUpperCase() || 'Primary Account';
+  };
+
+  const getDestinationAccountName = () => {
+    if (!transaction.destinationAccountId) return null;
+    const matched = accounts.find((a) => a.id === transaction.destinationAccountId);
+    if (matched) return matched.name;
+    const raw = transaction.destinationAccountId || '';
+    if (raw.toLowerCase().includes('hdfc')) return 'HDFC Bank';
+    if (raw.toLowerCase().includes('icici')) return 'ICICI Bank';
+    if (raw.toLowerCase().includes('sbi')) return 'State Bank of India';
+    if (raw.toLowerCase().includes('axis')) return 'Axis Bank';
+    return raw.replace(/^acc_/, '').replace(/_/g, ' ').toUpperCase() || 'Target Account';
   };
 
   return (
@@ -97,11 +112,17 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                 <Text
                   style={[
                     styles.amountValueText,
-                    isIncome ? styles.amountIncomeText : { color: colors.textPrimary },
+                    isIncome
+                      ? styles.amountIncomeText
+                      : transaction.type === 'TRANSFER'
+                      ? { color: colors.primaryLight }
+                      : { color: colors.textPrimary },
                   ]}
                 >
                   {hideBalances
                     ? '••••••'
+                    : transaction.type === 'TRANSFER'
+                    ? formatRupees(transaction.amount)
                     : `${isIncome ? '+' : '-'}${formatRupees(transaction.amount)}`}
                 </Text>
                 <Text style={[styles.amountMerchantText, { color: colors.textSecondary }]} numberOfLines={1}>
@@ -112,25 +133,51 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
 
             {/* Metadata Rows */}
             <View style={[styles.metadataCard, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
-              <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
-                <View style={styles.metadataLabelGroup}>
-                  <Tag size={16} color={colors.textSecondary} />
-                  <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Category</Text>
-                </View>
-                <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
-                  {getCategoryName()}
-                </Text>
-              </View>
+              {transaction.type === 'TRANSFER' ? (
+                <>
+                  <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
+                    <View style={styles.metadataLabelGroup}>
+                      <Building2 size={16} color={colors.textSecondary} />
+                      <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>From Account</Text>
+                    </View>
+                    <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
+                      {getAccountName()}
+                    </Text>
+                  </View>
 
-              <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
-                <View style={styles.metadataLabelGroup}>
-                  <Building2 size={16} color={colors.textSecondary} />
-                  <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Account</Text>
-                </View>
-                <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
-                  {getAccountName()}
-                </Text>
-              </View>
+                  <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
+                    <View style={styles.metadataLabelGroup}>
+                      <Building2 size={16} color={colors.textSecondary} />
+                      <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>To Account</Text>
+                    </View>
+                    <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
+                      {getDestinationAccountName() || 'Destination Account'}
+                    </Text>
+                  </View>
+                </>
+              ) : (
+                <>
+                  <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
+                    <View style={styles.metadataLabelGroup}>
+                      <Tag size={16} color={colors.textSecondary} />
+                      <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Category</Text>
+                    </View>
+                    <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
+                      {getCategoryName()}
+                    </Text>
+                  </View>
+
+                  <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
+                    <View style={styles.metadataLabelGroup}>
+                      <Building2 size={16} color={colors.textSecondary} />
+                      <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Account</Text>
+                    </View>
+                    <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
+                      {getAccountName()}
+                    </Text>
+                  </View>
+                </>
+              )}
 
               <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }, !transaction.notes && { borderBottomWidth: 0 }]}>
                 <View style={styles.metadataLabelGroup}>
@@ -144,13 +191,36 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
               </View>
 
               {transaction.notes ? (
-                <View style={[styles.metadataRow, { borderBottomWidth: 0 }]}>
-                  <View style={styles.metadataLabelGroup}>
+                <View
+                  style={[
+                    styles.metadataRow,
+                    {
+                      borderBottomWidth: 0,
+                      alignItems: 'flex-start',
+                      paddingVertical: 12,
+                    },
+                  ]}
+                >
+                  <View style={[styles.metadataLabelGroup, { paddingTop: 2 }]}>
                     <FileText size={16} color={colors.textSecondary} />
                     <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Notes</Text>
                   </View>
-                  <View style={{ flex: 1, paddingLeft: 16, alignItems: 'flex-end' }}>
-                    <Text style={[styles.metadataValueText, { color: colors.textPrimary, maxWidth: '100%', textAlign: 'right' }]} numberOfLines={3}>
+                  <View style={{ flex: 1, paddingLeft: 24, alignItems: 'flex-start' }}>
+                    <Text
+                      style={[
+                        styles.metadataValueText,
+                        {
+                          color: colors.textPrimary,
+                          textAlign: 'left',
+                          maxWidth: '100%',
+                          lineHeight: 20,
+                        },
+                        Platform.select({
+                          web: { wordBreak: 'break-word', overflowWrap: 'anywhere' } as any,
+                        }),
+                      ]}
+                      selectable
+                    >
                       {transaction.notes}
                     </Text>
                   </View>
@@ -168,10 +238,8 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                 {/* Top active state: Current State */}
                 <View style={styles.timelineItem}>
                   <View style={styles.timelineRail}>
-                    <View style={[styles.timelineLine, { backgroundColor: colors.border }]} />
-                    <View style={[styles.timelineDotOuter, { backgroundColor: colors.bgCard }]}>
-                      <View style={styles.timelineDotInnerActive} />
-                    </View>
+                    <View style={[styles.timelineLine, { backgroundColor: isDark ? '#475569' : '#cbd5e1' }]} />
+                    <View style={styles.timelineDotActive} />
                   </View>
                   <View style={styles.timelineContent}>
                     <Text style={[styles.timelineStateTitle, { color: colors.textPrimary }]}>
@@ -186,15 +254,13 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                 {/* Created state */}
                 <View style={[styles.timelineItem, { minHeight: 0 }]}>
                   <View style={styles.timelineRail}>
-                    <View style={[styles.timelineDotOuter, { backgroundColor: colors.bgCard }]}>
-                      <View style={styles.timelineDotInnerPast} />
-                    </View>
+                    <View style={styles.timelineDotPast} />
                   </View>
                   <View style={styles.timelineContent}>
                     <Text style={[styles.timelineStatePastTitle, { color: colors.textSecondary }]}>
                       Created via {transaction.source}
                     </Text>
-                    <Text style={styles.timelineStatePastTime}>
+                    <Text style={[styles.timelineStatePastTime, { color: colors.textMuted }]}>
                       {formatDateTimeDDMMYYYY(transaction.createdAt)}
                     </Text>
                   </View>
@@ -394,33 +460,27 @@ const styles = StyleSheet.create({
   },
   timelineLine: {
     position: 'absolute',
-    top: 10,
-    bottom: -10,
+    top: 8,
+    bottom: -8,
     left: 11,
     width: 2,
     zIndex: 1,
   },
-  timelineDotOuter: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    alignSelf: 'center',
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 2,
-    marginTop: 1,
-  },
-  timelineDotInnerActive: {
+  timelineDotActive: {
     width: 10,
     height: 10,
     borderRadius: 5,
     backgroundColor: '#8b5cf6',
+    zIndex: 2,
+    marginTop: 3,
   },
-  timelineDotInnerPast: {
+  timelineDotPast: {
     width: 10,
     height: 10,
     borderRadius: 5,
     backgroundColor: '#64748b',
+    zIndex: 2,
+    marginTop: 3,
   },
   timelineContent: {
     flex: 1,

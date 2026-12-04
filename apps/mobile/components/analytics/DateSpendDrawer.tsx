@@ -12,6 +12,7 @@ import { Calendar } from '../icons';
 import { Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
+import { getCategoryById } from '@/domain/engine/categories';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
@@ -126,7 +127,7 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
                         {tx.merchantName}
                       </Text>
                       <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                        {tx.categoryId} • {tx.source || 'MANUAL'}
+                        {getCategoryById(tx.categoryId).name} • {tx.source || 'MANUAL'}
                       </Text>
                     </View>
                     <View className="items-end">

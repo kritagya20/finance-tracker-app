@@ -29,6 +29,7 @@ import {
 import { Transaction, Category, Account } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
+import { getCategoryById } from '@/domain/engine/categories';
 import { TransactionItem } from '../../components/common/TransactionItem';
 import {
   GPayDateFilterSheet,
@@ -389,7 +390,7 @@ export default function ActivityScreen() {
     const rows = filtered.map((tx) => [
       formatDateDDMMYYYY(tx.date),
       `"${tx.merchantName.replace(/"/g, '""')}"`,
-      `"${categories.find((c) => c.id === tx.categoryId)?.name || tx.categoryId}"`,
+      `"${categories.find((c) => c.id === tx.categoryId)?.name || getCategoryById(tx.categoryId).name}"`,
       tx.type,
       (tx.amount / 100).toFixed(2),
       tx.source,

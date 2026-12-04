@@ -573,12 +573,12 @@ export const KeyRound = createIcon('KeyRound', () => (
 
 export const Landmark = createIcon('Landmark', () => (
   <>
-    <Line x1="3" x2="21" y1="22" y2="22" />
-    <Line x1="6" x2="6" y1="18" />
-    <Line x1="10" x2="10" y1="18" />
-    <Line x1="14" x2="14" y1="18" />
-    <Line x1="18" x2="18" y1="18" />
-    <Path d="m12 2 8 5H4l8-5z" />
+    <Path d="M3 22h18" />
+    <Path d="M6 18v-7" />
+    <Path d="M10 18v-7" />
+    <Path d="M14 18v-7" />
+    <Path d="M18 18v-7" />
+    <Path d="M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z" />
   </>
 ));
 

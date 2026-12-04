@@ -12,7 +12,7 @@ import {
 import { useRouter } from 'expo-router';
 import { getSecureItem, setSecureItem } from '../../lib/secureStorage';
 import * as Haptics from 'expo-haptics';
-import { ArrowLeft, Check } from '../../components/icons';
+import { ArrowLeft } from '../../components/icons';
 import { useTheme } from '../../context/ThemeContext';
 
 type AllocationField = 'needs' | 'wants' | 'savings';
@@ -510,126 +510,6 @@ export default function ProfileSetupScreen() {
                   ₹{Math.round((Number(monthlyIncome) || 0) * ((Number(savingsPct) || 0) / 100)).toLocaleString('en-IN')}
                 </Text>
               </View>
-            </View>
-          </View>
-
-          {/* Primary Goal */}
-          <View>
-            <Text
-              style={{
-                color: colors.textSecondary,
-                fontSize: 13,
-                fontWeight: '600',
-                fontFamily: 'Inter-SemiBold',
-                marginBottom: 8,
-              }}
-            >
-              Primary Financial Goal <Text style={{ color: colors.expense }}>*</Text>
-            </Text>
-            <View style={{ gap: 8 }}>
-              {[
-                { id: 'EMERGENCY_FUND', label: 'Build Emergency Reserve' },
-                { id: 'SAVINGS_INVESTING', label: 'Grow Investments & Wealth' },
-                { id: 'EXPENSE_CONTROL', label: 'Control Outflows & Overspending' },
-                { id: 'DEBT_FREE', label: 'Clear Existing Debt & Loans' },
-              ].map((g) => {
-                const isSelected = primaryGoal === g.id;
-                return (
-                  <Pressable
-                    key={g.id}
-                    onPress={() => {
-                      Haptics.selectionAsync().catch(() => {});
-                      setPrimaryGoal(g.id);
-                    }}
-                    style={{
-                      padding: 14,
-                      borderRadius: 12,
-                      borderWidth: 1,
-                      borderColor: isSelected ? colors.primary : colors.border,
-                      backgroundColor: isSelected ? colors.primaryBg : colors.bgCard,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 13,
-                        fontWeight: '600',
-                        fontFamily: 'Inter-SemiBold',
-                        color: isSelected
-                          ? (isDark ? '#c4b5fd' : colors.primary)
-                          : colors.textPrimary,
-                      }}
-                    >
-                      {g.label}
-                    </Text>
-                    {isSelected && (
-                      <Check
-                        size={16}
-                        color={isDark ? '#c4b5fd' : colors.primary}
-                        strokeWidth={2.5}
-                      />
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-
-          {/* Employment Type */}
-          <View>
-            <Text
-              style={{
-                color: colors.textSecondary,
-                fontSize: 13,
-                fontWeight: '600',
-                fontFamily: 'Inter-SemiBold',
-                marginBottom: 8,
-              }}
-            >
-              Employment Type <Text style={{ color: colors.expense }}>*</Text>
-            </Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {[
-                { id: 'SALARIED', label: 'Salaried' },
-                { id: 'FREELANCE', label: 'Freelance' },
-                { id: 'BUSINESS', label: 'Business' },
-              ].map((e) => {
-                const isSelected = employmentType === e.id;
-                return (
-                  <Pressable
-                    key={e.id}
-                    onPress={() => {
-                      Haptics.selectionAsync().catch(() => {});
-                      setEmploymentType(e.id);
-                    }}
-                    style={{
-                      flex: 1,
-                      paddingVertical: 12,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      borderRadius: 12,
-                      borderWidth: 1,
-                      borderColor: isSelected ? colors.primary : colors.border,
-                      backgroundColor: isSelected ? colors.primaryBg : colors.bgCard,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 13,
-                        fontWeight: '600',
-                        fontFamily: 'Inter-SemiBold',
-                        color: isSelected
-                          ? (isDark ? '#c4b5fd' : colors.primary)
-                          : colors.textPrimary,
-                      }}
-                    >
-                      {e.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
             </View>
           </View>
         </View>

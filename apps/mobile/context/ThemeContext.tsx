@@ -37,7 +37,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       } catch {}
     }
-    return 'system';
+    return 'dark';
   });
   const [systemScheme, setSystemScheme] = useState<ColorSchemeName>(() => Appearance.getColorScheme() || 'dark');
   const [isLoaded, setIsLoaded] = useState(false);

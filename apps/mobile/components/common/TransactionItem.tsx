@@ -15,6 +15,7 @@ import {
   CircleDollarSign,
   Split,
   ChevronDown,
+  ArrowLeftRight,
   IconComponent,
 } from '../icons';
 import { Transaction, Category } from '@/domain/models/types';
@@ -33,6 +34,7 @@ const CATEGORY_ICON_MAP: Record<string, IconComponent> = {
   Briefcase: Briefcase,
   DollarSign: DollarSign,
   CircleDollarSign: CircleDollarSign,
+  ArrowLeftRight: ArrowLeftRight,
 };
 
 const CATEGORY_COLOR_MAP: Record<string, { bg: string; text: string; border: string }> = {
@@ -43,6 +45,7 @@ const CATEGORY_COLOR_MAP: Record<string, { bg: string; text: string; border: str
   cat_entertainment: { bg: 'rgba(236, 72, 153, 0.15)', text: '#ec4899', border: 'rgba(236, 72, 153, 0.3)' },
   cat_shopping: { bg: 'rgba(249, 115, 22, 0.15)', text: '#f97316', border: 'rgba(249, 115, 22, 0.3)' },
   cat_salary: { bg: 'rgba(16, 185, 129, 0.15)', text: '#10b981', border: 'rgba(16, 185, 129, 0.3)' },
+  cat_transfer: { bg: 'rgba(99, 102, 241, 0.15)', text: '#818cf8', border: 'rgba(99, 102, 241, 0.3)' },
 };
 
 export interface TransactionItemProps {

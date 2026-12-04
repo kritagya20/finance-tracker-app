@@ -58,7 +58,9 @@ export const AccountPickerModal: React.FC<AccountPickerModalProps> = ({
                         {acc.name}
                       </Text>
                       <Text className="text-slate-400 text-xs font-mono mt-0.5">
-                        Balance: ₹{((acc.currentBalance || 0) / 100).toLocaleString('en-IN')}
+                        {acc.isBalanceCalibrated === false
+                          ? 'Tracking Outflows'
+                          : `Balance: ₹${((acc.currentBalance || 0) / 100).toLocaleString('en-IN')}`}
                       </Text>
                     </View>
                   </View>

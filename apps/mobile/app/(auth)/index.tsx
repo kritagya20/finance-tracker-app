@@ -9,7 +9,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ShieldCheck, ArrowRight, Fingerprint, RotateCcw, Eye, EyeOff, Sun, Moon } from '../../components/icons';
+import { ShieldCheck, ArrowRight, Fingerprint, RotateCcw, Eye, EyeOff } from '../../components/icons';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { MpinInput } from '../../components/ui/MpinInput';
@@ -22,7 +22,7 @@ interface SavedUser {
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { colors, isDark, toggleTheme } = useTheme();
+  const { colors, isDark } = useTheme();
   const [savedUser, setSavedUser] = useState<SavedUser | null>(null);
   const [isSwitchedMode, setIsSwitchedMode] = useState(false);
   const [identifier, setIdentifier] = useState('');
@@ -109,30 +109,8 @@ export default function LoginScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {/* Top Header Row with Theme Toggle & Pinned Switch Account Trigger */}
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: Platform.OS === 'ios' ? 16 : 24 }}>
-          <Pressable
-            onPress={toggleTheme}
-            accessibilityRole="button"
-            accessibilityLabel={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 6,
-              paddingHorizontal: 12,
-              paddingVertical: 6,
-              borderRadius: 9999,
-              borderWidth: 1,
-              borderColor: colors.border,
-              backgroundColor: colors.bgCard,
-            }}
-          >
-            {isDark ? <Sun size={13} color="#f59e0b" /> : <Moon size={13} color={colors.primary} />}
-            <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
-              {isDark ? 'Light' : 'Dark'}
-            </Text>
-          </Pressable>
-
+        {/* Top Header Row with Pinned Switch Account Trigger */}
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', paddingTop: Platform.OS === 'ios' ? 16 : 24, minHeight: 36 }}>
           {!isSwitchedMode && savedUser && (
             <Pressable
               onPress={() => {
