@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, Modal, Pressable, ScrollView, StyleSheet, Platform } from 'react-native';
 import { Category, Budget, Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
+import { getEffectiveExpenseAmount } from '@/domain/engine/splitUtils';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 
@@ -28,9 +29,9 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
   const { hideBalances } = usePrivacy();
   const categoryTotals = categories.map((cat) => {
     const catTxs = transactions.filter(
-      (tx) => tx.categoryId === cat.id && tx.type === 'EXPENSE'
+      (tx) => tx.categoryId === cat.id && tx.type === 'EXPENSE' && !tx.isSettlement
     );
-    const spentPaise = catTxs.reduce((sum, tx) => sum + tx.amount, 0);
+    const spentPaise = catTxs.reduce((sum, tx) => sum + getEffectiveExpenseAmount(tx), 0);
     const budgetObj = budgets.find((b) => b.categoryId === cat.id);
     const limitPaise = budgetObj?.limitAmount || 0;
     const pct = limitPaise > 0 ? Math.min(100, Math.round((spentPaise / limitPaise) * 100)) : 0;

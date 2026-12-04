@@ -35,6 +35,11 @@ import { EditTransactionDrawer } from '../../components/activity/EditTransaction
 import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository';
 import { Category, Budget, Transaction, IntegerMoney } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
+import {
+  getEffectiveExpenseAmount,
+  getEffectiveIncomeAmount,
+  getTransactionPeerSplits,
+} from '@/domain/engine/splitUtils';
 import { formatDateDDMMYYYY, formatDateRangeDDMMYYYY } from '@/domain/engine/dateUtils';
 import { router, useFocusEffect } from 'expo-router';
 import { getSecureItem } from '../../lib/secureStorage';
@@ -207,29 +212,41 @@ export default function AnalyticsScreen() {
     });
   }, [transactions, period]);
 
-  // Outflow & Inflow
+  // Outflow & Inflow (respecting personalShareAmount for peer splits & excluding settlements)
   const totalExpense = useMemo(() => {
     return periodTransactions
       .filter((t) => t.type === 'EXPENSE')
-      .reduce((sum, t) => sum + t.amount, 0);
+      .reduce((sum, t) => sum + getEffectiveExpenseAmount(t), 0);
   }, [periodTransactions]);
 
   const totalIncome = useMemo(() => {
     return periodTransactions
       .filter((t) => t.type === 'INCOME')
-      .reduce((sum, t) => sum + t.amount, 0);
+      .reduce((sum, t) => sum + getEffectiveIncomeAmount(t), 0);
+  }, [periodTransactions]);
+
+  const periodPendingReceivables = useMemo(() => {
+    return periodTransactions.reduce((sum, t) => {
+      if (t.type !== 'EXPENSE' || t.isSettlement) return sum;
+      const splits = getTransactionPeerSplits(t);
+      const owed = splits.reduce((inner, s) => {
+        if (s.direction !== 'OWED_TO_YOU' || s.status === 'SETTLED') return inner;
+        return inner + Math.max(0, s.owedAmount - (s.settledAmount || 0));
+      }, 0);
+      return sum + owed;
+    }, 0);
   }, [periodTransactions]);
 
   const prevTotalExpense = useMemo(() => {
     return prevPeriodTransactions
       .filter((t) => t.type === 'EXPENSE')
-      .reduce((sum, t) => sum + t.amount, 0);
+      .reduce((sum, t) => sum + getEffectiveExpenseAmount(t), 0);
   }, [prevPeriodTransactions]);
 
   const prevTotalIncome = useMemo(() => {
     return prevPeriodTransactions
       .filter((t) => t.type === 'INCOME')
-      .reduce((sum, t) => sum + t.amount, 0);
+      .reduce((sum, t) => sum + getEffectiveIncomeAmount(t), 0);
   }, [prevPeriodTransactions]);
 
   const prevSavingsRate = useMemo(() => {
@@ -278,13 +295,14 @@ export default function AnalyticsScreen() {
       .map((cat) => {
         let total = 0;
         for (const t of periodTransactions) {
-          if (t.type !== 'EXPENSE') continue;
-          if (t.isSplit && t.splits && t.splits.length > 0) {
+          const effAmt = getEffectiveExpenseAmount(t);
+          if (t.type !== 'EXPENSE' || effAmt <= 0) continue;
+          if (t.isSplit && t.splits && t.splits.length > 0 && t.personalShareAmount === undefined) {
             for (const s of t.splits) {
               if (s.categoryId === cat.id) total += s.amount;
             }
           } else if (t.categoryId === cat.id) {
-            total += t.amount;
+            total += effAmt;
           }
         }
         return {
@@ -299,15 +317,16 @@ export default function AnalyticsScreen() {
 
     // Capture any expenses assigned to non-expense/unknown/deleted categories
     for (const t of periodTransactions) {
-      if (t.type !== 'EXPENSE') continue;
-      if (t.isSplit && t.splits && t.splits.length > 0) {
+      const effAmt = getEffectiveExpenseAmount(t);
+      if (t.type !== 'EXPENSE' || effAmt <= 0) continue;
+      if (t.isSplit && t.splits && t.splits.length > 0 && t.personalShareAmount === undefined) {
         for (const s of t.splits) {
           if (!s.categoryId || !knownExpenseIds.has(s.categoryId)) {
             otherExpenseTotal += s.amount;
           }
         }
       } else if (!t.categoryId || !knownExpenseIds.has(t.categoryId)) {
-        otherExpenseTotal += t.amount;
+        otherExpenseTotal += effAmt;
       }
     }
 
@@ -346,12 +365,14 @@ export default function AnalyticsScreen() {
       const pastMonthsWithSpend = new Set<string>();
 
       for (const t of pastTransactions) {
+        const effAmt = getEffectiveExpenseAmount(t);
+        if (effAmt <= 0) continue;
         let amt = 0;
-        if (t.isSplit && t.splits) {
+        if (t.isSplit && t.splits && t.personalShareAmount === undefined) {
           const split = t.splits.find((s) => s.categoryId === curCat.id);
           if (split) amt = split.amount;
         } else if (t.categoryId === curCat.id) {
-          amt = t.amount;
+          amt = effAmt;
         }
 
         if (amt > 0) {
@@ -430,9 +451,10 @@ export default function AnalyticsScreen() {
         }
         continue;
       }
-      if (t.type !== 'EXPENSE') continue;
+      const effAmt = getEffectiveExpenseAmount(t);
+      if (t.type !== 'EXPENSE' || effAmt <= 0) continue;
 
-      if (t.isSplit && t.splits && t.splits.length > 0) {
+      if (t.isSplit && t.splits && t.splits.length > 0 && t.personalShareAmount === undefined) {
         for (const s of t.splits) {
           const type = classifyCategory(s.categoryId);
           if (type === 'NEED') needs += s.amount;
@@ -441,9 +463,9 @@ export default function AnalyticsScreen() {
         }
       } else {
         const type = classifyCategory(t.categoryId);
-        if (type === 'NEED') needs += t.amount;
-        else if (type === 'SAVING') explicitSavings += t.amount;
-        else wants += t.amount;
+        if (type === 'NEED') needs += effAmt;
+        else if (type === 'SAVING') explicitSavings += effAmt;
+        else wants += effAmt;
       }
     }
 
@@ -462,10 +484,11 @@ export default function AnalyticsScreen() {
     const merchantMap = new Map<string, { amount: IntegerMoney; count: number }>();
 
     for (const t of periodTransactions) {
-      if (t.type !== 'EXPENSE') continue;
+      const effAmt = getEffectiveExpenseAmount(t);
+      if (t.type !== 'EXPENSE' || effAmt <= 0) continue;
       const rawName = (t.merchantName || 'Unnamed Expense').trim();
       const current = merchantMap.get(rawName) || { amount: 0, count: 0 };
-      current.amount += t.amount;
+      current.amount += effAmt;
       current.count += 1;
       merchantMap.set(rawName, current);
     }
@@ -485,10 +508,11 @@ export default function AnalyticsScreen() {
     const sourceMap = new Map<string, { amount: IntegerMoney; count: number }>();
 
     for (const t of periodTransactions) {
-      if (t.type !== 'INCOME') continue;
+      const effIncome = getEffectiveIncomeAmount(t);
+      if (t.type !== 'INCOME' || effIncome <= 0) continue;
       const rawName = (t.merchantName || 'Unnamed Income Source').trim();
       const current = sourceMap.get(rawName) || { amount: 0, count: 0 };
-      current.amount += t.amount;
+      current.amount += effIncome;
       current.count += 1;
       sourceMap.set(rawName, current);
     }
@@ -531,8 +555,8 @@ export default function AnalyticsScreen() {
         for (const t of transactions) {
           const d = new Date(t.date);
           if (d >= wStart && d <= wEnd) {
-            if (t.type === 'INCOME') income += t.amount;
-            if (t.type === 'EXPENSE') expense += t.amount;
+            if (t.type === 'INCOME') income += getEffectiveIncomeAmount(t);
+            if (t.type === 'EXPENSE') expense += getEffectiveExpenseAmount(t);
           }
         }
         points.push({
@@ -554,8 +578,8 @@ export default function AnalyticsScreen() {
         for (const t of transactions) {
           const d = new Date(t.date);
           if (d >= mStart && d <= mEnd) {
-            if (t.type === 'INCOME') income += t.amount;
-            if (t.type === 'EXPENSE') expense += t.amount;
+            if (t.type === 'INCOME') income += getEffectiveIncomeAmount(t);
+            if (t.type === 'EXPENSE') expense += getEffectiveExpenseAmount(t);
           }
         }
         points.push({
@@ -579,8 +603,8 @@ export default function AnalyticsScreen() {
         for (const t of transactions) {
           const d = new Date(t.date);
           if (d >= mStart && d <= mEnd) {
-            if (t.type === 'INCOME') income += t.amount;
-            if (t.type === 'EXPENSE') expense += t.amount;
+            if (t.type === 'INCOME') income += getEffectiveIncomeAmount(t);
+            if (t.type === 'EXPENSE') expense += getEffectiveExpenseAmount(t);
           }
         }
         points.push({
@@ -603,8 +627,8 @@ export default function AnalyticsScreen() {
         for (const t of transactions) {
           const d = new Date(t.date);
           if (d >= dStart && d <= dEnd) {
-            if (t.type === 'INCOME') income += t.amount;
-            if (t.type === 'EXPENSE') expense += t.amount;
+            if (t.type === 'INCOME') income += getEffectiveIncomeAmount(t);
+            if (t.type === 'EXPENSE') expense += getEffectiveExpenseAmount(t);
           }
         }
         points.push({
@@ -623,9 +647,10 @@ export default function AnalyticsScreen() {
   const dailySpendingMap = useMemo(() => {
     const map = new Map<string, IntegerMoney>();
     for (const t of periodTransactions) {
-      if (t.type !== 'EXPENSE') continue;
+      const effAmt = getEffectiveExpenseAmount(t);
+      if (t.type !== 'EXPENSE' || effAmt <= 0) continue;
       const dateKey = t.date.slice(0, 10);
-      map.set(dateKey, (map.get(dateKey) || 0) + t.amount);
+      map.set(dateKey, (map.get(dateKey) || 0) + effAmt);
     }
     return map;
   }, [periodTransactions]);
@@ -781,6 +806,7 @@ export default function AnalyticsScreen() {
               <SavingsRateRing
                 totalIncome={totalIncome}
                 totalExpense={totalExpense}
+                pendingReceivables={periodPendingReceivables}
                 savingsTargetPercent={targetSavingsPct}
                 previousPeriodRate={prevSavingsRate}
                 hideBalances={hideBalances}
@@ -916,7 +942,9 @@ export default function AnalyticsScreen() {
       <TransactionDetailDrawer
         visible={!!inspectingTx}
         transaction={inspectingTx}
+        categories={categories}
         onClose={() => setInspectingTx(null)}
+        onTransactionUpdated={loadData}
         onEdit={(tx) => {
           setEditingTx(tx);
           setInspectingTx(null);

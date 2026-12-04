@@ -3,12 +3,25 @@ import {
   Budget,
   Category,
   FinanceSummary,
+  PeerSplitStatus,
+  SplitContact,
   Transaction,
   UserProfile,
 } from '@/domain/models/types';
 import { DEFAULT_CATEGORIES } from '@/domain/engine/categories';
+import {
+  computeContactLedgers,
+  getEffectiveExpenseAmount,
+  getEffectiveIncomeAmount,
+  getTransactionPeerSplits,
+  planFifoSettlement,
+} from '@/domain/engine/splitUtils';
 import { parseBankSms } from '@/domain/parsers/smsParser';
-import { IFinanceRepository, TransactionFilter } from './contracts/IFinanceRepository';
+import {
+  IFinanceRepository,
+  SettleContactPayload,
+  TransactionFilter,
+} from './contracts/IFinanceRepository';
 import { NotificationService } from './NotificationService';
 
 const nowMs = Date.now();
@@ -372,10 +385,20 @@ const FALLBACK_BUDGETS: Budget[] = [
   { id: 'bgt_bills', categoryId: 'cat_bills', limitAmount: 1200000, period: 'MONTHLY', alertThresholdPercent: 80 },
 ];
 
+const FALLBACK_SPLIT_CONTACTS: SplitContact[] = [
+  {
+    id: 'contact_flatmate',
+    name: 'Flatmate',
+    isDefaultFlatmate: true,
+    createdAt: nowMs - oneDay * 15,
+  },
+];
+
 let inMemoryTransactions = [...FALLBACK_TRANSACTIONS];
 let inMemoryAccounts = [...FALLBACK_ACCOUNTS];
 let inMemoryCategories = [...DEFAULT_CATEGORIES];
 let inMemoryBudgets = [...FALLBACK_BUDGETS];
+let inMemorySplitContacts = [...FALLBACK_SPLIT_CONTACTS];
 
 export class SqliteFinanceRepository implements IFinanceRepository {
   private db: any;
@@ -432,11 +455,24 @@ export class SqliteFinanceRepository implements IFinanceRepository {
         notes TEXT,
         isSplit INTEGER DEFAULT 0,
         rawSmsText TEXT,
+        personalShareAmount INTEGER,
+        paidByContactId TEXT,
+        peerSplitJson TEXT,
+        isSettlement INTEGER DEFAULT 0,
+        settlementContactId TEXT,
         createdAt INTEGER NOT NULL,
         updatedAt INTEGER NOT NULL,
         FOREIGN KEY (accountId) REFERENCES accounts(id) ON DELETE CASCADE,
         FOREIGN KEY (destinationAccountId) REFERENCES accounts(id) ON DELETE SET NULL,
         FOREIGN KEY (categoryId) REFERENCES categories(id) ON DELETE RESTRICT
+      );
+
+      CREATE TABLE IF NOT EXISTS split_contacts (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        phone TEXT,
+        isDefaultFlatmate INTEGER NOT NULL DEFAULT 0,
+        createdAt INTEGER NOT NULL
       );
 
       CREATE TABLE IF NOT EXISTS budgets (
@@ -499,6 +535,22 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       // Column already exists
     }
 
+    // Ensure peer-split & settlement columns exist for existing databases
+    const splitCols = [
+      'ALTER TABLE transactions ADD COLUMN personalShareAmount INTEGER;',
+      'ALTER TABLE transactions ADD COLUMN paidByContactId TEXT;',
+      'ALTER TABLE transactions ADD COLUMN peerSplitJson TEXT;',
+      'ALTER TABLE transactions ADD COLUMN isSettlement INTEGER DEFAULT 0;',
+      'ALTER TABLE transactions ADD COLUMN settlementContactId TEXT;',
+    ];
+    for (const ddl of splitCols) {
+      try {
+        await this.db.execAsync(ddl);
+      } catch {
+        // Column already exists
+      }
+    }
+
     // Seed default registered accounts if empty
     try {
       const countRes: any = await this.db.getFirstAsync('SELECT COUNT(*) as count FROM accounts');
@@ -514,16 +566,77 @@ export class SqliteFinanceRepository implements IFinanceRepository {
     } catch {
       // Fallback
     }
+
+    // Seed default flatmate split contact if empty
+    try {
+      const contactCount: any = await this.db.getFirstAsync('SELECT COUNT(*) as count FROM split_contacts');
+      if (!contactCount || contactCount.count === 0) {
+        for (const c of FALLBACK_SPLIT_CONTACTS) {
+          await this.db.runAsync(
+            `INSERT INTO split_contacts (id, name, phone, isDefaultFlatmate, createdAt) VALUES (?, ?, ?, ?, ?)`,
+            [c.id, c.name, c.phone || null, c.isDefaultFlatmate ? 1 : 0, c.createdAt]
+          );
+        }
+      }
+    } catch {
+      // Fallback
+    }
   }
+
+  private serializePeerSplits(tx: Partial<Transaction>): string | null {
+    if (tx.peerSplits && tx.peerSplits.length > 0) {
+      return JSON.stringify(tx.peerSplits);
+    }
+    if (tx.peerSplit) {
+      return JSON.stringify(tx.peerSplit);
+    }
+    return null;
+  }
+
+  private mapTransactionRow = (row: any): Transaction => {
+    let peerSplit = row.peerSplit;
+    let peerSplits = row.peerSplits;
+    if (row.peerSplitJson) {
+      try {
+        const parsed = JSON.parse(row.peerSplitJson);
+        if (Array.isArray(parsed)) {
+          peerSplits = parsed;
+          peerSplit = parsed[0];
+        } else if (parsed && typeof parsed === 'object') {
+          peerSplit = parsed;
+          peerSplits = [parsed];
+        }
+      } catch {
+        peerSplit = undefined;
+        peerSplits = undefined;
+      }
+    }
+    return {
+      ...row,
+      isSplit: Boolean(row.isSplit),
+      isSettlement: Boolean(row.isSettlement),
+      personalShareAmount:
+        row.personalShareAmount !== null && row.personalShareAmount !== undefined
+          ? Number(row.personalShareAmount)
+          : undefined,
+      paidByContactId: row.paidByContactId || undefined,
+      settlementContactId: row.settlementContactId || undefined,
+      peerSplit: peerSplit || undefined,
+      peerSplits: peerSplits || undefined,
+    };
+  };
 
   async getSummary(): Promise<FinanceSummary> {
     if (!this.db) {
       let spent = 0;
       let income = 0;
       inMemoryTransactions.forEach((t) => {
-        if (t.type === 'EXPENSE') spent += t.amount;
-        if (t.type === 'INCOME') income += t.amount;
+        if (t.type === 'EXPENSE') spent += getEffectiveExpenseAmount(t);
+        if (t.type === 'INCOME') income += getEffectiveIncomeAmount(t);
       });
+      const ledgers = computeContactLedgers(inMemoryTransactions, inMemorySplitContacts);
+      const totalOwedToYou = ledgers.reduce((sum, l) => sum + (l.netBalance > 0 ? l.netBalance : 0), 0);
+      const totalYouOwe = ledgers.reduce((sum, l) => sum + (l.netBalance < 0 ? Math.abs(l.netBalance) : 0), 0);
       const limit = 5000000;
       const activeAccounts = inMemoryAccounts.filter((a) => a.isActive);
       const calibratedAccounts = activeAccounts.filter((a) => a.isBalanceCalibrated !== false);
@@ -544,6 +657,8 @@ export class SqliteFinanceRepository implements IFinanceRepository {
         hasUncalibratedAccounts: uncalibratedCount > 0,
         calibratedAccountsCount: calibratedCount,
         uncalibratedAccountsCount: uncalibratedCount,
+        totalOwedToYou,
+        totalYouOwe,
       };
     }
 
@@ -562,13 +677,13 @@ export class SqliteFinanceRepository implements IFinanceRepository {
     const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59).toISOString();
 
     const spentRes = await this.db.getFirstAsync(
-      "SELECT SUM(amount) as spent FROM transactions WHERE type = 'EXPENSE' AND date >= ? AND date <= ?",
+      "SELECT SUM(COALESCE(personalShareAmount, amount)) as spent FROM transactions WHERE type = 'EXPENSE' AND COALESCE(isSettlement, 0) = 0 AND date >= ? AND date <= ?",
       [startOfMonth, endOfMonth]
     );
     const monthlySpent = spentRes?.spent || 0;
 
     const incomeRes = await this.db.getFirstAsync(
-      "SELECT SUM(amount) as income FROM transactions WHERE type = 'INCOME' AND date >= ? AND date <= ?",
+      "SELECT SUM(amount) as income FROM transactions WHERE type = 'INCOME' AND COALESCE(isSettlement, 0) = 0 AND date >= ? AND date <= ?",
       [startOfMonth, endOfMonth]
     );
     const monthlyIncome = incomeRes?.income || 0;
@@ -577,6 +692,15 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       'SELECT SUM(limitAmount) as totalLimit FROM budgets'
     );
     const monthlyBudgetLimit = budgetRes?.totalLimit || 0;
+
+    const [splitRows, splitContacts] = await Promise.all([
+      this.db.getAllAsync('SELECT * FROM transactions WHERE peerSplitJson IS NOT NULL'),
+      this.getSplitContacts(),
+    ]);
+    const hydratedSplitTxs = (splitRows || []).map(this.mapTransactionRow);
+    const ledgers = computeContactLedgers(hydratedSplitTxs, splitContacts);
+    const totalOwedToYou = ledgers.reduce((sum, l) => sum + (l.netBalance > 0 ? l.netBalance : 0), 0);
+    const totalYouOwe = ledgers.reduce((sum, l) => sum + (l.netBalance < 0 ? Math.abs(l.netBalance) : 0), 0);
 
     const usedPct = monthlyBudgetLimit > 0 ? Math.min(100, Math.round((monthlySpent / monthlyBudgetLimit) * 100)) : 0;
     const remaining = Math.max(0, monthlyBudgetLimit - monthlySpent);
@@ -593,6 +717,8 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       hasUncalibratedAccounts: uncalibratedCount > 0,
       calibratedAccountsCount: calibratedCount,
       uncalibratedAccountsCount: uncalibratedCount,
+      totalOwedToYou,
+      totalYouOwe,
     };
   }
 
@@ -642,14 +768,16 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       params.push(filter.limit);
     }
 
-    return await this.db.getAllAsync(query, params);
+    const rows: any[] = await this.db.getAllAsync(query, params);
+    return (rows || []).map(this.mapTransactionRow);
   }
 
   async getTransactionById(id: string): Promise<Transaction | null> {
     if (!this.db) {
       return inMemoryTransactions.find((t) => t.id === id) || null;
     }
-    return await this.db.getFirstAsync('SELECT * FROM transactions WHERE id = ?', [id]);
+    const row = await this.db.getFirstAsync('SELECT * FROM transactions WHERE id = ?', [id]);
+    return row ? this.mapTransactionRow(row) : null;
   }
 
   async addTransaction(
@@ -716,21 +844,7 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       inMemoryTransactions.unshift(created);
 
       if (!smsCalibrated) {
-        // Synchronize in-memory accounts
-        if (created.type === 'EXPENSE') {
-          const acc = inMemoryAccounts.find((a) => a.id === created.accountId);
-          if (acc) acc.currentBalance -= created.amount;
-        } else if (created.type === 'INCOME') {
-          const acc = inMemoryAccounts.find((a) => a.id === created.accountId);
-          if (acc) acc.currentBalance += created.amount;
-        } else if (created.type === 'TRANSFER') {
-          const fromAcc = inMemoryAccounts.find((a) => a.id === created.accountId);
-          if (fromAcc) fromAcc.currentBalance -= created.amount;
-          if (created.destinationAccountId) {
-            const toAcc = inMemoryAccounts.find((a) => a.id === created.destinationAccountId);
-            if (toAcc) toAcc.currentBalance += created.amount;
-          }
-        }
+        await this.applyTransactionBalanceDelta(created, 1);
       }
       return created;
     }
@@ -792,8 +906,12 @@ export class SqliteFinanceRepository implements IFinanceRepository {
     }
 
     await this.db.runAsync(
-      `INSERT INTO transactions (id, accountId, destinationAccountId, categoryId, type, amount, currency, merchantName, date, source, notes, isSplit, rawSmsText, createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO transactions (
+        id, accountId, destinationAccountId, categoryId, type, amount, currency,
+        merchantName, date, source, notes, isSplit, rawSmsText,
+        personalShareAmount, paidByContactId, peerSplitJson, isSettlement, settlementContactId,
+        createdAt, updatedAt
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         created.id,
         created.accountId,
@@ -808,25 +926,128 @@ export class SqliteFinanceRepository implements IFinanceRepository {
         created.notes || null,
         created.isSplit ? 1 : 0,
         created.rawSmsText || null,
+        created.personalShareAmount !== undefined ? created.personalShareAmount : null,
+        created.paidByContactId || null,
+        this.serializePeerSplits(created),
+        created.isSettlement ? 1 : 0,
+        created.settlementContactId || null,
         created.createdAt,
         created.updatedAt,
       ]
     );
 
     if (!smsCalibrated) {
-      if (created.type === 'EXPENSE') {
-        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [created.amount, created.accountId]);
-      } else if (created.type === 'INCOME') {
-        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [created.amount, created.accountId]);
-      } else if (created.type === 'TRANSFER') {
-        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [created.amount, created.accountId]);
-        if (created.destinationAccountId) {
-          await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [created.amount, created.destinationAccountId]);
-        }
-      }
+      await this.applyTransactionBalanceDelta(created, 1);
     }
 
     return created;
+  }
+
+  private async applyTransactionBalanceDelta(tx: Transaction, direction: 1 | -1): Promise<void> {
+    // External payments covered by a flatmate never deduct from user's own bank/cash account
+    if (tx.paidByContactId) return;
+
+    const factor = direction;
+    if (!this.db) {
+      if (tx.type === 'EXPENSE') {
+        const acc = inMemoryAccounts.find((a) => a.id === tx.accountId);
+        if (acc) acc.currentBalance -= tx.amount * factor;
+      } else if (tx.type === 'INCOME') {
+        const acc = inMemoryAccounts.find((a) => a.id === tx.accountId);
+        if (acc) acc.currentBalance += tx.amount * factor;
+      } else if (tx.type === 'TRANSFER') {
+        const fromAcc = inMemoryAccounts.find((a) => a.id === tx.accountId);
+        if (fromAcc) fromAcc.currentBalance -= tx.amount * factor;
+        if (tx.destinationAccountId) {
+          const toAcc = inMemoryAccounts.find((a) => a.id === tx.destinationAccountId);
+          if (toAcc) toAcc.currentBalance += tx.amount * factor;
+        }
+      }
+      return;
+    }
+
+    if (tx.type === 'EXPENSE') {
+      await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [
+        tx.amount * factor,
+        tx.accountId,
+      ]);
+    } else if (tx.type === 'INCOME') {
+      await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [
+        tx.amount * factor,
+        tx.accountId,
+      ]);
+    } else if (tx.type === 'TRANSFER') {
+      await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [
+        tx.amount * factor,
+        tx.accountId,
+      ]);
+      if (tx.destinationAccountId) {
+        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [
+          tx.amount * factor,
+          tx.destinationAccountId,
+        ]);
+      }
+    }
+  }
+
+  private async recomputeContactSettlements(contactId: string, excludeTxId?: string): Promise<void> {
+    const allTxs = await this.getTransactions();
+    const contactSplits = allTxs.filter(
+      (t) =>
+        t.id !== excludeTxId &&
+        getTransactionPeerSplits(t).some((s) => s.contactId === contactId)
+    );
+    const remainingSettlements = allTxs
+      .filter((t) => t.isSettlement && t.settlementContactId === contactId && t.id !== excludeTxId)
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+    // Reset only `contactId`'s allocations to OPEN before replaying remaining settlements
+    let workingTxs: Transaction[] = contactSplits.map((tx) => {
+      const nextSplits = getTransactionPeerSplits(tx).map((s) =>
+        s.contactId === contactId
+          ? {
+              ...s,
+              settledAmount: 0,
+              status: (s.owedAmount > 0 ? 'OPEN' : 'SETTLED') as PeerSplitStatus,
+              settledAt: undefined,
+              settlementTxIds: [] as string[],
+            }
+          : s
+      );
+      return {
+        ...tx,
+        peerSplit: nextSplits[0],
+        peerSplits: nextSplits,
+      };
+    });
+
+    for (const sTx of remainingSettlements) {
+      const plan = planFifoSettlement(workingTxs, contactId, sTx.amount, sTx.id, sTx.createdAt);
+      const updMap = new Map(plan.updatedTransactions.map((u) => [u.id, u]));
+      workingTxs = workingTxs.map((tx) => {
+        const u = updMap.get(tx.id);
+        return u ? { ...tx, peerSplit: u.peerSplit, peerSplits: u.peerSplits } : tx;
+      });
+    }
+
+    if (!this.db) {
+      const updMap = new Map(workingTxs.map((t) => [t.id, t]));
+      inMemoryTransactions = inMemoryTransactions.map((t) => {
+        const u = updMap.get(t.id);
+        return u
+          ? { ...t, peerSplit: u.peerSplit, peerSplits: u.peerSplits, updatedAt: Date.now() }
+          : t;
+      });
+      return;
+    }
+
+    const now = Date.now();
+    for (const tx of workingTxs) {
+      await this.db.runAsync(
+        'UPDATE transactions SET peerSplitJson = ?, updatedAt = ? WHERE id = ?',
+        [this.serializePeerSplits(tx), now, tx.id]
+      );
+    }
   }
 
   async updateTransaction(
@@ -843,56 +1064,20 @@ export class SqliteFinanceRepository implements IFinanceRepository {
     };
 
     if (!this.db) {
-      // Revert old effect in memory
-      if (existing.type === 'EXPENSE') {
-        const acc = inMemoryAccounts.find((a) => a.id === existing.accountId);
-        if (acc) acc.currentBalance += existing.amount;
-      } else if (existing.type === 'INCOME') {
-        const acc = inMemoryAccounts.find((a) => a.id === existing.accountId);
-        if (acc) acc.currentBalance -= existing.amount;
-      } else if (existing.type === 'TRANSFER') {
-        const fromAcc = inMemoryAccounts.find((a) => a.id === existing.accountId);
-        if (fromAcc) fromAcc.currentBalance += existing.amount;
-        if (existing.destinationAccountId) {
-          const toAcc = inMemoryAccounts.find((a) => a.id === existing.destinationAccountId);
-          if (toAcc) toAcc.currentBalance -= existing.amount;
-        }
-      }
-
-      // Apply new effect in memory
-      if (updated.type === 'EXPENSE') {
-        const acc = inMemoryAccounts.find((a) => a.id === updated.accountId);
-        if (acc) acc.currentBalance -= updated.amount;
-      } else if (updated.type === 'INCOME') {
-        const acc = inMemoryAccounts.find((a) => a.id === updated.accountId);
-        if (acc) acc.currentBalance += updated.amount;
-      } else if (updated.type === 'TRANSFER') {
-        const fromAcc = inMemoryAccounts.find((a) => a.id === updated.accountId);
-        if (fromAcc) fromAcc.currentBalance -= updated.amount;
-        if (updated.destinationAccountId) {
-          const toAcc = inMemoryAccounts.find((a) => a.id === updated.destinationAccountId);
-          if (toAcc) toAcc.currentBalance += updated.amount;
-        }
-      }
-
+      await this.applyTransactionBalanceDelta(existing, -1);
+      await this.applyTransactionBalanceDelta(updated, 1);
       inMemoryTransactions = inMemoryTransactions.map((t) => (t.id === id ? updated : t));
       return updated;
     }
 
-    // Revert old balance effect in SQLite
-    if (existing.type === 'EXPENSE') {
-      await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [existing.amount, existing.accountId]);
-    } else if (existing.type === 'INCOME') {
-      await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [existing.amount, existing.accountId]);
-    } else if (existing.type === 'TRANSFER') {
-      await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [existing.amount, existing.accountId]);
-      if (existing.destinationAccountId) {
-        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [existing.amount, existing.destinationAccountId]);
-      }
-    }
+    await this.applyTransactionBalanceDelta(existing, -1);
 
     await this.db.runAsync(
-      `UPDATE transactions SET accountId=?, destinationAccountId=?, categoryId=?, type=?, amount=?, currency=?, merchantName=?, date=?, notes=?, updatedAt=? WHERE id=?`,
+      `UPDATE transactions SET
+        accountId=?, destinationAccountId=?, categoryId=?, type=?, amount=?, currency=?,
+        merchantName=?, date=?, notes=?, personalShareAmount=?, paidByContactId=?,
+        peerSplitJson=?, isSettlement=?, settlementContactId=?, updatedAt=?
+       WHERE id=?`,
       [
         updated.accountId,
         updated.destinationAccountId || null,
@@ -903,61 +1088,36 @@ export class SqliteFinanceRepository implements IFinanceRepository {
         updated.merchantName,
         updated.date,
         updated.notes || null,
+        updated.personalShareAmount !== undefined ? updated.personalShareAmount : null,
+        updated.paidByContactId || null,
+        this.serializePeerSplits(updated),
+        updated.isSettlement ? 1 : 0,
+        updated.settlementContactId || null,
         updated.updatedAt,
         id,
       ]
     );
 
-    // Apply new balance effect in SQLite
-    if (updated.type === 'EXPENSE') {
-      await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [updated.amount, updated.accountId]);
-    } else if (updated.type === 'INCOME') {
-      await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [updated.amount, updated.accountId]);
-    } else if (updated.type === 'TRANSFER') {
-      await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [updated.amount, updated.accountId]);
-      if (updated.destinationAccountId) {
-        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [updated.amount, updated.destinationAccountId]);
-      }
-    }
+    await this.applyTransactionBalanceDelta(updated, 1);
 
     return updated;
   }
 
   async deleteTransaction(id: string): Promise<boolean> {
+    const tx = await this.getTransactionById(id);
+    if (!tx) return false;
+
+    await this.applyTransactionBalanceDelta(tx, -1);
+
+    if (tx.isSettlement && tx.settlementContactId) {
+      await this.recomputeContactSettlements(tx.settlementContactId, tx.id);
+    }
+
     if (!this.db) {
-      const tx = inMemoryTransactions.find((t) => t.id === id);
-      if (tx) {
-        if (tx.type === 'EXPENSE') {
-          const acc = inMemoryAccounts.find((a) => a.id === tx.accountId);
-          if (acc) acc.currentBalance += tx.amount;
-        } else if (tx.type === 'INCOME') {
-          const acc = inMemoryAccounts.find((a) => a.id === tx.accountId);
-          if (acc) acc.currentBalance -= tx.amount;
-        } else if (tx.type === 'TRANSFER') {
-          const fromAcc = inMemoryAccounts.find((a) => a.id === tx.accountId);
-          if (fromAcc) fromAcc.currentBalance += tx.amount;
-          if (tx.destinationAccountId) {
-            const toAcc = inMemoryAccounts.find((a) => a.id === tx.destinationAccountId);
-            if (toAcc) toAcc.currentBalance -= tx.amount;
-          }
-        }
-      }
       inMemoryTransactions = inMemoryTransactions.filter((t) => t.id !== id);
       return true;
     }
-    const tx = await this.getTransactionById(id);
-    if (tx) {
-      if (tx.type === 'EXPENSE') {
-        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [tx.amount, tx.accountId]);
-      } else if (tx.type === 'INCOME') {
-        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [tx.amount, tx.accountId]);
-      } else if (tx.type === 'TRANSFER') {
-        await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance + ? WHERE id = ?', [tx.amount, tx.accountId]);
-        if (tx.destinationAccountId) {
-          await this.db.runAsync('UPDATE accounts SET currentBalance = currentBalance - ? WHERE id = ?', [tx.amount, tx.destinationAccountId]);
-        }
-      }
-    }
+
     const result = await this.db.runAsync('DELETE FROM transactions WHERE id = ?', [id]);
     return result.changes > 0;
   }
@@ -1210,5 +1370,207 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       ]
     );
     return updated;
+  }
+
+  async getSplitContacts(): Promise<SplitContact[]> {
+    if (!this.db) {
+      return [...inMemorySplitContacts].sort((a, b) => {
+        if (Boolean(a.isDefaultFlatmate) !== Boolean(b.isDefaultFlatmate)) {
+          return a.isDefaultFlatmate ? -1 : 1;
+        }
+        return a.createdAt - b.createdAt;
+      });
+    }
+    const rows: any[] = await this.db.getAllAsync(
+      'SELECT * FROM split_contacts ORDER BY isDefaultFlatmate DESC, createdAt ASC'
+    );
+    return (rows || []).map((r) => ({
+      id: r.id,
+      name: r.name,
+      phone: r.phone || undefined,
+      isDefaultFlatmate: Boolean(r.isDefaultFlatmate),
+      createdAt: Number(r.createdAt) || Date.now(),
+    }));
+  }
+
+  async addSplitContact(contact: Omit<SplitContact, 'id' | 'createdAt'>): Promise<SplitContact> {
+    const id = `contact_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const created: SplitContact = {
+      ...contact,
+      id,
+      createdAt: Date.now(),
+    };
+
+    if (!this.db) {
+      if (created.isDefaultFlatmate) {
+        inMemorySplitContacts = inMemorySplitContacts.map((c) => ({
+          ...c,
+          isDefaultFlatmate: false,
+        }));
+      }
+      inMemorySplitContacts.push(created);
+      return created;
+    }
+
+    if (created.isDefaultFlatmate) {
+      await this.db.runAsync('UPDATE split_contacts SET isDefaultFlatmate = 0');
+    }
+
+    await this.db.runAsync(
+      `INSERT INTO split_contacts (id, name, phone, isDefaultFlatmate, createdAt) VALUES (?, ?, ?, ?, ?)`,
+      [
+        created.id,
+        created.name,
+        created.phone || null,
+        created.isDefaultFlatmate ? 1 : 0,
+        created.createdAt,
+      ]
+    );
+    return created;
+  }
+
+  async updateSplitContact(id: string, updates: Partial<SplitContact>): Promise<SplitContact> {
+    const contacts = await this.getSplitContacts();
+    const existing = contacts.find((c) => c.id === id);
+    if (!existing) throw new Error('Split contact not found');
+    const updated: SplitContact = { ...existing, ...updates };
+
+    if (!this.db) {
+      if (updated.isDefaultFlatmate) {
+        inMemorySplitContacts = inMemorySplitContacts.map((c) => ({
+          ...c,
+          isDefaultFlatmate: c.id === id,
+        }));
+      }
+      inMemorySplitContacts = inMemorySplitContacts.map((c) => (c.id === id ? updated : c));
+      inMemoryTransactions = inMemoryTransactions.map((t) => {
+        const splits = getTransactionPeerSplits(t);
+        if (!splits.some((s) => s.contactId === id)) return t;
+        const nextSplits = splits.map((s) =>
+          s.contactId === id ? { ...s, contactName: updated.name } : s
+        );
+        return { ...t, peerSplit: nextSplits[0], peerSplits: nextSplits };
+      });
+      return updated;
+    }
+
+    if (updated.isDefaultFlatmate) {
+      await this.db.runAsync('UPDATE split_contacts SET isDefaultFlatmate = 0');
+    }
+
+    await this.db.runAsync(
+      `UPDATE split_contacts SET name = ?, phone = ?, isDefaultFlatmate = ? WHERE id = ?`,
+      [updated.name, updated.phone || null, updated.isDefaultFlatmate ? 1 : 0, id]
+    );
+
+    if (updates.name && updates.name !== existing.name) {
+      const txs = await this.getTransactions();
+      for (const tx of txs) {
+        const splits = getTransactionPeerSplits(tx);
+        if (splits.some((s) => s.contactId === id)) {
+          const nextSplits = splits.map((s) =>
+            s.contactId === id ? { ...s, contactName: updated.name } : s
+          );
+          await this.db.runAsync('UPDATE transactions SET peerSplitJson = ? WHERE id = ?', [
+            JSON.stringify(nextSplits),
+            tx.id,
+          ]);
+        }
+      }
+    }
+
+    return updated;
+  }
+
+  async settleContactBalance(payload: SettleContactPayload): Promise<{
+    settlementTransaction: Transaction | null;
+    updatedCount: number;
+  }> {
+    const [allTxs, contacts, categories] = await Promise.all([
+      this.getTransactions(),
+      this.getSplitContacts(),
+      this.getCategories(),
+    ]);
+
+    const contact = contacts.find((c) => c.id === payload.contactId);
+    const contactName = contact?.name || 'Flatmate';
+    const ledgers = computeContactLedgers(allTxs, contacts);
+    const ledger = ledgers.find((l) => l.contact.id === payload.contactId);
+    const netBalance = ledger?.netBalance ?? 0;
+
+    let settlementTx: Transaction | null = null;
+    const now = Date.now();
+    const safeAmount = Math.max(0, Math.round(payload.amountPaise));
+    const safeCategoryId =
+      categories.find((c) => c.id === 'cat_transfer')?.id ||
+      categories[0]?.id ||
+      'cat_transfer';
+
+    if (payload.existingTransactionId) {
+      const existingCredit = await this.getTransactionById(payload.existingTransactionId);
+      if (existingCredit) {
+        settlementTx = await this.updateTransaction(existingCredit.id, {
+          isSettlement: true,
+          settlementContactId: payload.contactId,
+          personalShareAmount: 0,
+          notes:
+            payload.notes ||
+            existingCredit.notes ||
+            `Matched settlement with ${contactName}`,
+        });
+      }
+    } else if (safeAmount > 0) {
+      const isReceivingFromContact = netBalance >= 0;
+      settlementTx = await this.addTransaction({
+        accountId: payload.accountId,
+        categoryId: safeCategoryId,
+        type: isReceivingFromContact ? 'INCOME' : 'EXPENSE',
+        amount: safeAmount,
+        personalShareAmount: 0,
+        currency: 'INR',
+        merchantName: isReceivingFromContact
+          ? `Settlement from ${contactName}`
+          : `Settled with ${contactName}`,
+        date: new Date().toISOString(),
+        source: 'MANUAL',
+        notes:
+          payload.notes ||
+          (isReceivingFromContact
+            ? `Reimbursement received from ${contactName}`
+            : `Split balance settled to ${contactName}`),
+        isSettlement: true,
+        settlementContactId: payload.contactId,
+      });
+    }
+
+    const plan = planFifoSettlement(
+      allTxs,
+      payload.contactId,
+      settlementTx ? settlementTx.amount : safeAmount,
+      settlementTx?.id,
+      now
+    );
+
+    if (!this.db) {
+      const updMap = new Map(plan.updatedTransactions.map((u) => [u.id, u]));
+      inMemoryTransactions = inMemoryTransactions.map((t) => {
+        const u = updMap.get(t.id);
+        return u
+          ? { ...t, peerSplit: u.peerSplit, peerSplits: u.peerSplits, updatedAt: now }
+          : t;
+      });
+    } else {
+      for (const upd of plan.updatedTransactions) {
+        await this.db.runAsync(
+          'UPDATE transactions SET peerSplitJson = ?, updatedAt = ? WHERE id = ?',
+          [JSON.stringify(upd.peerSplits), now, upd.id]
+        );
+      }
+    }
+
+    return {
+      settlementTransaction: settlementTx,
+      updatedCount: plan.updatedTransactions.length,
+    };
   }
 }

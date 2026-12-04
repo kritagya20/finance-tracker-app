@@ -3,6 +3,7 @@ import { View, Text, Modal, Pressable, ScrollView, TextInput, StyleSheet, Platfo
 import { X, Calendar, Search, ChevronUp, ChevronDown } from '../icons';
 import { Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
+import { getEffectiveExpenseAmount } from '@/domain/engine/splitUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { TransactionItem } from '../common/TransactionItem';
 import { useTheme } from '../../context/ThemeContext';
@@ -56,8 +57,8 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
   const matchingTransactions = useMemo(() => {
     if (!visible) return [];
     return transactions.filter((tx) => {
-      if (tx.type !== 'EXPENSE') return false;
-      if (tx.isSplit && tx.splits && tx.splits.length > 0) {
+      if (tx.type !== 'EXPENSE' || getEffectiveExpenseAmount(tx) <= 0) return false;
+      if (tx.isSplit && tx.splits && tx.splits.length > 0 && tx.personalShareAmount === undefined) {
         return tx.splits.some(
           (s) =>
             targetCategoryIds.includes(s.categoryId) ||
@@ -85,7 +86,9 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
     const list = [...filteredItems];
     list.sort((a, b) => {
       if (sortField === 'amount') {
-        return sortOrder === 'desc' ? b.amount - a.amount : a.amount - b.amount;
+        return sortOrder === 'desc'
+          ? getEffectiveExpenseAmount(b) - getEffectiveExpenseAmount(a)
+          : getEffectiveExpenseAmount(a) - getEffectiveExpenseAmount(b);
       }
       const timeA = new Date(a.date).getTime();
       const timeB = new Date(b.date).getTime();
@@ -94,7 +97,10 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
     return list;
   }, [filteredItems, sortField, sortOrder]);
 
-  const computedTotal = totalSpent > 0 ? totalSpent : matchingTransactions.reduce((acc, tx) => acc + tx.amount, 0);
+  const computedTotal =
+    totalSpent > 0
+      ? totalSpent
+      : matchingTransactions.reduce((acc, tx) => acc + getEffectiveExpenseAmount(tx), 0);
   const budgetUsagePercent = budgetLimit && budgetLimit > 0 ? Math.round((computedTotal / budgetLimit) * 100) : null;
   const isOverBudget = budgetUsagePercent !== null && budgetUsagePercent > 100;
   const isNearLimit = budgetUsagePercent !== null && budgetUsagePercent >= 80 && !isOverBudget;

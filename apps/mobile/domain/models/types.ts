@@ -16,6 +16,28 @@ export interface SplitItem {
   note?: string;
 }
 
+export type PeerSplitStatus = 'OPEN' | 'PARTIAL' | 'SETTLED';
+export type PeerSplitDirection = 'OWED_TO_YOU' | 'YOU_OWE';
+
+export interface SplitContact {
+  id: string;
+  name: string;
+  phone?: string;
+  isDefaultFlatmate?: boolean;
+  createdAt: number;
+}
+
+export interface PeerSplitAllocation {
+  contactId: string;
+  contactName: string;
+  direction: PeerSplitDirection;
+  owedAmount: IntegerMoney;      // Initial split receivable/payable amount in paise
+  settledAmount: IntegerMoney;   // Amount settled so far in paise
+  status: PeerSplitStatus;
+  settledAt?: number;
+  settlementTxIds?: string[];    // Links to settlement transaction(s)
+}
+
 export interface TransactionEditLog {
   timestamp: number;
   summary: string;
@@ -42,6 +64,13 @@ export interface Transaction {
   createdAt: number;
   updatedAt: number;
   editHistory?: TransactionEditLog[];
+  // Peer / Flatmate split & settlement fields (bank debit stays in `amount`, true spend in `personalShareAmount`)
+  personalShareAmount?: IntegerMoney;
+  paidByContactId?: string;
+  peerSplit?: PeerSplitAllocation;
+  peerSplits?: PeerSplitAllocation[];
+  isSettlement?: boolean;
+  settlementContactId?: string;
 }
 
 export interface Account {
@@ -95,6 +124,8 @@ export interface FinanceSummary {
   hasUncalibratedAccounts?: boolean;
   calibratedAccountsCount?: number;
   uncalibratedAccountsCount?: number;
+  totalOwedToYou?: IntegerMoney;
+  totalYouOwe?: IntegerMoney;
 }
 
 export type DatePreset =

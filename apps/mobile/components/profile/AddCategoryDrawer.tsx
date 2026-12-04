@@ -75,7 +75,12 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
             </Text>
           </View>
 
-          <ScrollView className="flex-1 p-5 gap-y-4" showsVerticalScrollIndicator={false}>
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
             {/* Type Segment: Expense vs Income */}
             <View style={[styles.segmentContainer, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
               <Pressable
@@ -91,7 +96,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
                 <Text
                   style={[
                     styles.segmentText,
-                    !isIncome ? styles.segmentTextExpenseActive : { color: colors.textSecondary },
+                    !isIncome ? [styles.segmentTextExpenseActive, { color: colors.expense }] : { color: colors.textSecondary },
                   ]}
                 >
                   Expense
@@ -111,7 +116,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
                 <Text
                   style={[
                     styles.segmentText,
-                    isIncome ? styles.segmentTextIncomeActive : { color: colors.textSecondary },
+                    isIncome ? [styles.segmentTextIncomeActive, { color: colors.income }] : { color: colors.textSecondary },
                   ]}
                 >
                   Income
@@ -120,7 +125,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
             </View>
 
             {/* Category Name Input with Live Tag Color Icon */}
-            <View className="gap-y-1.5">
+            <View style={styles.fieldGroup}>
               <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
                 Category Name <Text style={{ color: '#f43f5e' }}>*</Text>
               </Text>
@@ -163,7 +168,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
 
             {/* Category Type (Need, Want, Saving) - Only for Expenses */}
             {!isIncome && (
-              <View className="gap-y-1.5">
+              <View style={styles.fieldGroup}>
                 <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
                   Category Type
                 </Text>
@@ -223,20 +228,12 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
             )}
 
             {/* Color Palette Selector */}
-            <View className="gap-y-2.5">
-              <View className="flex-row items-center justify-between">
-                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                  Category Theme Color
-                </Text>
-                <View className="flex-row items-center gap-1.5">
-                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: selectedColor }} />
-                  <Text style={[styles.colorPreviewHint, { color: selectedColor }]}>
-                    Active Color
-                  </Text>
-                </View>
-              </View>
+            <View style={styles.colorSection}>
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                Category Theme Color
+              </Text>
 
-              <View className="flex-row flex-wrap gap-2.5">
+              <View style={styles.paletteGrid}>
                 {COLOR_PALETTE.map((color) => {
                   const isSelected = selectedColor === color;
                   return (
@@ -260,8 +257,18 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
                 })}
               </View>
             </View>
+          </ScrollView>
 
-            {/* Submit CTA */}
+          {/* Pinned Bottom Footer CTA */}
+          <View
+            style={[
+              styles.footerContainer,
+              {
+                borderTopColor: colors.borderDivider || colors.border,
+                backgroundColor: colors.bgCard,
+              },
+            ]}
+          >
             <Pressable
               onPress={handleSubmit}
               accessibilityRole="button"
@@ -273,7 +280,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
                 Create Category
               </Text>
             </Pressable>
-          </ScrollView>
+          </View>
         </View>
       </View>
     </Modal>
@@ -336,6 +343,28 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: 'Inter-Regular',
     marginTop: 2,
+  },
+  scrollContent: {
+    padding: 20,
+    gap: 20,
+    paddingBottom: 24,
+  },
+  fieldGroup: {
+    gap: 8,
+  },
+  colorSection: {
+    gap: 12,
+  },
+  paletteGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  footerContainer: {
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: Platform.OS === 'ios' ? 28 : 20,
+    borderTopWidth: 1,
   },
   segmentContainer: {
     flexDirection: 'row',
@@ -413,11 +442,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter-Medium',
     marginTop: 2,
   },
-  colorPreviewHint: {
-    fontSize: 11,
-    fontFamily: 'Inter-Medium',
-    fontWeight: '600',
-  },
   colorCircle: {
     width: 34,
     height: 34,
@@ -450,7 +474,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 16,
-    marginTop: 16,
     ...Platform.select({
       ios: {
         shadowColor: '#7c3aed',

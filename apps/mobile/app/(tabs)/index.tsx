@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, ScrollView, RefreshControl, SafeAreaView, StatusBar, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
+import { View, Text, Pressable, ScrollView, RefreshControl, SafeAreaView, StatusBar, StyleSheet } from 'react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { TopHeader } from '../../components/dashboard/TopHeader';
 import { BalanceCard } from '../../components/dashboard/BalanceCard';
@@ -9,10 +9,14 @@ import { RecentActivity } from '../../components/dashboard/RecentActivity';
 import { AddTransactionDrawer } from '../../components/activity/AddTransactionDrawer';
 import { TransactionDetailDrawer } from '../../components/activity/TransactionDetailDrawer';
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
+import { SplitsLedgerDrawer } from '../../components/splits/SplitsLedgerDrawer';
 import { ReconcileAccountModal } from '../../components/profile/ReconcileAccountModal';
+import { Users, ArrowRight } from '../../components/icons';
 import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository';
 import { NotificationService } from '../../services/NotificationService';
-import { Transaction, Category, Account } from '@/domain/models/types';
+import { Transaction, Category, Account, SplitContact } from '@/domain/models/types';
+import { computeContactLedgers } from '@/domain/engine/splitUtils';
+import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 
@@ -27,12 +31,15 @@ export default function HomeScreen() {
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isReconcileOpen, setIsReconcileOpen] = useState(false);
+  const [isSplitsOpen, setIsSplitsOpen] = useState(false);
+  const [splitsContactId, setSplitsContactId] = useState<string | null>(null);
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [splitContacts, setSplitContacts] = useState<SplitContact[]>([]);
   const [unreadCount, setUnreadCount] = useState(2);
   const [summary, setSummary] = useState({
     totalBalance: 14285000,
@@ -40,6 +47,8 @@ export default function HomeScreen() {
     monthlySpent: 3245000,
     monthlyBudgetLimit: 5000000,
     isBalanceCalibrated: true,
+    totalOwedToYou: 0,
+    totalYouOwe: 0,
   });
 
   const repo = useMemo(() => new SqliteFinanceRepository(), []);
@@ -60,11 +69,12 @@ export default function HomeScreen() {
 
   const loadData = useCallback(async () => {
     try {
-      const [sumData, txs, cats, accs] = await Promise.all([
+      const [sumData, txs, cats, accs, contacts] = await Promise.all([
         repo.getSummary(),
         repo.getTransactions(),
         repo.getCategories(),
         repo.getAccounts(),
+        repo.getSplitContacts(),
       ]);
 
       if (sumData) {
@@ -74,9 +84,11 @@ export default function HomeScreen() {
           monthlySpent: sumData.monthlySpent,
           monthlyBudgetLimit: sumData.monthlyBudgetLimit || 5000000,
           isBalanceCalibrated: sumData.isBalanceCalibrated !== false,
+          totalOwedToYou: sumData.totalOwedToYou ?? 0,
+          totalYouOwe: sumData.totalYouOwe ?? 0,
         });
       }
-      if (txs && txs.length > 0) {
+      if (txs) {
         setTransactions(txs);
       }
       if (cats && cats.length > 0) {
@@ -84,6 +96,9 @@ export default function HomeScreen() {
       }
       if (accs && accs.length > 0) {
         setAccounts(accs);
+      }
+      if (contacts) {
+        setSplitContacts(contacts);
       }
     } catch {
       // fallback
@@ -93,6 +108,39 @@ export default function HomeScreen() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadData();
+    }, [loadData])
+  );
+
+  const openSplitLedgers = useMemo(
+    () =>
+      computeContactLedgers(transactions, splitContacts).filter(
+        (l) => l.unsettledCount > 0
+      ),
+    [transactions, splitContacts]
+  );
+  const primarySplitLedger = openSplitLedgers[0] || null;
+
+  const liveTotalOwedToYou = useMemo(
+    () => openSplitLedgers.reduce((s, l) => s + (l.netBalance > 0 ? l.netBalance : 0), 0),
+    [openSplitLedgers]
+  );
+  const liveTotalYouOwe = useMemo(
+    () => openSplitLedgers.reduce((s, l) => s + (l.netBalance < 0 ? Math.abs(l.netBalance) : 0), 0),
+    [openSplitLedgers]
+  );
+
+  const balanceCardSummary = useMemo(
+    () => ({
+      ...summary,
+      totalOwedToYou: transactions.length > 0 ? liveTotalOwedToYou : (summary.totalOwedToYou ?? 0),
+      totalYouOwe: transactions.length > 0 ? liveTotalYouOwe : (summary.totalYouOwe ?? 0),
+    }),
+    [summary, transactions.length, liveTotalOwedToYou, liveTotalYouOwe]
+  );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -166,15 +214,88 @@ export default function HomeScreen() {
           }
         >
           <BalanceCard
-            summary={summary}
+            summary={balanceCardSummary}
             hideBalances={hideBalances}
             onCalibratePress={() => setIsReconcileOpen(true)}
+            onSplitsPress={() => {
+              setSplitsContactId(primarySplitLedger?.contact.id || null);
+              setIsSplitsOpen(true);
+            }}
           />
           <BudgetProgressBar
             summary={summary}
             transactions={transactions}
             hideBalances={hideBalances}
           />
+          {primarySplitLedger && (
+            <Pressable
+              onPress={() => {
+                setSplitsContactId(primarySplitLedger.contact.id);
+                setIsSplitsOpen(true);
+              }}
+              style={{
+                backgroundColor: colors.bgCard,
+                borderColor:
+                  primarySplitLedger.netBalance >= 0
+                    ? colors.incomeBorder
+                    : colors.expenseBorder,
+                marginHorizontal: 16,
+                marginBottom: 14,
+              }}
+              className="p-3.5 rounded-2xl border flex-row items-center justify-between active:opacity-80"
+            >
+              <View className="flex-row items-center gap-x-3 flex-1 mr-2">
+                <View
+                  style={{
+                    backgroundColor:
+                      primarySplitLedger.netBalance >= 0
+                        ? colors.incomeBg
+                        : colors.expenseBg,
+                    borderColor:
+                      primarySplitLedger.netBalance >= 0
+                        ? colors.incomeBorder
+                        : colors.expenseBorder,
+                  }}
+                  className="size-9 rounded-xl border items-center justify-center"
+                >
+                  <Users
+                    size={16}
+                    color={
+                      primarySplitLedger.netBalance >= 0
+                        ? colors.income
+                        : colors.expense
+                    }
+                  />
+                </View>
+                <View className="flex-1">
+                  <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
+                    {primarySplitLedger.netBalance > 0
+                      ? `${primarySplitLedger.contact.name} owes you ${
+                          hideBalances
+                            ? '••••'
+                            : formatCurrency(primarySplitLedger.netBalance, 'INR', 'auto')
+                        }`
+                      : primarySplitLedger.netBalance < 0
+                      ? `You owe ${primarySplitLedger.contact.name} ${
+                          hideBalances
+                            ? '••••'
+                            : formatCurrency(
+                                Math.abs(primarySplitLedger.netBalance),
+                                'INR',
+                                'auto'
+                              )
+                        }`
+                      : `Balanced with ${primarySplitLedger.contact.name}`}
+                  </Text>
+                  <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
+                    {primarySplitLedger.unsettledCount} unsettled split
+                    {primarySplitLedger.unsettledCount === 1 ? '' : 's'} • Tap to review & settle
+                  </Text>
+                </View>
+              </View>
+              <ArrowRight size={15} color={colors.textMuted} />
+            </Pressable>
+          )}
           <RecentActivity
             transactions={transactions}
             hideBalances={hideBalances}
@@ -192,12 +313,47 @@ export default function HomeScreen() {
       <TransactionDetailDrawer
         visible={isDetailOpen}
         transaction={selectedTx}
+        categories={categories}
+        accounts={accounts}
         onClose={() => setIsDetailOpen(false)}
         onEdit={(tx) => {
           setEditingTx(tx);
           setIsEditOpen(true);
         }}
         onDelete={handleDelete}
+        onTransactionUpdated={loadData}
+        onOpenSplitsLedger={(cid) => {
+          setSplitsContactId(cid);
+          setIsSplitsOpen(true);
+        }}
+      />
+
+      {/* Shared Splits & Settle Up Ledger */}
+      <SplitsLedgerDrawer
+        visible={isSplitsOpen}
+        onClose={() => setIsSplitsOpen(false)}
+        transactions={transactions}
+        contacts={splitContacts}
+        accounts={accounts}
+        initialContactId={splitsContactId}
+        onSettle={async (payload) => {
+          await repo.settleContactBalance(payload);
+          await loadData();
+        }}
+        onAddContact={async (name) => {
+          const created = await repo.addSplitContact({ name });
+          await loadData();
+          return created;
+        }}
+        onRenameContact={async (id, name) => {
+          await repo.updateSplitContact(id, { name });
+          await loadData();
+        }}
+        onSelectTransaction={(tx) => {
+          setIsSplitsOpen(false);
+          setSelectedTx(tx);
+          setIsDetailOpen(true);
+        }}
       />
 
       {/* Add Transaction Drawer */}

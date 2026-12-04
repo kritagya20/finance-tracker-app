@@ -15,6 +15,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { useFocusEffect } from 'expo-router';
 import {
   Search,
   Download,
@@ -25,12 +26,19 @@ import {
   ArrowRight,
   ShieldCheck,
   Info,
+  Users,
 } from '../../components/icons';
-import { Transaction, Category, Account } from '@/domain/models/types';
+import { Transaction, Category, Account, SplitContact } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
+import {
+  computeContactLedgers,
+  getEffectiveExpenseAmount,
+  getEffectiveIncomeAmount,
+} from '@/domain/engine/splitUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { getCategoryById } from '@/domain/engine/categories';
 import { TransactionItem } from '../../components/common/TransactionItem';
+import { SplitsLedgerDrawer } from '../../components/splits/SplitsLedgerDrawer';
 import {
   GPayDateFilterSheet,
   GPayAmountFilterSheet,
@@ -74,12 +82,15 @@ export default function ActivityScreen() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [splitContacts, setSplitContacts] = useState<SplitContact[]>([]);
 
   // Modals & Drawers
   const [inspectingTransaction, setInspectingTransaction] = useState<Transaction | null>(null);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [isSplitsOpen, setIsSplitsOpen] = useState(false);
+  const [splitsContactId, setSplitsContactId] = useState<string | null>(null);
 
   // GPay Filters State aligned with finance ledger dataset
   const [searchQuery, setSearchQuery] = useState('');
@@ -102,14 +113,16 @@ export default function ActivityScreen() {
 
   const loadData = useCallback(async () => {
     try {
-      const [txs, cats, accs] = await Promise.all([
+      const [txs, cats, accs, contacts] = await Promise.all([
         repo.getTransactions(),
         repo.getCategories(),
         repo.getAccounts(),
+        repo.getSplitContacts(),
       ]);
       if (txs) setTransactions(txs);
       if (cats) setCategories(cats);
       if (accs) setAccounts(accs);
+      if (contacts) setSplitContacts(contacts);
     } catch {
       // fallback
     }
@@ -118,6 +131,17 @@ export default function ActivityScreen() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadData();
+    }, [loadData])
+  );
+
+  const openSplitsBalance = useMemo(() => {
+    const ledgers = computeContactLedgers(transactions, splitContacts);
+    return ledgers.reduce((sum, l) => sum + l.netBalance, 0);
+  }, [transactions, splitContacts]);
 
   // Check if any filter is active
   const hasActiveFilters =
@@ -278,9 +302,9 @@ export default function ActivityScreen() {
 
       data.forEach((tx) => {
         if (tx.type === 'EXPENSE') {
-          totalExpense += tx.amount;
+          totalExpense += getEffectiveExpenseAmount(tx);
         } else if (tx.type === 'INCOME') {
-          totalIncome += tx.amount;
+          totalIncome += getEffectiveIncomeAmount(tx);
         }
       });
 
@@ -374,11 +398,15 @@ export default function ActivityScreen() {
   }, [sourceFilter]);
 
   const totalFilteredExpense = useMemo(() => {
-    return filtered.filter((t) => t.type === 'EXPENSE').reduce((sum, t) => sum + t.amount, 0);
+    return filtered
+      .filter((t) => t.type === 'EXPENSE')
+      .reduce((sum, t) => sum + getEffectiveExpenseAmount(t), 0);
   }, [filtered]);
 
   const totalFilteredIncome = useMemo(() => {
-    return filtered.filter((t) => t.type === 'INCOME').reduce((sum, t) => sum + t.amount, 0);
+    return filtered
+      .filter((t) => t.type === 'INCOME')
+      .reduce((sum, t) => sum + getEffectiveIncomeAmount(t), 0);
   }, [filtered]);
 
   const isIncomeFilteredView = paymentTypeFilter === 'MONEY_RECEIVED';
@@ -386,16 +414,27 @@ export default function ActivityScreen() {
 
   const handleExportCSV = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-    const headers = ['Date', 'Merchant', 'Category', 'Type', 'Amount (INR)', 'Source', 'Notes'];
-    const rows = filtered.map((tx) => [
-      formatDateDDMMYYYY(tx.date),
-      `"${tx.merchantName.replace(/"/g, '""')}"`,
-      `"${categories.find((c) => c.id === tx.categoryId)?.name || getCategoryById(tx.categoryId).name}"`,
-      tx.type,
-      (tx.amount / 100).toFixed(2),
-      tx.source,
-      `"${(tx.notes || '').replace(/"/g, '""')}"`,
-    ]);
+    const headers = ['Date', 'Merchant', 'Category', 'Type', 'Paid Amount (INR)', 'Your Share (INR)', 'Split Status', 'Source', 'Notes'];
+    const rows = filtered.map((tx) => {
+      const shareAmt =
+        tx.type === 'EXPENSE' ? getEffectiveExpenseAmount(tx) : tx.isSettlement ? 0 : tx.amount;
+      const splitStatus = tx.isSettlement
+        ? 'SETTLEMENT'
+        : tx.peerSplit
+        ? `${tx.peerSplit.contactName} (${tx.peerSplit.status})`
+        : '';
+      return [
+        formatDateDDMMYYYY(tx.date),
+        `"${tx.merchantName.replace(/"/g, '""')}"`,
+        `"${categories.find((c) => c.id === tx.categoryId)?.name || getCategoryById(tx.categoryId).name}"`,
+        tx.type,
+        (tx.amount / 100).toFixed(2),
+        (shareAmt / 100).toFixed(2),
+        `"${splitStatus}"`,
+        tx.source,
+        `"${(tx.notes || '').replace(/"/g, '""')}"`,
+      ];
+    });
     const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
 
     if (Platform.OS === 'web') {
@@ -483,6 +522,45 @@ export default function ActivityScreen() {
             style={styles.chipsScrollView}
             contentContainerStyle={styles.filterChipsRow}
           >
+            {/* 0. Quick Splits & Settle Up Chip */}
+            <TouchableOpacity
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => { });
+                setSplitsContactId(null);
+                setIsSplitsOpen(true);
+              }}
+              activeOpacity={0.8}
+              style={[
+                styles.chipButton,
+                openSplitsBalance !== 0
+                  ? { backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }
+                  : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Open Shared Splits and Settlements"
+            >
+              <Users
+                size={13}
+                color={openSplitsBalance !== 0 ? colors.primaryLight : colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.chipText,
+                  {
+                    color: openSplitsBalance !== 0 ? colors.primaryLight : colors.textPrimary,
+                    marginLeft: 5,
+                  },
+                ]}
+                numberOfLines={1}
+              >
+                {openSplitsBalance > 0
+                  ? `Splits · +${hideBalances ? '••' : formatCurrency(openSplitsBalance, 'INR', 'auto')}`
+                  : openSplitsBalance < 0
+                  ? `Splits · −${hideBalances ? '••' : formatCurrency(Math.abs(openSplitsBalance), 'INR', 'auto')}`
+                  : 'Splits'}
+              </Text>
+            </TouchableOpacity>
+
             {/* 1. Account Chip */}
             <TouchableOpacity
               onPress={() => {
@@ -857,6 +935,38 @@ export default function ActivityScreen() {
           if (target) {
             setDeletingTransaction(target);
           }
+        }}
+        onTransactionUpdated={loadData}
+        onOpenSplitsLedger={(cid) => {
+          setSplitsContactId(cid);
+          setIsSplitsOpen(true);
+        }}
+      />
+
+      {/* Shared Splits & Settle Up Ledger */}
+      <SplitsLedgerDrawer
+        visible={isSplitsOpen}
+        onClose={() => setIsSplitsOpen(false)}
+        transactions={transactions}
+        contacts={splitContacts}
+        accounts={accounts}
+        initialContactId={splitsContactId}
+        onSettle={async (payload) => {
+          await repo.settleContactBalance(payload);
+          await loadData();
+        }}
+        onAddContact={async (name) => {
+          const created = await repo.addSplitContact({ name });
+          await loadData();
+          return created;
+        }}
+        onRenameContact={async (id, name) => {
+          await repo.updateSplitContact(id, { name });
+          await loadData();
+        }}
+        onSelectTransaction={(tx) => {
+          setIsSplitsOpen(false);
+          setInspectingTransaction(tx);
         }}
       />
 

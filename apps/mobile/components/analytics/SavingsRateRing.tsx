@@ -3,12 +3,13 @@ import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Circle, G } from 'react-native-svg';
 import { TrendingUp, TrendingDown, Info } from '../icons';
 import { IntegerMoney } from '@/domain/models/types';
-import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
+import { formatAdaptiveCardCurrency, formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
 
 interface SavingsRateRingProps {
   totalIncome: IntegerMoney;
   totalExpense: IntegerMoney;
+  pendingReceivables?: IntegerMoney;
   savingsTargetPercent?: number | null;
   previousPeriodRate?: number | null;
   hideBalances?: boolean;
@@ -17,6 +18,7 @@ interface SavingsRateRingProps {
 export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
   totalIncome,
   totalExpense,
+  pendingReceivables = 0,
   savingsTargetPercent = 20,
   previousPeriodRate,
   hideBalances = false,
@@ -44,6 +46,8 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
 
   const netSaved = totalIncome - totalExpense;
   const isNetNegative = netSaved < 0;
+  const actualCashRetained = netSaved - pendingReceivables;
+  const actualCashPct = hasIncome ? Math.round((actualCashRetained / totalIncome) * 100) : 0;
 
   const rawRate = (netSaved / totalIncome) * 100;
   const savingsRate = Math.round(rawRate);
@@ -231,6 +235,26 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
           </View>
         </View>
       </View>
+
+      {pendingReceivables > 0 && (
+        <View
+          style={[
+            styles.receivablesBanner,
+            {
+              backgroundColor: isDark ? 'rgba(139, 92, 246, 0.1)' : '#f5f3ff',
+              borderColor: isDark ? 'rgba(167, 139, 250, 0.25)' : '#ddd6fe',
+            },
+          ]}
+        >
+          <Text style={[styles.receivablesText, { color: isDark ? '#c4b5fd' : '#6d28d9' }]}>
+            {hideBalances
+              ? `Pending split receivables • Actual cash retained: ${actualCashPct}%`
+              : `${formatCurrency(pendingReceivables, 'INR', 'auto')} pending from splits  •  Cash in hand: ${
+                  actualCashRetained >= 0 ? '+' : '-'
+                }${formatCurrency(Math.abs(actualCashRetained), 'INR', 'auto')}`}
+          </Text>
+        </View>
+      )}
     </View>
   );
 };
@@ -414,5 +438,17 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 2,
     lineHeight: 16,
+  },
+  receivablesBanner: {
+    marginTop: 12,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  receivablesText: {
+    fontSize: 11,
+    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
   },
 });

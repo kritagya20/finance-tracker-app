@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Platform } from 'react-native';
 import { TrendingUp } from '../icons';
 import { FinanceSummary, Transaction } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
+import { getEffectiveExpenseAmount } from '@/domain/engine/splitUtils';
 import { useTheme } from '../../context/ThemeContext';
 
 interface BudgetProgressBarProps {
@@ -34,14 +35,14 @@ export const BudgetProgressBar: React.FC<BudgetProgressBarProps> = ({
   const monthlySpent =
     spentPaise !== undefined
       ? spentPaise
-      : summary?.monthlySpent ||
+      : summary?.monthlySpent ??
         (() => {
           let sum = 0;
           for (const t of transactions) {
             if (t.type !== 'EXPENSE') continue;
             const d = new Date(t.date);
             if (d.getFullYear() === currentYear && d.getMonth() === currentMonth) {
-              sum += t.amount;
+              sum += getEffectiveExpenseAmount(t);
             }
           }
           return sum;

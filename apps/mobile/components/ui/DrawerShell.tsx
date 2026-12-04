@@ -1,5 +1,14 @@
 import React from 'react';
-import { Modal, View, Pressable, KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-native';
+import {
+  Modal,
+  View,
+  Pressable,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  DimensionValue,
+} from 'react-native';
 import { useTheme } from '../../context/ThemeContext';
 
 interface DrawerShellProps {
@@ -8,6 +17,7 @@ interface DrawerShellProps {
   children: React.ReactNode;
   header?: React.ReactNode;
   footer?: React.ReactNode;
+  height?: DimensionValue;
 }
 
 export const DrawerShell: React.FC<DrawerShellProps> = ({
@@ -16,6 +26,7 @@ export const DrawerShell: React.FC<DrawerShellProps> = ({
   children,
   header,
   footer,
+  height,
 }) => {
   const { colors } = useTheme();
 
@@ -38,7 +49,13 @@ export const DrawerShell: React.FC<DrawerShellProps> = ({
         />
 
         {/* Bottom Sheet Container */}
-        <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+        <View
+          style={[
+            styles.sheetContainer,
+            { backgroundColor: colors.bgCard, borderColor: colors.border },
+            height ? { height } : null,
+          ]}
+        >
           {/* Pull Handle */}
           <View style={{ backgroundColor: colors.bgCard }} className="py-2.5 items-center">
             <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full" />
@@ -47,6 +64,8 @@ export const DrawerShell: React.FC<DrawerShellProps> = ({
           {header}
 
           <ScrollView
+            style={height ? { flex: 1 } : undefined}
+            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ padding: 20, paddingBottom: 32 }}
           >

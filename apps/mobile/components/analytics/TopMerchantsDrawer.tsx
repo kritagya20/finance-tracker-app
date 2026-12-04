@@ -3,6 +3,7 @@ import { View, Text, Modal, Pressable, ScrollView, StyleSheet } from 'react-nati
 import { Store } from '../icons';
 import { Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
+import { getEffectiveExpenseAmount, getEffectiveIncomeAmount } from '@/domain/engine/splitUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { getCategoryById } from '@/domain/engine/categories';
 import { useTheme } from '../../context/ThemeContext';
@@ -32,12 +33,18 @@ export const TopMerchantsDrawer: React.FC<TopMerchantsDrawerProps> = ({
     if (!visible || !merchantName) return [];
     const target = merchantName.trim().toLowerCase();
     return transactions.filter((tx) => {
+      if (tx.isSettlement) return false;
       const matchName = (tx.merchantName || '').trim().toLowerCase() === target;
-      return isIncome ? tx.type === 'INCOME' && matchName : tx.type === 'EXPENSE' && matchName;
+      return isIncome
+        ? tx.type === 'INCOME' && matchName
+        : tx.type === 'EXPENSE' && matchName && getEffectiveExpenseAmount(tx) > 0;
     });
   }, [visible, merchantName, isIncome, transactions]);
 
-  const totalAmount = matchingTxList.reduce((sum, tx) => sum + tx.amount, 0);
+  const totalAmount = matchingTxList.reduce(
+    (sum, tx) => sum + (isIncome ? getEffectiveIncomeAmount(tx) : getEffectiveExpenseAmount(tx)),
+    0
+  );
   const avgAmount = matchingTxList.length > 0 ? Math.round(totalAmount / matchingTxList.length) : 0;
 
   return (
@@ -109,7 +116,11 @@ export const TopMerchantsDrawer: React.FC<TopMerchantsDrawerProps> = ({
                     }}
                     className="font-mono text-sm font-bold"
                   >
-                    {hideBalances ? '••••••' : `${isIncome ? '+' : '-'}${formatCurrency(tx.amount)}`}
+                    {hideBalances
+                      ? '••••••'
+                      : `${isIncome ? '+' : '-'}${formatCurrency(
+                          isIncome ? getEffectiveIncomeAmount(tx) : getEffectiveExpenseAmount(tx)
+                        )}`}
                   </Text>
                 </Pressable>
               ))
