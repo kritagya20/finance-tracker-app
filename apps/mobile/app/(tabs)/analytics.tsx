@@ -35,7 +35,11 @@ import { EditTransactionDrawer } from '../../components/activity/EditTransaction
 import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository';
 import { Category, Budget, Transaction, IntegerMoney } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
-import { getEffectiveExpenseAmount, getEffectiveIncomeAmount } from '@/domain/engine/splitUtils';
+import {
+  getEffectiveExpenseAmount,
+  getEffectiveIncomeAmount,
+  getTransactionPeerSplits,
+} from '@/domain/engine/splitUtils';
 import { formatDateDDMMYYYY, formatDateRangeDDMMYYYY } from '@/domain/engine/dateUtils';
 import { router, useFocusEffect } from 'expo-router';
 import { getSecureItem } from '../../lib/secureStorage';
@@ -219,6 +223,18 @@ export default function AnalyticsScreen() {
     return periodTransactions
       .filter((t) => t.type === 'INCOME')
       .reduce((sum, t) => sum + getEffectiveIncomeAmount(t), 0);
+  }, [periodTransactions]);
+
+  const periodPendingReceivables = useMemo(() => {
+    return periodTransactions.reduce((sum, t) => {
+      if (t.type !== 'EXPENSE' || t.isSettlement) return sum;
+      const splits = getTransactionPeerSplits(t);
+      const owed = splits.reduce((inner, s) => {
+        if (s.direction !== 'OWED_TO_YOU' || s.status === 'SETTLED') return inner;
+        return inner + Math.max(0, s.owedAmount - (s.settledAmount || 0));
+      }, 0);
+      return sum + owed;
+    }, 0);
   }, [periodTransactions]);
 
   const prevTotalExpense = useMemo(() => {
@@ -790,6 +806,7 @@ export default function AnalyticsScreen() {
               <SavingsRateRing
                 totalIncome={totalIncome}
                 totalExpense={totalExpense}
+                pendingReceivables={periodPendingReceivables}
                 savingsTargetPercent={targetSavingsPct}
                 previousPeriodRate={prevSavingsRate}
                 hideBalances={hideBalances}

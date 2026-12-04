@@ -47,6 +47,8 @@ export default function HomeScreen() {
     monthlySpent: 3245000,
     monthlyBudgetLimit: 5000000,
     isBalanceCalibrated: true,
+    totalOwedToYou: 0,
+    totalYouOwe: 0,
   });
 
   const repo = useMemo(() => new SqliteFinanceRepository(), []);
@@ -82,6 +84,8 @@ export default function HomeScreen() {
           monthlySpent: sumData.monthlySpent,
           monthlyBudgetLimit: sumData.monthlyBudgetLimit || 5000000,
           isBalanceCalibrated: sumData.isBalanceCalibrated !== false,
+          totalOwedToYou: sumData.totalOwedToYou ?? 0,
+          totalYouOwe: sumData.totalYouOwe ?? 0,
         });
       }
       if (txs) {
@@ -119,6 +123,24 @@ export default function HomeScreen() {
     [transactions, splitContacts]
   );
   const primarySplitLedger = openSplitLedgers[0] || null;
+
+  const liveTotalOwedToYou = useMemo(
+    () => openSplitLedgers.reduce((s, l) => s + (l.netBalance > 0 ? l.netBalance : 0), 0),
+    [openSplitLedgers]
+  );
+  const liveTotalYouOwe = useMemo(
+    () => openSplitLedgers.reduce((s, l) => s + (l.netBalance < 0 ? Math.abs(l.netBalance) : 0), 0),
+    [openSplitLedgers]
+  );
+
+  const balanceCardSummary = useMemo(
+    () => ({
+      ...summary,
+      totalOwedToYou: transactions.length > 0 ? liveTotalOwedToYou : (summary.totalOwedToYou ?? 0),
+      totalYouOwe: transactions.length > 0 ? liveTotalYouOwe : (summary.totalYouOwe ?? 0),
+    }),
+    [summary, transactions.length, liveTotalOwedToYou, liveTotalYouOwe]
+  );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -192,9 +214,13 @@ export default function HomeScreen() {
           }
         >
           <BalanceCard
-            summary={summary}
+            summary={balanceCardSummary}
             hideBalances={hideBalances}
             onCalibratePress={() => setIsReconcileOpen(true)}
+            onSplitsPress={() => {
+              setSplitsContactId(primarySplitLedger?.contact.id || null);
+              setIsSplitsOpen(true);
+            }}
           />
           <BudgetProgressBar
             summary={summary}

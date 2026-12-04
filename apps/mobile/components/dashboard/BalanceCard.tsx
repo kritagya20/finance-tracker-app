@@ -1,18 +1,26 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Platform, Pressable } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { ArrowDownLeft, ArrowUpRight, SlidersHorizontal, Sparkles } from '../icons';
+import { ArrowDownLeft, ArrowUpRight, ChevronRight, SlidersHorizontal, Sparkles } from '../icons';
 import { FinanceSummary } from '@/domain/models/types';
-import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
+import { formatAdaptiveCardCurrency, formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
 
 interface BalanceCardProps {
-  summary?: (FinanceSummary & { isBalanceCalibrated?: boolean }) | { totalBalance: number; monthlyIncome: number; monthlySpent: number; isBalanceCalibrated?: boolean } | null;
+  summary?: (FinanceSummary & { isBalanceCalibrated?: boolean }) | {
+    totalBalance: number;
+    monthlyIncome: number;
+    monthlySpent: number;
+    isBalanceCalibrated?: boolean;
+    totalOwedToYou?: number;
+    totalYouOwe?: number;
+  } | null;
   totalBalancePaise?: number;
   monthlyIncomePaise?: number;
   monthlyExpensesPaise?: number;
   hideBalances: boolean;
   onCalibratePress?: () => void;
+  onSplitsPress?: () => void;
 }
 
 export const BalanceCard: React.FC<BalanceCardProps> = ({
@@ -22,6 +30,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
   monthlyExpensesPaise,
   hideBalances,
   onCalibratePress,
+  onSplitsPress,
 }) => {
   const { colors, isDark } = useTheme();
 
@@ -32,9 +41,18 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
   const total = totalBalancePaise !== undefined ? totalBalancePaise : (summary?.totalBalance ?? 14285000);
   const income = monthlyIncomePaise !== undefined ? monthlyIncomePaise : (summary?.monthlyIncome ?? 8500000);
   const spent = monthlyExpensesPaise !== undefined ? monthlyExpensesPaise : (summary?.monthlySpent ?? 3215000);
+  const owedToYou = summary?.totalOwedToYou ?? 0;
+  const youOwe = summary?.totalYouOwe ?? 0;
+
+  // True spendable cash: never counts uncollected money owed *to* you, and holds back dues *you* owe.
+  const safeAvailableBalance = Math.max(0, total - youOwe);
+  const hasSplitExposure = owedToYou > 0 || youOwe > 0;
   const netSavings = Math.max(0, income - spent);
 
-  const totalFormatted = formatAdaptiveCardCurrency(total, false);
+  const safeAvailableFormatted = formatAdaptiveCardCurrency(safeAvailableBalance, false);
+  const bankCompact = formatCurrency(total, 'INR', 'auto');
+  const owedToYouCompact = formatCurrency(owedToYou, 'INR', 'auto');
+  const youOweCompact = formatCurrency(youOwe, 'INR', 'auto');
   const incomeFormatted = formatAdaptiveCardCurrency(income, true);
   const spentFormatted = formatAdaptiveCardCurrency(spent, false);
   const netSavingsFormatted = formatAdaptiveCardCurrency(netSavings, true);
@@ -98,7 +116,11 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                 { color: isDark ? '#94a3b8' : colors.textSecondary },
               ]}
             >
-              {activeTab === 'spend' ? 'MONTHLY OUTFLOW' : 'TRACKED BALANCE'}
+              {activeTab === 'spend'
+                ? 'MONTHLY OUTFLOW'
+                : youOwe > 0 && isCalibrated
+                ? 'SAFE AVAILABLE CASH'
+                : 'AVAILABLE IN BANK'}
             </Text>
 
             {/* Spend vs Balance Mode Pill */}
@@ -180,21 +202,115 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                   </Text>
                 </View>
 
+                {owedToYou > 0 && (
+                  <Pressable
+                    onPress={onSplitsPress}
+                    style={[
+                      styles.splitMetaPill,
+                      {
+                        backgroundColor: isDark ? 'rgba(139, 92, 246, 0.14)' : '#f5f3ff',
+                        borderColor: isDark ? 'rgba(167, 139, 250, 0.28)' : '#ddd6fe',
+                      },
+                    ]}
+                    hitSlop={4}
+                  >
+                    <Text
+                      style={[
+                        styles.splitMetaPillText,
+                        { color: isDark ? '#c4b5fd' : '#6d28d9' },
+                      ]}
+                    >
+                      {hideBalances ? '+•••• owed to you' : `+${owedToYouCompact} owed to you`}
+                    </Text>
+                  </Pressable>
+                )}
               </View>
             </View>
           ) : isCalibrated ? (
-            /* --- CALIBRATED BALANCE HERO --- */
+            /* --- CALIBRATED SAFE AVAILABLE BALANCE HERO --- */
             <View style={styles.heroRow}>
               <Text
                 style={[
                   styles.heroAmount,
                   { color: isDark ? '#ffffff' : colors.textPrimary },
-                  totalFormatted.length > 14 && styles.heroAmountSmaller,
+                  safeAvailableFormatted.length > 14 && styles.heroAmountSmaller,
                 ]}
                 numberOfLines={1}
               >
-                {hideBalances ? '₹ ••••••' : totalFormatted}
+                {hideBalances ? '₹ ••••••' : safeAvailableFormatted}
               </Text>
+
+              {hasSplitExposure && (
+                <View style={styles.metaRow}>
+                  {youOwe > 0 && (
+                    <>
+                      <View
+                        style={[
+                          styles.splitMetaPill,
+                          {
+                            backgroundColor: isDark ? 'rgba(244, 63, 94, 0.14)' : '#fff1f2',
+                            borderColor: isDark ? 'rgba(251, 113, 133, 0.28)' : '#fecdd3',
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.splitMetaPillText,
+                            { color: isDark ? '#fda4af' : '#e11d48' },
+                          ]}
+                        >
+                          {hideBalances ? '−•••• owed' : `−${youOweCompact} you owe`}
+                        </Text>
+                      </View>
+
+                      <View
+                        style={[
+                          styles.splitMetaPill,
+                          {
+                            backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : colors.bgApp,
+                            borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : colors.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.splitMetaPillText,
+                            { color: isDark ? '#cbd5e1' : colors.textSecondary },
+                          ]}
+                        >
+                          {hideBalances ? 'Bank ••••' : `Bank ${bankCompact}`}
+                        </Text>
+                      </View>
+                    </>
+                  )}
+
+                  {owedToYou > 0 && (
+                    <Pressable
+                      onPress={onSplitsPress}
+                      style={[
+                        styles.splitMetaPill,
+                        {
+                          backgroundColor: isDark ? 'rgba(139, 92, 246, 0.14)' : '#f5f3ff',
+                          borderColor: isDark ? 'rgba(167, 139, 250, 0.28)' : '#ddd6fe',
+                        },
+                      ]}
+                      hitSlop={4}
+                    >
+                      <Text
+                        style={[
+                          styles.splitMetaPillText,
+                          { color: isDark ? '#c4b5fd' : '#6d28d9' },
+                        ]}
+                      >
+                        {hideBalances ? '+•••• pending' : `+${owedToYouCompact} pending back`}
+                      </Text>
+                      {onSplitsPress && (
+                        <ChevronRight size={11} color={isDark ? '#c4b5fd' : '#6d28d9'} />
+                      )}
+                    </Pressable>
+                  )}
+                </View>
+              )}
             </View>
           ) : (
             /* --- UNCALIBRATED BALANCE HERO --- */
@@ -492,25 +608,41 @@ const styles = StyleSheet.create({
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 4,
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 6,
   },
   badgeSuccess: {
     backgroundColor: 'rgba(16, 185, 129, 0.15)',
     borderColor: 'rgba(16, 185, 129, 0.3)',
     borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
     borderRadius: 8,
   },
   badgeSuccessText: {
     color: '#34d399',
     fontSize: 11,
     fontWeight: '700',
+    fontFamily: 'Inter-SemiBold',
   },
   metaCaption: {
     fontSize: 11,
     fontWeight: '500',
+  },
+  splitMetaPill: {
+    borderWidth: 1,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  splitMetaPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    fontFamily: 'Inter-SemiBold',
   },
   uncalibratedContainer: {
     flexDirection: 'row',

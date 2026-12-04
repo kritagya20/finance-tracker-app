@@ -25,6 +25,7 @@ import {
   calculateEqualMultiSplit,
   calculatePercentageMultiSplit,
   calculateSharesMultiSplit,
+  getParticipantInitials,
   getTransactionPeerSplits,
   SELF_PARTICIPANT_ID,
 } from '@/domain/engine/splitUtils';
@@ -115,14 +116,6 @@ interface SplitExpenseContentProps {
   onCancel: () => void;
   onAddContact: (name: string) => Promise<SplitContact | null>;
 }
-
-const getInitials = (name: string) => {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return (name.trim().slice(0, 2) || 'U').toUpperCase();
-};
 
 export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
   totalAmountPaise,
@@ -878,7 +871,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                       className="size-9 rounded-full items-center justify-center"
                     >
                       <Text className="text-white text-xs font-bold font-sans">
-                        {getInitials(person.name)}
+                        {getParticipantInitials(person.name)}
                       </Text>
                     </View>
                   </Pressable>
