@@ -179,11 +179,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                     {hideBalances ? 'Spend Pacing' : `${spentRatio}% of Income Used`}
                   </Text>
                 </View>
-                <Text
-                  style={[styles.metaCaption, { color: isDark ? '#94a3b8' : colors.textMuted }]}
-                >
-                  100% on-device spend track
-                </Text>
+
               </View>
             </View>
           ) : isCalibrated ? (

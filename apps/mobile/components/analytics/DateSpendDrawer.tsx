@@ -11,6 +11,7 @@ import {
 import { Calendar } from '../icons';
 import { Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
+import { getEffectiveExpenseAmount, getEffectiveIncomeAmount } from '@/domain/engine/splitUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { getCategoryById } from '@/domain/engine/categories';
 import { useTheme } from '../../context/ThemeContext';
@@ -43,13 +44,13 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
   const totalExpense = useMemo(() => {
     return dayTransactions
       .filter((t) => t.type === 'EXPENSE')
-      .reduce((sum, t) => sum + t.amount, 0);
+      .reduce((sum, t) => sum + getEffectiveExpenseAmount(t), 0);
   }, [dayTransactions]);
 
   const totalIncome = useMemo(() => {
     return dayTransactions
       .filter((t) => t.type === 'INCOME')
-      .reduce((sum, t) => sum + t.amount, 0);
+      .reduce((sum, t) => sum + getEffectiveIncomeAmount(t), 0);
   }, [dayTransactions]);
 
   const formattedDate = dateStr ? formatDateDDMMYYYY(dateStr) : '';
@@ -137,7 +138,14 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
                         }}
                         className="text-sm font-bold font-mono"
                       >
-                        {hideBalances ? '••••••' : (tx.type === 'INCOME' ? '+' : '') + formatCurrency(tx.amount)}
+                        {hideBalances
+                          ? '••••••'
+                          : (tx.type === 'INCOME' ? '+' : '') +
+                            formatCurrency(
+                              tx.type === 'EXPENSE' && tx.personalShareAmount !== undefined
+                                ? tx.personalShareAmount
+                                : tx.amount
+                            )}
                       </Text>
                       <Text style={{ color: colors.textMuted }} className="text-[10px] font-mono mt-0.5">
                         {tx.date.slice(11, 16) || '12:00'}

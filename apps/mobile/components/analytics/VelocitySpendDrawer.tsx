@@ -3,6 +3,7 @@ import { View, Text, Modal, Pressable, ScrollView, StyleSheet } from 'react-nati
 import { TrendingUp } from '../icons';
 import { Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
+import { getEffectiveExpenseAmount } from '@/domain/engine/splitUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { getCategoryById } from '@/domain/engine/categories';
 import { useTheme } from '../../context/ThemeContext';
@@ -109,7 +110,7 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
                     </Text>
                   </View>
                   <Text style={{ color: colors.textPrimary }} className="font-mono text-sm font-bold">
-                    {hideBalances ? '••••••' : formatCurrency(tx.amount)}
+                    {hideBalances ? '••••••' : formatCurrency(getEffectiveExpenseAmount(tx))}
                   </Text>
                 </Pressable>
               ))

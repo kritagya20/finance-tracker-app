@@ -3,16 +3,35 @@ import {
   Budget,
   Category,
   FinanceSummary,
+  SplitContact,
   Transaction,
   UserProfile,
 } from '@/domain/models/types';
-import { IFinanceRepository, TransactionFilter } from '../contracts/IFinanceRepository';
+import {
+  IFinanceRepository,
+  SettleContactPayload,
+  TransactionFilter,
+} from '../contracts/IFinanceRepository';
 import { DEFAULT_CATEGORIES } from '@/domain/engine/categories';
+import {
+  computeContactLedgers,
+  getEffectiveExpenseAmount,
+  getEffectiveIncomeAmount,
+  planFifoSettlement,
+} from '@/domain/engine/splitUtils';
 import { parseBankSms } from '@/domain/parsers/smsParser';
 import { NotificationService } from '../NotificationService';
 
 export class MockFinanceRepository implements IFinanceRepository {
   private transactions: Transaction[] = [];
+  private splitContacts: SplitContact[] = [
+    {
+      id: 'contact_flatmate',
+      name: 'Flatmate',
+      isDefaultFlatmate: true,
+      createdAt: Date.now(),
+    },
+  ];
   private accounts: Account[] = [
     {
       id: 'acc_hdfc',
@@ -60,10 +79,14 @@ export class MockFinanceRepository implements IFinanceRepository {
     const totalBalance = this.accounts.reduce((acc, a) => acc + (a.isActive ? a.currentBalance : 0), 0);
     const monthlyIncome = this.transactions
       .filter((t) => t.type === 'INCOME')
-      .reduce((acc, t) => acc + t.amount, 0) || this.profile.monthlyIncome;
+      .reduce((acc, t) => acc + getEffectiveIncomeAmount(t), 0) || this.profile.monthlyIncome;
     const monthlySpent = this.transactions
       .filter((t) => t.type === 'EXPENSE')
-      .reduce((acc, t) => acc + t.amount, 0);
+      .reduce((acc, t) => acc + getEffectiveExpenseAmount(t), 0);
+
+    const ledgers = computeContactLedgers(this.transactions, this.splitContacts);
+    const totalOwedToYou = ledgers.reduce((sum, l) => sum + (l.netBalance > 0 ? l.netBalance : 0), 0);
+    const totalYouOwe = ledgers.reduce((sum, l) => sum + (l.netBalance < 0 ? Math.abs(l.netBalance) : 0), 0);
 
     const monthlyBudgetLimit = 5000000;
     const monthlyBudgetSpent = monthlySpent;
@@ -78,6 +101,8 @@ export class MockFinanceRepository implements IFinanceRepository {
       monthlyBudgetSpent,
       budgetUsedPercent,
       budgetRemaining,
+      totalOwedToYou,
+      totalYouOwe,
     };
   }
 
@@ -163,7 +188,7 @@ export class MockFinanceRepository implements IFinanceRepository {
     this.transactions.unshift(newTx);
 
     // Adjust account balances if not already calibrated directly from Avl Bal
-    if (!smsCalibrated) {
+    if (!smsCalibrated && !newTx.paidByContactId) {
       if (newTx.type === 'EXPENSE') {
         const acc = this.accounts.find((a) => a.id === newTx.accountId);
         if (acc) acc.currentBalance -= newTx.amount;
@@ -189,18 +214,20 @@ export class MockFinanceRepository implements IFinanceRepository {
     const existing = this.transactions[idx];
 
     // Revert old effect
-    if (existing.type === 'EXPENSE') {
-      const acc = this.accounts.find((a) => a.id === existing.accountId);
-      if (acc) acc.currentBalance += existing.amount;
-    } else if (existing.type === 'INCOME') {
-      const acc = this.accounts.find((a) => a.id === existing.accountId);
-      if (acc) acc.currentBalance -= existing.amount;
-    } else if (existing.type === 'TRANSFER') {
-      const fromAcc = this.accounts.find((a) => a.id === existing.accountId);
-      if (fromAcc) fromAcc.currentBalance += existing.amount;
-      if (existing.destinationAccountId) {
-        const toAcc = this.accounts.find((a) => a.id === existing.destinationAccountId);
-        if (toAcc) toAcc.currentBalance -= existing.amount;
+    if (!existing.paidByContactId) {
+      if (existing.type === 'EXPENSE') {
+        const acc = this.accounts.find((a) => a.id === existing.accountId);
+        if (acc) acc.currentBalance += existing.amount;
+      } else if (existing.type === 'INCOME') {
+        const acc = this.accounts.find((a) => a.id === existing.accountId);
+        if (acc) acc.currentBalance -= existing.amount;
+      } else if (existing.type === 'TRANSFER') {
+        const fromAcc = this.accounts.find((a) => a.id === existing.accountId);
+        if (fromAcc) fromAcc.currentBalance += existing.amount;
+        if (existing.destinationAccountId) {
+          const toAcc = this.accounts.find((a) => a.id === existing.destinationAccountId);
+          if (toAcc) toAcc.currentBalance -= existing.amount;
+        }
       }
     }
 
@@ -212,18 +239,20 @@ export class MockFinanceRepository implements IFinanceRepository {
     this.transactions[idx] = updated;
 
     // Apply new effect
-    if (updated.type === 'EXPENSE') {
-      const acc = this.accounts.find((a) => a.id === updated.accountId);
-      if (acc) acc.currentBalance -= updated.amount;
-    } else if (updated.type === 'INCOME') {
-      const acc = this.accounts.find((a) => a.id === updated.accountId);
-      if (acc) acc.currentBalance += updated.amount;
-    } else if (updated.type === 'TRANSFER') {
-      const fromAcc = this.accounts.find((a) => a.id === updated.accountId);
-      if (fromAcc) fromAcc.currentBalance -= updated.amount;
-      if (updated.destinationAccountId) {
-        const toAcc = this.accounts.find((a) => a.id === updated.destinationAccountId);
-        if (toAcc) toAcc.currentBalance += updated.amount;
+    if (!updated.paidByContactId) {
+      if (updated.type === 'EXPENSE') {
+        const acc = this.accounts.find((a) => a.id === updated.accountId);
+        if (acc) acc.currentBalance -= updated.amount;
+      } else if (updated.type === 'INCOME') {
+        const acc = this.accounts.find((a) => a.id === updated.accountId);
+        if (acc) acc.currentBalance += updated.amount;
+      } else if (updated.type === 'TRANSFER') {
+        const fromAcc = this.accounts.find((a) => a.id === updated.accountId);
+        if (fromAcc) fromAcc.currentBalance -= updated.amount;
+        if (updated.destinationAccountId) {
+          const toAcc = this.accounts.find((a) => a.id === updated.destinationAccountId);
+          if (toAcc) toAcc.currentBalance += updated.amount;
+        }
       }
     }
 
@@ -232,7 +261,7 @@ export class MockFinanceRepository implements IFinanceRepository {
 
   async deleteTransaction(id: string): Promise<boolean> {
     const existing = this.transactions.find((t) => t.id === id);
-    if (existing) {
+    if (existing && !existing.paidByContactId) {
       if (existing.type === 'EXPENSE') {
         const acc = this.accounts.find((a) => a.id === existing.accountId);
         if (acc) acc.currentBalance += existing.amount;
@@ -357,5 +386,93 @@ export class MockFinanceRepository implements IFinanceRepository {
   async updateProfile(updates: Partial<UserProfile>): Promise<UserProfile> {
     this.profile = { ...this.profile, ...updates, updatedAt: new Date().toISOString() };
     return { ...this.profile };
+  }
+
+  async getSplitContacts(): Promise<SplitContact[]> {
+    return [...this.splitContacts];
+  }
+
+  async addSplitContact(contact: Omit<SplitContact, 'id' | 'createdAt'>): Promise<SplitContact> {
+    const created: SplitContact = {
+      ...contact,
+      id: `contact_${Date.now()}`,
+      createdAt: Date.now(),
+    };
+    if (created.isDefaultFlatmate) {
+      this.splitContacts = this.splitContacts.map((c) => ({ ...c, isDefaultFlatmate: false }));
+    }
+    this.splitContacts.push(created);
+    return created;
+  }
+
+  async updateSplitContact(id: string, updates: Partial<SplitContact>): Promise<SplitContact> {
+    const idx = this.splitContacts.findIndex((c) => c.id === id);
+    if (idx === -1) throw new Error('Split contact not found');
+    const updated = { ...this.splitContacts[idx], ...updates };
+    if (updated.isDefaultFlatmate) {
+      this.splitContacts = this.splitContacts.map((c) => ({
+        ...c,
+        isDefaultFlatmate: c.id === id,
+      }));
+    }
+    this.splitContacts[idx] = updated;
+    return updated;
+  }
+
+  async settleContactBalance(payload: SettleContactPayload): Promise<{
+    settlementTransaction: Transaction | null;
+    updatedCount: number;
+  }> {
+    const contact = this.splitContacts.find((c) => c.id === payload.contactId);
+    const contactName = contact?.name || 'Flatmate';
+    const ledgers = computeContactLedgers(this.transactions, this.splitContacts);
+    const ledger = ledgers.find((l) => l.contact.id === payload.contactId);
+    const netBalance = ledger?.netBalance ?? 0;
+
+    let settlementTx: Transaction | null = null;
+    const safeAmount = Math.max(0, Math.round(payload.amountPaise));
+    if (payload.existingTransactionId) {
+      const existing = await this.getTransactionById(payload.existingTransactionId);
+      if (existing) {
+        settlementTx = await this.updateTransaction(existing.id, {
+          isSettlement: true,
+          settlementContactId: payload.contactId,
+          personalShareAmount: 0,
+        });
+      }
+    } else if (safeAmount > 0) {
+      const isReceiving = netBalance >= 0;
+      settlementTx = await this.addTransaction({
+        accountId: payload.accountId,
+        categoryId: 'cat_transfer',
+        type: isReceiving ? 'INCOME' : 'EXPENSE',
+        amount: safeAmount,
+        personalShareAmount: 0,
+        currency: 'INR',
+        merchantName: isReceiving ? `Settlement from ${contactName}` : `Settled with ${contactName}`,
+        date: new Date().toISOString(),
+        source: 'MANUAL',
+        notes: payload.notes,
+        isSettlement: true,
+        settlementContactId: payload.contactId,
+      });
+    }
+
+    const plan = planFifoSettlement(
+      this.transactions,
+      payload.contactId,
+      settlementTx ? settlementTx.amount : safeAmount,
+      settlementTx?.id
+    );
+    const updMap = new Map(plan.updatedTransactions.map((u) => [u.id, u]));
+    this.transactions = this.transactions.map((t) => {
+      const u = updMap.get(t.id);
+      return u ? { ...t, peerSplit: u.peerSplit, peerSplits: u.peerSplits } : t;
+    });
+
+    return {
+      settlementTransaction: settlementTx,
+      updatedCount: plan.updatedTransactions.length,
+    };
   }
 }

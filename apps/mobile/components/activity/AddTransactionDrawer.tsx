@@ -1,9 +1,16 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
-import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Landmark, Wallet, CreditCard } from '../icons';
-import { Transaction, TransactionType, Account, Category } from '@/domain/models/types';
+import * as Haptics from 'expo-haptics';
+import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Landmark, Wallet, CreditCard, Users, X } from '../icons';
+import { Transaction, TransactionType, Account, Category, SplitContact } from '@/domain/models/types';
 import { parseKeypadToPaise, formatCurrency } from '@/domain/engine/moneyUtils';
+import { buildMultiPeerSplitPayload, SELF_PARTICIPANT_ID } from '@/domain/engine/splitUtils';
 import { SqliteFinanceRepository } from '@/services/SqliteFinanceRepository';
+import {
+  SplitExpenseSheetContent,
+  SplitConfiguration,
+  recomputeSplitAllocations,
+} from '../splits/SplitExpenseDrawer';
 import {
   DEFAULT_CATEGORIES,
   DEFAULT_EXPENSE_CATEGORIES,
@@ -39,7 +46,7 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
   initialType = 'EXPENSE',
   defaultType,
 }) => {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const isDrawerOpen = isOpen !== undefined ? isOpen : (visible ?? false);
   const activeInitialType = defaultType || initialType;
 
@@ -51,9 +58,13 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
   const [toAccountId, setToAccountId] = useState('acc_icici');
   const [notes, setNotes] = useState('');
 
-  // Loaded database accounts and categories
+  // Loaded database accounts, categories and split contacts
   const [accounts, setAccounts] = useState<Account[]>(FALLBACK_ACCOUNTS);
   const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
+  const [splitContacts, setSplitContacts] = useState<SplitContact[]>([]);
+  const [splitConfig, setSplitConfig] = useState<SplitConfiguration | null>(null);
+  const [isSplitDrawerOpen, setIsSplitDrawerOpen] = useState(false);
+  const [sheetHeight, setSheetHeight] = useState<number | undefined>(undefined);
 
   // Validation state
   const [merchantError, setMerchantError] = useState('');
@@ -67,9 +78,10 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
       const loadOptions = async () => {
         try {
           const repo = new SqliteFinanceRepository();
-          const [accs, cats] = await Promise.all([
+          const [accs, cats, contacts] = await Promise.all([
             repo.getAccounts(),
             repo.getCategories(),
+            repo.getSplitContacts(),
           ]);
           if (isMounted) {
             if (accs && accs.length > 0) {
@@ -83,6 +95,9 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
             }
             if (cats && cats.length > 0) {
               setCategories(cats);
+            }
+            if (contacts) {
+              setSplitContacts(contacts);
             }
           }
         } catch {
@@ -131,6 +146,10 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
     setMerchantError('');
     setAmountError('');
     setAccountError('');
+    if (newType !== 'EXPENSE') {
+      setSplitConfig(null);
+      setIsSplitDrawerOpen(false);
+    }
 
     if (newType === 'EXPENSE') {
       if (!expenseCategories.some((c) => c.id === categoryId)) {
@@ -197,6 +216,18 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
 
     const amountPaise = parseKeypadToPaise(amountInput);
 
+    let splitFields: Partial<Transaction> = {};
+    if (type === 'EXPENSE' && splitConfig) {
+      const resolvedAllocations = recomputeSplitAllocations(splitConfig, amountPaise);
+      const payload = buildMultiPeerSplitPayload({
+        totalAmountPaise: amountPaise,
+        contacts: splitContacts,
+        allocationsByParticipantPaise: resolvedAllocations,
+        paidById: splitConfig.paidById,
+      });
+      splitFields = payload;
+    }
+
     const newTx: Partial<Transaction> = {
       id: `tx-${Date.now()}`,
       merchantName: merchantName.trim(),
@@ -211,6 +242,7 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
       notes: notes.trim().slice(0, 256) || undefined,
       createdAt: Date.now(),
       updatedAt: Date.now(),
+      ...splitFields,
     };
 
     if (onAdd) {
@@ -237,6 +269,8 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
     setMerchantError('');
     setAmountError('');
     setAccountError('');
+    setSplitConfig(null);
+    setIsSplitDrawerOpen(false);
     if (type === 'EXPENSE') {
       setCategoryId(expenseCategories[0]?.id || 'cat_groceries');
     } else if (type === 'INCOME') {
@@ -244,28 +278,95 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
     }
   };
 
+  const currentAmountPaise = parseKeypadToPaise(amountInput);
+  const currentSplitPayload = useMemo(() => {
+    if (!splitConfig || type !== 'EXPENSE' || currentAmountPaise <= 0) return null;
+    const allocations = recomputeSplitAllocations(splitConfig, currentAmountPaise);
+    return buildMultiPeerSplitPayload({
+      totalAmountPaise: currentAmountPaise,
+      contacts: splitContacts,
+      allocationsByParticipantPaise: allocations,
+      paidById: splitConfig.paidById,
+    });
+  }, [splitConfig, type, currentAmountPaise, splitContacts]);
+
   return (
     <Modal
       visible={isDrawerOpen}
       transparent
       animationType="slide"
-      onRequestClose={onClose}
+      onRequestClose={() => {
+        if (isSplitDrawerOpen) {
+          setIsSplitDrawerOpen(false);
+        } else {
+          onClose();
+        }
+      }}
     >
       <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => {
+            if (isSplitDrawerOpen) {
+              setIsSplitDrawerOpen(false);
+            } else {
+              onClose();
+            }
+          }}
+        />
 
-        <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
-          {/* Pull Handle */}
-          <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto mb-4" />
+        <View
+          onLayout={(e) => {
+            const h = Math.round(e.nativeEvent.layout.height);
+            if (!isSplitDrawerOpen && h > 0 && h !== sheetHeight) {
+              setSheetHeight(h);
+            }
+          }}
+          style={[
+            styles.sheetContainer,
+            { backgroundColor: colors.bgCard, borderColor: colors.border },
+            isSplitDrawerOpen && sheetHeight ? { height: sheetHeight } : undefined,
+          ]}
+        >
+          {isSplitDrawerOpen ? (
+            <SplitExpenseSheetContent
+              totalAmountPaise={currentAmountPaise}
+              merchantName={merchantName}
+              contacts={splitContacts}
+              initialConfig={splitConfig}
+              onApply={(config) => {
+                setSplitConfig(config);
+                setIsSplitDrawerOpen(false);
+              }}
+              onClearSplit={() => {
+                setSplitConfig(null);
+                setIsSplitDrawerOpen(false);
+              }}
+              onCancel={() => setIsSplitDrawerOpen(false)}
+              onAddContact={async (name) => {
+                try {
+                  const repo = new SqliteFinanceRepository();
+                  const created = await repo.addSplitContact({ name });
+                  setSplitContacts((prev) => [...prev, created]);
+                  return created;
+                } catch {
+                  return null;
+                }
+              }}
+            />
+          ) : (
+            <>
+              {/* Pull Handle */}
+              <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto mb-4" />
 
-          {/* Header */}
-          <View style={{ borderBottomColor: colors.borderDivider }} className="pb-4 border-b">
-            <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-              Add New Transaction
-            </Text>
-          </View>
+              {/* Header */}
+              <View style={{ borderBottomColor: colors.borderDivider }} className="pb-4 border-b">
+                <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
+                  Add New Transaction
+                </Text>
+              </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} className="my-4 gap-y-4">
+              <ScrollView showsVerticalScrollIndicator={false} className="my-4 gap-y-4">
             {/* Transaction Type Segment Selector */}
             <View style={{ backgroundColor: colors.bgApp, borderColor: colors.border }} className="flex-row p-1 rounded-xl border mb-2">
               <Pressable
@@ -345,25 +446,98 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
               )}
             </View>
 
-            {/* Amount Input Field */}
+            {/* Amount Input Field with inline Split Expense button */}
             <View className="mb-2">
               <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
                 Amount (₹)
                 <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
               </Text>
-              <TextInput
-                value={amountInput}
-                onChangeText={setAmountInput}
-                onBlur={validateAmount}
-                placeholder="0.00"
-                placeholderTextColor={colors.textMuted}
-                keyboardType="decimal-pad"
-                style={[
-                  { backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary },
-                  Platform.select({ web: { outlineStyle: 'none' } as any }),
-                ]}
-                className="px-4 py-3 rounded-xl border font-mono text-base font-bold outline-none"
-              />
+              <View
+                style={{ backgroundColor: colors.bgApp, borderColor: colors.border }}
+                className="flex-row items-center rounded-xl border pr-2"
+              >
+                <TextInput
+                  value={amountInput}
+                  onChangeText={setAmountInput}
+                  onBlur={validateAmount}
+                  placeholder="0.00"
+                  placeholderTextColor={colors.textMuted}
+                  keyboardType="decimal-pad"
+                  style={[
+                    { color: colors.textPrimary },
+                    Platform.select({ web: { outlineStyle: 'none' } as any }),
+                  ]}
+                  className="flex-1 px-4 py-3 font-mono text-base font-bold outline-none"
+                />
+                {type === 'EXPENSE' && (
+                  <Pressable
+                    disabled={currentAmountPaise <= 0}
+                    onPress={() => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setIsSplitDrawerOpen(true);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Split Expense"
+                    accessibilityState={{ disabled: currentAmountPaise <= 0 }}
+                    style={{
+                      backgroundColor: splitConfig
+                        ? colors.primaryBg
+                        : currentAmountPaise > 0
+                        ? isDark
+                          ? 'rgba(139, 92, 246, 0.16)'
+                          : 'rgba(124, 58, 237, 0.08)'
+                        : colors.bgCardSubtle,
+                      borderColor:
+                        splitConfig || currentAmountPaise > 0
+                          ? colors.primaryBorder
+                          : colors.border,
+                      opacity: currentAmountPaise > 0 ? 1 : 0.45,
+                    }}
+                    className="px-3 py-1.5 rounded-lg border flex-row items-center gap-x-1.5 active:scale-95"
+                  >
+                    <Users
+                      size={13}
+                      color={currentAmountPaise > 0 ? colors.primaryLight : colors.textMuted}
+                    />
+                    <Text
+                      style={{
+                        color: currentAmountPaise > 0 ? colors.primaryLight : colors.textMuted,
+                      }}
+                      className="text-xs font-semibold font-sans"
+                    >
+                      {splitConfig ? `Split (${splitConfig.checkedIds.length})` : 'Split Expense'}
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+
+              {currentSplitPayload && (
+                <View
+                  style={{
+                    backgroundColor: currentSplitPayload.paidByContactId
+                      ? colors.expenseBg
+                      : colors.primaryBg,
+                    borderColor: currentSplitPayload.paidByContactId
+                      ? colors.expenseBorder
+                      : colors.primaryBorder,
+                  }}
+                  className="mt-2 px-3 py-2 rounded-xl border flex-row items-center justify-between"
+                >
+                  <Text style={{ color: colors.textPrimary }} className="text-[11px] font-sans flex-1 mr-2" numberOfLines={1}>
+                    {currentSplitPayload.paidByContactId
+                      ? `Paid by ${currentSplitPayload.peerSplits[0]?.contactName || 'Flatmate'} • You owe ${formatCurrency(currentSplitPayload.personalShareAmount, 'INR', 'auto')}`
+                      : `Your spend: ${formatCurrency(currentSplitPayload.personalShareAmount, 'INR', 'auto')} • ${currentSplitPayload.peerSplits.map((s) => `${s.contactName} ${formatCurrency(s.owedAmount, 'INR', 'auto')}`).join(', ')}`}
+                  </Text>
+                  <Pressable
+                    onPress={() => setSplitConfig(null)}
+                    hitSlop={6}
+                    accessibilityLabel="Clear split"
+                  >
+                    <X size={13} color={colors.textSecondary} />
+                  </Pressable>
+                </View>
+              )}
+
               {amountError.length > 0 && (
                 <Text className="text-rose-400 text-xs font-sans mt-1">
                   {amountError}
@@ -470,20 +644,22 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
               </View>
             ) : (
               /* SINGLE PAYMENT ACCOUNT DROPDOWN FOR EXPENSE / INCOME */
-              <View className="mb-2">
-                <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                  Payment Account
-                  <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
-                </Text>
-                <Dropdown
-                  label="Select Account"
-                  options={accountOptions}
-                  selectedValue={fromAccountId}
-                  onSelect={(val) => setFromAccountId(val)}
-                  variant="form"
-                  inline={true}
-                />
-              </View>
+              !(splitConfig && splitConfig.paidById !== SELF_PARTICIPANT_ID) ? (
+                <View className="mb-2">
+                  <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
+                    Payment Account
+                    <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
+                  </Text>
+                  <Dropdown
+                    label="Select Account"
+                    options={accountOptions}
+                    selectedValue={fromAccountId}
+                    onSelect={(val) => setFromAccountId(val)}
+                    variant="form"
+                    inline={true}
+                  />
+                </View>
+              ) : null
             )}
 
             {/* Notes Field */}
@@ -532,6 +708,8 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
               Save Transaction
             </Text>
           </Pressable>
+            </>
+          )}
         </View>
       </View>
     </Modal>

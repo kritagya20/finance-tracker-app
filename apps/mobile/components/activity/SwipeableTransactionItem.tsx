@@ -15,6 +15,7 @@ import {
 } from '../icons';
 import { Transaction } from '@/domain/models/types';
 import { getCategoryById } from '@/domain/engine/categories';
+import { getEffectiveExpenseAmount } from '@/domain/engine/splitUtils';
 
 interface SwipeableTransactionItemProps {
   transaction: Transaction;
@@ -97,7 +98,16 @@ export const SwipeableTransactionItem: React.FC<SwipeableTransactionItemProps> =
                   : 'text-slate-100'
               }`}
             >
-              {isIncome ? '+' : isTransfer ? '' : '-'}{formatRupees(transaction.amount)}
+              {isIncome
+                ? '+'
+                : isTransfer
+                ? ''
+                : '-'}
+              {formatRupees(
+                transaction.type === 'EXPENSE' && !transaction.isSettlement && transaction.personalShareAmount !== undefined
+                  ? getEffectiveExpenseAmount(transaction)
+                  : transaction.amount
+              )}
             </Text>
             <Text className="text-slate-500 text-[11px] font-mono mt-0.5">
               {transaction.currency}

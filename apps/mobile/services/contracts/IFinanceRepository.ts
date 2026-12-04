@@ -3,6 +3,8 @@ import {
   Budget,
   Category,
   FinanceSummary,
+  IntegerMoney,
+  SplitContact,
   Transaction,
   TransactionType,
   UserProfile,
@@ -14,6 +16,15 @@ export interface TransactionFilter {
   categoryId?: string;
   query?: string;
   source?: string;
+}
+
+export interface SettleContactPayload {
+  contactId: string;
+  amountPaise: IntegerMoney;
+  accountId: string;
+  /** Optional existing incoming/outgoing SMS or manual transaction ID to link instead of creating a new one */
+  existingTransactionId?: string;
+  notes?: string;
 }
 
 export interface IFinanceRepository {
@@ -41,5 +52,13 @@ export interface IFinanceRepository {
   setCategoryBudget(categoryId: string, limitAmount: number): Promise<Budget | null>;
   getProfile(): Promise<UserProfile>;
   updateProfile(updates: Partial<UserProfile>): Promise<UserProfile>;
+  // Peer Splits & Settlements
+  getSplitContacts(): Promise<SplitContact[]>;
+  addSplitContact(contact: Omit<SplitContact, 'id' | 'createdAt'>): Promise<SplitContact>;
+  updateSplitContact(id: string, updates: Partial<SplitContact>): Promise<SplitContact>;
+  settleContactBalance(payload: SettleContactPayload): Promise<{
+    settlementTransaction: Transaction | null;
+    updatedCount: number;
+  }>;
 }
 

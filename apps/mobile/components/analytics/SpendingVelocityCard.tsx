@@ -4,6 +4,7 @@ import Svg, { Path, Line, Circle, Defs, LinearGradient, Stop, Text as SvgText, G
 import { Activity, Calendar, ChevronRight } from '../icons';
 import { Transaction } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
+import { getEffectiveExpenseAmount } from '@/domain/engine/splitUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { VelocitySpendDrawer } from './VelocitySpendDrawer';
 import { useTheme } from '../../context/ThemeContext';
@@ -150,7 +151,8 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
     const dailyMap = new Map<number, number>();
 
     transactions.forEach((tx) => {
-      if (tx.type !== 'EXPENSE') return;
+      const effAmt = getEffectiveExpenseAmount(tx);
+      if (tx.type !== 'EXPENSE' || effAmt <= 0) return;
       const txDate = new Date(tx.date);
       if (txDate >= periodStart && txDate <= periodEnd) {
         const dayIndex = Math.min(
@@ -158,7 +160,7 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
           Math.max(1, Math.floor((txDate.getTime() - periodStart.getTime()) / (1000 * 60 * 60 * 24)) + 1)
         );
         if (dayIndex >= 1 && dayIndex <= activeDays) {
-          dailyMap.set(dayIndex, (dailyMap.get(dayIndex) || 0) + tx.amount);
+          dailyMap.set(dayIndex, (dailyMap.get(dayIndex) || 0) + effAmt);
         }
       }
     });

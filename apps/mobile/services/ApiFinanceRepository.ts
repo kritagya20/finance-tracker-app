@@ -1,10 +1,15 @@
 import { getSecureItem } from '@/lib/secureStorage';
-import { IFinanceRepository, TransactionFilter } from '@/services/contracts/IFinanceRepository';
+import {
+  IFinanceRepository,
+  SettleContactPayload,
+  TransactionFilter,
+} from '@/services/contracts/IFinanceRepository';
 import {
   Account,
   Budget,
   Category,
   FinanceSummary,
+  SplitContact,
   Transaction,
   UserProfile,
 } from '@/domain/models/types';
@@ -168,5 +173,29 @@ export class ApiFinanceRepository implements IFinanceRepository {
   async updateProfile(updates: Partial<UserProfile>): Promise<UserProfile> {
     const profile = await this.getProfile();
     return { ...profile, ...updates };
+  }
+
+  async getSplitContacts(): Promise<SplitContact[]> {
+    return [];
+  }
+
+  async addSplitContact(contact: Omit<SplitContact, 'id' | 'createdAt'>): Promise<SplitContact> {
+    return { ...contact, id: `contact-${Date.now()}`, createdAt: Date.now() };
+  }
+
+  async updateSplitContact(id: string, updates: Partial<SplitContact>): Promise<SplitContact> {
+    return {
+      id,
+      name: updates.name || 'Contact',
+      createdAt: Date.now(),
+      ...updates,
+    };
+  }
+
+  async settleContactBalance(payload: SettleContactPayload): Promise<{
+    settlementTransaction: Transaction | null;
+    updatedCount: number;
+  }> {
+    return { settlementTransaction: null, updatedCount: 0 };
   }
 }

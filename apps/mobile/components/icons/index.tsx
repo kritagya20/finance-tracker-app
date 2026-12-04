@@ -686,4 +686,23 @@ export const Loader2 = createIcon('Loader2', () => (
   <Path d="M21 12a9 9 0 1 1-6.219-8.56" />
 ));
 
+export const Users = createIcon('Users', () => (
+  <>
+    <Path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+    <Circle cx="9" cy="7" r="4" />
+    <Path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+    <Path d="M16 3.13a4 4 0 0 1 0 7.75" />
+  </>
+));
+
+export const Share2 = createIcon('Share2', () => (
+  <>
+    <Circle cx="18" cy="5" r="3" />
+    <Circle cx="6" cy="12" r="3" />
+    <Circle cx="18" cy="19" r="3" />
+    <Line x1="8.59" x2="15.42" y1="13.51" y2="17.49" />
+    <Line x1="15.41" x2="8.59" y1="6.51" y2="10.49" />
+  </>
+));
+
 

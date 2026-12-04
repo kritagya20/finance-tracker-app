@@ -21,6 +21,11 @@ import {
 import { Transaction, Category } from '@/domain/models/types';
 import { getCategoryById } from '@/domain/engine/categories';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
+import {
+  getEffectiveExpenseAmount,
+  getRemainingSplitAmount,
+  getTransactionPeerSplits,
+} from '@/domain/engine/splitUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { useTheme } from '../../context/ThemeContext';
 
@@ -148,6 +153,28 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
   };
 
   const timestampStr = formatTimestamp(tx.date, showTimeOrDate, variant);
+  const displayPaise =
+    tx.type === 'EXPENSE' && !tx.isSettlement && tx.personalShareAmount !== undefined
+      ? getEffectiveExpenseAmount(tx)
+      : tx.amount;
+  const peerSplits = getTransactionPeerSplits(tx);
+  const hasPeerSplit = peerSplits.length > 0;
+  const remainingOwed = getRemainingSplitAmount(tx);
+  const allPeerSettled = hasPeerSplit && peerSplits.every((s) => s.status === 'SETTLED');
+  const isYouOweAny = hasPeerSplit && peerSplits.some((s) => s.direction === 'YOU_OWE');
+  const peerSplitBadgeText = tx.isSettlement
+    ? 'Settlement ✓'
+    : hasPeerSplit
+    ? peerSplits.length > 1
+      ? allPeerSettled
+        ? `Split (${peerSplits.length}) · Settled ✓`
+        : `Split (${peerSplits.length}) · Owed ${formatCurrency(remainingOwed, tx.currency, 'auto')}`
+      : allPeerSettled
+      ? `Split (${peerSplits[0].contactName}) · Settled ✓`
+      : isYouOweAny
+      ? `${peerSplits[0].contactName} paid · You owe ${formatCurrency(remainingOwed, tx.currency, 'auto')}`
+      : `Split · ${peerSplits[0].contactName} owes ${formatCurrency(remainingOwed, tx.currency, 'auto')}`
+    : null;
 
   // Swipe animation state
   const translateX = useRef(new Animated.Value(0)).current;
@@ -243,7 +270,24 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
                 <Text style={[styles.gpayMerchantName, { color: colors.textPrimary }]} numberOfLines={1}>
                   {tx.merchantName}
                 </Text>
-                <Text style={[styles.gpayDateSubtitle, { color: colors.textSecondary }]}>{gpayDateStr}</Text>
+                <Text style={[styles.gpayDateSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {gpayDateStr}
+                  {peerSplitBadgeText ? (
+                    <Text
+                      style={{
+                        color:
+                          tx.isSettlement || allPeerSettled
+                            ? colors.income
+                            : isYouOweAny
+                            ? colors.expense
+                            : colors.investment,
+                        fontWeight: '600',
+                      }}
+                    >
+                      {` • ${peerSplitBadgeText}`}
+                    </Text>
+                  ) : null}
+                </Text>
               </View>
 
               {/* Amount Display: Green +₹ for Income/Surplus, Clean White for Deducted (No Minus) */}
@@ -257,15 +301,23 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
                   {hideBalances
                     ? '••••••'
                     : isIncome
-                    ? `+ ₹${(tx.amount / 100).toLocaleString('en-IN', {
-                        minimumFractionDigits: tx.amount % 100 !== 0 ? 2 : 0,
+                    ? `+ ₹${(displayPaise / 100).toLocaleString('en-IN', {
+                        minimumFractionDigits: displayPaise % 100 !== 0 ? 2 : 0,
                         maximumFractionDigits: 2,
                       })}`
-                    : `₹${(tx.amount / 100).toLocaleString('en-IN', {
-                        minimumFractionDigits: tx.amount % 100 !== 0 ? 2 : 0,
+                    : `₹${(displayPaise / 100).toLocaleString('en-IN', {
+                        minimumFractionDigits: displayPaise % 100 !== 0 ? 2 : 0,
                         maximumFractionDigits: 2,
                       })}`}
                 </Text>
+                {!hideBalances && hasPeerSplit && displayPaise !== tx.amount ? (
+                  <Text style={{ color: colors.textMuted, fontSize: 10, fontFamily: 'JetBrainsMono-Regular', marginTop: 1 }}>
+                    of ₹{(tx.amount / 100).toLocaleString('en-IN', {
+                      minimumFractionDigits: tx.amount % 100 !== 0 ? 2 : 0,
+                      maximumFractionDigits: 2,
+                    })}
+                  </Text>
+                ) : null}
               </View>
             </View>
           ) : (
@@ -315,6 +367,51 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
                     </View>
                   )}
 
+                  {/* Peer Split Status Pill */}
+                  {peerSplitBadgeText && (
+                    <View
+                      style={{
+                        paddingHorizontal: 7,
+                        paddingVertical: 2,
+                        borderRadius: 10,
+                        backgroundColor:
+                          tx.isSettlement || allPeerSettled
+                            ? colors.incomeBg
+                            : isYouOweAny
+                            ? colors.expenseBg
+                            : colors.investmentBg,
+                        borderWidth: 1,
+                        borderColor:
+                          tx.isSettlement || allPeerSettled
+                            ? colors.incomeBorder
+                            : isYouOweAny
+                            ? colors.expenseBorder
+                            : colors.investmentBorder,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 9,
+                          fontWeight: '700',
+                          color:
+                            tx.isSettlement || allPeerSettled
+                              ? colors.income
+                              : isYouOweAny
+                              ? colors.expense
+                              : colors.investment,
+                        }}
+                      >
+                        {tx.isSettlement
+                          ? 'Settlement ✓'
+                          : allPeerSettled
+                          ? `${peerSplits.length > 1 ? `${peerSplits.length} people` : peerSplits[0].contactName} · Settled ✓`
+                          : isYouOweAny
+                          ? `You owe ${peerSplits[0].contactName}`
+                          : `Split · ${peerSplits.length > 1 ? `${peerSplits.length} people` : peerSplits[0].contactName}`}
+                      </Text>
+                    </View>
+                  )}
+
                   {/* Split Accordion Toggle Pill */}
                   {tx.isSplit && tx.splits && tx.splits.length > 0 && (
                     <Pressable
@@ -347,9 +444,15 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
                 >
                   {hideBalances
                     ? '••••••'
-                    : `${isIncome ? '+' : '-'}${formatCurrency(tx.amount)}`}
+                    : `${isIncome ? '+' : '-'}${formatCurrency(displayPaise)}`}
                 </Text>
-                <Text style={[styles.timestampText, { color: colors.textMuted }]}>{timestampStr}</Text>
+                {!hideBalances && hasPeerSplit && displayPaise !== tx.amount ? (
+                  <Text style={[styles.timestampText, { color: colors.textMuted }]}>
+                    {`of ${formatCurrency(tx.amount)}`}
+                  </Text>
+                ) : (
+                  <Text style={[styles.timestampText, { color: colors.textMuted }]}>{timestampStr}</Text>
+                )}
               </View>
             </View>
           )}
