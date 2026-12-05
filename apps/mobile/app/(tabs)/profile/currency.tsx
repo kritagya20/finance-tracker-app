@@ -276,7 +276,7 @@ export default function CurrencyScreen() {
                           {c.name}
                         </Text>
                         <Text style={[styles.currencyCode, { color: colors.textSecondary }]}>
-                          ISO Code: {c.code}{!isSupported ? ' • Coming in v2.0' : ' • Phase 1 Active'}
+                          {c.code}{!isSupported ? ' • Coming in v2.0' : ''}
                         </Text>
                       </View>
                     </View>

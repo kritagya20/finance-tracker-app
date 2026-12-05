@@ -12,7 +12,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import {
   Search,
   Download,
@@ -53,7 +53,6 @@ import { TransactionDetailDrawer } from '../../components/activity/TransactionDe
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
 import { AddTransactionDrawer } from '../../components/activity/AddTransactionDrawer';
 import { CsvImportModal } from '../../components/activity/CsvImportModal';
-import { ExportStatementModal } from '../../components/common/ExportStatementModal';
 import { ConfirmDeleteModal } from '../../components/common/ConfirmDeleteModal';
 import { EmptyState } from '../../components/common/EmptyState';
 import { FinanceService } from '@/services/FinanceService';
@@ -90,7 +89,6 @@ export default function ActivityScreen() {
   const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isCsvImportOpen, setIsCsvImportOpen] = useState(false);
-  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isSplitsOpen, setIsSplitsOpen] = useState(false);
   const [splitsContactId, setSplitsContactId] = useState<string | null>(null);
 
@@ -491,7 +489,19 @@ export default function ActivityScreen() {
                 <Pressable
                   onPress={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                    setIsExportModalOpen(true);
+                    router.push({
+                      pathname: '/(tabs)/profile/reports',
+                      params: {
+                        preset: exportRangeProps.initialPreset,
+                        ...(exportRangeProps.initialStartDate ? { startDate: exportRangeProps.initialStartDate } : {}),
+                        ...(exportRangeProps.initialEndDate ? { endDate: exportRangeProps.initialEndDate } : {}),
+                        ...(mappedExportType !== 'ALL' ? { type: mappedExportType } : {}),
+                        ...(categoryFilter !== 'ALL' ? { categoryId: categoryFilter } : {}),
+                        ...(accountFilter !== 'ALL' ? { accountId: accountFilter } : {}),
+                        ...(sourceFilter !== 'ALL' ? { source: sourceFilter } : {}),
+                        ...(searchQuery.trim() ? { q: searchQuery.trim() } : {}),
+                      },
+                    });
                   }}
                   style={{ backgroundColor: colors.bgCardSubtle }}
                   className="size-8 rounded-full items-center justify-center active:scale-95"
@@ -969,19 +979,6 @@ export default function ActivityScreen() {
         categories={categories}
         existingTransactions={transactions}
         onImported={loadData}
-      />
-
-      {/* Bank-Grade Financial Statement Download Modal (Excel / PDF) */}
-      <ExportStatementModal
-        visible={isExportModalOpen}
-        onClose={() => setIsExportModalOpen(false)}
-        accounts={accounts}
-        {...exportRangeProps}
-        initialType={mappedExportType}
-        initialCategoryIds={categoryFilter !== 'ALL' ? [categoryFilter] : undefined}
-        initialAccountId={accountFilter !== 'ALL' ? accountFilter : null}
-        initialSource={sourceFilter !== 'ALL' ? sourceFilter : null}
-        initialSearchQuery={searchQuery}
       />
 
       {/* Edit Transaction Drawer */}

@@ -5,7 +5,6 @@ import {
   ScrollView,
   Pressable,
   Dimensions,
-  Alert,
   NativeSyntheticEvent,
   NativeScrollEvent,
   Platform,
@@ -31,7 +30,7 @@ import {
   BellRing,
   Globe,
   UserCheck,
-  RotateCcw,
+  Download,
   KeyRound,
   Cloud,
 } from '../../../components/icons';
@@ -43,7 +42,6 @@ import { EditAccountDetailsDrawer } from '../../../components/profile/EditAccoun
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { useTheme } from '../../../context/ThemeContext';
 import { usePrivacy } from '../../../context/PrivacyContext';
-import { setSecureItem, deleteSecureItem } from '@/lib/secureStorage';
 import { FinanceService } from '@/services/FinanceService';
 import { AuthService } from '@/services/AuthService';
 import { UserProfile } from '@/domain/models/types';
@@ -259,36 +257,6 @@ export default function ProfileMainScreen() {
   const handleDotClick = (idx: number) => {
     pauseAutoScrollTemporarily();
     scrollToSlide(idx);
-  };
-
-  const handleResetSession = () => {
-    Alert.alert(
-      'Reset Demo Session Data',
-      'Are you sure you want to reset demo session data? This clears all local cache and restarts demo state.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Reset Data',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await AuthService.logout();
-              if (Platform.OS === 'web') {
-                const savedTheme = typeof localStorage !== 'undefined' ? localStorage.getItem('app_theme_preference') : null;
-                localStorage.clear();
-                if (savedTheme) {
-                  localStorage.setItem('app_theme_preference', savedTheme);
-                }
-              }
-            } catch {
-              // fallback
-            }
-            showToast('Session cleared successfully');
-            router.replace('/(auth)');
-          },
-        },
-      ]
-    );
   };
 
   const handleLogout = async () => {
@@ -780,28 +748,31 @@ export default function ProfileMainScreen() {
                 <ChevronRight size={16} color={colors.textMuted} />
               </Pressable>
 
-              {/* Reset Session Data */}
+              {/* Download Report */}
               <Pressable
-                onPress={handleResetSession}
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                  router.push('/(tabs)/profile/reports');
+                }}
                 accessibilityRole="button"
-                accessibilityLabel="Reset Session Data"
+                accessibilityLabel="Download Report"
                 style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
-                className="flex-row items-center justify-between p-4 active:bg-rose-500/10"
+                className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
-                  <View className="size-9 rounded-xl bg-rose-500/15 border border-rose-500/30 items-center justify-center">
-                    <RotateCcw size={18} color="#fb7185" />
+                  <View className="size-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 items-center justify-center">
+                    <Download size={18} color="#10b981" />
                   </View>
                   <View>
-                    <Text className="text-rose-400 text-sm font-semibold font-sans">
-                      Reset Session Data
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
+                      Download Report
                     </Text>
-                    <Text className="text-rose-400/70 text-xs font-sans mt-0.5">
-                      Clears Local Storage And Reloads Demo State
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+                      Export Financial Statements (Excel & PDF)
                     </Text>
                   </View>
                 </View>
-                <ChevronRight size={16} color="#fb7185" />
+                <ChevronRight size={16} color={colors.textMuted} />
               </Pressable>
 
               {/* Sign Out */}

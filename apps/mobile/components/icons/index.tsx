@@ -251,6 +251,17 @@ export const FileText = createIcon('FileText', () => (
   </>
 ));
 
+export const FileSpreadsheet = createIcon('FileSpreadsheet', () => (
+  <>
+    <Path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+    <Path d="M14 2v4a1 1 0 0 0 1 1h4" />
+    <Path d="M8 13h2" />
+    <Path d="M14 13h2" />
+    <Path d="M8 17h2" />
+    <Path d="M14 17h2" />
+  </>
+));
+
 export const SlidersHorizontal = createIcon('SlidersHorizontal', () => (
   <>
     <Line x1="21" x2="14" y1="4" y2="4" />

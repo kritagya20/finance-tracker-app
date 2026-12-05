@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { View, Text, SafeAreaView, ScrollView, Pressable, TouchableOpacity, StyleSheet, Modal, Platform } from 'react-native';
+import Svg, { Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
 import {
   PieChart,
   TrendingUp,
@@ -11,7 +12,6 @@ import {
   X,
   Wallet,
   Sparkles,
-  Download,
 } from '../../components/icons';
 import * as Haptics from 'expo-haptics';
 import { GPaySheetWrapper } from '../../components/activity/GPayFilterSheets';
@@ -33,9 +33,8 @@ import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { TransactionDetailDrawer } from '../../components/activity/TransactionDetailDrawer';
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
-import { ExportStatementModal } from '../../components/common/ExportStatementModal';
 import { FinanceService } from '@/services/FinanceService';
-import { Account, Category, Budget, Transaction, IntegerMoney } from '@/domain/models/types';
+import { Category, Budget, Transaction, IntegerMoney } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import {
   getEffectiveExpenseAmount,
@@ -48,6 +47,102 @@ import { getSecureItem } from '../../lib/secureStorage';
 
 export type AnalyticsTimeframe = 'WEEK' | 'MONTH' | 'QUARTER' | 'YEAR';
 export type DomainTab = 'spending' | 'income' | 'trends' | 'habits';
+
+interface TimeframeModeTheme {
+  modeWord: string;
+  accent: string;
+  tabFill: string;
+  glowOpacity: number;
+  pillBg: string;
+  border: string;
+  headerBorder: string;
+}
+
+const TIMEFRAME_MODE_THEMES: Record<
+  AnalyticsTimeframe,
+  { light: TimeframeModeTheme; dark: TimeframeModeTheme }
+> = {
+  WEEK: {
+    light: {
+      modeWord: 'Weekly',
+      accent: '#0284c7',
+      tabFill: '#0284c7',
+      glowOpacity: 0.08,
+      pillBg: 'rgba(2, 132, 199, 0.10)',
+      border: 'rgba(2, 132, 199, 0.42)',
+      headerBorder: 'rgba(2, 132, 199, 0.25)',
+    },
+    dark: {
+      modeWord: 'Weekly',
+      accent: '#38bdf8',
+      tabFill: '#0369a1',
+      glowOpacity: 0.2,
+      pillBg: 'rgba(56, 189, 248, 0.14)',
+      border: 'rgba(56, 189, 248, 0.55)',
+      headerBorder: 'rgba(56, 189, 248, 0.35)',
+    },
+  },
+  MONTH: {
+    light: {
+      modeWord: 'Monthly',
+      accent: '#7c3aed',
+      tabFill: '#7c3aed',
+      glowOpacity: 0.08,
+      pillBg: 'rgba(124, 58, 237, 0.10)',
+      border: 'rgba(124, 58, 237, 0.42)',
+      headerBorder: 'rgba(124, 58, 237, 0.25)',
+    },
+    dark: {
+      modeWord: 'Monthly',
+      accent: '#a78bfa',
+      tabFill: '#7c3aed',
+      glowOpacity: 0.2,
+      pillBg: 'rgba(167, 139, 250, 0.14)',
+      border: 'rgba(167, 139, 250, 0.55)',
+      headerBorder: 'rgba(167, 139, 250, 0.35)',
+    },
+  },
+  QUARTER: {
+    light: {
+      modeWord: 'Quarterly',
+      accent: '#b45309',
+      tabFill: '#b45309',
+      glowOpacity: 0.09,
+      pillBg: 'rgba(217, 119, 6, 0.11)',
+      border: 'rgba(217, 119, 6, 0.45)',
+      headerBorder: 'rgba(217, 119, 6, 0.28)',
+    },
+    dark: {
+      modeWord: 'Quarterly',
+      accent: '#fbbf24',
+      tabFill: '#b45309',
+      glowOpacity: 0.2,
+      pillBg: 'rgba(251, 191, 36, 0.15)',
+      border: 'rgba(251, 191, 36, 0.55)',
+      headerBorder: 'rgba(251, 191, 36, 0.35)',
+    },
+  },
+  YEAR: {
+    light: {
+      modeWord: 'Yearly',
+      accent: '#4338ca',
+      tabFill: '#4338ca',
+      glowOpacity: 0.08,
+      pillBg: 'rgba(67, 56, 202, 0.10)',
+      border: 'rgba(67, 56, 202, 0.42)',
+      headerBorder: 'rgba(67, 56, 202, 0.25)',
+    },
+    dark: {
+      modeWord: 'Yearly',
+      accent: '#818cf8',
+      tabFill: '#4338ca',
+      glowOpacity: 0.2,
+      pillBg: 'rgba(129, 140, 248, 0.15)',
+      border: 'rgba(129, 140, 248, 0.55)',
+      headerBorder: 'rgba(129, 140, 248, 0.35)',
+    },
+  },
+};
 
 interface PeriodDetails {
   start: Date;
@@ -147,8 +242,6 @@ export default function AnalyticsScreen() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
   // User-configured Baseline Allocation Limits
   const [targetNeedsPct, setTargetNeedsPct] = useState(50);
@@ -159,16 +252,14 @@ export default function AnalyticsScreen() {
 
   const loadData = useCallback(async () => {
     try {
-      const [cats, bdgts, txs, accs] = await Promise.all([
+      const [cats, bdgts, txs] = await Promise.all([
         repo.getCategories(),
         repo.getBudgets(),
         repo.getTransactions(),
-        repo.getAccounts(),
       ]);
       if (cats && cats.length > 0) setCategories(cats);
       if (bdgts) setBudgets(bdgts);
       if (txs) setTransactions(txs);
-      if (accs) setAccounts(accs);
     } catch {
       // fallback
     }
@@ -198,9 +289,12 @@ export default function AnalyticsScreen() {
   );
 
   // Period details (Habits domain displays current year spending month-wise)
+  const effectiveTimeframe: AnalyticsTimeframe = activeTab === 'habits' ? 'MONTH' : timeframe;
+  const modeTheme = TIMEFRAME_MODE_THEMES[effectiveTimeframe][isDark ? 'dark' : 'light'];
+
   const period = useMemo(
-    () => getPeriodDetails(activeTab === 'habits' ? 'MONTH' : timeframe, referenceDate),
-    [timeframe, referenceDate, activeTab]
+    () => getPeriodDetails(effectiveTimeframe, referenceDate),
+    [effectiveTimeframe, referenceDate]
   );
 
   // Period transactions
@@ -671,65 +765,76 @@ export default function AnalyticsScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bgApp }]}>
       <View style={[styles.appContainer, { backgroundColor: colors.bgApp }]}>
-        {/* Screen Header Bar */}
-        <View style={[styles.headerBar, { borderBottomColor: colors.borderDivider }]}>
-          <View style={styles.headerTitleCol}>
-            <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Analytics</Text>
-            <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-              Financial velocity & cash flow breakdown
-            </Text>
+        {/* Header & Tab Strip with Luminous Overhead Horizon Accent */}
+        <View style={styles.topModeZone}>
+          <View style={StyleSheet.absoluteFill} pointerEvents="none">
+            <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100">
+              <Defs>
+                <LinearGradient id="analyticsModeGlow" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0%" stopColor={modeTheme.accent} stopOpacity={modeTheme.glowOpacity} />
+                  <Stop offset="100%" stopColor={modeTheme.accent} stopOpacity={0} />
+                </LinearGradient>
+              </Defs>
+              <Rect x="0" y="0" width="100" height="100" fill="url(#analyticsModeGlow)" />
+            </Svg>
           </View>
 
-          {activeTab !== 'habits' && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <TouchableOpacity
-                onPress={() => {
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                  setIsExportModalOpen(true);
-                }}
-                activeOpacity={0.8}
-                style={[styles.timeframeButton, { backgroundColor: colors.bgCard, borderColor: colors.border, paddingHorizontal: 10 }]}
-                accessibilityRole="button"
-                accessibilityLabel="Export Analytics Statement"
+          {/* Crisp 2.5px Top Overhead Light Edge */}
+          <View style={[styles.topHorizonStripe, { backgroundColor: modeTheme.accent }]} />
+
+          {/* Screen Header Bar */}
+          <View style={[styles.headerBar, { borderBottomColor: modeTheme.headerBorder }]}>
+            <View style={styles.headerTitleCol}>
+              <Text
+                style={[styles.headerTitle, { color: colors.textPrimary }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
               >
-                <Download size={14} color={colors.textPrimary} />
-              </TouchableOpacity>
+                <Text style={{ color: modeTheme.accent }}>{modeTheme.modeWord}</Text> Analytics
+              </Text>
+            </View>
+
+            {activeTab !== 'habits' && (
               <TouchableOpacity
                 onPress={() => {
                   if (selectedCategoryDialId) setSelectedCategoryDialId(null);
                   setIsTimeframeModalOpen(true);
                 }}
                 activeOpacity={0.8}
-                style={[styles.timeframeButton, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
+                style={[styles.timeframeButton, { backgroundColor: modeTheme.pillBg, borderColor: modeTheme.border }]}
                 accessibilityRole="button"
-                accessibilityLabel={`Select timeframe: currently ${period.label}`}
+                accessibilityLabel={`Select timeframe: currently ${modeTheme.modeWord} (${period.label})`}
               >
+                <View style={[styles.modeDot, { backgroundColor: modeTheme.accent }]} />
                 <Text style={[styles.timeframeButtonText, { color: colors.textPrimary }]}>{period.label}</Text>
                 <View style={styles.timeframeChevronWrapper}>
-                  <ChevronDown size={12} color={colors.textSecondary} strokeWidth={2.4} />
+                  <ChevronDown size={12} color={modeTheme.accent} strokeWidth={2.4} />
                 </View>
               </TouchableOpacity>
-            </View>
-          )}
-        </View>
+            )}
+          </View>
 
-        {/* 4 In-Page Domain Segmented Tabs (Spending | Income | Trends | Habits) */}
-        <View style={[styles.tabBarContainer, { backgroundColor: colors.bgApp }]}>
-          <SegmentedTabs
-            tabs={[
-              { key: 'spending', label: 'Spending', icon: PieChart },
-              { key: 'income', label: 'Income', icon: TrendingUp },
-              { key: 'trends', label: 'Trends', icon: Activity },
-              { key: 'habits', label: 'Habits', icon: Calendar },
-            ]}
-            activeTab={activeTab}
-            onTabChange={(tab) => {
-              if (selectedCategoryDialId) setSelectedCategoryDialId(null);
-              setActiveTab(tab as DomainTab);
-            }}
-            showIcons={false}
-            size="md"
-          />
+          {/* 4 In-Page Domain Segmented Tabs (Spending | Income | Trends | Habits) */}
+          <View style={styles.tabBarContainer}>
+            <SegmentedTabs
+              tabs={[
+                { key: 'spending', label: 'Spending', icon: PieChart },
+                { key: 'income', label: 'Income', icon: TrendingUp },
+                { key: 'trends', label: 'Trends', icon: Activity },
+                { key: 'habits', label: 'Habits', icon: Calendar },
+              ]}
+              activeTab={activeTab}
+              onTabChange={(tab) => {
+                if (selectedCategoryDialId) setSelectedCategoryDialId(null);
+                setActiveTab(tab as DomainTab);
+              }}
+              showIcons={false}
+              size="md"
+              accentColor={modeTheme.tabFill}
+              containerBorderColor={modeTheme.headerBorder}
+            />
+          </View>
         </View>
 
         {/* Body Analytics Widgets Scroll Area */}
@@ -1015,11 +1120,11 @@ export default function AnalyticsScreen() {
             {/* Presets List */}
             <View style={styles.presetList}>
               {[
-                { key: 'WEEK', label: 'This Week', desc: 'Current calendar week (Mon – Sun)' },
-                { key: 'MONTH', label: 'This Month', desc: 'Current calendar month' },
-                { key: 'LAST_MONTH', label: 'Last Month', desc: 'Previous month performance' },
-                { key: 'QUARTER', label: 'This Quarter', desc: 'Current calendar quarter' },
-                { key: 'YEAR', label: 'This Year', desc: 'Full annual financial cycle' },
+                { key: 'WEEK', tf: 'WEEK' as AnalyticsTimeframe, label: 'This Week', desc: 'Current calendar week (Mon – Sun)' },
+                { key: 'MONTH', tf: 'MONTH' as AnalyticsTimeframe, label: 'This Month', desc: 'Current calendar month' },
+                { key: 'LAST_MONTH', tf: 'MONTH' as AnalyticsTimeframe, label: 'Last Month', desc: 'Previous month performance' },
+                { key: 'QUARTER', tf: 'QUARTER' as AnalyticsTimeframe, label: 'This Quarter', desc: 'Current calendar quarter' },
+                { key: 'YEAR', tf: 'YEAR' as AnalyticsTimeframe, label: 'This Year', desc: 'Full annual financial cycle' },
               ].map((preset) => {
                 const now = new Date();
                 const isThisMonth =
@@ -1033,6 +1138,7 @@ export default function AnalyticsScreen() {
                   (preset.key === 'LAST_MONTH' && isLastMonth) ||
                   (preset.key === 'QUARTER' && timeframe === 'QUARTER') ||
                   (preset.key === 'YEAR' && timeframe === 'YEAR');
+                const presetTheme = TIMEFRAME_MODE_THEMES[preset.tf][isDark ? 'dark' : 'light'];
 
                 return (
                   <Pressable
@@ -1061,25 +1167,28 @@ export default function AnalyticsScreen() {
                       styles.presetItem,
                       { backgroundColor: colors.bgApp, borderColor: colors.border },
                       isSelected && {
-                        backgroundColor: colors.primaryBg,
-                        borderColor: colors.primaryBorder,
+                        backgroundColor: presetTheme.pillBg,
+                        borderColor: presetTheme.border,
                       },
                     ]}
                   >
                     <View style={styles.presetTextCol}>
-                      <Text
-                        style={[
-                          styles.presetText,
-                          {
-                            color: isSelected
-                              ? (isDark ? '#ffffff' : colors.primary)
-                              : colors.textPrimary,
-                            fontFamily: isSelected ? 'Inter-Bold' : 'Inter-SemiBold',
-                          },
-                        ]}
-                      >
-                        {preset.label}
-                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <View style={[styles.modeDot, { backgroundColor: presetTheme.accent, marginRight: 0 }]} />
+                        <Text
+                          style={[
+                            styles.presetText,
+                            {
+                              color: isSelected
+                                ? (isDark ? '#ffffff' : presetTheme.accent)
+                                : colors.textPrimary,
+                              fontFamily: isSelected ? 'Inter-Bold' : 'Inter-SemiBold',
+                            },
+                          ]}
+                        >
+                          {preset.label}
+                        </Text>
+                      </View>
                       <Text style={[styles.presetDesc, { color: colors.textSecondary }]}>{preset.desc}</Text>
                     </View>
 
@@ -1087,10 +1196,10 @@ export default function AnalyticsScreen() {
                     <View
                       style={[
                         styles.radioIndicator,
-                        { borderColor: isSelected ? colors.primary : (isDark ? '#475569' : colors.border) },
+                        { borderColor: isSelected ? presetTheme.accent : (isDark ? '#475569' : colors.border) },
                       ]}
                     >
-                      {isSelected && <View style={[styles.radioDot, { backgroundColor: colors.primary }]} />}
+                      {isSelected && <View style={[styles.radioDot, { backgroundColor: presetTheme.accent }]} />}
                     </View>
                   </Pressable>
                 );
@@ -1099,18 +1208,6 @@ export default function AnalyticsScreen() {
           </View>
         </View>
       </Modal>
-
-      {/* Bank-Grade Statement Export Modal */}
-      <ExportStatementModal
-        visible={isExportModalOpen}
-        onClose={() => setIsExportModalOpen(false)}
-        accounts={accounts}
-        initialPreset="CUSTOM"
-        initialStartDate={`${period.start.getFullYear()}-${String(period.start.getMonth() + 1).padStart(2, '0')}-${String(period.start.getDate()).padStart(2, '0')}`}
-        initialEndDate={`${period.end.getFullYear()}-${String(period.end.getMonth() + 1).padStart(2, '0')}-${String(period.end.getDate()).padStart(2, '0')}`}
-        initialCategoryIds={selectedCategoryDialId ? [selectedCategoryDialId] : undefined}
-        initialType={activeTab === 'income' ? 'INCOME' : activeTab === 'spending' ? 'EXPENSE' : 'ALL'}
-      />
     </SafeAreaView>
   );
 }
@@ -1126,6 +1223,14 @@ const styles = StyleSheet.create({
     maxWidth: 500,
     alignSelf: 'center',
     backgroundColor: 'transparent',
+  },
+  topModeZone: {
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  topHorizonStripe: {
+    height: 2.5,
+    width: '100%',
   },
   headerBar: {
     minHeight: 64,
@@ -1143,15 +1248,9 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     color: '#ffffff',
-    fontSize: 22,
+    fontSize: 26,
     fontFamily: 'Inter-Bold',
-    letterSpacing: -0.4,
-  },
-  headerSubtitle: {
-    color: '#64748b',
-    fontSize: 12,
-    fontFamily: 'Inter-Regular',
-    marginTop: 2,
+    letterSpacing: -0.5,
   },
   timeframeButton: {
     flexDirection: 'row',
@@ -1170,6 +1269,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: 'Inter-SemiBold',
     fontWeight: '600',
+  },
+  modeDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    marginRight: 7,
   },
   timeframeChevronWrapper: {
     marginLeft: 5,

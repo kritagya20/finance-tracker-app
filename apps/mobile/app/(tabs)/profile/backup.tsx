@@ -29,7 +29,6 @@ import {
 import { FinanceService } from '@/services/FinanceService';
 import { ApiFinanceRepository } from '@/services/ApiFinanceRepository';
 import { Account } from '@/domain/models/types';
-import { ExportStatementModal } from '../../../components/common/ExportStatementModal';
 import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { useTheme } from '../../../context/ThemeContext';
@@ -60,7 +59,6 @@ export default function BackupScreen() {
   const [isRestoreOpen, setIsRestoreOpen] = useState(false);
   const [restoreJsonText, setRestoreJsonText] = useState('');
   const [isRestoring, setIsRestoring] = useState(false);
-  const [isStatementModalOpen, setIsStatementModalOpen] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
 
   useEffect(() => {
@@ -477,7 +475,7 @@ export default function BackupScreen() {
             <Pressable
               onPress={() => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                setIsStatementModalOpen(true);
+                router.push('/(tabs)/profile/reports');
               }}
               accessibilityRole="button"
               accessibilityLabel="Download Financial Statement in Excel or PDF"
@@ -634,13 +632,6 @@ export default function BackupScreen() {
           </Text>
         </View>
       )}
-
-      {/* Bank-Grade Financial Statement Download Modal (Excel / PDF) */}
-      <ExportStatementModal
-        visible={isStatementModalOpen}
-        onClose={() => setIsStatementModalOpen(false)}
-        accounts={accounts}
-      />
     </SafeAreaView>
   );
 }
