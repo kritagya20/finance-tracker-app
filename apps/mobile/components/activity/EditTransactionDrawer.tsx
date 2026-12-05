@@ -9,7 +9,7 @@ import {
   getTransactionPeerSplits,
   SELF_PARTICIPANT_ID,
 } from '@/domain/engine/splitUtils';
-import { SqliteFinanceRepository } from '@/services/SqliteFinanceRepository';
+import { FinanceService } from '@/services/FinanceService';
 import {
   SplitExpenseSheetContent,
   SplitConfiguration,
@@ -67,7 +67,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
     if (visible) {
       const loadOptions = async () => {
         try {
-          const repo = new SqliteFinanceRepository();
+          const repo = FinanceService.getRepo();
           const [accs, cats, contacts] = await Promise.all([
             repo.getAccounts(),
             repo.getCategories(),
@@ -340,7 +340,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
               onCancel={() => setIsSplitDrawerOpen(false)}
               onAddContact={async (name) => {
                 try {
-                  const repo = new SqliteFinanceRepository();
+                  const repo = FinanceService.getRepo();
                   const created = await repo.addSplitContact({ name });
                   setSplitContacts((prev) => [...prev, created]);
                   return created;

@@ -1,0 +1,218 @@
+import { deleteSecureItem, getSecureItem, setSecureItem } from './secureStorage';
+
+export const AUTH_ACCESS_TOKEN_KEY = 'auth_access_token';
+export const AUTH_REFRESH_TOKEN_KEY = 'auth_refresh_token';
+export const AUTH_USER_KEY = 'ledger_last_user';
+export const AUTH_FLAG_KEY = 'is_authenticated';
+
+export interface ApiEnvelope<T> {
+  success: boolean;
+  statusCode: number;
+  message: string;
+  data: T;
+  error?: {
+    code: string;
+    message: string;
+    details?: any;
+  };
+}
+
+export class ApiError extends Error {
+  public readonly status: number;
+  public readonly code: string;
+  public readonly details?: any;
+
+  constructor(status: number, code: string, message: string, details?: any) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export interface ApiClientDeps {
+  baseUrl?: string;
+  fetchFn?: typeof fetch;
+  getItem?: (key: string) => Promise<string | null>;
+  setItem?: (key: string, value: string) => Promise<void>;
+  deleteItem?: (key: string) => Promise<void>;
+  onSessionExpired?: () => void;
+}
+
+export interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  body?: unknown;
+  headers?: Record<string, string>;
+  skipAuth?: boolean;
+  skipRefresh?: boolean;
+}
+
+export function resolveApiBaseUrl(): string {
+  const envUrl =
+    (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) ||
+    'http://localhost:8080';
+  return envUrl.replace(/\/+$/, '');
+}
+
+export class ApiClient {
+  private readonly baseUrl: string;
+  private readonly fetchFn: typeof fetch;
+  private readonly getItem: (key: string) => Promise<string | null>;
+  private readonly setItem: (key: string, value: string) => Promise<void>;
+  private readonly deleteItem: (key: string) => Promise<void>;
+  private onSessionExpired?: () => void;
+  private refreshInFlight: Promise<string | null> | null = null;
+
+  constructor(deps: ApiClientDeps = {}) {
+    this.baseUrl = (deps.baseUrl || resolveApiBaseUrl()).replace(/\/+$/, '');
+    this.fetchFn = deps.fetchFn || fetch.bind(globalThis);
+    this.getItem = deps.getItem || getSecureItem;
+    this.setItem = deps.setItem || setSecureItem;
+    this.deleteItem = deps.deleteItem || deleteSecureItem;
+    this.onSessionExpired = deps.onSessionExpired;
+  }
+
+  public setOnSessionExpired(handler?: () => void) {
+    this.onSessionExpired = handler;
+  }
+
+  public getBaseUrl(): string {
+    return this.baseUrl;
+  }
+
+  public async storeSessionTokens(tokens: {
+    access_token: string;
+    refresh_token?: string;
+    user?: unknown;
+  }): Promise<void> {
+    await this.setItem(AUTH_ACCESS_TOKEN_KEY, tokens.access_token);
+    if (tokens.refresh_token) {
+      await this.setItem(AUTH_REFRESH_TOKEN_KEY, tokens.refresh_token);
+    }
+    if (tokens.user) {
+      await this.setItem(AUTH_USER_KEY, JSON.stringify(tokens.user));
+    }
+    await this.setItem(AUTH_FLAG_KEY, 'true');
+  }
+
+  public async clearSession(): Promise<void> {
+    await Promise.all([
+      this.deleteItem(AUTH_ACCESS_TOKEN_KEY),
+      this.deleteItem(AUTH_REFRESH_TOKEN_KEY),
+      this.deleteItem(AUTH_FLAG_KEY),
+    ]);
+  }
+
+  /**
+   * Single-flight JWT refresh mutex: guarantees that N concurrent 401 responses
+   * share ONE `/api/v1/auth/refresh` network call so refresh token rotation
+   * never triggers a false token-family reuse revocation.
+   */
+  public async refreshAccessTokenSingleFlight(): Promise<string | null> {
+    if (this.refreshInFlight) {
+      return this.refreshInFlight;
+    }
+
+    this.refreshInFlight = (async () => {
+      try {
+        const refreshToken = await this.getItem(AUTH_REFRESH_TOKEN_KEY);
+        const res = await this.fetchFn(`${this.baseUrl}/api/v1/auth/refresh`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(refreshToken ? { refresh_token: refreshToken } : {}),
+        });
+
+        if (!res.ok) {
+          await this.clearSession();
+          this.onSessionExpired?.();
+          return null;
+        }
+
+        const json = (await res.json()) as ApiEnvelope<{
+          access_token: string;
+          refresh_token?: string;
+        }>;
+        const newAccess = json?.data?.access_token;
+        if (!newAccess) {
+          await this.clearSession();
+          this.onSessionExpired?.();
+          return null;
+        }
+
+        await this.setItem(AUTH_ACCESS_TOKEN_KEY, newAccess);
+        if (json.data.refresh_token) {
+          await this.setItem(AUTH_REFRESH_TOKEN_KEY, json.data.refresh_token);
+        }
+        return newAccess;
+      } catch {
+        return null;
+      } finally {
+        this.refreshInFlight = null;
+      }
+    })();
+
+    return this.refreshInFlight;
+  }
+
+  public async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+    const url = path.startsWith('http') ? path : `${this.baseUrl}${path.startsWith('/') ? '' : '/'}${path}`;
+    const execute = async (overrideToken?: string): Promise<Response> => {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...(options.headers || {}),
+      };
+      if (!options.skipAuth) {
+        const token = overrideToken ?? (await this.getItem(AUTH_ACCESS_TOKEN_KEY));
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
+        }
+      }
+      return this.fetchFn(url, {
+        method: options.method || 'GET',
+        headers,
+        credentials: 'include',
+        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      });
+    };
+
+    let response: Response;
+    try {
+      response = await execute();
+    } catch (err: any) {
+      throw new ApiError(
+        0,
+        'NETWORK_ERROR',
+        err?.message || 'Unable to reach server. Please check your connection and retry.'
+      );
+    }
+
+    if (response.status === 401 && !options.skipAuth && !options.skipRefresh) {
+      const refreshedToken = await this.refreshAccessTokenSingleFlight();
+      if (refreshedToken) {
+        response = await execute(refreshedToken);
+      }
+    }
+
+    let payload: ApiEnvelope<T> | null = null;
+    try {
+      payload = (await response.json()) as ApiEnvelope<T>;
+    } catch {
+      payload = null;
+    }
+
+    if (!response.ok || (payload && payload.success === false)) {
+      const code = payload?.error?.code || `HTTP_${response.status}`;
+      const message =
+        payload?.error?.message ||
+        payload?.message ||
+        `Request failed with status ${response.status}`;
+      throw new ApiError(response.status, code, message, payload?.error?.details);
+    }
+
+    return (payload?.data ?? (payload as unknown)) as T;
+  }
+}
+
+export const apiClient = new ApiClient();

@@ -97,22 +97,25 @@ export default function CurrencyScreen() {
   }, [searchQuery]);
 
   const handleSelectCurrency = async (code: string) => {
-    Haptics.selectionAsync().catch(() => {});
-    setSelectedCurrency(code);
-    setActiveCurrencyCode(code);
+    Haptics.selectionAsync().catch(() => { });
+    if (code !== 'INR') {
+      showToast('Phase 1 (v1.0) supports INR (₹) only. Multi-currency FX arrives in v2.0.');
+      return;
+    }
+    setSelectedCurrency('INR');
+    setActiveCurrencyCode('INR');
 
     try {
-      await setSecureItem(STORAGE_KEY_CURRENCY, code);
+      await setSecureItem(STORAGE_KEY_CURRENCY, 'INR');
     } catch {
       // Storage fallback
     }
 
-    const item = CURRENCIES.find((c) => c.code === code);
-    showToast(`Currency updated to ${item?.name || code} (${item?.symbol})`);
+    showToast('Currency locked to Indian Rupee (₹) for Phase 1');
   };
 
   const handleSelectNumbering = async (sys: NumberingSystem) => {
-    Haptics.selectionAsync().catch(() => {});
+    Haptics.selectionAsync().catch(() => { });
     setNumberingSystem(sys);
     setActiveNumberingSystem(sys);
 
@@ -233,6 +236,7 @@ export default function CurrencyScreen() {
             <View style={[styles.cardGroup, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
               {filteredCurrencies.map((c, idx) => {
                 const isSelected = selectedCurrency === c.code;
+                const isSupported = c.code === 'INR';
                 const isLast = idx === filteredCurrencies.length - 1;
 
                 return (
@@ -245,6 +249,7 @@ export default function CurrencyScreen() {
                       styles.currencyRow,
                       !isLast && { borderBottomColor: colors.borderDivider, borderBottomWidth: 1 },
                       isSelected && { backgroundColor: colors.primaryBg },
+                      !isSupported && { opacity: 0.55 },
                     ]}
                   >
                     <View style={styles.currencyLeft}>
@@ -271,7 +276,7 @@ export default function CurrencyScreen() {
                           {c.name}
                         </Text>
                         <Text style={[styles.currencyCode, { color: colors.textSecondary }]}>
-                          ISO Code: {c.code}
+                          ISO Code: {c.code}{!isSupported ? ' • Coming in v2.0' : ' • Phase 1 Active'}
                         </Text>
                       </View>
                     </View>

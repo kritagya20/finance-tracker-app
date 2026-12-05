@@ -26,6 +26,7 @@ func RegisterAuthRoutes(
 
 		// Public Routes
 		authRouter.With(authRateLimit).Post("/signup", handler.HandleSignup)
+		authRouter.With(strictRateLimit).Post("/send-otp", handler.HandleSendOTP)
 		authRouter.With(strictRateLimit).Post("/login", handler.HandleLogin)
 		authRouter.With(authRateLimit).Post("/refresh", handler.HandleRefreshToken)
 		authRouter.With(strictRateLimit).Post("/forgot-mpin", handler.HandleForgotMpin)

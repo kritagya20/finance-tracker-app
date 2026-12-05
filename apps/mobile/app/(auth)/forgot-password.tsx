@@ -7,12 +7,14 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import * as SecureStore from 'expo-secure-store';
 import { ArrowLeft } from '../../components/icons';
 import { MpinInput, MpinInputRef } from '../../components/ui/MpinInput';
 import { useTheme } from '../../context/ThemeContext';
+import { AuthService } from '../../services/AuthService';
+import { ApiError } from '../../lib/apiClient';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
@@ -24,19 +26,29 @@ export default function ForgotPasswordScreen() {
   const [newMpin, setNewMpin] = useState('');
   const [confirmMpin, setConfirmMpin] = useState('');
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSendOtp = () => {
+  const handleSendOtp = async () => {
     if (!identifier.trim()) {
-      setError('Please enter your mobile or email.');
+      setError('Please enter your registered mobile or email.');
       return;
     }
+    if (isSubmitting) return;
     setError('');
-    setStep(2);
+    setIsSubmitting(true);
+    try {
+      await AuthService.requestResetOtp(identifier);
+      setStep(2);
+    } catch (err: any) {
+      setError(err instanceof ApiError ? err.message : 'Unable to send OTP. Please check your details.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleResetComplete = async () => {
-    if (otp !== '1234' && otp.length !== 4) {
-      setError('Invalid OTP code. Enter 1234 for demo verification.');
+    if (otp.length !== 6) {
+      setError('Enter the 6-digit verification code.');
       return;
     }
     if (newMpin.length !== 6) {
@@ -47,14 +59,18 @@ export default function ForgotPasswordScreen() {
       setError('MPINs do not match.');
       return;
     }
+    if (isSubmitting) return;
 
+    setError('');
+    setIsSubmitting(true);
     try {
-      await SecureStore.setItemAsync('user_mpin', newMpin);
-    } catch {
-      // fallback
+      await AuthService.resetMpin(identifier, otp, newMpin);
+      router.replace('/(auth)');
+    } catch (err: any) {
+      setError(err instanceof ApiError ? err.message : 'MPIN reset failed. Please retry.');
+    } finally {
+      setIsSubmitting(false);
     }
-
-    router.replace('/(auth)');
   };
 
   return (
@@ -134,6 +150,7 @@ export default function ForgotPasswordScreen() {
               {error ? <Text style={{ fontSize: 12, color: colors.expense }}>{error}</Text> : null}
               <Pressable
                 onPress={handleSendOtp}
+                disabled={isSubmitting}
                 accessibilityRole="button"
                 accessibilityLabel="Send Reset OTP"
                 style={{
@@ -143,18 +160,23 @@ export default function ForgotPasswordScreen() {
                   justifyContent: 'center',
                   borderRadius: 12,
                   backgroundColor: colors.primary,
+                  opacity: isSubmitting ? 0.65 : 1,
                   marginTop: 12,
                 }}
               >
-                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Send Reset OTP</Text>
+                {isSubmitting ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Send Reset OTP</Text>
+                )}
               </Pressable>
             </View>
           ) : (
             <View style={{ gap: 16, paddingTop: 8 }}>
               <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
-                Enter 4-Digit OTP Code (Demo: <Text style={{ fontFamily: 'JetBrainsMono-Bold', color: colors.primary }}>1234</Text>) <Text style={{ color: colors.expense }}>*</Text>
+                Enter 6-Digit Verification Code <Text style={{ color: colors.expense }}>*</Text>
               </Text>
-              <MpinInput length={4} value={otp} onChange={setOtp} showValue={true} />
+              <MpinInput length={6} value={otp} onChange={setOtp} showValue={true} />
 
               <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium', paddingTop: 8 }}>
                 New 6-Digit MPIN <Text style={{ color: colors.expense }}>*</Text>

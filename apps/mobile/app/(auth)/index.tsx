@@ -7,13 +7,15 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ShieldCheck, ArrowRight, Fingerprint, RotateCcw, Eye, EyeOff } from '../../components/icons';
-import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { MpinInput } from '../../components/ui/MpinInput';
 import { useTheme } from '../../context/ThemeContext';
+import { AuthService } from '../../services/AuthService';
+import { ApiError } from '../../lib/apiClient';
 
 interface SavedUser {
   identifier: string;
@@ -29,16 +31,14 @@ export default function LoginScreen() {
   const [mpin, setMpin] = useState('');
   const [showMpin, setShowMpin] = useState(false);
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadSavedUser() {
-      try {
-        const raw = await SecureStore.getItemAsync('ledger_last_user');
-        if (raw) {
-          setSavedUser(JSON.parse(raw));
-        }
-      } catch {
-        // fallback
+      const user = await AuthService.getSavedUser();
+      if (user) {
+        setSavedUser({ identifier: user.identifier, displayName: user.displayName });
       }
     }
     loadSavedUser();
@@ -49,28 +49,28 @@ export default function LoginScreen() {
     ? savedUser.displayName 
     : (identifier.includes('@') ? identifier.split('@')[0] : 'User');
 
-  const handleLoginSuccess = async () => {
-    try {
-      const userPayload: SavedUser = {
-        identifier: activeIdentifier,
-        displayName: activeDisplayName,
-      };
-      await SecureStore.setItemAsync('ledger_last_user', JSON.stringify(userPayload));
-      await SecureStore.setItemAsync('is_authenticated', 'true');
-      if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
-        localStorage.setItem('is_authenticated', 'true');
-      }
-    } catch {
-      // fallback
-    }
-
-    router.replace('/(tabs)');
-  };
-
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     setHasSubmitted(true);
-    if (mpin.length !== 6) return;
-    handleLoginSuccess();
+    setAuthError(null);
+    if (!activeIdentifier.trim()) {
+      setAuthError('Please enter your registered email or mobile number.');
+      return;
+    }
+    if (mpin.length !== 6 || isSubmitting) return;
+
+    setIsSubmitting(true);
+    try {
+      await AuthService.login(activeIdentifier, mpin);
+      router.replace('/(tabs)');
+    } catch (err: any) {
+      if (err instanceof ApiError) {
+        setAuthError(err.message);
+      } else {
+        setAuthError('Login failed. Please check your connection and try again.');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleBiometricAuth = async () => {
@@ -84,7 +84,12 @@ export default function LoginScreen() {
           fallbackLabel: 'Use MPIN',
         });
         if (result.success) {
-          handleLoginSuccess();
+          const valid = await AuthService.restoreSession();
+          if (valid) {
+            router.replace('/(tabs)');
+          } else {
+            setAuthError('Session expired. Please sign in with your 6-digit MPIN.');
+          }
         }
       }
     } catch {
@@ -305,17 +310,38 @@ export default function LoginScreen() {
             <MpinInput
               length={6}
               value={mpin}
-              onChange={setMpin}
-              hasError={hasSubmitted && mpin.length !== 6}
-              isSuccess={mpin.length === 6}
+              onChange={(val) => {
+                setMpin(val);
+                if (authError) setAuthError(null);
+              }}
+              hasError={Boolean(authError) || (hasSubmitted && mpin.length !== 6)}
+              isSuccess={!authError && mpin.length === 6}
               showValue={showMpin}
               autoFocus={true}
             />
           </View>
 
+          {authError ? (
+            <View
+              style={{
+                borderRadius: 10,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                backgroundColor: 'rgba(244, 63, 94, 0.12)',
+                borderWidth: 1,
+                borderColor: 'rgba(244, 63, 94, 0.35)',
+              }}
+            >
+              <Text style={{ fontSize: 12, color: colors.expense, fontFamily: 'Inter-Medium' }}>
+                {authError}
+              </Text>
+            </View>
+          ) : null}
+
           {/* Submit Log In CTA */}
           <Pressable
             onPress={handleSubmit}
+            disabled={isSubmitting}
             accessibilityRole="button"
             accessibilityLabel="Log In"
             style={{
@@ -327,6 +353,7 @@ export default function LoginScreen() {
               gap: 8,
               borderRadius: 14,
               backgroundColor: colors.primary,
+              opacity: isSubmitting ? 0.65 : 1,
               marginTop: 8,
               ...Platform.select({
                 ios: {
@@ -344,8 +371,14 @@ export default function LoginScreen() {
               }),
             }}
           >
-            <Text style={{ fontSize: 14, fontWeight: '700', color: '#ffffff', fontFamily: 'Inter-Bold' }}>Log In</Text>
-            <ArrowRight size={16} color="#ffffff" />
+            {isSubmitting ? (
+              <ActivityIndicator size="small" color="#ffffff" />
+            ) : (
+              <>
+                <Text style={{ fontSize: 14, fontWeight: '700', color: '#ffffff', fontFamily: 'Inter-Bold' }}>Log In</Text>
+                <ArrowRight size={16} color="#ffffff" />
+              </>
+            )}
           </Pressable>
 
           {/* Forgot MPIN? */}

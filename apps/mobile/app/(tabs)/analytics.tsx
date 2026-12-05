@@ -32,7 +32,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { TransactionDetailDrawer } from '../../components/activity/TransactionDetailDrawer';
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
-import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository';
+import { FinanceService } from '@/services/FinanceService';
 import { Category, Budget, Transaction, IntegerMoney } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import {
@@ -151,7 +151,7 @@ export default function AnalyticsScreen() {
   const [targetWantsPct, setTargetWantsPct] = useState(30);
   const [targetSavingsPct, setTargetSavingsPct] = useState(20);
 
-  const repo = useMemo(() => new SqliteFinanceRepository(), []);
+  const repo = useMemo(() => FinanceService.getRepo(), []);
 
   const loadData = useCallback(async () => {
     try {

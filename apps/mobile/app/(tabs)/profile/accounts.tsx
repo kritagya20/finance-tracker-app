@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   ChevronRight,
 } from '../../../components/icons';
-import { SqliteFinanceRepository } from '../../../services/SqliteFinanceRepository';
+import { FinanceService } from '@/services/FinanceService';
 import { AddAccountDrawer } from '../../../components/profile/AddAccountDrawer';
 import { ReconcileAccountModal } from '../../../components/profile/ReconcileAccountModal';
 import { EmptyState } from '../../../components/common/EmptyState';
@@ -39,7 +39,7 @@ export default function AccountsScreen() {
   const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
   const [accountToReconcile, setAccountToReconcile] = useState<Account | null>(null);
 
-  const repo = useMemo(() => new SqliteFinanceRepository(), []);
+  const repo = useMemo(() => FinanceService.getRepo(), []);
 
   const loadAccounts = useCallback(async () => {
     try {

@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { House, Activity, Plus, ChartColumn, User } from '@/components/icons';
 import { AddTransactionDrawer } from '@/components/activity/AddTransactionDrawer';
-import { SqliteFinanceRepository } from '@/services/SqliteFinanceRepository';
+import { FinanceService } from '@/services/FinanceService';
 import { TransactionType } from '@/domain/models/types';
 import { useTheme } from '../../context/ThemeContext';
 
@@ -163,7 +163,7 @@ export default function TabsLayout() {
         defaultType={drawerType}
         onAdd={async (newTx) => {
           try {
-            const repo = new SqliteFinanceRepository();
+            const repo = FinanceService.getRepo();
             await repo.addTransaction(newTx as any);
           } catch {
             // fallback

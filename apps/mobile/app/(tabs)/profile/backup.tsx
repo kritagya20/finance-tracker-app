@@ -7,6 +7,8 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
+  Modal,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -21,8 +23,10 @@ import {
   RotateCcw,
   Download,
   ArrowLeft,
+  Upload,
 } from '../../../components/icons';
-import { SqliteFinanceRepository } from '../../../services/SqliteFinanceRepository';
+import { FinanceService } from '@/services/FinanceService';
+import { ApiFinanceRepository } from '@/services/ApiFinanceRepository';
 import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { useTheme } from '../../../context/ThemeContext';
@@ -50,6 +54,9 @@ export default function BackupScreen() {
   const [isBackingUp, setIsBackingUp] = useState(false);
   const [backupProgressStep, setBackupProgressStep] = useState<number>(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [isRestoreOpen, setIsRestoreOpen] = useState(false);
+  const [restoreJsonText, setRestoreJsonText] = useState('');
+  const [isRestoring, setIsRestoring] = useState(false);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -89,21 +96,25 @@ export default function BackupScreen() {
   const handleExportBackup = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     try {
-      const repo = new SqliteFinanceRepository();
-      const [txs, cats, accs] = await Promise.all([
-        repo.getTransactions(),
-        repo.getCategories(),
-        repo.getAccounts(),
-      ]);
-
-      const backupData = {
-        app: 'Finance Tracker',
-        version: '1.0.0',
-        timestamp: new Date().toISOString(),
-        transactions: txs,
-        categories: cats,
-        accounts: accs,
-      };
+      const repo = FinanceService.getRepo();
+      let backupData: any;
+      if (repo instanceof ApiFinanceRepository) {
+        backupData = await repo.exportBackup();
+      } else {
+        const [txs, cats, accs] = await Promise.all([
+          repo.getTransactions(),
+          repo.getCategories(),
+          repo.getAccounts(),
+        ]);
+        backupData = {
+          app: 'Finance Tracker',
+          version: '1.0.0',
+          timestamp: new Date().toISOString(),
+          transactions: txs,
+          categories: cats,
+          accounts: accs,
+        };
+      }
 
       if (Platform.OS === 'web') {
         const jsonStr = JSON.stringify(backupData, null, 2);
@@ -128,6 +139,54 @@ export default function BackupScreen() {
     } catch {
       showToast('Export failed. Please try again.');
     }
+  };
+
+  const handleRestoreFromJson = async (rawText: string) => {
+    if (isRestoring) return;
+    let parsed: any;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      showToast('Invalid JSON format. Please check your backup file.');
+      return;
+    }
+
+    const repo = FinanceService.getRepo();
+    if (!(repo instanceof ApiFinanceRepository)) {
+      showToast('Live server repository required for JSON restore.');
+      return;
+    }
+
+    setIsRestoring(true);
+    try {
+      const res = await repo.importBackup(parsed);
+      setIsRestoreOpen(false);
+      setRestoreJsonText('');
+      showToast(
+        `Restored ${res.imported_accounts} accounts, ${res.imported_transactions} transactions (${res.skipped_duplicates} skipped)`
+      );
+    } catch (err: any) {
+      showToast(err?.message || 'Restore failed. Please check the backup payload.');
+    } finally {
+      setIsRestoring(false);
+    }
+  };
+
+  const handlePickWebFileAndRestore = () => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') {
+      setIsRestoreOpen(true);
+      return;
+    }
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/json,.json';
+    input.onchange = async (e: any) => {
+      const file = e?.target?.files?.[0];
+      if (!file) return;
+      const text = await file.text();
+      await handleRestoreFromJson(text);
+    };
+    input.click();
   };
 
   const handleInvalidateBackup = () => {
@@ -404,7 +463,7 @@ export default function BackupScreen() {
             <Pressable
               onPress={handleExportBackup}
               accessibilityRole="button"
-              accessibilityLabel="Export Encrypted JSON Snapshot"
+              accessibilityLabel="Export JSON Snapshot"
               style={{
                 backgroundColor: colors.bgCard,
                 borderColor: colors.border,
@@ -413,8 +472,34 @@ export default function BackupScreen() {
             >
               <Download size={17} color={colors.primaryLight} />
               <Text style={{ color: colors.textPrimary }} className="font-semibold font-sans text-sm">
-                Export Encrypted JSON Snapshot
+                Export JSON Backup
               </Text>
+            </Pressable>
+
+            {/* Import / Restore JSON Backup */}
+            <Pressable
+              onPress={handlePickWebFileAndRestore}
+              onLongPress={() => setIsRestoreOpen(true)}
+              disabled={isRestoring}
+              accessibilityRole="button"
+              accessibilityLabel="Restore JSON Backup"
+              style={{
+                backgroundColor: colors.bgCard,
+                borderColor: colors.border,
+                opacity: isRestoring ? 0.6 : 1,
+              }}
+              className="h-12 rounded-2xl border flex-row items-center justify-center gap-x-2 active:scale-[0.98] shadow-sm"
+            >
+              {isRestoring ? (
+                <ActivityIndicator size="small" color={colors.primaryLight} />
+              ) : (
+                <>
+                  <Upload size={17} color={colors.income} />
+                  <Text style={{ color: colors.textPrimary }} className="font-semibold font-sans text-sm">
+                    Import / Restore JSON Backup
+                  </Text>
+                </>
+              )}
             </Pressable>
 
             {/* Invalidate Backup */}
@@ -438,6 +523,65 @@ export default function BackupScreen() {
           </View>
         </ScrollView>
       </View>
+
+      {/* Paste / Restore JSON Modal */}
+      <Modal
+        visible={isRestoreOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsRestoreOpen(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(2, 6, 23, 0.72)', justifyContent: 'center', padding: 20 }}>
+          <View
+            style={{ backgroundColor: colors.bgCard, borderColor: colors.border, maxWidth: 460, width: '100%', alignSelf: 'center' }}
+            className="rounded-3xl border p-5 gap-y-4"
+          >
+            <Text style={{ color: colors.textPrimary }} className="text-base font-bold font-sans">
+              Restore Backup JSON
+            </Text>
+            <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
+              Paste your exported backup JSON below. Duplicate transactions and accounts are automatically skipped.
+            </Text>
+            <TextInput
+              value={restoreJsonText}
+              onChangeText={setRestoreJsonText}
+              multiline
+              numberOfLines={6}
+              placeholder='{"schema_version": 1, "accounts": [...], "transactions": [...]}'
+              placeholderTextColor={colors.textMuted}
+              style={{
+                minHeight: 120,
+                maxHeight: 220,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.bgApp,
+                padding: 12,
+                color: colors.textPrimary,
+                fontSize: 12,
+                textAlignVertical: 'top',
+              }}
+            />
+            <View className="flex-row gap-x-3">
+              <Pressable
+                onPress={() => setIsRestoreOpen(false)}
+                style={{ borderColor: colors.border, backgroundColor: colors.bgCardSubtle }}
+                className="flex-1 h-11 rounded-xl border items-center justify-center"
+              >
+                <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">Cancel</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => handleRestoreFromJson(restoreJsonText)}
+                disabled={isRestoring || !restoreJsonText.trim()}
+                style={{ backgroundColor: colors.primary, opacity: isRestoring || !restoreJsonText.trim() ? 0.55 : 1 }}
+                className="flex-1 h-11 rounded-xl items-center justify-center"
+              >
+                <Text className="text-white text-xs font-bold font-sans">Restore Backup</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Floating Toast Notification */}
       {toastMessage && (

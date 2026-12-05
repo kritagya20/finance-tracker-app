@@ -7,11 +7,13 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import * as SecureStore from 'expo-secure-store';
 import { MpinInput, MpinInputRef } from '../../components/ui/MpinInput';
 import { useTheme } from '../../context/ThemeContext';
+import { AuthService } from '../../services/AuthService';
+import { ApiError } from '../../lib/apiClient';
 
 export default function SignupScreen() {
   const router = useRouter();
@@ -30,6 +32,8 @@ export default function SignupScreen() {
   const [otp, setOtp] = useState('');
   const [resendTimer, setResendTimer] = useState(30);
   const [otpError, setOtpError] = useState('');
+  const [contactError, setContactError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Step 4: 6-Digit MPIN
   const [mpin, setMpin] = useState('');
@@ -38,7 +42,7 @@ export default function SignupScreen() {
 
   // Resend OTP Countdown Timer
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    let interval: ReturnType<typeof setInterval>;
     if (step === 3 && resendTimer > 0) {
       interval = setInterval(() => {
         setResendTimer((prev) => prev - 1);
@@ -52,20 +56,46 @@ export default function SignupScreen() {
     setStep(2);
   };
 
-  const handleStep2Submit = () => {
-    if (mobile.length < 10 || !email.includes('@')) return;
-    setResendTimer(30);
-    setOtp('');
-    setOtpError('');
-    setStep(3);
+  const handleStep2Submit = async () => {
+    setContactError('');
+    if (mobile.replace(/\D/g, '').length < 10) {
+      setContactError('Enter a valid 10-digit mobile number.');
+      return;
+    }
+    if (!email.includes('@')) {
+      setContactError('Enter a valid email address.');
+      return;
+    }
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      await AuthService.sendSignupOtp(email);
+      setResendTimer(30);
+      setOtp('');
+      setOtpError('');
+      setStep(3);
+    } catch (err: any) {
+      setContactError(err instanceof ApiError ? err.message : 'Failed to send verification code. Please retry.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleStep3VerifyOtp = () => {
-    if (otp === '1234' || otp.length === 4) {
-      setOtpError('');
+  const handleStep3VerifyOtp = async () => {
+    if (otp.length !== 6) {
+      setOtpError('Enter the 6-digit verification code sent to your email.');
+      return;
+    }
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    setOtpError('');
+    try {
+      await AuthService.verifyOtp(email, otp, 'SIGNUP');
       setStep(4);
-    } else {
-      setOtpError('Invalid OTP. Enter 1234 for demo verification.');
+    } catch (err: any) {
+      setOtpError(err instanceof ApiError ? err.message : 'Invalid verification code.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -78,21 +108,23 @@ export default function SignupScreen() {
       setMpinError('MPINs do not match. Please re-enter.');
       return;
     }
+    if (isSubmitting) return;
 
+    setIsSubmitting(true);
+    setMpinError('');
     try {
-      const userPayload = {
-        identifier: email || mobile,
-        displayName: fullName,
-        mobile,
+      await AuthService.signup({
+        name: fullName,
         email,
-      };
-      await SecureStore.setItemAsync('ledger_last_user', JSON.stringify(userPayload));
-      await SecureStore.setItemAsync('user_mpin', mpin);
-    } catch {
-      // fallback
+        mobile,
+        mpin,
+      });
+      router.replace('/(auth)/profile-setup');
+    } catch (err: any) {
+      setMpinError(err instanceof ApiError ? err.message : 'Signup failed. Please try again.');
+    } finally {
+      setIsSubmitting(false);
     }
-
-    router.replace('/(auth)/profile-setup');
   };
 
   return (
@@ -252,8 +284,12 @@ export default function SignupScreen() {
                   className="outline-none"
                 />
               </View>
+              {contactError ? (
+                <Text style={{ fontSize: 12, color: colors.expense }}>{contactError}</Text>
+              ) : null}
               <Pressable
                 onPress={handleStep2Submit}
+                disabled={isSubmitting}
                 accessibilityRole="button"
                 accessibilityLabel="Send OTP Verification"
                 style={{
@@ -263,10 +299,15 @@ export default function SignupScreen() {
                   justifyContent: 'center',
                   borderRadius: 12,
                   backgroundColor: colors.primary,
+                  opacity: isSubmitting ? 0.65 : 1,
                   marginTop: 16,
                 }}
               >
-                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Send OTP Verification</Text>
+                {isSubmitting ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Send OTP Verification</Text>
+                )}
               </Pressable>
             </View>
           )}
@@ -274,14 +315,14 @@ export default function SignupScreen() {
           {step === 3 && (
             <View style={{ gap: 16 }}>
               <Text style={{ fontSize: 24, fontWeight: '700', color: colors.textPrimary, fontFamily: 'Inter-Bold' }}>
-                Verify Mobile Number
+                Verify Email Address
               </Text>
               <Text style={{ fontSize: 13, color: colors.textSecondary, fontFamily: 'Inter-Regular' }}>
-                Enter the 4-digit code sent to <Text style={{ fontFamily: 'JetBrainsMono-Bold', color: colors.textPrimary }}>{mobile}</Text> (Demo OTP: <Text style={{ fontFamily: 'JetBrainsMono-Bold', color: colors.primary }}>1234</Text>).
+                Enter the 6-digit verification code sent to <Text style={{ fontFamily: 'JetBrainsMono-Bold', color: colors.textPrimary }}>{email}</Text>.
               </Text>
               <View style={{ paddingTop: 8 }}>
                 <MpinInput
-                  length={4}
+                  length={6}
                   value={otp}
                   onChange={setOtp}
                   hasError={!!otpError}
@@ -293,6 +334,7 @@ export default function SignupScreen() {
               </View>
               <Pressable
                 onPress={handleStep3VerifyOtp}
+                disabled={isSubmitting}
                 accessibilityRole="button"
                 accessibilityLabel="Verify OTP"
                 style={{
@@ -302,10 +344,15 @@ export default function SignupScreen() {
                   justifyContent: 'center',
                   borderRadius: 12,
                   backgroundColor: colors.primary,
+                  opacity: isSubmitting ? 0.65 : 1,
                   marginTop: 16,
                 }}
               >
-                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Verify OTP</Text>
+                {isSubmitting ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Verify OTP</Text>
+                )}
               </Pressable>
               <View style={{ alignItems: 'center', marginTop: 8 }}>
                 {resendTimer > 0 ? (
@@ -313,7 +360,7 @@ export default function SignupScreen() {
                     Resend code in {resendTimer}s
                   </Text>
                 ) : (
-                  <Pressable onPress={() => setResendTimer(30)}>
+                  <Pressable onPress={() => handleStep2Submit()}>
                     <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>
                       Resend OTP Code
                     </Text>
@@ -381,6 +428,7 @@ export default function SignupScreen() {
 
               <Pressable
                 onPress={handleStep4Complete}
+                disabled={isSubmitting}
                 accessibilityRole="button"
                 accessibilityLabel="Complete Signup"
                 style={{
@@ -390,10 +438,15 @@ export default function SignupScreen() {
                   justifyContent: 'center',
                   borderRadius: 12,
                   backgroundColor: colors.primary,
+                  opacity: isSubmitting ? 0.65 : 1,
                   marginTop: 16,
                 }}
               >
-                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Complete Signup</Text>
+                {isSubmitting ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Complete Signup</Text>
+                )}
               </Pressable>
             </View>
           )}

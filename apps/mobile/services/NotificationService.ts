@@ -7,6 +7,9 @@ import {
   ShieldCheck,
 } from '../components/icons';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
+import { apiClient, AUTH_ACCESS_TOKEN_KEY } from '@/lib/apiClient';
+import { getSecureItem } from '@/lib/secureStorage';
+import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
 
 export interface NotificationItem {
   id: string;
@@ -99,9 +102,59 @@ export class NotificationService {
   }
 
   /**
-   * Get all active notifications
+   * Get all active notifications (synced from backend when authenticated)
    */
   static async getNotifications(): Promise<NotificationItem[]> {
+    try {
+      const token = await getSecureItem(AUTH_ACCESS_TOKEN_KEY);
+      if (token) {
+        const remote = await apiClient.request<any[]>('/api/v1/notifications');
+        if (Array.isArray(remote) && remote.length > 0) {
+          inMemoryNotifications = remote.map((r) => {
+            const mappedType: NotificationItem['type'] =
+              r.type === 'BUDGET_ALERT'
+                ? 'ALERT'
+                : r.type === 'SMS_CAPTURED' || r.type === 'SALARY_CREDITED'
+                ? 'TRANSACTION'
+                : 'SYSTEM';
+            const icon =
+              mappedType === 'ALERT'
+                ? AlertTriangle
+                : r.type === 'SALARY_CREDITED'
+                ? CheckCircle2
+                : mappedType === 'TRANSACTION'
+                ? CreditCard
+                : Sparkles;
+            const color =
+              mappedType === 'ALERT'
+                ? '#f59e0b'
+                : r.type === 'SALARY_CREDITED'
+                ? '#10b981'
+                : mappedType === 'TRANSACTION'
+                ? '#f43f5e'
+                : '#8b5cf6';
+            return {
+              id: r.id,
+              type: mappedType,
+              title: r.title,
+              message: r.message,
+              time: r.created_at ? formatDateTimeDDMMYYYY(r.created_at) : 'Recently',
+              read: Boolean(r.is_read),
+              icon,
+              color,
+              bgColor:
+                mappedType === 'ALERT'
+                  ? 'rgba(245, 158, 11, 0.14)'
+                  : r.type === 'SALARY_CREDITED'
+                  ? 'rgba(16, 185, 129, 0.14)'
+                  : 'rgba(139, 92, 246, 0.14)',
+            };
+          });
+        }
+      }
+    } catch {
+      // Fallback safely to current in-memory feed if server unreachable
+    }
     return [...inMemoryNotifications];
   }
 
@@ -163,6 +216,12 @@ export class NotificationService {
   static async markAllAsRead(): Promise<void> {
     inMemoryNotifications = inMemoryNotifications.map((n) => ({ ...n, read: true }));
     this.notifyListeners();
+    try {
+      const token = await getSecureItem(AUTH_ACCESS_TOKEN_KEY);
+      if (token) {
+        await apiClient.request('/api/v1/notifications/read-all', { method: 'PUT' });
+      }
+    } catch {}
   }
 
   /**
@@ -171,6 +230,12 @@ export class NotificationService {
   static async deleteNotification(id: string): Promise<void> {
     inMemoryNotifications = inMemoryNotifications.filter((n) => n.id !== id);
     this.notifyListeners();
+    try {
+      const token = await getSecureItem(AUTH_ACCESS_TOKEN_KEY);
+      if (token) {
+        await apiClient.request(`/api/v1/notifications/${id}`, { method: 'DELETE' });
+      }
+    } catch {}
   }
 
   /**
@@ -179,6 +244,12 @@ export class NotificationService {
   static async clearAll(): Promise<void> {
     inMemoryNotifications = [];
     this.notifyListeners();
+    try {
+      const token = await getSecureItem(AUTH_ACCESS_TOKEN_KEY);
+      if (token) {
+        await apiClient.request('/api/v1/notifications', { method: 'DELETE' });
+      }
+    } catch {}
   }
 
   /**

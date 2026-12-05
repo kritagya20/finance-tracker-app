@@ -5,7 +5,7 @@ import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Landmark, Wallet, CreditCa
 import { Transaction, TransactionType, Account, Category, SplitContact } from '@/domain/models/types';
 import { parseKeypadToPaise, formatCurrency } from '@/domain/engine/moneyUtils';
 import { buildMultiPeerSplitPayload, SELF_PARTICIPANT_ID } from '@/domain/engine/splitUtils';
-import { SqliteFinanceRepository } from '@/services/SqliteFinanceRepository';
+import { FinanceService } from '@/services/FinanceService';
 import {
   SplitExpenseSheetContent,
   SplitConfiguration,
@@ -77,7 +77,7 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
     if (isDrawerOpen) {
       const loadOptions = async () => {
         try {
-          const repo = new SqliteFinanceRepository();
+          const repo = FinanceService.getRepo();
           const [accs, cats, contacts] = await Promise.all([
             repo.getAccounts(),
             repo.getCategories(),
@@ -249,7 +249,7 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
       onAdd(newTx);
     } else {
       try {
-        const repo = new SqliteFinanceRepository();
+        const repo = FinanceService.getRepo();
         repo.addTransaction(newTx as any);
       } catch {
         // fallback
@@ -345,7 +345,7 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
               onCancel={() => setIsSplitDrawerOpen(false)}
               onAddContact={async (name) => {
                 try {
-                  const repo = new SqliteFinanceRepository();
+                  const repo = FinanceService.getRepo();
                   const created = await repo.addSplitContact({ name });
                   setSplitContacts((prev) => [...prev, created]);
                   return created;

@@ -56,7 +56,7 @@ import { EditTransactionDrawer } from '../../components/activity/EditTransaction
 import { AddTransactionDrawer } from '../../components/activity/AddTransactionDrawer';
 import { ConfirmDeleteModal } from '../../components/common/ConfirmDeleteModal';
 import { EmptyState } from '../../components/common/EmptyState';
-import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository';
+import { FinanceService } from '@/services/FinanceService';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 
@@ -109,7 +109,7 @@ export default function ActivityScreen() {
   const [isPaymentTypeSheetOpen, setIsPaymentTypeSheetOpen] = useState(false);
   const [isSourceSheetOpen, setIsSourceSheetOpen] = useState(false);
 
-  const repo = useMemo(() => new SqliteFinanceRepository(), []);
+  const repo = useMemo(() => FinanceService.getRepo(), []);
 
   const loadData = useCallback(async () => {
     try {

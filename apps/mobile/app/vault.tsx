@@ -4,11 +4,11 @@ import { ArrowLeft, Shield, CheckCircle2, Lock } from '../components/icons';
 import { router } from 'expo-router';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { SqliteFinanceRepository } from '../services/SqliteFinanceRepository';
+import { FinanceService } from '@/services/FinanceService';
 
 export default function VaultScreen() {
   const [isExporting, setIsExporting] = useState(false);
-  const repo = React.useMemo(() => new SqliteFinanceRepository(), []);
+  const repo = React.useMemo(() => FinanceService.getRepo(), []);
 
   const handleExportBackup = async () => {
     setIsExporting(true);

@@ -14,7 +14,7 @@ import {
   getRemainingSplitAmount,
   getTransactionPeerSplits,
 } from '@/domain/engine/splitUtils';
-import { SqliteFinanceRepository } from '@/services/SqliteFinanceRepository';
+import { FinanceService } from '@/services/FinanceService';
 import {
   SplitExpenseSheetContent,
   SplitConfiguration,
@@ -64,7 +64,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
   useEffect(() => {
     let mounted = true;
     if (visible && transaction) {
-      const repo = new SqliteFinanceRepository();
+      const repo = FinanceService.getRepo();
       Promise.all([repo.getSplitContacts(), repo.getTransactions()])
         .then(([c, txs]) => {
           if (mounted) {
@@ -112,7 +112,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
     if (isApplyingSplit) return;
     setIsApplyingSplit(true);
     try {
-      const repo = new SqliteFinanceRepository();
+      const repo = FinanceService.getRepo();
       const allocations = recomputeSplitAllocations(config, activeTx.amount);
       const built = buildMultiPeerSplitPayload({
         totalAmountPaise: activeTx.amount,
@@ -138,7 +138,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
     if (isApplyingSplit) return;
     setIsApplyingSplit(true);
     try {
-      const repo = new SqliteFinanceRepository();
+      const repo = FinanceService.getRepo();
       const updated = await repo.updateTransaction(activeTx.id, {
         personalShareAmount: undefined,
         paidByContactId: undefined,
@@ -158,7 +158,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     setIsApplyingSplit(true);
     try {
-      const repo = new SqliteFinanceRepository();
+      const repo = FinanceService.getRepo();
       const built = buildEqualPeerSplit(activeTx.amount, primaryContact, false);
       const updated = await repo.updateTransaction(activeTx.id, {
         personalShareAmount: built.personalShareAmount,
@@ -180,7 +180,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     setIsApplyingSplit(true);
     try {
-      const repo = new SqliteFinanceRepository();
+      const repo = FinanceService.getRepo();
       const res = await repo.settleContactBalance({
         contactId: settlementSuggestion.contactId,
         amountPaise: activeTx.amount,
@@ -296,7 +296,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
               onCancel={() => setIsSplitMode(false)}
               onAddContact={async (name) => {
                 try {
-                  const repo = new SqliteFinanceRepository();
+                  const repo = FinanceService.getRepo();
                   const created = await repo.addSplitContact({ name });
                   setContacts((prev) => [...prev, created]);
                   return created;

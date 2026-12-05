@@ -220,6 +220,53 @@ func (h *AuthHandler) HandleForgotMpin(w http.ResponseWriter, r *http.Request) {
 	}, nil)
 }
 
+// HandleSendOTP dispatches a verification OTP (defaults to SIGNUP Email OTP).
+func (h *AuthHandler) HandleSendOTP(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Identifier string            `json:"identifier"`
+		Email      string            `json:"email"`
+		Purpose    domain.OTPPurpose `json:"purpose"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Invalid JSON payload", nil)
+		return
+	}
+
+	target := strings.TrimSpace(body.Email)
+	if target == "" {
+		target = strings.TrimSpace(body.Identifier)
+	}
+	if target == "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_IDENTIFIER", "Email address is required", nil)
+		return
+	}
+	if err := validator.ValidateEmail(target); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_EMAIL", "Invalid email address format", nil)
+		return
+	}
+	cleanEmail := strings.ToLower(target)
+
+	purpose := body.Purpose
+	if purpose == "" {
+		purpose = domain.OTPPurposeSignup
+	}
+	if purpose == domain.OTPPurposeSignup {
+		if existing, err := h.userRepo.FindByEmail(r.Context(), cleanEmail); err == nil && existing != nil {
+			response.Error(w, http.StatusConflict, "DUPLICATE_EMAIL", "An account with this email already exists", nil)
+			return
+		}
+	}
+
+	if err := h.otpUC.GenerateAndSendOTP(r.Context(), cleanEmail, purpose); err != nil {
+		response.Error(w, http.StatusBadRequest, "OTP_DISPATCH_FAILED", err.Error(), nil)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Verification code sent successfully", map[string]string{
+		"identifier": cleanEmail,
+	}, nil)
+}
+
 // HandleVerifyOTP verifies a 6-digit numeric OTP.
 func (h *AuthHandler) HandleVerifyOTP(w http.ResponseWriter, r *http.Request) {
 	var body struct {

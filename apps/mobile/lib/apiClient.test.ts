@@ -1,0 +1,213 @@
+import assert from 'assert';
+import { ApiClient, ApiError, AUTH_ACCESS_TOKEN_KEY, AUTH_REFRESH_TOKEN_KEY } from './apiClient';
+import {
+  ApiFinanceRepository,
+  mapAccountFromApi,
+  mapSummaryFromApi,
+  mapTransactionFromApi,
+} from '../services/ApiFinanceRepository';
+
+async function runApiClientTests() {
+  let passed = 0;
+  let failed = 0;
+
+  const test = async (name: string, fn: () => Promise<void> | void) => {
+    try {
+      await fn();
+      passed++;
+    } catch (err: any) {
+      failed++;
+      console.error(`FAIL [${name}]:`, err?.message || err);
+    }
+  };
+
+  await test('Concurrent 401 responses trigger strictly one /auth/refresh call (single-flight)', async () => {
+    const store = new Map<string, string>([
+      [AUTH_ACCESS_TOKEN_KEY, 'expired-access-1'],
+      [AUTH_REFRESH_TOKEN_KEY, 'valid-refresh-1'],
+    ]);
+
+    let refreshCalls = 0;
+    const mockFetch = async (input: any, init?: any): Promise<Response> => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/auth/refresh')) {
+        refreshCalls++;
+        await new Promise((r) => setTimeout(r, 25));
+        return new Response(
+          JSON.stringify({
+            success: true,
+            statusCode: 200,
+            message: 'rotated',
+            data: { access_token: 'fresh-access-2', refresh_token: 'fresh-refresh-2' },
+          }),
+          { status: 200 }
+        );
+      }
+
+      const authHeader = init?.headers?.Authorization;
+      if (authHeader !== 'Bearer fresh-access-2') {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            statusCode: 401,
+            message: 'expired',
+            error: { code: 'UNAUTHORIZED', message: 'token expired' },
+          }),
+          { status: 401 }
+        );
+      }
+
+      return new Response(
+        JSON.stringify({ success: true, statusCode: 200, message: 'ok', data: { path: url } }),
+        { status: 200 }
+      );
+    };
+
+    const client = new ApiClient({
+      baseUrl: 'http://localhost:8080',
+      fetchFn: mockFetch as any,
+      getItem: async (k) => store.get(k) ?? null,
+      setItem: async (k, v) => { store.set(k, v); },
+      deleteItem: async (k) => { store.delete(k); },
+    });
+
+    const results = await Promise.all([
+      client.request<{ path: string }>('/api/v1/analytics/summary'),
+      client.request<{ path: string }>('/api/v1/transactions'),
+      client.request<{ path: string }>('/api/v1/accounts'),
+      client.request<{ path: string }>('/api/v1/splits/contacts'),
+    ]);
+
+    assert.strictEqual(refreshCalls, 1, 'Expected exactly 1 refresh request across 4 concurrent 401s');
+    assert.strictEqual(results.length, 4);
+    assert.strictEqual(store.get(AUTH_ACCESS_TOKEN_KEY), 'fresh-access-2');
+    assert.strictEqual(store.get(AUTH_REFRESH_TOKEN_KEY), 'fresh-refresh-2');
+  });
+
+  await test('Failed refresh clears tokens and fires onSessionExpired', async () => {
+    const store = new Map<string, string>([
+      [AUTH_ACCESS_TOKEN_KEY, 'expired-access'],
+      [AUTH_REFRESH_TOKEN_KEY, 'revoked-refresh'],
+    ]);
+    let expiredFired = 0;
+
+    const mockFetch = async (): Promise<Response> => {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          statusCode: 401,
+          message: 'revoked',
+          error: { code: 'TOKEN_EXPIRED', message: 'Session expired' },
+        }),
+        { status: 401 }
+      );
+    };
+
+    const client = new ApiClient({
+      baseUrl: 'http://localhost:8080',
+      fetchFn: mockFetch as any,
+      getItem: async (k) => store.get(k) ?? null,
+      setItem: async (k, v) => { store.set(k, v); },
+      deleteItem: async (k) => { store.delete(k); },
+      onSessionExpired: () => { expiredFired++; },
+    });
+
+    await assert.rejects(
+      () => client.request('/api/v1/accounts'),
+      (err: any) => err instanceof ApiError && err.status === 401
+    );
+    assert.strictEqual(expiredFired, 1);
+    assert.strictEqual(store.has(AUTH_ACCESS_TOKEN_KEY), false);
+    assert.strictEqual(store.has(AUTH_REFRESH_TOKEN_KEY), false);
+  });
+
+  await test('ApiFinanceRepository mappers preserve CC limits, peerSplits, refunds, editHistory, and settle payload', async () => {
+    const acc = mapAccountFromApi({
+      id: 'acc-1',
+      name: 'Axis CC',
+      type: 'CREDIT_CARD',
+      currency: 'USD',
+      current_balance: -150000,
+      credit_limit: 10000000,
+      available_credit_limit: 9850000,
+      is_active: true,
+      is_balance_calibrated: true,
+    });
+    assert.strictEqual(acc.currency, 'INR'); // Strict Phase 1 INR lock
+    assert.strictEqual(acc.currentBalance, -150000);
+    assert.strictEqual(acc.creditLimit, 10000000);
+    assert.strictEqual(acc.availableCreditLimit, 9850000);
+
+    const summary = mapSummaryFromApi({
+      total_balance: 1000000,
+      monthly_income: 5000000,
+      monthly_spent: 120000,
+      total_credit_card_dues: 150000,
+      total_owed_to_you: 50000,
+      total_you_owe: 20000,
+    });
+    assert.strictEqual(summary.totalCreditCardDues, 150000);
+    assert.strictEqual(summary.totalOwedToYou, 50000);
+    assert.strictEqual(summary.totalYouOwe, 20000);
+
+    const tx = mapTransactionFromApi({
+      id: 'tx-1',
+      account_id: 'acc-1',
+      category_id: 'cat-1',
+      type: 'EXPENSE',
+      amount: 100000,
+      merchant_name: 'Amazon',
+      date: '2026-12-01T10:00:00Z',
+      source: 'MANUAL',
+      personal_share_amount: 50000,
+      refunded_amount: 20000,
+      is_refund: false,
+      peer_splits: [
+        { contact_id: 'c-1', contact_name: 'Priya', direction: 'OWED_TO_YOU', owed_amount: 50000, settled_amount: 0, status: 'OPEN' },
+      ],
+      edit_history: [
+        { created_at: '2026-12-02T10:00:00Z', summary: 'Refund of ₹200 received', field_changed: 'refunded_amount', previous_value: '0', new_value: '20000' },
+      ],
+    });
+    assert.strictEqual(tx.personalShareAmount, 50000);
+    assert.strictEqual(tx.refundedAmount, 20000);
+    assert.strictEqual(tx.peerSplits?.length, 1);
+    assert.strictEqual(tx.peerSplit?.contactName, 'Priya');
+    assert.strictEqual(tx.editHistory?.[0]?.summary, 'Refund of ₹200 received');
+
+    let capturedBody: any = null;
+    const mockClient = new ApiClient({
+      baseUrl: 'http://localhost:8080',
+      fetchFn: (async (_url: any, init: any) => {
+        capturedBody = JSON.parse(init.body);
+        return new Response(
+          JSON.stringify({
+            success: true,
+            statusCode: 200,
+            message: 'ok',
+            data: { updated_allocations: [{ id: 'a1' }], settlement_transaction: null },
+          }),
+          { status: 200 }
+        );
+      }) as any,
+      getItem: async () => 'token',
+      setItem: async () => {},
+      deleteItem: async () => {},
+    });
+    const repo = new ApiFinanceRepository(mockClient);
+    const settleRes = await repo.settleContactBalance({
+      contactId: 'c-1',
+      accountId: 'acc-1',
+      amountPaise: 50000,
+      notes: 'UPI settle',
+    });
+    assert.strictEqual(capturedBody.contact_id, 'c-1');
+    assert.strictEqual(capturedBody.amount_paise, 50000);
+    assert.strictEqual(settleRes.updatedCount, 1);
+  });
+
+  console.log(`ApiClient & Repository Mapper Tests Completed: ${passed} passed, ${failed} failed.`);
+  if (failed > 0) process.exit(1);
+}
+
+runApiClientTests();

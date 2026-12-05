@@ -12,7 +12,7 @@ import { EditTransactionDrawer } from '../../components/activity/EditTransaction
 import { SplitsLedgerDrawer } from '../../components/splits/SplitsLedgerDrawer';
 import { ReconcileAccountModal } from '../../components/profile/ReconcileAccountModal';
 import { Users, ArrowRight } from '../../components/icons';
-import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository';
+import { FinanceService } from '@/services/FinanceService';
 import { NotificationService } from '../../services/NotificationService';
 import { Transaction, Category, Account, SplitContact } from '@/domain/models/types';
 import { computeContactLedgers, computeTotalCreditCardDues } from '@/domain/engine/splitUtils';
@@ -52,7 +52,7 @@ export default function HomeScreen() {
     totalCreditCardDues: 0,
   });
 
-  const repo = useMemo(() => new SqliteFinanceRepository(), []);
+  const repo = useMemo(() => FinanceService.getRepo(), []);
 
   useEffect(() => {
     let mounted = true;

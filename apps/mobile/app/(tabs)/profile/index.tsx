@@ -44,6 +44,8 @@ import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { useTheme } from '../../../context/ThemeContext';
 import { usePrivacy } from '../../../context/PrivacyContext';
 import { setSecureItem, deleteSecureItem } from '@/lib/secureStorage';
+import { FinanceService } from '@/services/FinanceService';
+import { AuthService } from '@/services/AuthService';
 import { UserProfile } from '@/domain/models/types';
 import {
   getActiveCurrencyCode,
@@ -103,6 +105,13 @@ export default function ProfileMainScreen() {
           } else {
             curr = (await SecureStore.getItemAsync('app_currency_code')) || getActiveCurrencyCode();
             num = (await SecureStore.getItemAsync('app_numbering_system')) || getActiveNumberingSystem();
+          }
+          const remoteProfile = await FinanceService.getRepo().getProfile().catch(() => null);
+          if (isMounted && remoteProfile) {
+            setProfile((prev) => ({
+              ...prev,
+              ...remoteProfile,
+            }));
           }
           if (isMounted) {
             const sym = getActiveCurrencySymbol();
@@ -263,6 +272,7 @@ export default function ProfileMainScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
+              await AuthService.logout();
               if (Platform.OS === 'web') {
                 const savedTheme = typeof localStorage !== 'undefined' ? localStorage.getItem('app_theme_preference') : null;
                 localStorage.clear();
@@ -270,11 +280,10 @@ export default function ProfileMainScreen() {
                   localStorage.setItem('app_theme_preference', savedTheme);
                 }
               }
-              await SecureStore.deleteItemAsync('is_authenticated');
             } catch {
               // fallback
             }
-            showToast('Demo data reset successfully');
+            showToast('Session cleared successfully');
             router.replace('/(auth)');
           },
         },
@@ -284,14 +293,7 @@ export default function ProfileMainScreen() {
 
   const handleLogout = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
-    try {
-      await SecureStore.deleteItemAsync('is_authenticated');
-      if (Platform.OS === 'web') {
-        localStorage.removeItem('is_authenticated');
-      }
-    } catch {
-      // fallback
-    }
+    await AuthService.logout();
     router.replace('/(auth)');
   };
 
@@ -847,14 +849,8 @@ export default function ProfileMainScreen() {
       <ChangeMpinDrawer
         visible={isMpinDrawerOpen}
         onClose={() => setIsMpinDrawerOpen(false)}
-        onSuccess={async (newPin) => {
+        onSuccess={async () => {
           setIsMpinDrawerOpen(false);
-          try {
-            await setSecureItem('user_mpin', newPin);
-            await deleteSecureItem('is_authenticated');
-          } catch {
-            // fallback
-          }
           router.replace('/(auth)');
         }}
       />

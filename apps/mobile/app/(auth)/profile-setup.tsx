@@ -14,6 +14,8 @@ import { getSecureItem, setSecureItem } from '../../lib/secureStorage';
 import * as Haptics from 'expo-haptics';
 import { ArrowLeft } from '../../components/icons';
 import { useTheme } from '../../context/ThemeContext';
+import { FinanceService } from '../../services/FinanceService';
+import { ApiError } from '../../lib/apiClient';
 
 type AllocationField = 'needs' | 'wants' | 'savings';
 
@@ -39,34 +41,46 @@ export default function ProfileSetupScreen() {
   const isValid = totalPct === 100 && !!monthlyIncome.trim() && Number(monthlyIncome) > 0;
 
   useEffect(() => {
+    let active = true;
     async function loadData() {
       try {
+        const remote = await FinanceService.getRepo().getProfile().catch(() => null);
+        if (active && remote && remote.monthlyIncome > 0) {
+          setMonthlyIncome(String(Math.round(remote.monthlyIncome / 100)));
+          const sav = String(remote.savingsTargetPercent || 20);
+          setSavingsPct(sav);
+          currentValuesRef.current.savings = sav;
+          setPrimaryGoal(remote.primaryGoal || 'EMERGENCY_FUND');
+          setEmploymentType(remote.employmentType || 'SALARIED');
+          return;
+        }
         const storedIncome = await getSecureItem('user_monthly_income');
-        if (storedIncome) setMonthlyIncome(storedIncome);
+        if (storedIncome && active) setMonthlyIncome(storedIncome);
         const storedNeeds = await getSecureItem('user_target_needs_pct');
-        if (storedNeeds) {
+        if (storedNeeds && active) {
           setNeedsPct(storedNeeds);
           currentValuesRef.current.needs = storedNeeds;
         }
         const storedWants = await getSecureItem('user_target_wants_pct');
-        if (storedWants) {
+        if (storedWants && active) {
           setWantsPct(storedWants);
           currentValuesRef.current.wants = storedWants;
         }
         const storedSavings = await getSecureItem('user_target_savings_pct');
-        if (storedSavings) {
+        if (storedSavings && active) {
           setSavingsPct(storedSavings);
           currentValuesRef.current.savings = storedSavings;
         }
         const storedGoal = await getSecureItem('user_primary_goal');
-        if (storedGoal) setPrimaryGoal(storedGoal);
+        if (storedGoal && active) setPrimaryGoal(storedGoal);
         const storedEmployment = await getSecureItem('user_employment_type');
-        if (storedEmployment) setEmploymentType(storedEmployment);
+        if (storedEmployment && active) setEmploymentType(storedEmployment);
       } catch {
         // fallback
       }
     }
     loadData();
+    return () => { active = false; };
   }, []);
 
   const handleAllocationChange = (field: AllocationField, rawText: string) => {
@@ -155,7 +169,7 @@ export default function ProfileSetupScreen() {
   };
 
   const handlePreset = (needs: string, wants: string, savings: string) => {
-    Haptics.selectionAsync().catch(() => {});
+    Haptics.selectionAsync().catch(() => { });
     touchHistoryRef.current = [];
     currentValuesRef.current = { needs, wants, savings };
     setNeedsPct(needs);
@@ -165,7 +179,7 @@ export default function ProfileSetupScreen() {
 
   const handleComplete = async () => {
     if (totalPct !== 100) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => { });
       const diff = totalPct - 100;
       const advice = diff > 0 ? `Please decrease your targets by ${diff}%.` : `Please increase your targets by ${Math.abs(diff)}%.`;
       Alert.alert(
@@ -176,12 +190,30 @@ export default function ProfileSetupScreen() {
     }
 
     if (!monthlyIncome.trim() || Number(monthlyIncome) <= 0) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => { });
       Alert.alert('Invalid Monthly Income', 'Please enter a valid monthly income amount greater than 0.');
       return;
     }
 
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
+    const incomeRupees = Math.max(0, Number(monthlyIncome.trim() || '85000'));
+    try {
+      await FinanceService.getRepo().updateProfile({
+        currency: 'INR',
+        currencySymbol: '₹',
+        monthlyIncome: Math.round(incomeRupees * 100),
+        primaryGoal: primaryGoal as any,
+        employmentType: employmentType as any,
+        savingsTargetPercent: Number(savingsPct) || 20,
+        budgetStartDay: 1,
+        onboardingCompleted: true,
+      });
+    } catch (err: any) {
+      const msg = err instanceof ApiError ? err.message : 'Unable to save financial profile to server. Please retry.';
+      Alert.alert('Save Failed', msg);
+      return;
+    }
+
     try {
       await setSecureItem('onboarding_completed', 'true');
       await setSecureItem('is_authenticated', 'true');
@@ -225,7 +257,7 @@ export default function ProfileSetupScreen() {
           {canGoBack && (
             <Pressable
               onPress={() => {
-                Haptics.selectionAsync().catch(() => {});
+                Haptics.selectionAsync().catch(() => { });
                 router.back();
               }}
               accessibilityRole="button"
@@ -532,21 +564,21 @@ export default function ProfileSetupScreen() {
               ...Platform.select<any>({
                 ios: isValid
                   ? {
-                      shadowColor: colors.primary,
-                      shadowOffset: { width: 0, height: 4 },
-                      shadowOpacity: 0.3,
-                      shadowRadius: 6,
-                    }
+                    shadowColor: colors.primary,
+                    shadowOffset: { width: 0, height: 4 },
+                    shadowOpacity: 0.3,
+                    shadowRadius: 6,
+                  }
                   : {},
                 android: isValid
                   ? {
-                      elevation: 4,
-                    }
+                    elevation: 4,
+                  }
                   : {},
                 web: isValid
                   ? {
-                      boxShadow: '0 4px 12px rgba(124, 58, 237, 0.3)',
-                    }
+                    boxShadow: '0 4px 12px rgba(124, 58, 237, 0.3)',
+                  }
                   : {},
               }),
             }}

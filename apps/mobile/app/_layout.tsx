@@ -1,12 +1,13 @@
 import { useEffect } from 'react';
 import { Platform, View, ActivityIndicator, StyleSheet } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { JetBrainsMono_400Regular, JetBrainsMono_500Medium, JetBrainsMono_700Bold } from '@expo-google-fonts/jetbrains-mono';
 import * as SplashScreen from 'expo-splash-screen';
 import { ThemeProvider, useTheme } from '../context/ThemeContext';
 import { PrivacyProvider } from '../context/PrivacyContext';
+import { apiClient } from '../lib/apiClient';
 import '../global.css';
 
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
@@ -39,6 +40,14 @@ if (Platform.OS !== 'web') {
 
 function RootLayoutNav() {
   const { colors, isDark } = useTheme();
+  const router = useRouter();
+
+  useEffect(() => {
+    apiClient.setOnSessionExpired(() => {
+      router.replace('/(auth)');
+    });
+    return () => apiClient.setOnSessionExpired(undefined);
+  }, [router]);
 
   return (
     <View style={[styles.rootBackground, { backgroundColor: colors.bgApp }]}>

@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { View, Text, Pressable, ActivityIndicator } from 'react-native';
 import { Lock, Shield, CheckCircle2 } from '../icons';
 import { MpinInput } from '../ui/MpinInput';
 import { DrawerShell } from '../ui/DrawerShell';
 import { DrawerHeader } from '../ui/DrawerHeader';
 import { useTheme } from '../../context/ThemeContext';
+import { AuthService } from '@/services/AuthService';
+import { ApiError } from '@/lib/apiClient';
 
 interface ChangeMpinDrawerProps {
   visible: boolean;
@@ -25,6 +27,7 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
   const [newMpin, setNewMpin] = useState('');
   const [confirmMpin, setConfirmMpin] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleReset = () => {
     setStage('CHALLENGE');
@@ -32,6 +35,7 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
     setNewMpin('');
     setConfirmMpin('');
     setError(null);
+    setIsSubmitting(false);
   };
 
   const handleVerifyCurrent = (pin: string) => {
@@ -46,16 +50,25 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
     setStage('CONFIRM_MPIN');
   };
 
-  const handleConfirmNew = (pin: string) => {
+  const handleConfirmNew = async (pin: string) => {
     setConfirmMpin(pin);
     if (pin !== newMpin) {
       setError('MPIN confirmation does not match. Try again.');
       return;
     }
+    if (isSubmitting) return;
 
     setError(null);
-    setStage('SUCCESS');
-    onSuccess(pin);
+    setIsSubmitting(true);
+    try {
+      await AuthService.changeMpin(oldMpin, pin);
+      setStage('SUCCESS');
+      onSuccess(pin);
+    } catch (err: any) {
+      setError(err instanceof ApiError ? err.message : 'Unable to change MPIN. Please retry.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (

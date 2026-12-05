@@ -18,7 +18,7 @@ import {
   Search,
   ChevronRight,
 } from '../../../components/icons';
-import { SqliteFinanceRepository } from '../../../services/SqliteFinanceRepository';
+import { FinanceService } from '@/services/FinanceService';
 import { AddCategoryDrawer } from '../../../components/profile/AddCategoryDrawer';
 import { CategoryDrawer } from '../../../components/profile/CategoryDrawer';
 import { ConfirmDeleteModal } from '../../../components/common/ConfirmDeleteModal';
@@ -61,7 +61,7 @@ export default function CategoriesScreen() {
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(null);
 
-  const repo = useMemo(() => new SqliteFinanceRepository(), []);
+  const repo = useMemo(() => FinanceService.getRepo(), []);
 
   const loadData = useCallback(async () => {
     try {

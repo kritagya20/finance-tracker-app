@@ -2,6 +2,7 @@ import { Platform, Dimensions } from 'react-native';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
+import { apiClient } from '@/lib/apiClient';
 
 export interface DeviceDiagnostics {
   platform: string;
@@ -176,30 +177,30 @@ export async function submitBugReport(payload: BugReportPayload): Promise<BugRep
     }
   } catch {}
 
-  // 3. Optional SMTP relay dispatch if configured
-  const smtpEndpoint = process.env.EXPO_PUBLIC_SMTP_REPORT_URL;
-  if (smtpEndpoint) {
-    try {
-      await fetch(smtpEndpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(report),
-      });
-    } catch (err) {
-      console.warn('SMTP dispatch failed:', err);
+  // 3. Submit to Go API server (POST /api/v1/support/bug-reports) with server-side PII redaction
+  let serverReportId = reportId;
+  try {
+    const serverRes = await apiClient.request<{ id?: string }>('/api/v1/support/bug-reports', {
+      method: 'POST',
+      body: {
+        title: payload.featureName,
+        description: payload.remarks,
+        platform: Platform.OS,
+        app_version: deviceInfo.appVersion,
+        metadata: deviceInfo,
+      },
+    });
+    if (serverRes?.id) {
+      serverReportId = serverRes.id;
     }
+  } catch (err) {
+    console.warn('Bug report server submission failed (kept local copy):', err);
   }
-
-  console.log('[DiagnosticReport] Successfully recorded issue in DB:', {
-    id: reportId,
-    feature: payload.featureName,
-    device: `${deviceInfo.brand} ${deviceInfo.modelName} (${deviceInfo.osName} ${deviceInfo.osVersion})`,
-  });
 
   return {
     success: true,
-    message: 'Diagnostic report recorded to database.',
-    reportId,
+    message: 'Diagnostic report recorded.',
+    reportId: serverReportId,
     deviceInfo,
   };
 }
