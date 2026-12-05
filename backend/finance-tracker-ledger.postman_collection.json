@@ -1,0 +1,964 @@
+{
+  "info": {
+    "_postman_id": "9b4f1c20-3e7a-4b11-8d2f-6a1e8f4c9002",
+    "name": "Finance Tracker API - Ledger, Analytics, Splits & Exports",
+    "description": "Complete protected API collection covering Accounts, Categories, Transactions, Budgets, Peer Splits & FIFO Settlements, SMS Auto-Ingestion, Analytics, Profile/Backup, Notifications, Support Bug Reports, and Excel/PDF Statement Exports. Run Signup or Login in the Auth collection first to populate {{accessToken}}.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080", "type": "string" },
+    { "key": "accessToken", "value": "", "type": "string" },
+    { "key": "accountId", "value": "", "type": "string" },
+    { "key": "destinationAccountId", "value": "", "type": "string" },
+    { "key": "categoryId", "value": "00000000-0000-0000-0001-000000000001", "type": "string" },
+    { "key": "customCategoryId", "value": "", "type": "string" },
+    { "key": "transactionId", "value": "", "type": "string" },
+    { "key": "budgetId", "value": "", "type": "string" },
+    { "key": "contactId", "value": "", "type": "string" },
+    { "key": "notificationId", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "1. Accounts",
+      "item": [
+        {
+          "name": "Create Account (Savings)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var res = pm.response.json();",
+                  "if (res.success && res.data && res.data.id) {",
+                  "    pm.collectionVariables.set('accountId', res.data.id);",
+                  "    pm.globals.set('accountId', res.data.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"HDFC Salary Account\",\n  \"type\": \"SAVINGS\",\n  \"starting_balance\": 5000000,\n  \"is_balance_calibrated\": true,\n  \"currency\": \"INR\",\n  \"mask_number\": \"4102\",\n  \"institution_name\": \"HDFC Bank\",\n  \"color\": \"#10b981\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/accounts",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "accounts"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Account (Credit Card)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var res = pm.response.json();",
+                  "if (res.success && res.data && res.data.id) {",
+                  "    pm.collectionVariables.set('destinationAccountId', res.data.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"ICICI Coral Card\",\n  \"type\": \"CREDIT_CARD\",\n  \"starting_balance\": 0,\n  \"credit_limit\": 12500000,\n  \"available_credit_limit\": 12500000,\n  \"is_balance_calibrated\": true,\n  \"currency\": \"INR\",\n  \"mask_number\": \"8890\",\n  \"institution_name\": \"ICICI Bank\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/accounts",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "accounts"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Accounts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var res = pm.response.json();",
+                  "if (res.success && Array.isArray(res.data) && res.data.length > 0 && !pm.collectionVariables.get('accountId')) {",
+                  "    pm.collectionVariables.set('accountId', res.data[0].id);",
+                  "    pm.globals.set('accountId', res.data[0].id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/accounts",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "accounts"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Account by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/accounts/{{accountId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "accounts", "{{accountId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update / Reconcile Account",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_balance\": 5250000,\n  \"is_balance_calibrated\": true,\n  \"reconciliation_notes\": \"Manual balance calibration via Postman\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/accounts/{{accountId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "accounts", "{{accountId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Account",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/accounts/{{accountId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "accounts", "{{accountId}}"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. Categories",
+      "item": [
+        {
+          "name": "List Categories",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var res = pm.response.json();",
+                  "if (res.success && Array.isArray(res.data) && res.data.length > 0) {",
+                  "    pm.collectionVariables.set('categoryId', res.data[0].id);",
+                  "    pm.globals.set('categoryId', res.data[0].id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/categories",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "categories"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Custom Category",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var res = pm.response.json();",
+                  "if (res.success && res.data && res.data.id) {",
+                  "    pm.collectionVariables.set('customCategoryId', res.data.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Specialty Coffee\",\n  \"icon_name\": \"Coffee\",\n  \"color_hex\": \"#f59e0b\",\n  \"bg_class\": \"bg-amber-500/15\",\n  \"text_class\": \"text-amber-400\",\n  \"classification\": \"WANTS\",\n  \"is_income\": false\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/categories",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "categories"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Category by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/categories/{{categoryId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "categories", "{{categoryId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Custom Category",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Artisan Coffee\",\n  \"classification\": \"WANTS\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/categories/{{customCategoryId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "categories", "{{customCategoryId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Custom Category",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/categories/{{customCategoryId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "categories", "{{customCategoryId}}"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3. Transactions",
+      "item": [
+        {
+          "name": "Create Expense Transaction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var res = pm.response.json();",
+                  "if (res.success && res.data && res.data.id) {",
+                  "    pm.collectionVariables.set('transactionId', res.data.id);",
+                  "    pm.globals.set('transactionId', res.data.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account_id\": \"{{accountId}}\",\n  \"category_id\": \"{{categoryId}}\",\n  \"type\": \"EXPENSE\",\n  \"amount\": 45000,\n  \"currency\": \"INR\",\n  \"merchant_name\": \"Blue Tokai Coffee\",\n  \"source\": \"MANUAL\",\n  \"notes\": \"Morning pour-over\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/transactions",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "transactions"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Peer-Split Expense",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account_id\": \"{{accountId}}\",\n  \"category_id\": \"{{categoryId}}\",\n  \"type\": \"EXPENSE\",\n  \"amount\": 120000,\n  \"currency\": \"INR\",\n  \"merchant_name\": \"Dinner with Flatmate\",\n  \"source\": \"MANUAL\",\n  \"personal_share_amount\": 60000,\n  \"peer_splits\": [\n    {\n      \"contact_id\": \"{{contactId}}\",\n      \"contact_name\": \"Rohan\",\n      \"direction\": \"OWED_TO_YOU\",\n      \"owed_amount\": 60000,\n      \"settled_amount\": 0,\n      \"status\": \"OPEN\"\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/transactions",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "transactions"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Transfer (CC Bill / Self)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account_id\": \"{{accountId}}\",\n  \"destination_account_id\": \"{{destinationAccountId}}\",\n  \"category_id\": \"00000000-0000-0000-0001-000000000009\",\n  \"type\": \"TRANSFER\",\n  \"amount\": 250000,\n  \"currency\": \"INR\",\n  \"merchant_name\": \"CRED Card Bill Payment\",\n  \"source\": \"MANUAL\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/transactions",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "transactions"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Batch Create Transactions (CSV Import)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transactions\": [\n    {\n      \"account_id\": \"{{accountId}}\",\n      \"category_id\": \"{{categoryId}}\",\n      \"type\": \"EXPENSE\",\n      \"amount\": 29900,\n      \"currency\": \"INR\",\n      \"merchant_name\": \"Swiggy Order\",\n      \"source\": \"CSV_IMPORT\",\n      \"sms_reference_id\": \"CSV-REF-1001\"\n    },\n    {\n      \"account_id\": \"{{accountId}}\",\n      \"category_id\": \"00000000-0000-0000-0001-000000000007\",\n      \"type\": \"INCOME\",\n      \"amount\": 8500000,\n      \"currency\": \"INR\",\n      \"merchant_name\": \"Monthly Salary\",\n      \"source\": \"CSV_IMPORT\",\n      \"sms_reference_id\": \"CSV-REF-1002\"\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/transactions/batch",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "transactions", "batch"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Transactions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/transactions?limit=20&offset=0",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "transactions"],
+              "query": [
+                { "key": "limit", "value": "20" },
+                { "key": "offset", "value": "0" },
+                { "key": "type", "value": "EXPENSE", "disabled": true },
+                { "key": "q", "value": "Coffee", "disabled": true }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Transaction by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/transactions/{{transactionId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "transactions", "{{transactionId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Transaction",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchant_name\": \"Blue Tokai Roasters\",\n  \"amount\": 48000,\n  \"notes\": \"Updated with croissant\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/transactions/{{transactionId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "transactions", "{{transactionId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Transaction",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/transactions/{{transactionId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "transactions", "{{transactionId}}"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4. Budgets",
+      "item": [
+        {
+          "name": "Upsert Monthly Budget",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var res = pm.response.json();",
+                  "if (res.success && res.data && res.data.id) {",
+                  "    pm.collectionVariables.set('budgetId', res.data.id);",
+                  "    pm.globals.set('budgetId', res.data.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category_id\": \"{{categoryId}}\",\n  \"limit_amount\": 1000000,\n  \"period\": \"MONTHLY\",\n  \"alert_threshold\": 80\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/budgets",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "budgets"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Budgets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/budgets",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "budgets"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Budget",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/budgets/{{budgetId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "budgets", "{{budgetId}}"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5. Peer Splits & FIFO Settlements",
+      "item": [
+        {
+          "name": "Create Split Contact",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var res = pm.response.json();",
+                  "if (res.success && res.data && res.data.id) {",
+                  "    pm.collectionVariables.set('contactId', res.data.id);",
+                  "    pm.globals.set('contactId', res.data.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Rohan\",\n  \"phone\": \"+919811122233\",\n  \"is_default_flatmate\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/splits/contacts",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "splits", "contacts"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Split Contacts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/splits/contacts",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "splits", "contacts"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Split Contact",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Rohan Sharma\",\n  \"is_default_flatmate\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/splits/contacts/{{contactId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "splits", "contacts", "{{contactId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Contact Ledgers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/splits/ledgers",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "splits", "ledgers"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Settle Contact (FIFO)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contact_id\": \"{{contactId}}\",\n  \"account_id\": \"{{accountId}}\",\n  \"amount_paise\": 60000,\n  \"notes\": \"UPI settlement\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/splits/settle",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "splits", "settle"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Split Contact",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/splits/contacts/{{contactId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "splits", "contacts", "{{contactId}}"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "6. SMS Auto-Ingestion",
+      "item": [
+        {
+          "name": "Ingest Bank Debit SMS",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sender\": \"VM-HDFCBK\",\n  \"body\": \"Sent Rs.450.00 from HDFC Bank A/C **4102 to SWIGGY on 05-DEC-26 Ref 42958281923\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sms/ingest",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "sms", "ingest"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Ingest CC Bill Payment SMS",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sender\": \"VM-HDFCBK\",\n  \"body\": \"Rs.2500.00 debited from A/c **4102 toward CRED Credit Card Bill Payment Ref 998877665544\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sms/ingest",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "sms", "ingest"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "7. Analytics",
+      "item": [
+        {
+          "name": "Get Financial Summary",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/analytics/summary",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "analytics", "summary"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Cash Flow",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/analytics/cashflow",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "analytics", "cashflow"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Category Spend",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/analytics/category-spend",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "analytics", "category-spend"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Top Merchants",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/analytics/merchants?limit=5",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "analytics", "merchants"],
+              "query": [{ "key": "limit", "value": "5" }]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Daily Spend",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/analytics/daily",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "analytics", "daily"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Needs vs Wants (50/30/20)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/analytics/needs-wants",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "analytics", "needs-wants"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Spending Velocity",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/analytics/velocity",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "analytics", "velocity"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "8. Financial Profile & Backup",
+      "item": [
+        {
+          "name": "Get Financial Profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/profile",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "profile"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Financial Profile",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currency\": \"INR\",\n  \"currency_symbol\": \"₹\",\n  \"monthly_income\": 8500000,\n  \"primary_goal\": \"SAVINGS_INVESTING\",\n  \"employment_type\": \"SALARIED\",\n  \"savings_target_percent\": 20,\n  \"budget_start_day\": 1,\n  \"onboarding_completed\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/profile",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "profile"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Export JSON Backup",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/profile/export",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "profile", "export"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Import JSON Backup",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"schema_version\": 1,\n  \"accounts\": [],\n  \"categories\": [],\n  \"budgets\": [],\n  \"split_contacts\": [],\n  \"transactions\": []\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/profile/import",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "profile", "import"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "9. Notifications",
+      "item": [
+        {
+          "name": "List Notifications",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var res = pm.response.json();",
+                  "if (res.success && Array.isArray(res.data) && res.data.length > 0) {",
+                  "    pm.collectionVariables.set('notificationId', res.data[0].id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "notifications"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Mark Notification Read",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/{{notificationId}}/read",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "notifications", "{{notificationId}}", "read"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Mark All Notifications Read",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/read-all",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "notifications", "read-all"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Notification",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/{{notificationId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "notifications", "{{notificationId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Clear All Notifications",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "notifications"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "10. Support & Bug Reports",
+      "item": [
+        {
+          "name": "Submit Bug Report (PII Auto-Redacted)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"BalanceCard transition check\",\n  \"description\": \"Testing bug report PII redaction for user@example.com and +919876543210\",\n  \"screen\": \"HomeScreen\",\n  \"app_version\": \"1.0.0\",\n  \"platform\": \"ios\",\n  \"metadata\": {\n    \"os\": \"iOS 18\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/support/bug-reports",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "support", "bug-reports"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "11. Statement Exports (.xlsx & .pdf)",
+      "item": [
+        {
+          "name": "Preview Report Count",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"format\": \"xlsx\",\n  \"include_splits\": true,\n  \"mask_account_numbers\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/reports/preview",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "reports", "preview"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Export Excel Statement (.xlsx)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"format\": \"xlsx\",\n  \"include_splits\": true,\n  \"mask_account_numbers\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/reports/export",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "reports", "export"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Export PDF Statement (.pdf)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"format\": \"pdf\",\n  \"include_splits\": true,\n  \"mask_account_numbers\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/reports/export",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "reports", "export"]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

@@ -27,7 +27,7 @@
       "name": "1. Health & Diagnostics",
       "item": [
         {
-          "name": "Health Check",
+          "name": "Health Check (/health)",
           "request": {
             "method": "GET",
             "header": [
@@ -44,12 +44,54 @@
             "description": "Checks if the Go backend API server is healthy and accepting connections."
           },
           "response": []
+        },
+        {
+          "name": "Readiness Check (/ready)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ready",
+              "host": ["{{baseUrl}}"],
+              "path": ["ready"]
+            },
+            "description": "Checks PostgreSQL and Redis readiness (returns 503 if Postgres is down in production)."
+          },
+          "response": []
         }
       ]
     },
     {
       "name": "2. Public Authentication",
       "item": [
+        {
+          "name": "Send Signup OTP (Email)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"kritagya@example.com\",\n  \"purpose\": \"SIGNUP\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/send-otp",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "send-otp"]
+            },
+            "description": "Dispatches a 6-digit email OTP (5m TTL, max 3 verification attempts). In dev console mode, check Go server stdout for [DEV OTP]."
+          },
+          "response": []
+        },
         {
           "name": "User Signup (Dual Credentials + MPIN)",
           "event": [
@@ -61,7 +103,9 @@
                   "if (jsonData.success && jsonData.data && jsonData.data.tokens) {",
                   "    pm.collectionVariables.set('accessToken', jsonData.data.tokens.access_token);",
                   "    pm.collectionVariables.set('refreshToken', jsonData.data.tokens.refresh_token);",
-                  "    console.log('Saved new Access Token to collection variable: ' + jsonData.data.tokens.access_token);",
+                  "    pm.globals.set('accessToken', jsonData.data.tokens.access_token);",
+                  "    pm.globals.set('refreshToken', jsonData.data.tokens.refresh_token);",
+                  "    console.log('Saved new Access Token to collection & global variables.');",
                   "}"
                 ],
                 "type": "text/javascript"
@@ -100,7 +144,9 @@
                   "if (jsonData.success && jsonData.data && jsonData.data.tokens) {",
                   "    pm.collectionVariables.set('accessToken', jsonData.data.tokens.access_token);",
                   "    pm.collectionVariables.set('refreshToken', jsonData.data.tokens.refresh_token);",
-                  "    console.log('Updated Access Token to collection variable: ' + jsonData.data.tokens.access_token);",
+                  "    pm.globals.set('accessToken', jsonData.data.tokens.access_token);",
+                  "    pm.globals.set('refreshToken', jsonData.data.tokens.refresh_token);",
+                  "    console.log('Updated Access Token in collection & global variables.');",
                   "}"
                 ],
                 "type": "text/javascript"
@@ -139,6 +185,8 @@
                   "if (jsonData.success && jsonData.data) {",
                   "    pm.collectionVariables.set('accessToken', jsonData.data.access_token);",
                   "    pm.collectionVariables.set('refreshToken', jsonData.data.refresh_token);",
+                  "    pm.globals.set('accessToken', jsonData.data.access_token);",
+                  "    pm.globals.set('refreshToken', jsonData.data.refresh_token);",
                   "}"
                 ],
                 "type": "text/javascript"
@@ -295,6 +343,8 @@
                 "exec": [
                   "pm.collectionVariables.set('accessToken', '');",
                   "pm.collectionVariables.set('refreshToken', '');",
+                  "pm.globals.set('accessToken', '');",
+                  "pm.globals.set('refreshToken', '');",
                   "console.log('Logged out: Access and Refresh tokens cleared.');"
                 ],
                 "type": "text/javascript"
@@ -315,6 +365,49 @@
               "path": ["api", "v1", "auth", "logout"]
             },
             "description": "Revokes the active refresh token session, blacklists access token JTI, and clears cookies."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Account (/me)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    pm.collectionVariables.set('accessToken', '');",
+                  "    pm.collectionVariables.set('refreshToken', '');",
+                  "    pm.globals.set('accessToken', '');",
+                  "    pm.globals.set('refreshToken', '');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mpin\": \"849201\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "me"]
+            },
+            "description": "Permanently deletes the authenticated user and cascades all ledger rows after MPIN verification."
           },
           "response": []
         }
