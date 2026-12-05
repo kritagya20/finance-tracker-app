@@ -11,6 +11,7 @@ import {
   X,
   Wallet,
   Sparkles,
+  Download,
 } from '../../components/icons';
 import * as Haptics from 'expo-haptics';
 import { GPaySheetWrapper } from '../../components/activity/GPayFilterSheets';
@@ -32,8 +33,9 @@ import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { TransactionDetailDrawer } from '../../components/activity/TransactionDetailDrawer';
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
+import { ExportStatementModal } from '../../components/common/ExportStatementModal';
 import { FinanceService } from '@/services/FinanceService';
-import { Category, Budget, Transaction, IntegerMoney } from '@/domain/models/types';
+import { Account, Category, Budget, Transaction, IntegerMoney } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import {
   getEffectiveExpenseAmount,
@@ -145,6 +147,8 @@ export default function AnalyticsScreen() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
   // User-configured Baseline Allocation Limits
   const [targetNeedsPct, setTargetNeedsPct] = useState(50);
@@ -155,14 +159,16 @@ export default function AnalyticsScreen() {
 
   const loadData = useCallback(async () => {
     try {
-      const [cats, bdgts, txs] = await Promise.all([
+      const [cats, bdgts, txs, accs] = await Promise.all([
         repo.getCategories(),
         repo.getBudgets(),
         repo.getTransactions(),
+        repo.getAccounts(),
       ]);
       if (cats && cats.length > 0) setCategories(cats);
       if (bdgts) setBudgets(bdgts);
       if (txs) setTransactions(txs);
+      if (accs) setAccounts(accs);
     } catch {
       // fallback
     }
@@ -675,21 +681,35 @@ export default function AnalyticsScreen() {
           </View>
 
           {activeTab !== 'habits' && (
-            <TouchableOpacity
-              onPress={() => {
-                if (selectedCategoryDialId) setSelectedCategoryDialId(null);
-                setIsTimeframeModalOpen(true);
-              }}
-              activeOpacity={0.8}
-              style={[styles.timeframeButton, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
-              accessibilityRole="button"
-              accessibilityLabel={`Select timeframe: currently ${period.label}`}
-            >
-              <Text style={[styles.timeframeButtonText, { color: colors.textPrimary }]}>{period.label}</Text>
-              <View style={styles.timeframeChevronWrapper}>
-                <ChevronDown size={12} color={colors.textSecondary} strokeWidth={2.4} />
-              </View>
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <TouchableOpacity
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                  setIsExportModalOpen(true);
+                }}
+                activeOpacity={0.8}
+                style={[styles.timeframeButton, { backgroundColor: colors.bgCard, borderColor: colors.border, paddingHorizontal: 10 }]}
+                accessibilityRole="button"
+                accessibilityLabel="Export Analytics Statement"
+              >
+                <Download size={14} color={colors.textPrimary} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  if (selectedCategoryDialId) setSelectedCategoryDialId(null);
+                  setIsTimeframeModalOpen(true);
+                }}
+                activeOpacity={0.8}
+                style={[styles.timeframeButton, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
+                accessibilityRole="button"
+                accessibilityLabel={`Select timeframe: currently ${period.label}`}
+              >
+                <Text style={[styles.timeframeButtonText, { color: colors.textPrimary }]}>{period.label}</Text>
+                <View style={styles.timeframeChevronWrapper}>
+                  <ChevronDown size={12} color={colors.textSecondary} strokeWidth={2.4} />
+                </View>
+              </TouchableOpacity>
+            </View>
           )}
         </View>
 
@@ -1079,6 +1099,18 @@ export default function AnalyticsScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Bank-Grade Statement Export Modal */}
+      <ExportStatementModal
+        visible={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        accounts={accounts}
+        initialPreset="CUSTOM"
+        initialStartDate={`${period.start.getFullYear()}-${String(period.start.getMonth() + 1).padStart(2, '0')}-${String(period.start.getDate()).padStart(2, '0')}`}
+        initialEndDate={`${period.end.getFullYear()}-${String(period.end.getMonth() + 1).padStart(2, '0')}-${String(period.end.getDate()).padStart(2, '0')}`}
+        initialCategoryIds={selectedCategoryDialId ? [selectedCategoryDialId] : undefined}
+        initialType={activeTab === 'income' ? 'INCOME' : activeTab === 'spending' ? 'EXPENSE' : 'ALL'}
+      />
     </SafeAreaView>
   );
 }

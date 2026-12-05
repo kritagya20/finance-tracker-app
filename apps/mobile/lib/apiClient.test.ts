@@ -206,6 +206,60 @@ async function runApiClientTests() {
     assert.strictEqual(settleRes.updatedCount, 1);
   });
 
+  await test('downloadBinary retries after 401 refresh and parses filename/rowCount headers', async () => {
+    const store = new Map<string, string>([
+      [AUTH_ACCESS_TOKEN_KEY, 'expired-jwt'],
+      [AUTH_REFRESH_TOKEN_KEY, 'refresh-ok'],
+    ]);
+    let downloadCalls = 0;
+
+    const client = new ApiClient({
+      baseUrl: 'http://localhost:8080',
+      fetchFn: (async (url: any, init: any) => {
+        if (String(url).endsWith('/auth/refresh')) {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              statusCode: 200,
+              data: { access_token: 'fresh-jwt', refresh_token: 'refresh-ok-2' },
+            }),
+            { status: 200 }
+          );
+        }
+        downloadCalls++;
+        if (init.headers.Authorization === 'Bearer expired-jwt') {
+          return new Response(JSON.stringify({ success: false, error: { code: 'UNAUTHORIZED', message: 'expired' } }), { status: 401 });
+        }
+        const sampleBytes = new TextEncoder().encode('%PDF-1.4\n%test');
+        return new Response(sampleBytes, {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/pdf',
+            'Content-Disposition': 'attachment; filename="statement_2026-09-01_to_2026-09-30.pdf"',
+            'X-Export-Row-Count': '42',
+          },
+        });
+      }) as any,
+      getItem: async (k) => store.get(k) ?? null,
+      setItem: async (k, v) => {
+        store.set(k, v);
+      },
+      deleteItem: async (k) => {
+        store.delete(k);
+      },
+    });
+
+    const dl = await client.downloadBinary('/api/v1/reports/export', {
+      method: 'POST',
+      body: { format: 'pdf' },
+    });
+    assert.strictEqual(downloadCalls, 2);
+    assert.strictEqual(dl.filename, 'statement_2026-09-01_to_2026-09-30.pdf');
+    assert.strictEqual(dl.contentType, 'application/pdf');
+    assert.strictEqual(dl.rowCount, 42);
+    assert.strictEqual(dl.buffer.byteLength, 14);
+  });
+
   console.log(`ApiClient & Repository Mapper Tests Completed: ${passed} passed, ${failed} failed.`);
   if (failed > 0) process.exit(1);
 }

@@ -144,7 +144,7 @@ func main() {
 		AllowedOrigins:   cfg.CORSAllowedOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
 		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},
-		ExposedHeaders:   []string{"Link", "Set-Cookie"},
+		ExposedHeaders:   []string{"Link", "Set-Cookie", "Content-Disposition", "X-Export-Row-Count"},
 		AllowCredentials: true,
 		MaxAge:           300,
 	}))
@@ -257,10 +257,13 @@ func main() {
 	smsUC := txUsecase.NewSmsIngestUseCase(txRepoIF, accRepoIF, catRepoIF)
 	splitUC := txUsecase.NewSplitUseCase(splitRepIF, txRepoIF, accRepoIF, uowIF)
 	complianceUC := txUsecase.NewComplianceUseCase(txRepoIF, accRepoIF, catRepoIF, budRepoIF, profRepoIF, splitRepIF, bugRepIF, uowIF)
+	reportExportUC := txUsecase.NewReportExportUseCase(txRepoIF, accRepoIF, catRepoIF, splitRepIF, userRepo)
 
 	txHandler := txHttp.NewTransactionHandler(txUC, accountUC, categoryUC, budgetUC, analyticsUC, smsUC)
 	txHandler.SetSplitUseCase(splitUC)
 	txHandler.SetComplianceUseCase(complianceUC)
+	txHandler.SetReportExportUseCase(reportExportUC)
+	txHandler.SetRateLimiter(limiter)
 	txHttp.RegisterTransactionRoutes(r, txHandler, tokenService, sessionCache)
 
 	// 9. Start HTTP Server

@@ -84,6 +84,33 @@ func RateLimitMiddleware(limiter domain.RateLimiter, limit int, window time.Dura
 	}
 }
 
+// UserRateLimitMiddleware applies a sliding window rate limit scoped to the authenticated user ID
+// (falling back to client IP when unauthenticated).
+func UserRateLimitMiddleware(limiter domain.RateLimiter, limit int, window time.Duration, keyPrefix string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if limiter == nil {
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			subject := extractClientIP(r)
+			if userID, ok := GetUserIDFromContext(r.Context()); ok {
+				subject = userID.String()
+			}
+			key := fmt.Sprintf("ratelimit:%s:%s", keyPrefix, subject)
+
+			allowed, err := limiter.Allow(r.Context(), key, limit, window)
+			if err == nil && !allowed {
+				response.Error(w, http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED", "Export rate limit reached. Please wait a minute before trying again.", nil)
+				return
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 // SecurityHeadersMiddleware attaches standard hardening HTTP security headers.
 func SecurityHeadersMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

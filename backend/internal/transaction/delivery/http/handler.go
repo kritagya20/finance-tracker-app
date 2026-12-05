@@ -3,27 +3,33 @@ package http
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	authDomain "github.com/kritagyasingh/finance-tracker-backend/internal/auth/domain"
 	authHttp "github.com/kritagyasingh/finance-tracker-backend/internal/auth/delivery/http"
 	"github.com/kritagyasingh/finance-tracker-backend/internal/transaction/domain"
 	"github.com/kritagyasingh/finance-tracker-backend/internal/transaction/usecase"
+	"github.com/kritagyasingh/finance-tracker-backend/pkg/export"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/response"
 )
 
 type TransactionHandler struct {
-	txUC         *usecase.TransactionUseCase
-	accountUC    *usecase.AccountUseCase
-	categoryUC   *usecase.CategoryUseCase
-	budgetUC     *usecase.BudgetUseCase
-	analyticsUC  *usecase.AnalyticsUseCase
-	smsUC        *usecase.SmsIngestUseCase
-	splitUC      *usecase.SplitUseCase
-	complianceUC *usecase.ComplianceUseCase
+	txUC           *usecase.TransactionUseCase
+	accountUC      *usecase.AccountUseCase
+	categoryUC     *usecase.CategoryUseCase
+	budgetUC       *usecase.BudgetUseCase
+	analyticsUC    *usecase.AnalyticsUseCase
+	smsUC          *usecase.SmsIngestUseCase
+	splitUC        *usecase.SplitUseCase
+	complianceUC   *usecase.ComplianceUseCase
+	reportExportUC *usecase.ReportExportUseCase
+	rateLimiter    authDomain.RateLimiter
 }
 
 func NewTransactionHandler(
@@ -50,6 +56,14 @@ func (h *TransactionHandler) SetSplitUseCase(splitUC *usecase.SplitUseCase) {
 
 func (h *TransactionHandler) SetComplianceUseCase(complianceUC *usecase.ComplianceUseCase) {
 	h.complianceUC = complianceUC
+}
+
+func (h *TransactionHandler) SetReportExportUseCase(reportExportUC *usecase.ReportExportUseCase) {
+	h.reportExportUC = reportExportUC
+}
+
+func (h *TransactionHandler) SetRateLimiter(limiter authDomain.RateLimiter) {
+	h.rateLimiter = limiter
 }
 
 func (h *TransactionHandler) getUserID(r *http.Request) (uuid.UUID, bool) {
@@ -92,6 +106,14 @@ func (h *TransactionHandler) respondDomainError(w http.ResponseWriter, err error
 		errors.Is(err, domain.ErrInsufficientBalance),
 		errors.Is(err, domain.ErrInvalidBugReport):
 		response.Error(w, http.StatusUnprocessableEntity, "VALIDATION_FAILED", err.Error(), nil)
+	case errors.Is(err, domain.ErrNoDataToExport):
+		response.Error(w, http.StatusUnprocessableEntity, "NO_DATA_TO_EXPORT", err.Error(), nil)
+	case errors.Is(err, domain.ErrExportLimitExceeded):
+		response.Error(w, http.StatusUnprocessableEntity, "EXPORT_LIMIT_EXCEEDED", err.Error(), nil)
+	case errors.Is(err, domain.ErrInvalidDateRange):
+		response.Error(w, http.StatusBadRequest, "INVALID_DATE_RANGE", err.Error(), nil)
+	case errors.Is(err, domain.ErrInvalidExportFormat):
+		response.Error(w, http.StatusBadRequest, "INVALID_EXPORT_FORMAT", err.Error(), nil)
 	case errors.Is(err, domain.ErrInvalidSmsPayload):
 		response.Error(w, http.StatusBadRequest, "INVALID_SMS_PAYLOAD", err.Error(), nil)
 	default:
@@ -1258,4 +1280,104 @@ func (h *TransactionHandler) HandleImportBackup(w http.ResponseWriter, r *http.R
 		return
 	}
 	response.JSON(w, http.StatusOK, "Backup imported successfully", res, nil)
+}
+
+// =====================================================================
+// Bank-Grade Financial Statement Export Handlers (.xlsx / .pdf)
+// =====================================================================
+
+func parseExportDTOToUseCaseRequest(dto ReportExportRequestDTO) usecase.ReportExportRequest {
+	req := usecase.ReportExportRequest{
+		Format:             export.ReportFormat(strings.ToLower(strings.TrimSpace(dto.Format))),
+		StartDate:          dto.StartDate,
+		EndDate:            dto.EndDate,
+		CategoryIDs:        dto.CategoryIDs,
+		AccountID:          dto.AccountID,
+		SearchQuery:        dto.SearchQuery,
+		IncludeSplits:      dto.IncludeSplits,
+		MaskAccountNumbers: dto.MaskAccountNumbers,
+	}
+	if dto.Type != nil && strings.TrimSpace(*dto.Type) != "" {
+		t := domain.TransactionType(strings.ToUpper(strings.TrimSpace(*dto.Type)))
+		req.Type = &t
+	}
+	if dto.Source != nil && strings.TrimSpace(*dto.Source) != "" {
+		s := domain.TransactionSource(strings.ToUpper(strings.TrimSpace(*dto.Source)))
+		req.Source = &s
+	}
+	return req
+}
+
+func (h *TransactionHandler) HandlePreviewReport(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+	if h.reportExportUC == nil {
+		response.Error(w, http.StatusServiceUnavailable, "EXPORT_UNAVAILABLE", "Statement export service is not configured", nil)
+		return
+	}
+
+	var dto ReportExportRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&dto); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		return
+	}
+
+	preview, err := h.reportExportUC.PreviewReport(r.Context(), userID, parseExportDTOToUseCaseRequest(dto))
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Statement preview computed successfully", preview, nil)
+}
+
+func (h *TransactionHandler) HandleExportReport(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+	if h.reportExportUC == nil {
+		response.Error(w, http.StatusServiceUnavailable, "EXPORT_UNAVAILABLE", "Statement export service is not configured", nil)
+		return
+	}
+
+	// Extend per-request write deadline to 30s for larger Excel/PDF generation streams.
+	rc := http.NewResponseController(w)
+	_ = rc.SetWriteDeadline(time.Now().Add(30 * time.Second))
+
+	var dto ReportExportRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&dto); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		return
+	}
+
+	var fallbackEmail, fallbackMobile string
+	if claims, okClaims := authHttp.GetUserClaimsFromContext(r.Context()); okClaims && claims != nil {
+		fallbackEmail = claims.Email
+		fallbackMobile = claims.Mobile
+	}
+
+	result, err := h.reportExportUC.GenerateReport(
+		r.Context(),
+		userID,
+		fallbackEmail,
+		fallbackMobile,
+		parseExportDTOToUseCaseRequest(dto),
+	)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", result.ContentType)
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, result.Filename))
+	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, private")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Export-Row-Count", strconv.Itoa(result.RowCount))
+	w.Header().Set("Content-Length", strconv.Itoa(len(result.Bytes)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(result.Bytes)
 }

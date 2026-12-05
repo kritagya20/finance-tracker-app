@@ -27,4 +27,8 @@ var (
 	ErrInvalidBudgetLimit          = errors.New("budget limit must be greater than zero")
 	ErrInvalidSmsPayload           = errors.New("invalid or unparseable SMS payload")
 	ErrInvalidBugReport            = errors.New("bug report title and description are required")
+	ErrNoDataToExport              = errors.New("no matching transactions found to export")
+	ErrExportLimitExceeded         = errors.New("matching transactions exceed the export format limit; narrow your date range or switch to Excel")
+	ErrInvalidDateRange            = errors.New("date range must be valid and span between 1 day and 5 years (1,826 days)")
+	ErrInvalidExportFormat         = errors.New("export format must be 'xlsx' or 'pdf'")
 )

@@ -10,11 +10,8 @@ import {
   ScrollView,
   Platform,
   StyleSheet,
-  Alert,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import * as FileSystem from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
 import { useFocusEffect } from 'expo-router';
 import {
   Search,
@@ -56,6 +53,7 @@ import { TransactionDetailDrawer } from '../../components/activity/TransactionDe
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
 import { AddTransactionDrawer } from '../../components/activity/AddTransactionDrawer';
 import { CsvImportModal } from '../../components/activity/CsvImportModal';
+import { ExportStatementModal } from '../../components/common/ExportStatementModal';
 import { ConfirmDeleteModal } from '../../components/common/ConfirmDeleteModal';
 import { EmptyState } from '../../components/common/EmptyState';
 import { FinanceService } from '@/services/FinanceService';
@@ -92,6 +90,7 @@ export default function ActivityScreen() {
   const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isCsvImportOpen, setIsCsvImportOpen] = useState(false);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isSplitsOpen, setIsSplitsOpen] = useState(false);
   const [splitsContactId, setSplitsContactId] = useState<string | null>(null);
 
@@ -415,55 +414,34 @@ export default function ActivityScreen() {
   const isIncomeFilteredView = paymentTypeFilter === 'MONEY_RECEIVED';
   const displayFilteredTotal = isIncomeFilteredView ? totalFilteredIncome : totalFilteredExpense;
 
-  const handleExportCSV = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-    const headers = ['Date', 'Merchant', 'Category', 'Type', 'Paid Amount (INR)', 'Your Share (INR)', 'Split Status', 'Source', 'Notes'];
-    const rows = filtered.map((tx) => {
-      const shareAmt =
-        tx.type === 'EXPENSE' ? getEffectiveExpenseAmount(tx) : tx.isSettlement ? 0 : tx.amount;
-      const splitStatus = tx.isSettlement
-        ? 'SETTLEMENT'
-        : tx.peerSplit
-        ? `${tx.peerSplit.contactName} (${tx.peerSplit.status})`
-        : '';
-      return [
-        formatDateDDMMYYYY(tx.date),
-        `"${tx.merchantName.replace(/"/g, '""')}"`,
-        `"${categories.find((c) => c.id === tx.categoryId)?.name || getCategoryById(tx.categoryId).name}"`,
-        tx.type,
-        (tx.amount / 100).toFixed(2),
-        (shareAmt / 100).toFixed(2),
-        `"${splitStatus}"`,
-        tx.source,
-        `"${(tx.notes || '').replace(/"/g, '""')}"`,
-      ];
-    });
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-
-    if (Platform.OS === 'web') {
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `activity_${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-    } else {
-      try {
-        const fileUri = `${FileSystem.documentDirectory}activity_${Date.now()}.csv`;
-        await FileSystem.writeAsStringAsync(fileUri, csvContent);
-        if (await Sharing.isAvailableAsync()) {
-          await Sharing.shareAsync(fileUri);
-        } else {
-          Alert.alert('CSV Saved', `Saved to ${fileUri}`);
-        }
-      } catch (err) {
-        Alert.alert('Export Error', String(err));
-      }
+  const exportRangeProps = useMemo(() => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const now = new Date();
+    if (dateFilter === 'THIS_MONTH') return { initialPreset: 'THIS_MONTH' as const };
+    if (dateFilter === 'LAST_3_MONTHS') return { initialPreset: 'LAST_3_MONTHS' as const };
+    if (dateFilter === 'LAST_30_DAYS') {
+      const start = new Date(now);
+      start.setDate(start.getDate() - 29);
+      return { initialPreset: 'CUSTOM' as const, initialStartDate: ymd(start), initialEndDate: ymd(now) };
     }
-  };
+    if (dateFilter === 'LAST_6_MONTHS') {
+      const start = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+      return { initialPreset: 'CUSTOM' as const, initialStartDate: ymd(start), initialEndDate: ymd(now) };
+    }
+    if (dateFilter === 'THIS_YEAR') {
+      const start = new Date(now.getFullYear(), 0, 1);
+      return { initialPreset: 'CUSTOM' as const, initialStartDate: ymd(start), initialEndDate: ymd(now) };
+    }
+    return { initialPreset: 'THIS_MONTH' as const };
+  }, [dateFilter]);
+
+  const mappedExportType = useMemo(() => {
+    if (paymentTypeFilter === 'MONEY_SENT') return 'EXPENSE' as const;
+    if (paymentTypeFilter === 'MONEY_RECEIVED') return 'INCOME' as const;
+    if (paymentTypeFilter === 'SELF_TRANSFER') return 'TRANSFER' as const;
+    return 'ALL' as const;
+  }, [paymentTypeFilter]);
 
   const handleDeleteConfirm = async () => {
     if (!deletingTransaction) return;
@@ -515,11 +493,14 @@ export default function ActivityScreen() {
                   <Upload size={15} color={colors.textSecondary} />
                 </Pressable>
                 <Pressable
-                  onPress={handleExportCSV}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                    setIsExportModalOpen(true);
+                  }}
                   style={{ backgroundColor: colors.bgCardSubtle }}
                   className="size-8 rounded-full items-center justify-center active:scale-95"
                   hitSlop={6}
-                  accessibilityLabel="Export CSV"
+                  accessibilityLabel="Download Financial Statement"
                 >
                   <Download size={16} color={colors.textSecondary} />
                 </Pressable>
@@ -992,6 +973,19 @@ export default function ActivityScreen() {
         categories={categories}
         existingTransactions={transactions}
         onImported={loadData}
+      />
+
+      {/* Bank-Grade Financial Statement Download Modal (Excel / PDF) */}
+      <ExportStatementModal
+        visible={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        accounts={accounts}
+        {...exportRangeProps}
+        initialType={mappedExportType}
+        initialCategoryIds={categoryFilter !== 'ALL' ? [categoryFilter] : undefined}
+        initialAccountId={accountFilter !== 'ALL' ? accountFilter : null}
+        initialSource={sourceFilter !== 'ALL' ? sourceFilter : null}
+        initialSearchQuery={searchQuery}
       />
 
       {/* Edit Transaction Drawer */}

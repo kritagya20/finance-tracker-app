@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
@@ -24,9 +24,12 @@ import {
   Download,
   ArrowLeft,
   Upload,
+  FileText,
 } from '../../../components/icons';
 import { FinanceService } from '@/services/FinanceService';
 import { ApiFinanceRepository } from '@/services/ApiFinanceRepository';
+import { Account } from '@/domain/models/types';
+import { ExportStatementModal } from '../../../components/common/ExportStatementModal';
 import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { useTheme } from '../../../context/ThemeContext';
@@ -57,6 +60,17 @@ export default function BackupScreen() {
   const [isRestoreOpen, setIsRestoreOpen] = useState(false);
   const [restoreJsonText, setRestoreJsonText] = useState('');
   const [isRestoring, setIsRestoring] = useState(false);
+  const [isStatementModalOpen, setIsStatementModalOpen] = useState(false);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+
+  useEffect(() => {
+    FinanceService.getRepo()
+      .getAccounts()
+      .then((accs) => {
+        if (accs) setAccounts(accs);
+      })
+      .catch(() => {});
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -459,6 +473,26 @@ export default function BackupScreen() {
               )}
             </Pressable>
 
+            {/* Download Financial Statement (Excel / PDF) */}
+            <Pressable
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                setIsStatementModalOpen(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Download Financial Statement in Excel or PDF"
+              style={{
+                backgroundColor: isDark ? 'rgba(139, 92, 246, 0.14)' : '#F5F3FF',
+                borderColor: colors.primaryBorder,
+              }}
+              className="h-12 rounded-2xl border flex-row items-center justify-center gap-x-2 active:scale-[0.98] shadow-sm"
+            >
+              <FileText size={17} color={colors.primaryLight} />
+              <Text style={{ color: colors.primaryLight }} className="font-bold font-sans text-sm">
+                Download Statement (Excel / PDF)
+              </Text>
+            </Pressable>
+
             {/* Export JSON Snapshot */}
             <Pressable
               onPress={handleExportBackup}
@@ -600,6 +634,13 @@ export default function BackupScreen() {
           </Text>
         </View>
       )}
+
+      {/* Bank-Grade Financial Statement Download Modal (Excel / PDF) */}
+      <ExportStatementModal
+        visible={isStatementModalOpen}
+        onClose={() => setIsStatementModalOpen(false)}
+        accounts={accounts}
+      />
     </SafeAreaView>
   );
 }

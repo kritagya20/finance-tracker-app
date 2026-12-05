@@ -298,12 +298,12 @@ export default function LoginScreen() {
               </Text>
               <Pressable
                 onPress={() => setShowMpin(!showMpin)}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={showMpin ? 'Hide MPIN' : 'Show MPIN'}
+                style={{ alignItems: 'center', justifyContent: 'center', padding: 2 }}
               >
-                {showMpin ? <EyeOff size={14} color={colors.primary} /> : <Eye size={14} color={colors.primary} />}
-                <Text style={{ fontSize: 12, fontWeight: '500', color: colors.primary, fontFamily: 'Inter-Medium' }}>
-                  {showMpin ? 'Hide' : 'Show'}
-                </Text>
+                {showMpin ? <EyeOff size={20} color={colors.primary} /> : <Eye size={20} color={colors.primary} />}
               </Pressable>
             </View>
 

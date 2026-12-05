@@ -1,6 +1,8 @@
 package http
 
 import (
+	"time"
+
 	"github.com/go-chi/chi/v5"
 	authDomain "github.com/kritagyasingh/finance-tracker-backend/internal/auth/domain"
 	authHttp "github.com/kritagyasingh/finance-tracker-backend/internal/auth/delivery/http"
@@ -99,6 +101,13 @@ func RegisterTransactionRoutes(
 			splitRouter.Delete("/contacts/{id}", handler.HandleDeleteSplitContact)
 			splitRouter.Get("/ledgers", handler.HandleGetContactLedgers)
 			splitRouter.Post("/settle", handler.HandleSettleContact)
+		})
+
+		// 11. Bank-Grade Financial Statement Exports (.xlsx & .pdf)
+		exportRateLimit := authHttp.UserRateLimitMiddleware(handler.rateLimiter, 5, time.Minute, "report_export")
+		protected.Route("/api/v1/reports", func(repRouter chi.Router) {
+			repRouter.Post("/preview", handler.HandlePreviewReport)
+			repRouter.With(exportRateLimit).Post("/export", handler.HandleExportReport)
 		})
 	})
 }

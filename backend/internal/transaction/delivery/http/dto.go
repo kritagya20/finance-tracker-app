@@ -163,3 +163,25 @@ type SubmitBugReportRequestDTO struct {
 	Platform    *string        `json:"platform,omitempty"`
 	Metadata    map[string]any `json:"metadata,omitempty"`
 }
+
+// Statement Export DTOs
+type ReportExportRequestDTO struct {
+	Format             string      `json:"format"`
+	StartDate          *string     `json:"start_date,omitempty"`
+	EndDate            *string     `json:"end_date,omitempty"`
+	Type               *string     `json:"type,omitempty"`
+	CategoryIDs        []uuid.UUID `json:"category_ids,omitempty"`
+	AccountID          *uuid.UUID  `json:"account_id,omitempty"`
+	Source             *string     `json:"source,omitempty"`
+	SearchQuery        *string     `json:"q,omitempty"`
+	IncludeSplits      bool        `json:"include_splits"`
+	MaskAccountNumbers bool        `json:"mask_account_numbers"`
+}
+
+type ReportPreviewResponseDTO struct {
+	MatchingCount int  `json:"matching_count"`
+	CanExportXLSX bool `json:"can_export_xlsx"`
+	CanExportPDF  bool `json:"can_export_pdf"`
+	MaxXLSXRows   int  `json:"max_xlsx_rows"`
+	MaxPDFRows    int  `json:"max_pdf_rows"`
+}

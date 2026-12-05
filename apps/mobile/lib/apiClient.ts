@@ -48,6 +48,13 @@ export interface RequestOptions {
   skipRefresh?: boolean;
 }
 
+export interface BinaryDownloadResult {
+  buffer: ArrayBuffer;
+  contentType: string;
+  filename: string;
+  rowCount?: number;
+}
+
 export function resolveApiBaseUrl(): string {
   const envUrl =
     (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) ||
@@ -212,6 +219,91 @@ export class ApiClient {
     }
 
     return (payload?.data ?? (payload as unknown)) as T;
+  }
+
+  /**
+   * Streams an authenticated binary download (e.g., .xlsx or .pdf statement) using
+   * Authorization Bearer headers (never query-param tokens) with single-flight 401 refresh.
+   */
+  public async downloadBinary(path: string, options: RequestOptions = {}): Promise<BinaryDownloadResult> {
+    const url = path.startsWith('http') ? path : `${this.baseUrl}${path.startsWith('/') ? '' : '/'}${path}`;
+    const execute = async (overrideToken?: string): Promise<Response> => {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...(options.headers || {}),
+      };
+      if (!options.skipAuth) {
+        const token = overrideToken ?? (await this.getItem(AUTH_ACCESS_TOKEN_KEY));
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
+        }
+      }
+      return this.fetchFn(url, {
+        method: options.method || 'POST',
+        headers,
+        credentials: 'include',
+        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      });
+    };
+
+    let response: Response;
+    try {
+      response = await execute();
+    } catch (err: any) {
+      throw new ApiError(
+        0,
+        'NETWORK_ERROR',
+        err?.message || 'Unable to reach server. Please check your connection and retry.'
+      );
+    }
+
+    if (response.status === 401 && !options.skipAuth && !options.skipRefresh) {
+      const refreshedToken = await this.refreshAccessTokenSingleFlight();
+      if (refreshedToken) {
+        response = await execute(refreshedToken);
+      }
+    }
+
+    if (!response.ok) {
+      let payload: ApiEnvelope<unknown> | null = null;
+      try {
+        payload = (await response.json()) as ApiEnvelope<unknown>;
+      } catch {
+        payload = null;
+      }
+      const code = payload?.error?.code || `HTTP_${response.status}`;
+      const message =
+        payload?.error?.message ||
+        payload?.message ||
+        `Export failed with status ${response.status}`;
+      throw new ApiError(response.status, code, message, payload?.error?.details);
+    }
+
+    const buffer = await response.arrayBuffer();
+    const contentType = response.headers?.get?.('content-type') || 'application/octet-stream';
+    const disposition = response.headers?.get?.('content-disposition') || '';
+    const rowHeader = response.headers?.get?.('x-export-row-count');
+    const rowCount = rowHeader ? parseInt(rowHeader, 10) : undefined;
+
+    let filename = 'statement_export';
+    const matchQuoted = disposition.match(/filename="([^"]+)"/i);
+    const matchBare = disposition.match(/filename=([^;\s]+)/i);
+    if (matchQuoted?.[1]) {
+      filename = matchQuoted[1];
+    } else if (matchBare?.[1]) {
+      filename = matchBare[1];
+    } else if (contentType.includes('pdf')) {
+      filename += '.pdf';
+    } else if (contentType.includes('spreadsheetml')) {
+      filename += '.xlsx';
+    }
+
+    return {
+      buffer,
+      contentType,
+      filename,
+      rowCount: Number.isFinite(rowCount) ? rowCount : undefined,
+    };
   }
 }
 
