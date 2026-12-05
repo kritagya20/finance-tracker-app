@@ -7,7 +7,9 @@
     "android": "EXPO_ROUTER_APP_ROOT=./app expo start --android",
     "ios": "EXPO_ROUTER_APP_ROOT=./app expo start --ios",
     "web": "EXPO_ROUTER_APP_ROOT=./app expo start --web",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "test": "node scripts/run-tests.js",
+    "export:web": "EXPO_NO_TELEMETRY=1 CI=1 npx expo export --platform web"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.2.3",

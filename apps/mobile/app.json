@@ -3,6 +3,9 @@
     "name": "Ledger Finance Tracker",
     "slug": "finance-tracker-app",
     "version": "1.0.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "financetracker",
@@ -10,7 +13,8 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.financetracker.app"
+      "bundleIdentifier": "com.financetracker.app",
+      "buildNumber": "1"
     },
     "android": {
       "adaptiveIcon": {
@@ -18,6 +22,7 @@
         "backgroundColor": "#020617"
       },
       "package": "com.financetracker.app",
+      "versionCode": 1,
       "permissions": [
         "RECEIVE_SMS",
         "READ_SMS"

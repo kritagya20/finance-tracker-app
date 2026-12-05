@@ -1,0 +1,55 @@
+'use strict';
+
+const path = require('path');
+const Module = require('module');
+
+require('sucrase/register');
+
+const projectRoot = path.resolve(__dirname, '..');
+const originalLoad = Module._load;
+const noopProxy = new Proxy({}, { get: () => () => null });
+
+Module._load = function patchedLoad(request, parent, isMain) {
+  if (request === 'react-native') {
+    return {
+      Platform: { OS: 'ios', select: (obj) => obj.ios ?? obj.default },
+      Touchable: { Mixin: {} },
+      Linking: { canOpenURL: async () => true, openURL: async () => {} },
+      processColor: () => 0,
+    };
+  }
+  if (request === 'react-native-svg' || request === 'lucide-react-native') {
+    return noopProxy;
+  }
+  if (request.startsWith('expo-')) {
+    return {};
+  }
+  if (request.startsWith('@/')) {
+    return originalLoad(path.join(projectRoot, request.slice(2)), parent, isMain);
+  }
+  return originalLoad(request, parent, isMain);
+};
+
+async function main() {
+  const smsRes = require(path.join(projectRoot, 'domain/parsers/smsParser.test.ts')).runSmsParserTests();
+  if (smsRes.failed > 0) process.exit(1);
+
+  require(path.join(projectRoot, 'domain/parsers/csvStatementParser.test.ts'));
+
+  const splitRes = require(path.join(projectRoot, 'domain/engine/splitUtils.test.ts')).runSplitUtilsTests();
+  if (splitRes.failed > 0) process.exit(1);
+
+  require(path.join(projectRoot, 'services/reportExportService.test.ts'));
+  require(path.join(projectRoot, 'services/smsService.test.ts'));
+  require(path.join(projectRoot, 'lib/apiClient.test.ts'));
+
+  const bal = await require(path.join(projectRoot, 'services/balanceReconciliation.test.ts')).runBalanceReconciliationTests();
+  if (bal.failed > 0) {
+    process.exit(1);
+  }
+}
+
+main().catch((err) => {
+  console.error('Mobile test runner failed:', err);
+  process.exit(1);
+});
