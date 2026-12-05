@@ -11,11 +11,15 @@ import {
 import { DEFAULT_CATEGORIES } from '@/domain/engine/categories';
 import {
   computeContactLedgers,
+  computeLiquidBankBalance,
+  computeTotalCreditCardDues,
+  findMatchingExpenseForRefund,
   getEffectiveExpenseAmount,
   getEffectiveIncomeAmount,
   getTransactionPeerSplits,
   planFifoSettlement,
 } from '@/domain/engine/splitUtils';
+import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { parseBankSms } from '@/domain/parsers/smsParser';
 import {
   IFinanceRepository,
@@ -419,6 +423,8 @@ export class SqliteFinanceRepository implements IFinanceRepository {
         type TEXT NOT NULL,
         currency TEXT NOT NULL DEFAULT 'INR',
         currentBalance INTEGER NOT NULL DEFAULT 0,
+        creditLimit INTEGER,
+        availableCreditLimit INTEGER,
         maskNumber TEXT,
         institutionName TEXT,
         color TEXT,
@@ -455,11 +461,16 @@ export class SqliteFinanceRepository implements IFinanceRepository {
         notes TEXT,
         isSplit INTEGER DEFAULT 0,
         rawSmsText TEXT,
+        smsReferenceId TEXT,
         personalShareAmount INTEGER,
         paidByContactId TEXT,
         peerSplitJson TEXT,
         isSettlement INTEGER DEFAULT 0,
         settlementContactId TEXT,
+        isRefund INTEGER DEFAULT 0,
+        linkedTransactionId TEXT,
+        refundedAmount INTEGER DEFAULT 0,
+        editHistoryJson TEXT,
         createdAt INTEGER NOT NULL,
         updatedAt INTEGER NOT NULL,
         FOREIGN KEY (accountId) REFERENCES accounts(id) ON DELETE CASCADE,
@@ -507,19 +518,20 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       CREATE INDEX IF NOT EXISTS idx_tx_type ON transactions(type);
     `);
 
-    // Ensure account calibration columns exist for existing databases
-    try {
-      await this.db.execAsync(`ALTER TABLE accounts ADD COLUMN isBalanceCalibrated INTEGER DEFAULT 1;`);
-    } catch {}
-    try {
-      await this.db.execAsync(`ALTER TABLE accounts ADD COLUMN lastReconciledAt INTEGER;`);
-    } catch {}
-    try {
-      await this.db.execAsync(`ALTER TABLE accounts ADD COLUMN reconciliationNotes TEXT;`);
-    } catch {}
-    try {
-      await this.db.execAsync(`ALTER TABLE accounts ADD COLUMN initialBalance INTEGER;`);
-    } catch {}
+    // Ensure account calibration & credit limit columns exist for existing databases
+    const accountMigrations = [
+      'ALTER TABLE accounts ADD COLUMN isBalanceCalibrated INTEGER DEFAULT 1;',
+      'ALTER TABLE accounts ADD COLUMN lastReconciledAt INTEGER;',
+      'ALTER TABLE accounts ADD COLUMN reconciliationNotes TEXT;',
+      'ALTER TABLE accounts ADD COLUMN initialBalance INTEGER;',
+      'ALTER TABLE accounts ADD COLUMN creditLimit INTEGER;',
+      'ALTER TABLE accounts ADD COLUMN availableCreditLimit INTEGER;',
+    ];
+    for (const ddl of accountMigrations) {
+      try {
+        await this.db.execAsync(ddl);
+      } catch { }
+    }
 
     // Ensure categoryType column exists for existing databases
     try {
@@ -528,22 +540,21 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       // Column already exists
     }
 
-    // Ensure destinationAccountId column exists for existing databases
-    try {
-      await this.db.execAsync(`ALTER TABLE transactions ADD COLUMN destinationAccountId TEXT;`);
-    } catch {
-      // Column already exists
-    }
-
-    // Ensure peer-split & settlement columns exist for existing databases
-    const splitCols = [
+    // Ensure peer-split, refund, audit & SMS dedup columns exist for existing databases
+    const txMigrations = [
+      'ALTER TABLE transactions ADD COLUMN destinationAccountId TEXT;',
       'ALTER TABLE transactions ADD COLUMN personalShareAmount INTEGER;',
       'ALTER TABLE transactions ADD COLUMN paidByContactId TEXT;',
       'ALTER TABLE transactions ADD COLUMN peerSplitJson TEXT;',
       'ALTER TABLE transactions ADD COLUMN isSettlement INTEGER DEFAULT 0;',
       'ALTER TABLE transactions ADD COLUMN settlementContactId TEXT;',
+      'ALTER TABLE transactions ADD COLUMN smsReferenceId TEXT;',
+      'ALTER TABLE transactions ADD COLUMN isRefund INTEGER DEFAULT 0;',
+      'ALTER TABLE transactions ADD COLUMN linkedTransactionId TEXT;',
+      'ALTER TABLE transactions ADD COLUMN refundedAmount INTEGER DEFAULT 0;',
+      'ALTER TABLE transactions ADD COLUMN editHistoryJson TEXT;',
     ];
-    for (const ddl of splitCols) {
+    for (const ddl of txMigrations) {
       try {
         await this.db.execAsync(ddl);
       } catch {
@@ -611,10 +622,28 @@ export class SqliteFinanceRepository implements IFinanceRepository {
         peerSplits = undefined;
       }
     }
+    let editHistory = row.editHistory;
+    if (row.editHistoryJson) {
+      try {
+        const parsedLogs = JSON.parse(row.editHistoryJson);
+        if (Array.isArray(parsedLogs)) {
+          editHistory = parsedLogs;
+        }
+      } catch {
+        editHistory = undefined;
+      }
+    }
     return {
       ...row,
       isSplit: Boolean(row.isSplit),
       isSettlement: Boolean(row.isSettlement),
+      isRefund: Boolean(row.isRefund),
+      refundedAmount:
+        row.refundedAmount !== null && row.refundedAmount !== undefined
+          ? Number(row.refundedAmount)
+          : undefined,
+      smsReferenceId: row.smsReferenceId || undefined,
+      linkedTransactionId: row.linkedTransactionId || undefined,
       personalShareAmount:
         row.personalShareAmount !== null && row.personalShareAmount !== undefined
           ? Number(row.personalShareAmount)
@@ -623,6 +652,7 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       settlementContactId: row.settlementContactId || undefined,
       peerSplit: peerSplit || undefined,
       peerSplits: peerSplits || undefined,
+      editHistory: editHistory || undefined,
     };
   };
 
@@ -643,7 +673,8 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       const calibratedCount = calibratedAccounts.length;
       const uncalibratedCount = activeAccounts.length - calibratedCount;
       const isBalanceCalibrated = calibratedCount > 0;
-      const totalBalance = calibratedAccounts.reduce((sum, a) => sum + a.currentBalance, 0);
+      const totalBalance = computeLiquidBankBalance(activeAccounts);
+      const totalCreditCardDues = computeTotalCreditCardDues(activeAccounts);
 
       return {
         totalBalance: isBalanceCalibrated ? totalBalance : 0,
@@ -659,31 +690,38 @@ export class SqliteFinanceRepository implements IFinanceRepository {
         uncalibratedAccountsCount: uncalibratedCount,
         totalOwedToYou,
         totalYouOwe,
+        totalCreditCardDues,
       };
     }
 
     const accountsRes = await this.db.getAllAsync(
-      'SELECT currentBalance, isBalanceCalibrated FROM accounts WHERE isActive = 1'
+      'SELECT type, currentBalance, isBalanceCalibrated, isActive FROM accounts WHERE isActive = 1'
     );
-    const activeAccounts: any[] = accountsRes || [];
-    const calibratedAccounts = activeAccounts.filter((a) => a.isBalanceCalibrated === 1 || a.isBalanceCalibrated === true);
+    const activeAccounts: Account[] = (accountsRes || []).map((a: any) => ({
+      ...a,
+      isActive: true,
+      isBalanceCalibrated: a.isBalanceCalibrated === 1 || a.isBalanceCalibrated === true,
+      currentBalance: Number(a.currentBalance) || 0,
+    }));
+    const calibratedAccounts = activeAccounts.filter((a) => a.isBalanceCalibrated !== false);
     const calibratedCount = calibratedAccounts.length;
     const uncalibratedCount = activeAccounts.length - calibratedCount;
     const isBalanceCalibrated = calibratedCount > 0;
-    const totalBalance = calibratedAccounts.reduce((sum, a) => sum + (Number(a.currentBalance) || 0), 0);
+    const totalBalance = computeLiquidBankBalance(activeAccounts);
+    const totalCreditCardDues = computeTotalCreditCardDues(activeAccounts);
 
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
     const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59).toISOString();
 
     const spentRes = await this.db.getFirstAsync(
-      "SELECT SUM(COALESCE(personalShareAmount, amount)) as spent FROM transactions WHERE type = 'EXPENSE' AND COALESCE(isSettlement, 0) = 0 AND date >= ? AND date <= ?",
+      "SELECT SUM(MAX(0, COALESCE(personalShareAmount, amount) - COALESCE(refundedAmount, 0))) as spent FROM transactions WHERE type = 'EXPENSE' AND COALESCE(isSettlement, 0) = 0 AND COALESCE(isRefund, 0) = 0 AND date >= ? AND date <= ?",
       [startOfMonth, endOfMonth]
     );
     const monthlySpent = spentRes?.spent || 0;
 
     const incomeRes = await this.db.getFirstAsync(
-      "SELECT SUM(amount) as income FROM transactions WHERE type = 'INCOME' AND COALESCE(isSettlement, 0) = 0 AND date >= ? AND date <= ?",
+      "SELECT SUM(amount) as income FROM transactions WHERE type = 'INCOME' AND COALESCE(isSettlement, 0) = 0 AND COALESCE(isRefund, 0) = 0 AND date >= ? AND date <= ?",
       [startOfMonth, endOfMonth]
     );
     const monthlyIncome = incomeRes?.income || 0;
@@ -719,6 +757,7 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       uncalibratedAccountsCount: uncalibratedCount,
       totalOwedToYou,
       totalYouOwe,
+      totalCreditCardDues,
     };
   }
 
@@ -785,133 +824,213 @@ export class SqliteFinanceRepository implements IFinanceRepository {
   ): Promise<Transaction> {
     const id = `tx_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
     const now = Date.now();
+    const parsed = tx.rawSmsText ? parseBankSms(tx.rawSmsText) : null;
+
     const created: Transaction = {
       ...tx,
       id,
+      smsReferenceId: tx.smsReferenceId || parsed?.smsReferenceId,
+      isRefund: tx.isRefund || parsed?.isRefund || undefined,
       createdAt: now,
       updatedAt: now,
     };
 
-    if (!this.db) {
-      let smsCalibrated = false;
-      if (created.rawSmsText) {
-        const parsed = parseBankSms(created.rawSmsText);
-        if (parsed.success && parsed.accountMask) {
-          let matchingAcc = inMemoryAccounts.find(
-            (a) => a.maskNumber === parsed.accountMask || a.id === created.accountId
-          );
-          if (!matchingAcc) {
-            const instName = parsed.detectedInstitution || 'Bank';
-            const accType = parsed.detectedAccountType || 'SAVINGS';
-            const isCard = accType === 'CREDIT_CARD';
-            const accName = `${instName} ${isCard ? 'Card' : 'Account'}`;
-            const initBal = parsed.availableBalance !== undefined ? parsed.availableBalance : 0;
-            const newAcc: Account = {
-              id: `acc_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-              name: accName,
-              type: accType,
-              currency: 'INR',
-              currentBalance: initBal,
-              initialBalance: initBal,
-              isBalanceCalibrated: parsed.availableBalance !== undefined,
-              maskNumber: parsed.accountMask,
-              institutionName: instName,
-              isActive: true,
-              lastReconciledAt: parsed.availableBalance !== undefined ? now : undefined,
-              reconciliationNotes: 'Auto-detected from SMS',
-            };
-            inMemoryAccounts.push(newAcc);
-            matchingAcc = newAcc;
-            NotificationService.notifyNewPaymentAccount(
-              newAcc.name,
-              parsed.accountMask,
-              accType,
-              parsed.availableBalance
-            ).catch(() => {});
-          }
-          created.accountId = matchingAcc.id;
+    // Promote SMS-ingested credit card bill payments / ATM withdrawals / self-transfers cleanly to TRANSFER
+    if (
+      created.source === 'AUTO_SMS' &&
+      parsed?.success &&
+      (parsed.isCreditCardBillPayment || parsed.isAtmWithdrawal || parsed.isSelfTransfer)
+    ) {
+      created.type = 'TRANSFER';
+      if (!created.categoryId || created.categoryId === 'cat_other' || created.categoryId === 'cat_bills') {
+        created.categoryId = 'cat_transfer';
+      }
+    }
 
-          if (parsed.availableBalance !== undefined) {
-            matchingAcc.currentBalance = parsed.availableBalance;
-            matchingAcc.isBalanceCalibrated = true;
-            matchingAcc.lastReconciledAt = now;
-            matchingAcc.reconciliationNotes = 'Auto-synced from SMS';
-            smsCalibrated = true;
-          }
-        }
+    // 1. SMS reference deduplication (both in-memory and SQLite)
+    if (created.smsReferenceId) {
+      if (!this.db) {
+        const dup = inMemoryTransactions.find((t) => t.smsReferenceId === created.smsReferenceId);
+        if (dup) return dup;
+      } else {
+        const dupRow = await this.db.getFirstAsync(
+          'SELECT * FROM transactions WHERE smsReferenceId = ?',
+          [created.smsReferenceId]
+        );
+        if (dupRow) return this.mapTransactionRow(dupRow);
+      }
+    }
+
+    const existingAccounts = await this.getAccounts();
+    const existingTxs = await this.getTransactions();
+
+    // 2. Two-leg credit-card bill confirmation deduplication:
+    // If bank debit TRANSFER already logged bill payment within ±72h, enrich it instead of double-counting.
+    if (parsed?.success && parsed.isCreditCardBillPayment && parsed.detectedAccountType === 'CREDIT_CARD') {
+      const cardAcc = existingAccounts.find(
+        (a) => a.type === 'CREDIT_CARD' && (!parsed.accountMask || a.maskNumber === parsed.accountMask)
+      );
+      if (cardAcc && parsed.availableCreditLimit !== undefined) {
+        await this.updateAccount(cardAcc.id, { availableCreditLimit: parsed.availableCreditLimit });
+      }
+      const createdMs = new Date(created.date).getTime();
+      const windowMs = 72 * 60 * 60 * 1000;
+      const matchingTransfer = existingTxs.find((t) => {
+        if (t.type !== 'TRANSFER' || t.amount !== created.amount) return false;
+        const dt = Math.abs(new Date(t.date).getTime() - createdMs);
+        if (!isNaN(dt) && dt > windowMs) return false;
+        if (cardAcc && t.destinationAccountId === cardAcc.id) return true;
+        return t.merchantName.toLowerCase().includes('credit card');
+      });
+      if (matchingTransfer) {
+        const logs: Transaction['editHistory'] = [
+          ...(matchingTransfer.editHistory || []),
+          {
+            timestamp: now,
+            summary: `Confirmed by card bill receipt SMS (${formatCurrency(created.amount, created.currency, 'auto')})`,
+          },
+        ];
+        return this.updateTransaction(matchingTransfer.id, {
+          destinationAccountId: matchingTransfer.destinationAccountId || cardAcc?.id,
+          editHistory: logs,
+        });
+      }
+    }
+
+    // 3. Account auto-detection / balance vs credit-limit isolation
+    let smsCalibrated = false;
+    if (parsed?.success && parsed.accountMask) {
+      let matchingAcc = existingAccounts.find((a) => a.maskNumber === parsed.accountMask);
+      if (!matchingAcc) {
+        const instName = parsed.detectedInstitution || 'Bank';
+        const accType = parsed.detectedAccountType || 'SAVINGS';
+        const isCard = accType === 'CREDIT_CARD';
+        const accName = `${instName} ${isCard ? 'Card' : 'Account'}`;
+        // For CREDIT_CARD accounts, currentBalance tracks owed liability (0 initially), never Avl Lmt
+        const initBal = !isCard && parsed.availableBalance !== undefined ? parsed.availableBalance : 0;
+        const newAcc = await this.addAccount({
+          name: accName,
+          type: accType,
+          currency: 'INR',
+          currentBalance: initBal,
+          initialBalance: initBal,
+          creditLimit: isCard && parsed.availableCreditLimit !== undefined
+            ? parsed.availableCreditLimit + (created.type === 'EXPENSE' ? created.amount : 0)
+            : undefined,
+          availableCreditLimit: isCard ? parsed.availableCreditLimit : undefined,
+          isBalanceCalibrated: isCard || parsed.availableBalance !== undefined,
+          maskNumber: parsed.accountMask,
+          institutionName: instName,
+          isActive: true,
+          lastReconciledAt: (isCard || parsed.availableBalance !== undefined) ? now : undefined,
+          reconciliationNotes: 'Auto-detected from SMS',
+        });
+        matchingAcc = newAcc;
+
+        NotificationService.notifyNewPaymentAccount(
+          newAcc.name,
+          parsed.accountMask,
+          accType,
+          isCard ? parsed.availableCreditLimit : parsed.availableBalance
+        ).catch(() => { });
+      } else if (matchingAcc.type === 'CREDIT_CARD' && parsed.availableCreditLimit !== undefined) {
+        await this.updateAccount(matchingAcc.id, {
+          availableCreditLimit: parsed.availableCreditLimit,
+        });
       }
 
-      inMemoryTransactions.unshift(created);
+      created.accountId = matchingAcc.id;
 
+      // Sync Avl Bal directly ONLY on asset/bank accounts (never treat card Avl Lmt as bank cash)
+      if (matchingAcc.type !== 'CREDIT_CARD' && parsed.availableBalance !== undefined) {
+        await this.updateAccount(matchingAcc.id, {
+          currentBalance: parsed.availableBalance,
+          isBalanceCalibrated: true,
+          lastReconciledAt: now,
+          reconciliationNotes: 'Auto-synced from SMS',
+        });
+        smsCalibrated = true;
+      }
+    }
+
+    // 4. Resolve TRANSFER destination account automatically for CC bill payments & ATM withdrawals
+    if (created.type === 'TRANSFER' && !created.destinationAccountId) {
+      if (parsed?.isCreditCardBillPayment) {
+        const destCard = existingAccounts.find(
+          (a) =>
+            a.type === 'CREDIT_CARD' &&
+            a.id !== created.accountId &&
+            (!parsed.targetCardMask || a.maskNumber === parsed.targetCardMask)
+        );
+        if (destCard) created.destinationAccountId = destCard.id;
+      } else if (parsed?.isAtmWithdrawal) {
+        const cashAcc = existingAccounts.find((a) => a.type === 'CASH' && a.id !== created.accountId);
+        if (cashAcc) created.destinationAccountId = cashAcc.id;
+      }
+    }
+
+    // 5. Immutable Refund Linking: net-adjust original EXPENSE & record Timeline entry
+    let linkedOrigUpdate: { id: string; refundedAmount: number; editHistory: NonNullable<Transaction['editHistory']> } | null = null;
+    if (created.isRefund) {
+      const targetOrig = created.linkedTransactionId
+        ? existingTxs.find((t) => t.id === created.linkedTransactionId)
+        : findMatchingExpenseForRefund(created, existingTxs);
+      if (targetOrig) {
+        created.linkedTransactionId = targetOrig.id;
+        const origBase =
+          typeof targetOrig.personalShareAmount === 'number' && targetOrig.personalShareAmount >= 0
+            ? targetOrig.personalShareAmount
+            : targetOrig.amount;
+        const prevRefunded = targetOrig.refundedAmount || 0;
+        const nextRefunded = Math.min(origBase, prevRefunded + created.amount);
+        const formattedRefund = formatCurrency(created.amount, created.currency || 'INR', 'auto');
+        const nextNet = Math.max(0, origBase - nextRefunded);
+        const formattedNet = formatCurrency(nextNet, targetOrig.currency || 'INR', 'auto');
+        linkedOrigUpdate = {
+          id: targetOrig.id,
+          refundedAmount: nextRefunded,
+          editHistory: [
+            ...(targetOrig.editHistory || []),
+            {
+              timestamp: now,
+              summary: `Refund of ${formattedRefund} received — net spend adjusted to ${formattedNet}`,
+              field: 'refundedAmount',
+              previousValue: String(prevRefunded),
+              newValue: String(nextRefunded),
+            },
+          ],
+        };
+      }
+    }
+
+    if (!this.db) {
+      inMemoryTransactions.unshift(created);
+      if (linkedOrigUpdate) {
+        inMemoryTransactions = inMemoryTransactions.map((t) =>
+          t.id === linkedOrigUpdate!.id
+            ? {
+              ...t,
+              refundedAmount: linkedOrigUpdate!.refundedAmount,
+              editHistory: linkedOrigUpdate!.editHistory,
+              updatedAt: now,
+            }
+            : t
+        );
+      }
       if (!smsCalibrated) {
         await this.applyTransactionBalanceDelta(created, 1);
       }
       return created;
     }
 
-    // SQLite mode: auto-detect payment account from SMS
-    let smsCalibrated = false;
-    if (created.rawSmsText) {
-      try {
-        const parsed = parseBankSms(created.rawSmsText);
-        if (parsed.success && parsed.accountMask) {
-          const row: any = await this.db.getFirstAsync(
-            'SELECT * FROM accounts WHERE maskNumber = ? AND isActive = 1',
-            [parsed.accountMask]
-          );
-          let targetAccountId = row?.id;
-
-          if (!targetAccountId) {
-            const instName = parsed.detectedInstitution || 'Bank';
-            const accType = parsed.detectedAccountType || 'SAVINGS';
-            const isCard = accType === 'CREDIT_CARD';
-            const accName = `${instName} ${isCard ? 'Card' : 'Account'}`;
-            const initBal = parsed.availableBalance !== undefined ? parsed.availableBalance : 0;
-            const newAcc = await this.addAccount({
-              name: accName,
-              type: accType,
-              currency: 'INR',
-              currentBalance: initBal,
-              initialBalance: initBal,
-              isBalanceCalibrated: parsed.availableBalance !== undefined,
-              maskNumber: parsed.accountMask,
-              institutionName: instName,
-              isActive: true,
-              lastReconciledAt: parsed.availableBalance !== undefined ? now : undefined,
-              reconciliationNotes: 'Auto-detected from SMS',
-            });
-            targetAccountId = newAcc.id;
-
-            NotificationService.notifyNewPaymentAccount(
-              newAcc.name,
-              parsed.accountMask,
-              accType,
-              parsed.availableBalance
-            ).catch(() => {});
-          }
-
-          created.accountId = targetAccountId;
-
-          if (parsed.availableBalance !== undefined) {
-            await this.db.runAsync(
-              'UPDATE accounts SET currentBalance = ?, isBalanceCalibrated = 1, lastReconciledAt = ?, reconciliationNotes = ? WHERE id = ?',
-              [parsed.availableBalance, now, 'Auto-synced from SMS', created.accountId]
-            );
-            smsCalibrated = true;
-          }
-        }
-      } catch (err) {
-        console.warn('Failed auto-detecting account from SMS in SQLite:', err);
-      }
-    }
-
     await this.db.runAsync(
       `INSERT INTO transactions (
         id, accountId, destinationAccountId, categoryId, type, amount, currency,
-        merchantName, date, source, notes, isSplit, rawSmsText,
+        merchantName, date, source, notes, isSplit, rawSmsText, smsReferenceId,
         personalShareAmount, paidByContactId, peerSplitJson, isSettlement, settlementContactId,
+        isRefund, linkedTransactionId, refundedAmount, editHistoryJson,
         createdAt, updatedAt
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         created.id,
         created.accountId,
@@ -926,15 +1045,32 @@ export class SqliteFinanceRepository implements IFinanceRepository {
         created.notes || null,
         created.isSplit ? 1 : 0,
         created.rawSmsText || null,
+        created.smsReferenceId || null,
         created.personalShareAmount !== undefined ? created.personalShareAmount : null,
         created.paidByContactId || null,
         this.serializePeerSplits(created),
         created.isSettlement ? 1 : 0,
         created.settlementContactId || null,
+        created.isRefund ? 1 : 0,
+        created.linkedTransactionId || null,
+        created.refundedAmount || 0,
+        created.editHistory ? JSON.stringify(created.editHistory) : null,
         created.createdAt,
         created.updatedAt,
       ]
     );
+
+    if (linkedOrigUpdate) {
+      await this.db.runAsync(
+        'UPDATE transactions SET refundedAmount = ?, editHistoryJson = ?, updatedAt = ? WHERE id = ?',
+        [
+          linkedOrigUpdate.refundedAmount,
+          JSON.stringify(linkedOrigUpdate.editHistory),
+          now,
+          linkedOrigUpdate.id,
+        ]
+      );
+    }
 
     if (!smsCalibrated) {
       await this.applyTransactionBalanceDelta(created, 1);
@@ -1006,12 +1142,12 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       const nextSplits = getTransactionPeerSplits(tx).map((s) =>
         s.contactId === contactId
           ? {
-              ...s,
-              settledAmount: 0,
-              status: (s.owedAmount > 0 ? 'OPEN' : 'SETTLED') as PeerSplitStatus,
-              settledAt: undefined,
-              settlementTxIds: [] as string[],
-            }
+            ...s,
+            settledAmount: 0,
+            status: (s.owedAmount > 0 ? 'OPEN' : 'SETTLED') as PeerSplitStatus,
+            settledAt: undefined,
+            settlementTxIds: [] as string[],
+          }
           : s
       );
       return {
@@ -1076,7 +1212,8 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       `UPDATE transactions SET
         accountId=?, destinationAccountId=?, categoryId=?, type=?, amount=?, currency=?,
         merchantName=?, date=?, notes=?, personalShareAmount=?, paidByContactId=?,
-        peerSplitJson=?, isSettlement=?, settlementContactId=?, updatedAt=?
+        peerSplitJson=?, isSettlement=?, settlementContactId=?,
+        isRefund=?, linkedTransactionId=?, refundedAmount=?, editHistoryJson=?, updatedAt=?
        WHERE id=?`,
       [
         updated.accountId,
@@ -1093,6 +1230,10 @@ export class SqliteFinanceRepository implements IFinanceRepository {
         this.serializePeerSplits(updated),
         updated.isSettlement ? 1 : 0,
         updated.settlementContactId || null,
+        updated.isRefund ? 1 : 0,
+        updated.linkedTransactionId || null,
+        updated.refundedAmount || 0,
+        updated.editHistory ? JSON.stringify(updated.editHistory) : null,
         updated.updatedAt,
         id,
       ]
@@ -1113,6 +1254,14 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       await this.recomputeContactSettlements(tx.settlementContactId, tx.id);
     }
 
+    if (tx.isRefund && tx.linkedTransactionId) {
+      const orig = await this.getTransactionById(tx.linkedTransactionId);
+      if (orig) {
+        const nextRefunded = Math.max(0, (orig.refundedAmount || 0) - tx.amount);
+        await this.updateTransaction(orig.id, { refundedAmount: nextRefunded });
+      }
+    }
+
     if (!this.db) {
       inMemoryTransactions = inMemoryTransactions.filter((t) => t.id !== id);
       return true;
@@ -1130,6 +1279,11 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       isActive: Boolean(r.isActive),
       isBalanceCalibrated: r.isBalanceCalibrated === 1 || r.isBalanceCalibrated === true,
       lastReconciledAt: r.lastReconciledAt ? Number(r.lastReconciledAt) : undefined,
+      creditLimit: r.creditLimit !== null && r.creditLimit !== undefined ? Number(r.creditLimit) : undefined,
+      availableCreditLimit:
+        r.availableCreditLimit !== null && r.availableCreditLimit !== undefined
+          ? Number(r.availableCreditLimit)
+          : undefined,
     }));
   }
 
@@ -1150,13 +1304,15 @@ export class SqliteFinanceRepository implements IFinanceRepository {
     }
 
     await this.db.runAsync(
-      `INSERT INTO accounts (id, name, type, currency, currentBalance, maskNumber, institutionName, color, isActive, initialBalance, isBalanceCalibrated, lastReconciledAt, reconciliationNotes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+      `INSERT INTO accounts (id, name, type, currency, currentBalance, creditLimit, availableCreditLimit, maskNumber, institutionName, color, isActive, initialBalance, isBalanceCalibrated, lastReconciledAt, reconciliationNotes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
       [
         created.id,
         created.name,
         created.type,
         created.currency || 'INR',
         created.currentBalance,
+        created.creditLimit !== undefined ? created.creditLimit : null,
+        created.availableCreditLimit !== undefined ? created.availableCreditLimit : null,
         created.maskNumber || null,
         created.institutionName || null,
         created.color || null,
@@ -1184,12 +1340,14 @@ export class SqliteFinanceRepository implements IFinanceRepository {
 
     const updated: Account = { ...existing, ...updates };
     await this.db.runAsync(
-      `UPDATE accounts SET name=?, type=?, currency=?, currentBalance=?, maskNumber=?, institutionName=?, color=?, isActive=?, initialBalance=?, isBalanceCalibrated=?, lastReconciledAt=?, reconciliationNotes=? WHERE id=?`,
+      `UPDATE accounts SET name=?, type=?, currency=?, currentBalance=?, creditLimit=?, availableCreditLimit=?, maskNumber=?, institutionName=?, color=?, isActive=?, initialBalance=?, isBalanceCalibrated=?, lastReconciledAt=?, reconciliationNotes=? WHERE id=?`,
       [
         updated.name,
         updated.type,
         updated.currency || 'INR',
         updated.currentBalance,
+        updated.creditLimit !== undefined ? updated.creditLimit : null,
+        updated.availableCreditLimit !== undefined ? updated.availableCreditLimit : null,
         updated.maskNumber || null,
         updated.institutionName || null,
         updated.color || null,

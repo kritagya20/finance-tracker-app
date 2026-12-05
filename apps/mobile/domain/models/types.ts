@@ -61,6 +61,7 @@ export interface Transaction {
   isSplit?: boolean;
   splits?: SplitItem[];
   rawSmsText?: string;
+  smsReferenceId?: string;
   createdAt: number;
   updatedAt: number;
   editHistory?: TransactionEditLog[];
@@ -71,6 +72,10 @@ export interface Transaction {
   peerSplits?: PeerSplitAllocation[];
   isSettlement?: boolean;
   settlementContactId?: string;
+  // Immutable refund tracking (preserves bank credit & net-adjusts linked original expense)
+  isRefund?: boolean;
+  linkedTransactionId?: string;
+  refundedAmount?: IntegerMoney;
 }
 
 export interface Account {
@@ -79,8 +84,10 @@ export interface Account {
   type: AccountType;
   currency: string;
   currentBalance: IntegerMoney;
-  maskNumber?: string;          // e.g. "4102"
-  institutionName?: string;     // e.g. "HDFC Bank"
+  creditLimit?: IntegerMoney;          // Total card limit for CREDIT_CARD accounts
+  availableCreditLimit?: IntegerMoney; // Remaining limit from SMS Avl Lmt (not cash)
+  maskNumber?: string;                 // e.g. "4102"
+  institutionName?: string;            // e.g. "HDFC Bank"
   color?: string;
   isActive: boolean;
   initialBalance?: IntegerMoney;
@@ -126,6 +133,7 @@ export interface FinanceSummary {
   uncalibratedAccountsCount?: number;
   totalOwedToYou?: IntegerMoney;
   totalYouOwe?: IntegerMoney;
+  totalCreditCardDues?: IntegerMoney;
 }
 
 export type DatePreset =

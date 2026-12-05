@@ -299,3 +299,63 @@ func TestBudgetsAndAnalyticsReports(t *testing.T) {
 		t.Errorf("expected daily average > 0, got %d", vel.DailyAverage)
 	}
 }
+
+func TestSmsIngestHardening(t *testing.T) {
+	ctx := context.Background()
+	_, _, accUC, _, _, _, smsUC := setupTestSubsystem()
+	userID := uuid.New()
+
+	hdfc, _ := accUC.CreateAccount(ctx, userID, usecase.CreateAccountRequest{
+		Name:            "HDFC Bank",
+		Type:            domain.AccountSavings,
+		StartingBalance: 5000000, // ₹50,000
+		Currency:        "INR",
+		MaskNumber:      strPtr("4102"),
+	})
+	card, _ := accUC.CreateAccount(ctx, userID, usecase.CreateAccountRequest{
+		Name:            "ICICI Card",
+		Type:            domain.AccountCreditCard,
+		StartingBalance: -500000, // -₹5,000 owed
+		Currency:        "INR",
+		MaskNumber:      strPtr("8819"),
+	})
+
+	// 1. Reject OTP, due reminder, and failed SMS alerts
+	ignoredPayloads := []string{
+		"Your OTP is 482910 for Rs.5,000 purchase at Amazon. Do not share.",
+		"Reminder: Your ICICI Credit Card bill of Rs.5,000 is due on 10-Oct-26.",
+		"Transaction of Rs.1,200 from HDFC Bank A/C **4102 failed due to insufficient balance.",
+	}
+	for _, body := range ignoredPayloads {
+		_, err := smsUC.IngestSMS(ctx, userID, usecase.IngestSmsRequest{Sender: "VM-HDFCBK", Body: body})
+		if err != domain.ErrInvalidSmsPayload {
+			t.Fatalf("expected ErrInvalidSmsPayload for non-tx SMS %q, got %v", body, err)
+		}
+	}
+
+	// 2. Credit Card bill payment debit -> TRANSFER (HDFC -> ICICI Card)
+	billTx, err := smsUC.IngestSMS(ctx, userID, usecase.IngestSmsRequest{
+		Sender: "VM-HDFCBK",
+		Body:   "Debited Rs.5,000.00 from HDFC Bank A/C **4102 towards CRED ICICI Card. UPI Ref: CRED778811",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error ingesting CC bill payment: %v", err)
+	}
+	if billTx.Type != domain.TypeTransfer {
+		t.Errorf("expected TRANSFER for CRED CC bill pay, got %s", billTx.Type)
+	}
+	if billTx.DestinationAccountID == nil || *billTx.DestinationAccountID != card.ID {
+		t.Errorf("expected DestinationAccountID to target card %s", card.ID)
+	}
+
+	updatedHdfc, _ := accUC.GetAccount(ctx, userID, hdfc.ID)
+	updatedCard, _ := accUC.GetAccount(ctx, userID, card.ID)
+	if updatedHdfc.CurrentBalance != 4500000 {
+		t.Errorf("expected HDFC balance 4500000, got %d", updatedHdfc.CurrentBalance)
+	}
+	if updatedCard.CurrentBalance != 0 {
+		t.Errorf("expected Card dues cleared to 0, got %d", updatedCard.CurrentBalance)
+	}
+}
+
+func strPtr(s string) *string { return &s }

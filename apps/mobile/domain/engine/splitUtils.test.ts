@@ -7,6 +7,9 @@ import {
   calculatePercentageMultiSplit,
   calculateSharesMultiSplit,
   computeContactLedgers,
+  computeLiquidBankBalance,
+  computeTotalCreditCardDues,
+  findMatchingExpenseForRefund,
   findSuggestedSettlementMatch,
   formatLedgerShareSummary,
   getEffectiveExpenseAmount,
@@ -14,7 +17,7 @@ import {
   planFifoSettlement,
   SELF_PARTICIPANT_ID,
 } from './splitUtils';
-import { SplitContact, Transaction } from '../models/types';
+import { Account, SplitContact, Transaction } from '../models/types';
 
 declare const process: any;
 
@@ -194,8 +197,8 @@ export function runSplitUtilsTests(): { passed: number; failed: number } {
   });
   assert(
     pctSplit[SELF_PARTICIPANT_ID] === 50000 &&
-      pctSplit[rahul.id] === 30000 &&
-      pctSplit[yash.id] === 20000,
+    pctSplit[rahul.id] === 30000 &&
+    pctSplit[yash.id] === 20000,
     'Percentage split 50/30/20 on ₹1,000 yields 500/300/200'
   );
 
@@ -207,8 +210,8 @@ export function runSplitUtilsTests(): { passed: number; failed: number } {
   });
   assert(
     pieSplit[SELF_PARTICIPANT_ID] === 30000 &&
-      pieSplit[rahul.id] === 60000 &&
-      pieSplit[yash.id] === 30000,
+    pieSplit[rahul.id] === 60000 &&
+    pieSplit[yash.id] === 30000,
     'Pie shares 1:2:1 on ₹1,200 yields ₹300 / ₹600 / ₹300'
   );
 
@@ -332,6 +335,61 @@ export function runSplitUtilsTests(): { passed: number; failed: number } {
     pinnedIds: [],
   });
   assert(overAdj.nextUnitsById[rahul.id] === 0, 'Over-allocation clamps peer safely to 0 (no negatives)');
+
+  // 12. Liquid Bank Balance vs Credit Card Liability Isolation
+  const testAccounts: Account[] = [
+    { id: 'a1', name: 'HDFC', type: 'SAVINGS', currency: 'INR', currentBalance: 5000000, isActive: true, isBalanceCalibrated: true },
+    { id: 'a2', name: 'Cash', type: 'CASH', currency: 'INR', currentBalance: 500000, isActive: true, isBalanceCalibrated: true },
+    { id: 'a3', name: 'Uncalib', type: 'SAVINGS', currency: 'INR', currentBalance: 900000, isActive: true, isBalanceCalibrated: false },
+    { id: 'c1', name: 'ICICI Card', type: 'CREDIT_CARD', currency: 'INR', currentBalance: -150000, availableCreditLimit: 9850000, isActive: true, isBalanceCalibrated: true },
+  ];
+  assert(computeLiquidBankBalance(testAccounts) === 5500000, 'Liquid balance sums only calibrated asset accounts');
+  assert(computeTotalCreditCardDues(testAccounts) === 150000, 'Card dues extracts owed debt ignoring Avl Lmt');
+
+  // 13. Immutable Refund Math & Original Expense Matching
+  const amazonOrder: Transaction = {
+    id: 'tx_amazon_orig',
+    accountId: 'c1',
+    categoryId: 'cat_shopping',
+    type: 'EXPENSE',
+    amount: 300000,
+    currency: 'INR',
+    merchantName: 'Amazon India',
+    date: '2026-10-28T10:00:00.000Z',
+    source: 'AUTO_SMS',
+    refundedAmount: 120000,
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  const amazonRefundCredit: Transaction = {
+    id: 'tx_amazon_ref',
+    accountId: 'c1',
+    categoryId: 'cat_shopping',
+    type: 'INCOME',
+    isRefund: true,
+    linkedTransactionId: 'tx_amazon_orig',
+    amount: 120000,
+    currency: 'INR',
+    merchantName: 'Refund Amazon India',
+    date: '2026-11-02T10:00:00.000Z',
+    source: 'AUTO_SMS',
+    createdAt: 2,
+    updatedAt: 2,
+  };
+  assert(getEffectiveExpenseAmount(amazonOrder) === 180000, 'Partial refund reduces net effective spend cleanly');
+  assert(getEffectiveIncomeAmount(amazonRefundCredit) === 0, 'Refund credit never inflates monthly income');
+  assert(getEffectiveExpenseAmount(amazonRefundCredit) === 0, 'Refund record never creates negative expense');
+  assert(
+    findMatchingExpenseForRefund(
+      { amount: 180000, merchantName: 'Amazon India Refund', date: '2026-11-05T10:00:00.000Z', accountId: 'c1' },
+      [amazonOrder, amazonRefundCredit]
+    )?.id === 'tx_amazon_orig',
+    'Refund matcher locates unrefunded original expense within 60-day window'
+  );
+
+  // Over-refund guard
+  const overRefunded: Transaction = { ...amazonOrder, refundedAmount: 500000 };
+  assert(getEffectiveExpenseAmount(overRefunded) === 0, 'Excess refund clamps effective expense safely at 0');
 
   console.log(`SplitUtils Tests Completed: ${passed} passed, ${failed} failed.`);
   return { passed, failed };

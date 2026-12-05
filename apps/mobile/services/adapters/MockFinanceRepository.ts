@@ -15,6 +15,8 @@ import {
 import { DEFAULT_CATEGORIES } from '@/domain/engine/categories';
 import {
   computeContactLedgers,
+  computeLiquidBankBalance,
+  computeTotalCreditCardDues,
   getEffectiveExpenseAmount,
   getEffectiveIncomeAmount,
   planFifoSettlement,
@@ -49,7 +51,9 @@ export class MockFinanceRepository implements IFinanceRepository {
       name: 'ICICI Credit Card',
       type: 'CREDIT_CARD',
       currency: 'INR',
-      currentBalance: 1250000, // ₹12,500.00
+      currentBalance: 0, // Card dues liability (negative when dues owed)
+      creditLimit: 1250000,
+      availableCreditLimit: 1250000,
       maskNumber: '8819',
       institutionName: 'ICICI Bank',
       color: '#8b5cf6',
@@ -76,7 +80,8 @@ export class MockFinanceRepository implements IFinanceRepository {
   };
 
   async getSummary(): Promise<FinanceSummary> {
-    const totalBalance = this.accounts.reduce((acc, a) => acc + (a.isActive ? a.currentBalance : 0), 0);
+    const totalBalance = computeLiquidBankBalance(this.accounts);
+    const totalCreditCardDues = computeTotalCreditCardDues(this.accounts);
     const monthlyIncome = this.transactions
       .filter((t) => t.type === 'INCOME')
       .reduce((acc, t) => acc + getEffectiveIncomeAmount(t), 0) || this.profile.monthlyIncome;
@@ -103,6 +108,7 @@ export class MockFinanceRepository implements IFinanceRepository {
       budgetRemaining,
       totalOwedToYou,
       totalYouOwe,
+      totalCreditCardDues,
     };
   }
 
@@ -140,16 +146,17 @@ export class MockFinanceRepository implements IFinanceRepository {
     let smsCalibrated = false;
     if (newTx.rawSmsText) {
       const parsed = parseBankSms(newTx.rawSmsText);
+      if (parsed.smsReferenceId && !newTx.smsReferenceId) {
+        newTx.smsReferenceId = parsed.smsReferenceId;
+      }
       if (parsed.success && parsed.accountMask) {
-        let matchingAcc = this.accounts.find(
-          (a) => a.maskNumber === parsed.accountMask || a.id === newTx.accountId
-        );
+        let matchingAcc = this.accounts.find((a) => a.maskNumber === parsed.accountMask);
         if (!matchingAcc) {
           const instName = parsed.detectedInstitution || 'Bank';
           const accType = parsed.detectedAccountType || 'SAVINGS';
           const isCard = accType === 'CREDIT_CARD';
           const accName = `${instName} ${isCard ? 'Card' : 'Account'}`;
-          const initBal = parsed.availableBalance !== undefined ? parsed.availableBalance : 0;
+          const initBal = !isCard && parsed.availableBalance !== undefined ? parsed.availableBalance : 0;
           const newAcc: Account = {
             id: `acc_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
             name: accName,
@@ -157,11 +164,13 @@ export class MockFinanceRepository implements IFinanceRepository {
             currency: 'INR',
             currentBalance: initBal,
             initialBalance: initBal,
-            isBalanceCalibrated: parsed.availableBalance !== undefined,
+            creditLimit: isCard ? parsed.availableCreditLimit : undefined,
+            availableCreditLimit: isCard ? parsed.availableCreditLimit : undefined,
+            isBalanceCalibrated: isCard || parsed.availableBalance !== undefined,
             maskNumber: parsed.accountMask,
             institutionName: instName,
             isActive: true,
-            lastReconciledAt: parsed.availableBalance !== undefined ? newTx.createdAt : undefined,
+            lastReconciledAt: (isCard || parsed.availableBalance !== undefined) ? newTx.createdAt : undefined,
             reconciliationNotes: 'Auto-detected from SMS',
           };
           this.accounts.push(newAcc);
@@ -170,12 +179,14 @@ export class MockFinanceRepository implements IFinanceRepository {
             newAcc.name,
             parsed.accountMask,
             accType,
-            parsed.availableBalance
-          ).catch(() => {});
+            isCard ? parsed.availableCreditLimit : parsed.availableBalance
+          ).catch(() => { });
+        } else if (matchingAcc.type === 'CREDIT_CARD' && parsed.availableCreditLimit !== undefined) {
+          matchingAcc.availableCreditLimit = parsed.availableCreditLimit;
         }
         newTx.accountId = matchingAcc.id;
 
-        if (parsed.availableBalance !== undefined) {
+        if (matchingAcc.type !== 'CREDIT_CARD' && parsed.availableBalance !== undefined) {
           matchingAcc.currentBalance = parsed.availableBalance;
           matchingAcc.isBalanceCalibrated = true;
           matchingAcc.lastReconciledAt = newTx.createdAt;

@@ -324,6 +324,8 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                     <Text style={[styles.amountLabelText, { color: colors.textPrimary }]}>
                       {activeTx.isSettlement
                         ? 'Settlement'
+                        : activeTx.isRefund
+                        ? 'Refund'
                         : isIncome
                         ? 'Income'
                         : activeTx.type === 'TRANSFER'
@@ -333,6 +335,11 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                     {activeSplits.length > 0 && (
                       <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
                         Your share ({formatRupees(activeTx.amount)} total)
+                      </Text>
+                    )}
+                    {!activeTx.isRefund && (activeTx.refundedAmount || 0) > 0 && (
+                      <Text style={{ color: colors.income }} className="text-[11px] font-sans mt-0.5">
+                        Refunded {formatRupees(activeTx.refundedAmount || 0)} • Gross {formatRupees(activeTx.amount)}
                       </Text>
                     )}
                   </View>
@@ -665,6 +672,27 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                     </Text>
                   </View>
                 </View>
+
+                {/* Audit & Refund History Entries */}
+                {activeTx.editHistory &&
+                  [...activeTx.editHistory]
+                    .sort((a, b) => b.timestamp - a.timestamp)
+                    .map((entry, idx) => (
+                      <View key={`${entry.timestamp}-${idx}`} style={styles.timelineItem}>
+                        <View style={styles.timelineRail}>
+                          <View style={[styles.timelineLine, { backgroundColor: isDark ? '#475569' : '#cbd5e1' }]} />
+                          <View style={[styles.timelineDotPast, { backgroundColor: colors.primaryLight }]} />
+                        </View>
+                        <View style={styles.timelineContent}>
+                          <Text style={[styles.timelineStatePastTitle, { color: colors.textPrimary }]}>
+                            {entry.summary}
+                          </Text>
+                          <Text style={[styles.timelineStatePastTime, { color: colors.textMuted }]}>
+                            {formatDateTimeDDMMYYYY(entry.timestamp)}
+                          </Text>
+                        </View>
+                      </View>
+                    ))}
 
                 {/* Created state */}
                 <View style={[styles.timelineItem, { minHeight: 0 }]}>

@@ -15,7 +15,7 @@ import { Users, ArrowRight } from '../../components/icons';
 import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository';
 import { NotificationService } from '../../services/NotificationService';
 import { Transaction, Category, Account, SplitContact } from '@/domain/models/types';
-import { computeContactLedgers } from '@/domain/engine/splitUtils';
+import { computeContactLedgers, computeTotalCreditCardDues } from '@/domain/engine/splitUtils';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
@@ -49,6 +49,7 @@ export default function HomeScreen() {
     isBalanceCalibrated: true,
     totalOwedToYou: 0,
     totalYouOwe: 0,
+    totalCreditCardDues: 0,
   });
 
   const repo = useMemo(() => new SqliteFinanceRepository(), []);
@@ -86,6 +87,7 @@ export default function HomeScreen() {
           isBalanceCalibrated: sumData.isBalanceCalibrated !== false,
           totalOwedToYou: sumData.totalOwedToYou ?? 0,
           totalYouOwe: sumData.totalYouOwe ?? 0,
+          totalCreditCardDues: sumData.totalCreditCardDues ?? 0,
         });
       }
       if (txs) {
@@ -133,13 +135,19 @@ export default function HomeScreen() {
     [openSplitLedgers]
   );
 
+  const liveTotalCardDues = useMemo(
+    () => computeTotalCreditCardDues(accounts),
+    [accounts]
+  );
+
   const balanceCardSummary = useMemo(
     () => ({
       ...summary,
       totalOwedToYou: transactions.length > 0 ? liveTotalOwedToYou : (summary.totalOwedToYou ?? 0),
       totalYouOwe: transactions.length > 0 ? liveTotalYouOwe : (summary.totalYouOwe ?? 0),
+      totalCreditCardDues: accounts.length > 0 ? liveTotalCardDues : (summary.totalCreditCardDues ?? 0),
     }),
-    [summary, transactions.length, liveTotalOwedToYou, liveTotalYouOwe]
+    [summary, transactions.length, accounts.length, liveTotalOwedToYou, liveTotalYouOwe, liveTotalCardDues]
   );
 
   const onRefresh = useCallback(async () => {
@@ -270,22 +278,20 @@ export default function HomeScreen() {
                 <View className="flex-1">
                   <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
                     {primarySplitLedger.netBalance > 0
-                      ? `${primarySplitLedger.contact.name} owes you ${
-                          hideBalances
-                            ? '••••'
-                            : formatCurrency(primarySplitLedger.netBalance, 'INR', 'auto')
-                        }`
+                      ? `${primarySplitLedger.contact.name} owes you ${hideBalances
+                        ? '••••'
+                        : formatCurrency(primarySplitLedger.netBalance, 'INR', 'auto')
+                      }`
                       : primarySplitLedger.netBalance < 0
-                      ? `You owe ${primarySplitLedger.contact.name} ${
-                          hideBalances
-                            ? '••••'
-                            : formatCurrency(
-                                Math.abs(primarySplitLedger.netBalance),
-                                'INR',
-                                'auto'
-                              )
+                        ? `You owe ${primarySplitLedger.contact.name} ${hideBalances
+                          ? '••••'
+                          : formatCurrency(
+                            Math.abs(primarySplitLedger.netBalance),
+                            'INR',
+                            'auto'
+                          )
                         }`
-                      : `Balanced with ${primarySplitLedger.contact.name}`}
+                        : `Balanced with ${primarySplitLedger.contact.name}`}
                   </Text>
                   <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
                     {primarySplitLedger.unsettledCount} unsettled split

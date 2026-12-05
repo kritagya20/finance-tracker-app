@@ -38,17 +38,34 @@ func NewSmsIngestUseCase(
 }
 
 var (
+	nonTxOtpRegex     = regexp.MustCompile(`(?i)\b(otp|one\s*time\s*password|verification\s*code|cvv|do\s+not\s+share)\b`)
+	nonTxDueRegex     = regexp.MustCompile(`(?i)\b(bill\s+due|payment\s+due|due\s+on|minimum\s+due|total\s+due|will\s+be\s+debited|auto\s*-?\s*pay\s+reminder|upcoming\s+mandate|collect\s+request)\b`)
+	nonTxFailedRegex  = regexp.MustCompile(`(?i)\b(failed|declined|unsuccessful|could\s+not\s+be\s+processed|insufficient\s+(funds|balance)|rejected)\b`)
+	refundSmsRegex    = regexp.MustCompile(`(?i)\b(refund|refunded|reversal|reversed|chargeback)\b`)
+	ccBillSmsRegex    = regexp.MustCompile(`(?i)\b(cred|credit\s*card\s*(bill|payment)|cc\s*(bill|payment)|card\s*bill|payment\s+(of\s+.*?\s+)?received\s+(on|towards)\s+.*?card)\b`)
+	atmWithdrawRegex  = regexp.MustCompile(`(?i)\b(atm|cash\s*wdl|cash\s*withdrawal|withdrawn\s+at)\b`)
+	selfTransferRegex = regexp.MustCompile(`(?i)\b(self\s*transfer|own\s*account|upi\s*lite|wallet\s*load)\b`)
+
 	amountRegex   = regexp.MustCompile(`(?i)(?:Rs\.?|INR)\s*([0-9,]+(?:\.[0-9]{1,2})?)`)
 	debitRegex    = regexp.MustCompile(`(?i)\b(debited|spent|paid|withdrawn|sent|deducted)\b`)
-	creditRegex   = regexp.MustCompile(`(?i)\b(credited|received|deposited|refunded|added)\b`)
+	creditRegex   = regexp.MustCompile(`(?i)\b(credited|received|deposited|refunded|refund|added)\b`)
 	maskRegex     = regexp.MustCompile(`(?i)(?:a/c|account|card|ending)\s*(?:no\.?)?\s*[\*xX]*([0-9]{4})`)
-	refRegex      = regexp.MustCompile(`(?i)(?:ref(?:erence)?|upi\s*ref|rrn|txn(?:\s*id)?)[/:\s]*([a-zA-Z0-9]+)`)
-	merchantRegex = regexp.MustCompile(`(?i)(?:to|at|towards|for)\s+([A-Za-z0-9\s\.\-_]{2,30}?)(?:\s+(?:on|ref|via|val|avl|bal)|$)`)
+	refRegex      = regexp.MustCompile(`(?i)(?:ref(?:erence)?|upi\s*ref|rrn|txn(?:\s*id)?)[/:\s#-]*([a-zA-Z0-9]{4,})`)
+	merchantRegex = regexp.MustCompile(`(?i)(?:to|at|towards|for|from)\s+([A-Za-z0-9\s\.\-_]{2,30}?)(?:\s+(?:on|ref|via|val|avl|bal|credited|debited)|$)`)
 )
 
 func (uc *SmsIngestUseCase) IngestSMS(ctx context.Context, userID uuid.UUID, req IngestSmsRequest) (*domain.Transaction, error) {
 	text := req.Body
 	if strings.TrimSpace(text) == "" {
+		return nil, domain.ErrInvalidSmsPayload
+	}
+
+	// 0. Guard against non-transaction alerts (OTPs, reminders, declined attempts unless refund)
+	if nonTxOtpRegex.MatchString(text) || nonTxDueRegex.MatchString(text) {
+		return nil, domain.ErrInvalidSmsPayload
+	}
+	isRefund := refundSmsRegex.MatchString(text)
+	if nonTxFailedRegex.MatchString(text) && !isRefund {
 		return nil, domain.ErrInvalidSmsPayload
 	}
 
@@ -64,9 +81,16 @@ func (uc *SmsIngestUseCase) IngestSMS(ctx context.Context, userID uuid.UUID, req
 	}
 	intAmount := domain.IntegerMoney(floatAmt*100.0 + 0.5)
 
-	// 2. Parse Transaction Type
+	// 2. Parse Transaction Type (Credit Card bill payment / ATM / Self-transfer -> TRANSFER)
 	txType := domain.TypeExpense
-	if creditRegex.MatchString(text) && !debitRegex.MatchString(text) {
+	isCreditMsg := creditRegex.MatchString(text) && !debitRegex.MatchString(text)
+	isCcBill := ccBillSmsRegex.MatchString(text)
+	isAtm := !isCreditMsg && atmWithdrawRegex.MatchString(text)
+	isSelfXfer := selfTransferRegex.MatchString(text)
+
+	if isCcBill || isAtm || isSelfXfer {
+		txType = domain.TypeTransfer
+	} else if isCreditMsg || isRefund {
 		txType = domain.TypeIncome
 	}
 
@@ -129,7 +153,27 @@ func (uc *SmsIngestUseCase) IngestSMS(ctx context.Context, userID uuid.UUID, req
 	}
 
 	// 6. Map Category based on Merchant Keywords
-	categoryID := uc.inferCategory(merchantName, txType)
+	categoryID := uc.inferCategory(merchantName, txType, isRefund)
+
+	var destAccountID *uuid.UUID
+	if txType == domain.TypeTransfer {
+		allAccounts, _ := uc.accountRepo.List(ctx, userID)
+		for _, a := range allAccounts {
+			if a.ID == targetAccount.ID || !a.IsActive {
+				continue
+			}
+			if isCcBill && a.Type == domain.AccountCreditCard {
+				id := a.ID
+				destAccountID = &id
+				break
+			}
+			if isAtm && a.Type == domain.AccountCash {
+				id := a.ID
+				destAccountID = &id
+				break
+			}
+		}
+	}
 
 	txDate := req.Timestamp
 	if txDate.IsZero() {
@@ -139,36 +183,39 @@ func (uc *SmsIngestUseCase) IngestSMS(ctx context.Context, userID uuid.UUID, req
 	rawText := req.Body
 	now := time.Now().UTC()
 	tx := &domain.Transaction{
-		ID:             uuid.New(),
-		UserID:         userID,
-		AccountID:      targetAccount.ID,
-		CategoryID:     categoryID,
-		Type:           txType,
-		Amount:         intAmount,
-		Currency:       targetAccount.Currency,
-		MerchantName:   merchantName,
-		Date:           txDate,
-		Source:         domain.SourceAutoSMS,
-		Notes:          ptr(fmt.Sprintf("Auto-parsed from SMS sender %s", req.Sender)),
-		RawSmsText:     &rawText,
-		SmsReferenceID: smsRef,
-		CreatedAt:      now,
-		UpdatedAt:      now,
+		ID:                   uuid.New(),
+		UserID:               userID,
+		AccountID:            targetAccount.ID,
+		DestinationAccountID: destAccountID,
+		CategoryID:           categoryID,
+		Type:                 txType,
+		Amount:               intAmount,
+		Currency:             targetAccount.Currency,
+		MerchantName:         merchantName,
+		Date:                 txDate,
+		Source:               domain.SourceAutoSMS,
+		Notes:                ptr(fmt.Sprintf("Auto-parsed from SMS sender %s", req.Sender)),
+		RawSmsText:           &rawText,
+		SmsReferenceID:       smsRef,
+		CreatedAt:            now,
+		UpdatedAt:            now,
 	}
 
-	// Update account balance
-	if tx.Type == domain.TypeExpense {
-		_ = uc.accountRepo.UpdateBalance(ctx, targetAccount.ID, -tx.Amount)
-	} else {
-		_ = uc.accountRepo.UpdateBalance(ctx, targetAccount.ID, tx.Amount)
+	// Update account balance safely for EXPENSE, INCOME, and TRANSFER movements
+	sourceDelta := tx.Amount
+	if tx.Type == domain.TypeExpense || (tx.Type == domain.TypeTransfer && !isCreditMsg) {
+		sourceDelta = -tx.Amount
+	}
+	_ = uc.accountRepo.UpdateBalance(ctx, targetAccount.ID, sourceDelta)
+	if tx.Type == domain.TypeTransfer && destAccountID != nil && !isCreditMsg {
+		_ = uc.accountRepo.UpdateBalance(ctx, *destAccountID, tx.Amount)
 	}
 
 	if err := uc.txRepo.Create(ctx, tx); err != nil {
 		// Rollback balance on error
-		if tx.Type == domain.TypeExpense {
-			_ = uc.accountRepo.UpdateBalance(ctx, targetAccount.ID, tx.Amount)
-		} else {
-			_ = uc.accountRepo.UpdateBalance(ctx, targetAccount.ID, -tx.Amount)
+		_ = uc.accountRepo.UpdateBalance(ctx, targetAccount.ID, -sourceDelta)
+		if tx.Type == domain.TypeTransfer && destAccountID != nil && !isCreditMsg {
+			_ = uc.accountRepo.UpdateBalance(ctx, *destAccountID, -tx.Amount)
 		}
 		return nil, err
 	}
@@ -176,8 +223,12 @@ func (uc *SmsIngestUseCase) IngestSMS(ctx context.Context, userID uuid.UUID, req
 	return tx, nil
 }
 
-func (uc *SmsIngestUseCase) inferCategory(merchant string, txType domain.TransactionType) uuid.UUID {
+func (uc *SmsIngestUseCase) inferCategory(merchant string, txType domain.TransactionType, isRefund bool) uuid.UUID {
 	m := strings.ToLower(merchant)
+
+	if txType == domain.TypeTransfer || isRefund {
+		return repository.CatOtherID
+	}
 
 	if txType == domain.TypeIncome {
 		if strings.Contains(m, "salary") || strings.Contains(m, "payroll") {

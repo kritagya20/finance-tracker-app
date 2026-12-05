@@ -1,4 +1,5 @@
 import {
+  Account,
   IntegerMoney,
   PeerSplitAllocation,
   PeerSplitDirection,
@@ -30,24 +31,27 @@ export interface SettlementMatchSuggestion {
 
 /**
  * Returns the user's actual economic expense share for analytics, budgets, and activity totals.
- * - Settlements/reimbursements never count as new spending (returns 0).
+ * - Settlements and refund records never count as new spending (returns 0).
  * - Split transactions count only `personalShareAmount` (falls back to `amount` when unsplit).
+ * - Subtract any `refundedAmount` linked to this expense, clamped safely at 0.
  */
 export function getEffectiveExpenseAmount(tx: Transaction): IntegerMoney {
-  if (tx.type !== 'EXPENSE' || tx.isSettlement) return 0;
-  if (typeof tx.personalShareAmount === 'number' && tx.personalShareAmount >= 0) {
-    return tx.personalShareAmount;
-  }
-  return tx.amount;
+  if (tx.type !== 'EXPENSE' || tx.isSettlement || tx.isRefund) return 0;
+  const base =
+    typeof tx.personalShareAmount === 'number' && tx.personalShareAmount >= 0
+      ? tx.personalShareAmount
+      : tx.amount;
+  const refunded = Math.max(0, tx.refundedAmount || 0);
+  return Math.max(0, base - refunded);
 }
 
 /**
  * Returns the user's true income for analytics.
- * Settlements (e.g., flatmate paying back ₹2,400 via UPI) update bank balance
- * without inflating monthly Income or distorting Savings Rate.
+ * Settlements (e.g., flatmate paying back ₹2,400 via UPI) and order refunds update bank/card
+ * balance without inflating monthly Income or distorting Savings Rate.
  */
 export function getEffectiveIncomeAmount(tx: Transaction): IntegerMoney {
-  if (tx.type !== 'INCOME' || tx.isSettlement) return 0;
+  if (tx.type !== 'INCOME' || tx.isSettlement || tx.isRefund) return 0;
   return tx.amount;
 }
 
@@ -691,4 +695,77 @@ export function getParticipantInitials(name: string): string {
     return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
   }
   return (name.trim().slice(0, 2) || 'U').toUpperCase();
+}
+
+/**
+ * Sums actual cash held across calibrated active asset accounts (never counts CREDIT_CARD headroom as cash).
+ */
+export function computeLiquidBankBalance(accounts: Account[]): IntegerMoney {
+  return accounts
+    .filter((a) => a.isActive && a.isBalanceCalibrated !== false && a.type !== 'CREDIT_CARD')
+    .reduce((sum, a) => sum + (Number(a.currentBalance) || 0), 0);
+}
+
+/**
+ * Sums outstanding liabilities (positive dues owed) across calibrated active CREDIT_CARD accounts.
+ * Card balances are stored negative when debt is owed (e.g., -500000 paise -> ₹5,000 dues).
+ */
+export function computeTotalCreditCardDues(accounts: Account[]): IntegerMoney {
+  return accounts
+    .filter((a) => a.isActive && a.isBalanceCalibrated !== false && a.type === 'CREDIT_CARD')
+    .reduce((sum, a) => sum + Math.max(0, -(Number(a.currentBalance) || 0)), 0);
+}
+
+/**
+ * Finds the best matching original EXPENSE transaction for an incoming refund credit.
+ * Matches recent non-refund expenses within 60 days sharing merchant tokens and unrefunded capacity.
+ */
+export function findMatchingExpenseForRefund(
+  refund: Pick<Transaction, 'amount' | 'merchantName' | 'date' | 'accountId'>,
+  candidates: Transaction[]
+): Transaction | null {
+  const refundTime = new Date(refund.date).getTime();
+  const sixtyDaysMs = 60 * 24 * 60 * 60 * 1000;
+  const refundTokens = refund.merchantName
+    .toLowerCase()
+    .replace(/\b(refund|reversal|cancelled|return|order|from|by)\b/g, ' ')
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length >= 3);
+
+  const eligible = candidates.filter((tx) => {
+    if (tx.type !== 'EXPENSE' || tx.isRefund || tx.isSettlement) return false;
+    const txTime = new Date(tx.date).getTime();
+    if (!isNaN(refundTime) && !isNaN(txTime)) {
+      if (refundTime < txTime || refundTime - txTime > sixtyDaysMs) return false;
+    }
+    const base =
+      typeof tx.personalShareAmount === 'number' && tx.personalShareAmount >= 0
+        ? tx.personalShareAmount
+        : tx.amount;
+    const unrefunded = Math.max(0, base - (tx.refundedAmount || 0));
+    return unrefunded > 0;
+  });
+
+  if (eligible.length === 0) return null;
+
+  let best: Transaction | null = null;
+  let bestScore = 0;
+
+  for (const tx of eligible) {
+    let score = 0;
+    const lowerMerchant = tx.merchantName.toLowerCase();
+    const tokenMatched = refundTokens.some((tok) => lowerMerchant.includes(tok));
+    if (tokenMatched) score += 50;
+    if (tx.accountId === refund.accountId) score += 20;
+    const exactMatch = tx.amount === refund.amount;
+    if (exactMatch) score += 40;
+    if (tokenMatched || (exactMatch && tx.accountId === refund.accountId)) {
+      if (score > bestScore) {
+        bestScore = score;
+        best = tx;
+      }
+    }
+  }
+
+  return best;
 }
