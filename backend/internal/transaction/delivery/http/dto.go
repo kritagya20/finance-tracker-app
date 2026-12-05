@@ -148,3 +148,13 @@ type SettleContactRequestDTO struct {
 	Notes       *string             `json:"notes,omitempty"`
 	SettledAt   *time.Time          `json:"settled_at,omitempty"`
 }
+
+// Support & Compliance DTOs
+type SubmitBugReportRequestDTO struct {
+	Title       string         `json:"title"`
+	Description string         `json:"description"`
+	Screen      *string        `json:"screen,omitempty"`
+	AppVersion  *string        `json:"app_version,omitempty"`
+	Platform    *string        `json:"platform,omitempty"`
+	Metadata    map[string]any `json:"metadata,omitempty"`
+}

@@ -28,6 +28,7 @@ type PostgresRepositories struct {
 	ProfileRepo      domain.ProfileRepository
 	NotificationRepo domain.NotificationRepository
 	SplitContactRepo domain.SplitContactRepository
+	BugReportRepo    domain.BugReportRepository
 	UnitOfWork       domain.UnitOfWork
 }
 
@@ -43,6 +44,7 @@ func NewPostgresRepositories(pool *pgxpool.Pool) *PostgresRepositories {
 		ProfileRepo:      NewPostgresProfileRepository(pool),
 		NotificationRepo: NewPostgresNotificationRepository(pool),
 		SplitContactRepo: NewPostgresSplitContactRepository(pool),
+		BugReportRepo:    NewPostgresBugReportRepository(pool),
 		UnitOfWork:       &PostgresUnitOfWork{pool: pool},
 	}
 }
@@ -65,6 +67,8 @@ func (u *PostgresUnitOfWork) WithinTransaction(ctx context.Context, fn func(scop
 		TransactionRepo:  NewPostgresTransactionRepository(tx),
 		AccountRepo:      NewPostgresAccountRepository(tx),
 		CategoryRepo:     NewPostgresCategoryRepository(tx),
+		BudgetRepo:       NewPostgresBudgetRepository(tx),
+		ProfileRepo:      NewPostgresProfileRepository(tx),
 		SplitContactRepo: NewPostgresSplitContactRepository(tx),
 	}
 

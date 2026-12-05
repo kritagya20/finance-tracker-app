@@ -16,13 +16,14 @@ import (
 )
 
 type TransactionHandler struct {
-	txUC        *usecase.TransactionUseCase
-	accountUC   *usecase.AccountUseCase
-	categoryUC  *usecase.CategoryUseCase
-	budgetUC    *usecase.BudgetUseCase
-	analyticsUC *usecase.AnalyticsUseCase
-	smsUC       *usecase.SmsIngestUseCase
-	splitUC     *usecase.SplitUseCase
+	txUC         *usecase.TransactionUseCase
+	accountUC    *usecase.AccountUseCase
+	categoryUC   *usecase.CategoryUseCase
+	budgetUC     *usecase.BudgetUseCase
+	analyticsUC  *usecase.AnalyticsUseCase
+	smsUC        *usecase.SmsIngestUseCase
+	splitUC      *usecase.SplitUseCase
+	complianceUC *usecase.ComplianceUseCase
 }
 
 func NewTransactionHandler(
@@ -45,6 +46,10 @@ func NewTransactionHandler(
 
 func (h *TransactionHandler) SetSplitUseCase(splitUC *usecase.SplitUseCase) {
 	h.splitUC = splitUC
+}
+
+func (h *TransactionHandler) SetComplianceUseCase(complianceUC *usecase.ComplianceUseCase) {
+	h.complianceUC = complianceUC
 }
 
 func (h *TransactionHandler) getUserID(r *http.Request) (uuid.UUID, bool) {
@@ -84,7 +89,8 @@ func (h *TransactionHandler) respondDomainError(w http.ResponseWriter, err error
 		errors.Is(err, domain.ErrInvalidContactName),
 		errors.Is(err, domain.ErrInvalidSettlement),
 		errors.Is(err, domain.ErrInvalidBudgetLimit),
-		errors.Is(err, domain.ErrInsufficientBalance):
+		errors.Is(err, domain.ErrInsufficientBalance),
+		errors.Is(err, domain.ErrInvalidBugReport):
 		response.Error(w, http.StatusUnprocessableEntity, "VALIDATION_FAILED", err.Error(), nil)
 	case errors.Is(err, domain.ErrInvalidSmsPayload):
 		response.Error(w, http.StatusBadRequest, "INVALID_SMS_PAYLOAD", err.Error(), nil)
@@ -1124,4 +1130,84 @@ func (h *TransactionHandler) HandleSettleContact(w http.ResponseWriter, r *http.
 		return
 	}
 	response.JSON(w, http.StatusOK, "Settlement recorded successfully", res, nil)
+}
+
+// =====================================================================
+// Support & Data Portability Handlers
+// =====================================================================
+
+func (h *TransactionHandler) HandleSubmitBugReport(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+	if h.complianceUC == nil {
+		response.Error(w, http.StatusServiceUnavailable, "SUPPORT_UNAVAILABLE", "Support service is not configured", nil)
+		return
+	}
+
+	var req SubmitBugReportRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		return
+	}
+
+	report, err := h.complianceUC.SubmitBugReport(r.Context(), userID, usecase.SubmitBugReportRequest{
+		Title:       req.Title,
+		Description: req.Description,
+		Screen:      req.Screen,
+		AppVersion:  req.AppVersion,
+		Platform:    req.Platform,
+		Metadata:    req.Metadata,
+	})
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusCreated, "Bug report submitted successfully", report, nil)
+}
+
+func (h *TransactionHandler) HandleExportBackup(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+	if h.complianceUC == nil {
+		response.Error(w, http.StatusServiceUnavailable, "EXPORT_UNAVAILABLE", "Export service is not configured", nil)
+		return
+	}
+
+	bundle, err := h.complianceUC.ExportBackup(r.Context(), userID)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Backup exported successfully", bundle, nil)
+}
+
+func (h *TransactionHandler) HandleImportBackup(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+	if h.complianceUC == nil {
+		response.Error(w, http.StatusServiceUnavailable, "IMPORT_UNAVAILABLE", "Import service is not configured", nil)
+		return
+	}
+
+	var bundle domain.ProfileExportBundle
+	if err := json.NewDecoder(r.Body).Decode(&bundle); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed backup bundle payload", nil)
+		return
+	}
+
+	res, err := h.complianceUC.ImportBackup(r.Context(), userID, bundle)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Backup imported successfully", res, nil)
 }

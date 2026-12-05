@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -25,17 +26,10 @@ import (
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/crypto"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/database"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/jwt"
+	"github.com/kritagyasingh/finance-tracker-backend/pkg/notify"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/ratelimiter"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/response"
 )
-
-// ConsoleNotificationService is a development notification provider that logs OTPs to stdout.
-type ConsoleNotificationService struct{}
-
-func (s *ConsoleNotificationService) SendOTP(ctx context.Context, recipient, otp string, purpose domain.OTPPurpose) error {
-	log.Printf("[SECURITY NOTIFICATION] Dispatching OTP to [%s]: %s (Purpose: %v)", recipient, otp, purpose)
-	return nil
-}
 
 func main() {
 	cfg, err := config.LoadConfig()
@@ -49,16 +43,19 @@ func main() {
 	// 1. Initialize PostgreSQL Connection Pool
 	pgPool, err := database.NewPostgresPool(ctx, cfg.DatabaseURL)
 	if err != nil {
-		log.Printf("⚠️  PostgreSQL connection failed (%v).", err)
+		if strings.EqualFold(cfg.Environment, "production") {
+			log.Fatalf("CRITICAL: PostgreSQL connection required in production: %v", err)
+		}
+		log.Printf("⚠️  PostgreSQL connection failed (%v). Running in local memory fallback.", err)
 	} else {
 		defer pgPool.Close()
-		log.Printf("✅ Connected to PostgreSQL pool at %s", cfg.DatabaseURL)
+		log.Printf("✅ Connected to PostgreSQL pool")
 	}
 
 	// 2. Initialize Redis Client
 	redisClient, err := database.NewRedisClient(ctx, cfg.RedisURL, cfg.RedisPassword)
 	if err != nil {
-		log.Printf("⚠️  Redis connection failed (%v). Rate limiting will be no-op/fail-open.", err)
+		log.Printf("⚠️  Redis connection failed (%v). Rate limiting will use fail-open/in-memory cache.", err)
 		redisClient = nil
 	} else {
 		defer redisClient.Close()
@@ -89,7 +86,20 @@ func main() {
 	}
 
 	limiter := ratelimiter.NewRedisSlidingWindowLimiter(redisClient)
-	notifyService := &ConsoleNotificationService{}
+
+	notifyService, err := notify.NewOTPNotifier(notify.Options{
+		Provider:     cfg.OTPProvider,
+		EmailFrom:    cfg.EmailFrom,
+		ResendAPIKey: cfg.ResendAPIKey,
+		SMTPHost:     cfg.SMTPHost,
+		SMTPPort:     cfg.SMTPPort,
+		SMTPUser:     cfg.SMTPUser,
+		SMTPPass:     cfg.SMTPPass,
+	})
+	if err != nil {
+		log.Fatalf("CRITICAL: Failed to initialize OTP notification provider (%s): %v", cfg.OTPProvider, err)
+	}
+	log.Printf("✅ OTP Provider configured: %s", cfg.OTPProvider)
 
 	// 4. Initialize Repositories (Postgres with In-Memory fallback for instant local dev)
 	var userRepo domain.UserRepository
@@ -108,14 +118,13 @@ func main() {
 		log.Println("🚀 Storage: Using High-Speed In-Memory Store (Instant testing mode without DB setup)")
 	}
 
-	// 5. Initialize Use Cases
+	// 5. Initialize Auth Use Cases & Handler
 	signupUC := usecase.NewSignupUseCase(userRepo, tokenRepo, hasher, tokenService)
 	loginUC := usecase.NewLoginUseCase(userRepo, tokenRepo, hasher, tokenService)
 	tokenUC := usecase.NewTokenUseCase(tokenRepo, userRepo, tokenService)
 	otpUC := usecase.NewOTPUseCase(otpRepo, notifyService)
 	mpinUC := usecase.NewMpinUseCase(userRepo, tokenRepo, otpRepo, hasher)
 
-	// 6. Initialize HTTP Handlers
 	authHandler := authHttp.NewAuthHandler(
 		signupUC,
 		loginUC,
@@ -126,16 +135,13 @@ func main() {
 		sessionCache,
 	)
 
-	// 7. Configure Chi Router
+	// 6. Configure Chi Router
 	r := chi.NewRouter()
-
-	// Essential Middlewares
 	r.Use(chiMiddleware.Logger)
 	r.Use(chiMiddleware.Recoverer)
 
-	// CORS Configuration
 	r.Use(cors.Handler(cors.Options{
-		AllowedOrigins:   []string{"http://localhost:5173", "http://localhost:3000", "http://127.0.0.1:5173", "http://127.0.0.1:3000"},
+		AllowedOrigins:   cfg.CORSAllowedOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
 		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},
 		ExposedHeaders:   []string{"Link", "Set-Cookie"},
@@ -143,19 +149,65 @@ func main() {
 		MaxAge:           300,
 	}))
 
-	// Health check
+	// Liveness probe (/health)
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		response.JSON(w, http.StatusOK, "Service is healthy", map[string]string{
-			"status":    "UP",
-			"timestamp": time.Now().UTC().Format(time.RFC3339),
-			"version":   "1.0.0",
+			"status":      "UP",
+			"environment": cfg.Environment,
+			"timestamp":   time.Now().UTC().Format(time.RFC3339),
+			"version":     "1.0.0",
 		}, nil)
 	})
 
-	// Mount Auth Endpoints
+	// Readiness probe (/ready) verifies database & Redis connectivity
+	r.Get("/ready", func(w http.ResponseWriter, r *http.Request) {
+		probeCtx, probeCancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer probeCancel()
+
+		deps := map[string]string{}
+		ready := true
+
+		if pgPool != nil {
+			if err := pgPool.Ping(probeCtx); err != nil {
+				deps["postgres"] = "DOWN"
+				ready = false
+			} else {
+				deps["postgres"] = "UP"
+			}
+		} else if strings.EqualFold(cfg.Environment, "production") {
+			deps["postgres"] = "DOWN"
+			ready = false
+		} else {
+			deps["postgres"] = "IN_MEMORY_FALLBACK"
+		}
+
+		if redisClient != nil {
+			if err := redisClient.Ping(probeCtx).Err(); err != nil {
+				deps["redis"] = "DEGRADED"
+			} else {
+				deps["redis"] = "UP"
+			}
+		} else {
+			deps["redis"] = "IN_MEMORY_FALLBACK"
+		}
+
+		payload := map[string]any{
+			"status":       "READY",
+			"dependencies": deps,
+			"timestamp":    time.Now().UTC().Format(time.RFC3339),
+		}
+		if !ready {
+			payload["status"] = "NOT_READY"
+			response.Error(w, http.StatusServiceUnavailable, "NOT_READY", "Required dependencies are not ready", payload)
+			return
+		}
+		response.JSON(w, http.StatusOK, "Service is ready", payload, nil)
+	})
+
+	// 7. Mount Auth Endpoints
 	authHttp.RegisterAuthRoutes(r, authHandler, tokenService, limiter, sessionCache)
 
-	// Mount Transaction & Ledger Endpoints (PostgreSQL when available, in-memory fallback otherwise)
+	// 8. Mount Transaction & Ledger Endpoints
 	var (
 		txRepoIF   txDomain.TransactionRepository
 		accRepoIF  txDomain.AccountRepository
@@ -165,6 +217,7 @@ func main() {
 		profRepoIF txDomain.ProfileRepository
 		notRepoIF  txDomain.NotificationRepository
 		splitRepIF txDomain.SplitContactRepository
+		bugRepIF   txDomain.BugReportRepository
 		uowIF      txDomain.UnitOfWork
 	)
 	if pgPool != nil {
@@ -177,6 +230,7 @@ func main() {
 		profRepoIF = pgRepos.ProfileRepo
 		notRepoIF = pgRepos.NotificationRepo
 		splitRepIF = pgRepos.SplitContactRepo
+		bugRepIF = pgRepos.BugReportRepo
 		uowIF = pgRepos.UnitOfWork
 		log.Println("✅ Ledger Storage: Backed by PostgreSQL Database (ACID + Splits)")
 	} else {
@@ -189,6 +243,7 @@ func main() {
 		profRepoIF = memRepos.ProfileRepo
 		notRepoIF = memRepos.NotificationRepo
 		splitRepIF = memRepos.SplitContactRepo
+		bugRepIF = memRepos.BugReportRepo
 		uowIF = memRepos.UnitOfWork
 		log.Println("🚀 Ledger Storage: Using High-Speed In-Memory Store")
 	}
@@ -201,12 +256,14 @@ func main() {
 	analyticsUC := txUsecase.NewAnalyticsUseCase(anaRepoIF, profRepoIF, notRepoIF)
 	smsUC := txUsecase.NewSmsIngestUseCase(txRepoIF, accRepoIF, catRepoIF)
 	splitUC := txUsecase.NewSplitUseCase(splitRepIF, txRepoIF, accRepoIF, uowIF)
+	complianceUC := txUsecase.NewComplianceUseCase(txRepoIF, accRepoIF, catRepoIF, budRepoIF, profRepoIF, splitRepIF, bugRepIF, uowIF)
 
 	txHandler := txHttp.NewTransactionHandler(txUC, accountUC, categoryUC, budgetUC, analyticsUC, smsUC)
 	txHandler.SetSplitUseCase(splitUC)
+	txHandler.SetComplianceUseCase(complianceUC)
 	txHttp.RegisterTransactionRoutes(r, txHandler, tokenService, sessionCache)
 
-	// 8. Start HTTP Server with Dual-Stack (IPv4 + IPv6) Listening
+	// 9. Start HTTP Server
 	addr := fmt.Sprintf(":%s", cfg.Port)
 	server := &http.Server{
 		Addr:         addr,
@@ -219,7 +276,7 @@ func main() {
 	signal.Notify(stopChan, os.Interrupt, syscall.SIGTERM)
 
 	go func() {
-		log.Printf("🚀 Finance Tracker API Server listening on http://localhost:%s (IPv4 & IPv6)", cfg.Port)
+		log.Printf("🚀 Finance Tracker API Server listening on http://localhost:%s", cfg.Port)
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Server startup failed: %v", err)
 		}

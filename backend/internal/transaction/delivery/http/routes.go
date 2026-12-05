@@ -63,10 +63,17 @@ func RegisterTransactionRoutes(
 			anaRouter.Get("/velocity", handler.HandleGetVelocity)
 		})
 
-		// 6. Financial Profile
+		// 6. Financial Profile & Backup Compliance
 		protected.Route("/api/v1/profile", func(profRouter chi.Router) {
 			profRouter.Get("/", handler.HandleGetProfile)
 			profRouter.Put("/", handler.HandleUpdateProfile)
+			profRouter.Get("/export", handler.HandleExportBackup)
+			profRouter.Post("/import", handler.HandleImportBackup)
+		})
+
+		// 10. Support & Bug Reports
+		protected.Route("/api/v1/support", func(supRouter chi.Router) {
+			supRouter.Post("/bug-reports", handler.HandleSubmitBugReport)
 		})
 
 		// 7. Notifications

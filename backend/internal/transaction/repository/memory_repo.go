@@ -26,6 +26,7 @@ type MemoryStore struct {
 	editLogs      map[uuid.UUID][]domain.TransactionEditLog
 	splitContacts map[uuid.UUID]*domain.SplitContact
 	allocations   map[uuid.UUID]*domain.PeerSplitAllocation
+	bugReports    []domain.BugReport
 }
 
 // Fixed system category UUIDs for seamless foreign-key integrity
@@ -87,6 +88,7 @@ type MemoryRepositories struct {
 	ProfileRepo      domain.ProfileRepository
 	NotificationRepo domain.NotificationRepository
 	SplitContactRepo domain.SplitContactRepository
+	BugReportRepo    domain.BugReportRepository
 	UnitOfWork       domain.UnitOfWork
 }
 
@@ -95,23 +97,29 @@ func NewMemoryRepositories() *MemoryRepositories {
 	txRepo := NewMemoryTransactionRepository(store)
 	accRepo := NewMemoryAccountRepository(store)
 	catRepo := NewMemoryCategoryRepository(store)
+	budRepo := NewMemoryBudgetRepository(store)
+	profRepo := NewMemoryProfileRepository(store)
 	splitRepo := NewMemorySplitContactRepository(store)
+	bugRepo := NewMemoryBugReportRepository(store)
 	return &MemoryRepositories{
 		Store:            store,
 		TransactionRepo:  txRepo,
 		AccountRepo:      accRepo,
 		CategoryRepo:     catRepo,
-		BudgetRepo:       NewMemoryBudgetRepository(store),
+		BudgetRepo:       budRepo,
 		AnalyticsRepo:    NewMemoryAnalyticsRepository(store),
-		ProfileRepo:      NewMemoryProfileRepository(store),
+		ProfileRepo:      profRepo,
 		NotificationRepo: NewMemoryNotificationRepository(store),
 		SplitContactRepo: splitRepo,
+		BugReportRepo:    bugRepo,
 		UnitOfWork: &MemoryUnitOfWork{
 			store: store,
 			scope: domain.TxScope{
 				TransactionRepo:  txRepo,
 				AccountRepo:      accRepo,
 				CategoryRepo:     catRepo,
+				BudgetRepo:       budRepo,
+				ProfileRepo:      profRepo,
 				SplitContactRepo: splitRepo,
 			},
 		},
@@ -1169,4 +1177,42 @@ func (r *MemorySplitContactRepository) UpdateAllocation(ctx context.Context, a *
 		}
 	}
 	return nil
+}
+
+// =====================================================================
+// BugReportRepository Implementation
+// =====================================================================
+
+type MemoryBugReportRepository struct {
+	store *MemoryStore
+}
+
+func NewMemoryBugReportRepository(store *MemoryStore) *MemoryBugReportRepository {
+	return &MemoryBugReportRepository{store: store}
+}
+
+func (r *MemoryBugReportRepository) Create(ctx context.Context, report *domain.BugReport) error {
+	r.store.mu.Lock()
+	defer r.store.mu.Unlock()
+	if report.ID == uuid.Nil {
+		report.ID = uuid.New()
+	}
+	report.CreatedAt = time.Now().UTC()
+	if report.Status == "" {
+		report.Status = "OPEN"
+	}
+	r.store.bugReports = append(r.store.bugReports, *report)
+	return nil
+}
+
+func (r *MemoryBugReportRepository) ListByUser(ctx context.Context, userID uuid.UUID) ([]domain.BugReport, error) {
+	r.store.mu.RLock()
+	defer r.store.mu.RUnlock()
+	var result []domain.BugReport
+	for _, rep := range r.store.bugReports {
+		if rep.UserID != nil && *rep.UserID == userID {
+			result = append(result, rep)
+		}
+	}
+	return result, nil
 }

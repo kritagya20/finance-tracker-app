@@ -301,3 +301,36 @@ type Notification struct {
 	IsRead        bool       `json:"is_read"`
 	CreatedAt     time.Time  `json:"created_at"`
 }
+
+type BugReport struct {
+	ID          uuid.UUID      `json:"id"`
+	UserID      *uuid.UUID     `json:"user_id,omitempty"`
+	Title       string         `json:"title"`
+	Description string         `json:"description"`
+	Screen      *string        `json:"screen,omitempty"`
+	AppVersion  *string        `json:"app_version,omitempty"`
+	Platform    *string        `json:"platform,omitempty"`
+	Metadata    map[string]any `json:"metadata,omitempty"`
+	Status      string         `json:"status"`
+	CreatedAt   time.Time      `json:"created_at"`
+}
+
+type ProfileExportBundle struct {
+	SchemaVersion int                   `json:"schema_version"`
+	ExportedAt    time.Time             `json:"exported_at"`
+	Profile       *UserFinancialProfile `json:"profile,omitempty"`
+	Accounts      []Account             `json:"accounts"`
+	Categories    []Category            `json:"categories"`
+	Budgets       []Budget              `json:"budgets"`
+	SplitContacts []SplitContact        `json:"split_contacts"`
+	Transactions  []Transaction         `json:"transactions"`
+}
+
+type ProfileImportResult struct {
+	ImportedAccounts     int `json:"imported_accounts"`
+	ImportedCategories   int `json:"imported_categories"`
+	ImportedBudgets      int `json:"imported_budgets"`
+	ImportedContacts     int `json:"imported_contacts"`
+	ImportedTransactions int `json:"imported_transactions"`
+	SkippedDuplicates    int `json:"skipped_duplicates"`
+}

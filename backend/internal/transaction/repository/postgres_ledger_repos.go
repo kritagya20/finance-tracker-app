@@ -783,3 +783,73 @@ func (r *PostgresSplitContactRepository) UpdateAllocation(ctx context.Context, a
 	}
 	return nil
 }
+
+// =====================================================================
+// BugReportRepository
+// =====================================================================
+
+type PostgresBugReportRepository struct {
+	db DBTX
+}
+
+func NewPostgresBugReportRepository(db DBTX) *PostgresBugReportRepository {
+	return &PostgresBugReportRepository{db: db}
+}
+
+func (r *PostgresBugReportRepository) Create(ctx context.Context, report *domain.BugReport) error {
+	if report.ID == uuid.Nil {
+		report.ID = uuid.New()
+	}
+	report.CreatedAt = time.Now().UTC()
+	if report.Status == "" {
+		report.Status = "OPEN"
+	}
+	var metaBytes []byte
+	if report.Metadata != nil {
+		b, err := json.Marshal(report.Metadata)
+		if err != nil {
+			return fmt.Errorf("marshal bug report metadata: %w", err)
+		}
+		metaBytes = b
+	}
+
+	_, err := r.db.Exec(ctx,
+		`INSERT INTO bug_reports (id, user_id, title, description, screen, app_version, platform, metadata, status, created_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		report.ID, report.UserID, report.Title, report.Description, report.Screen,
+		report.AppVersion, report.Platform, metaBytes, report.Status, report.CreatedAt,
+	)
+	if err != nil {
+		return fmt.Errorf("create bug report: %w", err)
+	}
+	return nil
+}
+
+func (r *PostgresBugReportRepository) ListByUser(ctx context.Context, userID uuid.UUID) ([]domain.BugReport, error) {
+	rows, err := r.db.Query(ctx,
+		`SELECT id, user_id, title, description, screen, app_version, platform, metadata, status, created_at
+		 FROM bug_reports WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`,
+		userID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list bug reports: %w", err)
+	}
+	defer rows.Close()
+
+	var result []domain.BugReport
+	for rows.Next() {
+		var rep domain.BugReport
+		var metaBytes []byte
+		if err := rows.Scan(&rep.ID, &rep.UserID, &rep.Title, &rep.Description, &rep.Screen, &rep.AppVersion, &rep.Platform, &metaBytes, &rep.Status, &rep.CreatedAt); err != nil {
+			return nil, err
+		}
+		if len(metaBytes) > 0 {
+			var m map[string]any
+			if err := json.Unmarshal(metaBytes, &m); err == nil {
+				rep.Metadata = m
+			}
+		}
+		result = append(result, rep)
+	}
+	return result, rows.Err()
+}

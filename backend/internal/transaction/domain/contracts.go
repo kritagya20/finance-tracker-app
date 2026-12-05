@@ -88,11 +88,18 @@ type SplitContactRepository interface {
 	UpdateAllocation(ctx context.Context, alloc *PeerSplitAllocation) error
 }
 
+type BugReportRepository interface {
+	Create(ctx context.Context, report *BugReport) error
+	ListByUser(ctx context.Context, userID uuid.UUID) ([]BugReport, error)
+}
+
 // TxScope bundles repositories operating inside an atomic database transaction (or mutex scope).
 type TxScope struct {
 	TransactionRepo  TransactionRepository
 	AccountRepo      AccountRepository
 	CategoryRepo     CategoryRepository
+	BudgetRepo       BudgetRepository
+	ProfileRepo      ProfileRepository
 	SplitContactRepo SplitContactRepository
 }
 

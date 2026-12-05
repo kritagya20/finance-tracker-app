@@ -112,6 +112,15 @@ func (m *mockUserRepo) SetVerified(ctx context.Context, id uuid.UUID, isVerified
 	return nil
 }
 
+func (m *mockUserRepo) Delete(ctx context.Context, id uuid.UUID) error {
+	u, err := m.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	delete(m.users, u.Email)
+	return nil
+}
+
 type mockTokenRepo struct {
 	tokens map[string]*domain.RefreshToken
 }

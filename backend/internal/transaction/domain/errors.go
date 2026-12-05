@@ -26,4 +26,5 @@ var (
 	ErrCannotModifyDefaultCategory = errors.New("system default categories cannot be modified or deleted")
 	ErrInvalidBudgetLimit          = errors.New("budget limit must be greater than zero")
 	ErrInvalidSmsPayload           = errors.New("invalid or unparseable SMS payload")
+	ErrInvalidBugReport            = errors.New("bug report title and description are required")
 )

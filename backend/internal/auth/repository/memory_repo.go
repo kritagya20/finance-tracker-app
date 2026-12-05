@@ -173,6 +173,19 @@ func (m *MemoryStore) SetVerified(ctx context.Context, id uuid.UUID, isVerified 
 	return nil
 }
 
+func (m *MemoryStore) Delete(ctx context.Context, id uuid.UUID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u, ok := m.usersByID[id]
+	if !ok {
+		return domain.ErrUserNotFound
+	}
+	delete(m.usersByID, id)
+	delete(m.usersByEmail, strings.ToLower(strings.TrimSpace(u.Email)))
+	delete(m.usersByMobile, strings.TrimSpace(u.Mobile))
+	return nil
+}
+
 // ---------------------------------------------------------------------
 // TokenRepository Implementation
 // ---------------------------------------------------------------------

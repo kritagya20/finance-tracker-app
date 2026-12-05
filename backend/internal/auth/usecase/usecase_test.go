@@ -124,6 +124,16 @@ func (m *MockUserRepo) SetVerified(ctx context.Context, id uuid.UUID, isVerified
 	return domain.ErrUserNotFound
 }
 
+func (m *MockUserRepo) Delete(ctx context.Context, id uuid.UUID) error {
+	if u, ok := m.usersByID[id]; ok {
+		delete(m.usersByID, id)
+		delete(m.usersByEmail, u.Email)
+		delete(m.usersByMobile, u.Mobile)
+		return nil
+	}
+	return domain.ErrUserNotFound
+}
+
 type MockTokenRepo struct {
 	tokensByHash   map[string]*domain.RefreshToken
 	revokedFamilies map[uuid.UUID]bool

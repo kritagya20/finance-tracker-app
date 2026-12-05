@@ -39,6 +39,7 @@ func RegisterAuthRoutes(
 			protected.With(strictRateLimit).Post("/change-mpin", handler.HandleChangeMpin)
 			protected.Post("/logout", handler.HandleLogout)
 			protected.Get("/me", handler.HandleGetMe)
+			protected.With(strictRateLimit).Delete("/me", handler.HandleDeleteMe)
 		})
 	})
 }

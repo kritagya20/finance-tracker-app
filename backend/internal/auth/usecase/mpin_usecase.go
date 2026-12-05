@@ -139,3 +139,17 @@ func (uc *MpinUseCase) ResetMpin(ctx context.Context, identifier, otp, newMpin s
 
 	return nil
 }
+
+// DeleteAccount verifies the active MPIN, revokes all sessions, and permanently deletes the user account.
+func (uc *MpinUseCase) DeleteAccount(ctx context.Context, userID uuid.UUID, mpin string) error {
+	user, err := uc.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return domain.ErrUserNotFound
+	}
+	isValid, err := uc.hasher.Verify(strings.TrimSpace(mpin), user.MpinHash)
+	if err != nil || !isValid {
+		return domain.ErrInvalidCurrentMpin
+	}
+	_ = uc.tokenRepo.RevokeAllUserTokens(ctx, userID)
+	return uc.userRepo.Delete(ctx, userID)
+}

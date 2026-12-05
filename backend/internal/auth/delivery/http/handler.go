@@ -361,6 +361,41 @@ func (h *AuthHandler) HandleGetMe(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, "User profile retrieved", user, nil)
 }
 
+// HandleDeleteMe permanently deletes the authenticated user after active MPIN step-up verification.
+func (h *AuthHandler) HandleDeleteMe(w http.ResponseWriter, r *http.Request) {
+	userID, ok := GetUserIDFromContext(r.Context())
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing user context", nil)
+		return
+	}
+
+	var body struct {
+		Mpin string `json:"mpin"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Invalid JSON payload", nil)
+		return
+	}
+
+	if err := h.mpinUC.DeleteAccount(r.Context(), userID, body.Mpin); err != nil {
+		switch {
+		case errors.Is(err, domain.ErrInvalidCurrentMpin):
+			response.Error(w, http.StatusUnauthorized, "INVALID_CURRENT_MPIN", "Current MPIN is incorrect", nil)
+		case errors.Is(err, domain.ErrUserNotFound):
+			response.Error(w, http.StatusNotFound, "USER_NOT_FOUND", "User not found", nil)
+		default:
+			response.Error(w, http.StatusInternalServerError, "DELETE_ACCOUNT_FAILED", "Failed to delete account", nil)
+		}
+		return
+	}
+
+	if claims, ok := GetUserClaimsFromContext(r.Context()); ok && claims != nil && h.sessionCache != nil {
+		_ = h.sessionCache.BlacklistJTI(r.Context(), claims.JTI, 15*time.Minute)
+	}
+	h.clearRefreshTokenCookie(w)
+	response.JSON(w, http.StatusOK, "Account deleted permanently", nil, nil)
+}
+
 // setRefreshTokenCookie sets an HTTP-only secure cookie for the refresh token.
 func (h *AuthHandler) setRefreshTokenCookie(w http.ResponseWriter, token string, maxAge time.Duration) {
 	http.SetCookie(w, &http.Cookie{

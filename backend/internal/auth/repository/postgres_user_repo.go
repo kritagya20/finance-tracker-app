@@ -215,6 +215,18 @@ func (r *PostgresUserRepository) SetVerified(ctx context.Context, id uuid.UUID, 
 	return nil
 }
 
+// Delete removes the user record cleanly (CASCADE clears tokens, accounts, transactions, splits).
+func (r *PostgresUserRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	tag, err := r.pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, id)
+	if err != nil {
+		return fmt.Errorf("failed to delete user: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrUserNotFound
+	}
+	return nil
+}
+
 // queryRow is a helper to scan a single user row.
 func (r *PostgresUserRepository) queryRow(ctx context.Context, query string, args ...any) (*domain.User, error) {
 	var u domain.User

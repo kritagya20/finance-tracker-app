@@ -19,6 +19,7 @@ type UserRepository interface {
 	ResetFailedAttempts(ctx context.Context, id uuid.UUID) error
 	LockAccount(ctx context.Context, id uuid.UUID, lockedUntil time.Time) error
 	SetVerified(ctx context.Context, id uuid.UUID, isVerified bool) error
+	Delete(ctx context.Context, id uuid.UUID) error
 }
 
 // TokenRepository defines persistence operations for Refresh Tokens.
