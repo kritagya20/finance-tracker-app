@@ -11,6 +11,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/mail"
 	"net/smtp"
 	"strings"
 	"time"
@@ -162,10 +163,14 @@ func (s *SMTPNotificationService) SendOTP(ctx context.Context, recipient, otp st
 		auth = smtp.PlainAuth("", s.user, s.pass, s.host)
 	}
 	subject, textBody, _ := formatOTPEmail(otp, purpose)
+	envelopeFrom := s.from
+	if parsed, err := mail.ParseAddress(s.from); err == nil && parsed.Address != "" {
+		envelopeFrom = parsed.Address
+	}
 	msg := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=\"UTF-8\"\r\n\r\n%s\r\n",
 		s.from, recipient, subject, textBody)
 
-	return s.sendFunc(addr, auth, s.from, []string{recipient}, []byte(msg))
+	return s.sendFunc(addr, auth, envelopeFrom, []string{recipient}, []byte(msg))
 }
 
 func sendSMTPWithSTARTTLS(addr string, auth smtp.Auth, from string, to []string, msg []byte) error {

@@ -53,7 +53,7 @@ func TestSMTPNotificationService_SendOTP(t *testing.T) {
 		SMTPPort:  "587",
 		SMTPUser:  "apikey",
 		SMTPPass:  "secret",
-		EmailFrom: "otp@example.com",
+		EmailFrom: "Ledger Finance <otp@example.com>",
 		SMTPSendFunc: func(addr string, a smtp.Auth, from string, to []string, msg []byte) error {
 			sentAddr = addr
 			sentFrom = from
@@ -69,6 +69,7 @@ func TestSMTPNotificationService_SendOTP(t *testing.T) {
 	assert.Equal(t, "smtp.example.com:587", sentAddr)
 	assert.Equal(t, "otp@example.com", sentFrom)
 	assert.Equal(t, []string{"user@example.com"}, sentTo)
+	assert.Contains(t, sentMsg, "From: Ledger Finance <otp@example.com>")
 	assert.Contains(t, sentMsg, "918273")
 }
 
