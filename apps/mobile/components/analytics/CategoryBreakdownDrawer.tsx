@@ -65,7 +65,10 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
           </View>
 
           {/* Body List */}
-          <ScrollView className="flex-1 p-5 gap-y-4">
+          <ScrollView
+            className="flex-1"
+            contentContainerStyle={{ padding: 20, gap: 16 }}
+          >
             {/* Summary Hero Card */}
             <View style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }} className="p-4 rounded-2xl border flex-row items-center justify-between">
               <View>

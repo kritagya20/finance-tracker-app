@@ -6,6 +6,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { Transaction } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
 import { CategorySpendDrawer } from './CategorySpendDrawer';
+import { buildCategoryDonutGroups } from '@/domain/engine/categoryBreakdown';
 
 export interface CategorySpendItem {
   id: string;
@@ -28,13 +29,6 @@ export interface CategoryDonutDialProps {
   onEditTransaction?: (tx: Transaction) => void;
   onDeleteTransaction?: (id: string) => void;
 }
-
-const REFERENCE_PALETTE = [
-  '#f43f5e', // Coral / Rose
-  '#8b5cf6', // Violet / Purple
-  '#38bdf8', // Sky / Cyan
-  '#f59e0b', // Amber / Orange
-];
 
 interface DonutArcPath {
   id: string;
@@ -146,48 +140,10 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
     return Math.max(200, Math.min(availableWidth, 220));
   }, [windowWidth]);
 
-  const otherCategoryIds = useMemo(() => {
-    const active = categorySpending.filter((c) => c.total > 0 && !c.isIncome);
-    if (active.length <= 4) return [];
-    return active.slice(3).map((c) => c.id);
-  }, [categorySpending]);
-
   const { arcs, primaryCategories, innerRadius } = useMemo(() => {
-    const active = categorySpending.filter((c) => c.total > 0 && !c.isIncome);
-    if (active.length === 0 || totalExpense === 0) {
+    const items = buildCategoryDonutGroups(categorySpending, totalExpense);
+    if (items.length === 0 || totalExpense === 0) {
       return { arcs: [], primaryCategories: [], innerRadius: 0 };
-    }
-
-    const items: Array<{ id: string; ids?: string[]; name: string; total: number; color: string }> = [];
-
-    if (active.length <= 4) {
-      active.forEach((cat, idx) => {
-        items.push({
-          id: cat.id,
-          name: cat.name,
-          total: cat.total,
-          color: cat.colorHex || REFERENCE_PALETTE[idx % REFERENCE_PALETTE.length],
-        });
-      });
-    } else {
-      active.slice(0, 3).forEach((cat, idx) => {
-        items.push({
-          id: cat.id,
-          name: cat.name,
-          total: cat.total,
-          color: cat.colorHex || REFERENCE_PALETTE[idx],
-        });
-      });
-
-      const remaining = active.slice(3);
-      const otherTotal = remaining.reduce((sum, c) => sum + c.total, 0);
-      items.push({
-        id: 'other',
-        ids: remaining.map((c) => c.id),
-        name: 'Other',
-        total: otherTotal,
-        color: REFERENCE_PALETTE[3],
-      });
     }
 
     const cx = chartSize / 2;

@@ -85,7 +85,10 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
           )}
 
           {/* Feed */}
-          <ScrollView className="flex-1 p-4 gap-y-2">
+          <ScrollView
+            className="flex-1"
+            contentContainerStyle={{ padding: 16, gap: 10 }}
+          >
             {dayTxList.length === 0 ? (
               <View className="items-center justify-center py-12">
                 <TrendingUp size={32} color={colors.textMuted} />

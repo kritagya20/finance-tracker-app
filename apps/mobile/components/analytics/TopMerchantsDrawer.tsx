@@ -86,7 +86,10 @@ export const TopMerchantsDrawer: React.FC<TopMerchantsDrawerProps> = ({
           </View>
 
           {/* Transaction History */}
-          <ScrollView className="flex-1 p-4 gap-y-2">
+          <ScrollView
+            className="flex-1"
+            contentContainerStyle={{ padding: 16, gap: 10 }}
+          >
             {matchingTxList.length === 0 ? (
               <View className="items-center justify-center py-12">
                 <Store size={32} color={colors.textMuted} />

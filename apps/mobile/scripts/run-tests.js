@@ -39,6 +39,9 @@ async function main() {
   const splitRes = require(path.join(projectRoot, 'domain/engine/splitUtils.test.ts')).runSplitUtilsTests();
   if (splitRes.failed > 0) process.exit(1);
 
+  const catRes = require(path.join(projectRoot, 'domain/engine/categoryBreakdown.test.ts')).runCategoryBreakdownTests();
+  if (catRes.failed > 0) process.exit(1);
+
   require(path.join(projectRoot, 'services/reportExportService.test.ts'));
   require(path.join(projectRoot, 'services/smsService.test.ts'));
   require(path.join(projectRoot, 'lib/apiClient.test.ts'));
