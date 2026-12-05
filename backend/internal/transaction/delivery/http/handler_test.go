@@ -27,13 +27,16 @@ func setupTestRouter() (chi.Router, authDomain.TokenService, uuid.UUID, string) 
 
 	repos := txRepo.NewMemoryRepositories()
 	txUC := txUsecase.NewTransactionUseCase(repos.TransactionRepo, repos.AccountRepo, repos.CategoryRepo)
+	txUC.SetUnitOfWork(repos.UnitOfWork)
 	accUC := txUsecase.NewAccountUseCase(repos.AccountRepo)
 	catUC := txUsecase.NewCategoryUseCase(repos.CategoryRepo)
 	budgetUC := txUsecase.NewBudgetUseCase(repos.BudgetRepo, repos.CategoryRepo)
 	analyticsUC := txUsecase.NewAnalyticsUseCase(repos.AnalyticsRepo, repos.ProfileRepo, repos.NotificationRepo)
 	smsUC := txUsecase.NewSmsIngestUseCase(repos.TransactionRepo, repos.AccountRepo, repos.CategoryRepo)
+	splitUC := txUsecase.NewSplitUseCase(repos.SplitContactRepo, repos.TransactionRepo, repos.AccountRepo, repos.UnitOfWork)
 
 	handler := txHttp.NewTransactionHandler(txUC, accUC, catUC, budgetUC, analyticsUC, smsUC)
+	handler.SetSplitUseCase(splitUC)
 
 	r := chi.NewRouter()
 	txHttp.RegisterTransactionRoutes(r, handler, tokenService, sessionStore)
@@ -52,7 +55,7 @@ func setupTestRouter() (chi.Router, authDomain.TokenService, uuid.UUID, string) 
 }
 
 func TestHttpAccountAndTransactionEndpoints(t *testing.T) {
-	r, _, _, token := setupTestRouter()
+	r, tokenService, _, token := setupTestRouter()
 
 	// 1. Unauthorized request should return 401
 	unauthReq := httptest.NewRequest(http.MethodGet, "/api/v1/accounts", nil)
@@ -152,5 +155,86 @@ func TestHttpAccountAndTransactionEndpoints(t *testing.T) {
 
 	if sumRec.Code != http.StatusOK {
 		t.Fatalf("expected status 200 for summary, got %d", sumRec.Code)
+	}
+
+	// 8. Peer Splits CRUD + Settle Up + IDOR Isolation (Milestone 2)
+	contactPayload, _ := json.Marshal(txHttp.CreateSplitContactRequestDTO{
+		Name:              "Rohan",
+		IsDefaultFlatmate: true,
+	})
+	cReq := httptest.NewRequest(http.MethodPost, "/api/v1/splits/contacts", bytes.NewReader(contactPayload))
+	cReq.Header.Set("Authorization", "Bearer "+token)
+	cReq.Header.Set("Content-Type", "application/json")
+	cRec := httptest.NewRecorder()
+	r.ServeHTTP(cRec, cReq)
+	if cRec.Code != http.StatusCreated {
+		t.Fatalf("expected status 201 for split contact creation, got %d: %s", cRec.Code, cRec.Body.String())
+	}
+	var cResp response.ResponseEnvelope
+	_ = json.Unmarshal(cRec.Body.Bytes(), &cResp)
+	contactID := uuid.MustParse(cResp.Data.(map[string]interface{})["id"].(string))
+
+	personalShare := domain.IntegerMoney(50000)
+	splitTxPayload, _ := json.Marshal(txHttp.CreateTransactionRequestDTO{
+		AccountID:           accID,
+		CategoryID:          txRepo.CatDiningID,
+		Type:                domain.TypeExpense,
+		Amount:              100000,
+		MerchantName:        "Flatmate Dinner",
+		PersonalShareAmount: &personalShare,
+		PeerSplits: []domain.PeerSplitAllocation{
+			{
+				ContactID:   contactID,
+				ContactName: "Rohan",
+				Direction:   domain.PeerDirOwedToYou,
+				OwedAmount:  50000,
+			},
+		},
+	})
+	stxReq := httptest.NewRequest(http.MethodPost, "/api/v1/transactions", bytes.NewReader(splitTxPayload))
+	stxReq.Header.Set("Authorization", "Bearer "+token)
+	stxReq.Header.Set("Content-Type", "application/json")
+	stxRec := httptest.NewRecorder()
+	r.ServeHTTP(stxRec, stxReq)
+	if stxRec.Code != http.StatusCreated {
+		t.Fatalf("expected status 201 for split transaction creation, got %d: %s", stxRec.Code, stxRec.Body.String())
+	}
+	var stxResp response.ResponseEnvelope
+	_ = json.Unmarshal(stxRec.Body.Bytes(), &stxResp)
+	splitTxID := stxResp.Data.(map[string]interface{})["id"].(string)
+
+	// Settle partial ₹200
+	settleBody, _ := json.Marshal(txHttp.SettleContactRequestDTO{
+		ContactID:   contactID,
+		AccountID:   accID,
+		AmountPaise: 20000,
+	})
+	settleReq := httptest.NewRequest(http.MethodPost, "/api/v1/splits/settle", bytes.NewReader(settleBody))
+	settleReq.Header.Set("Authorization", "Bearer "+token)
+	settleReq.Header.Set("Content-Type", "application/json")
+	settleRec := httptest.NewRecorder()
+	r.ServeHTTP(settleRec, settleReq)
+	if settleRec.Code != http.StatusOK {
+		t.Fatalf("expected status 200 for settle, got %d: %s", settleRec.Code, settleRec.Body.String())
+	}
+
+	// Attempt to delete settled transaction -> 409 Conflict (SETTLED_TRANSACTION_LOCKED)
+	delReq := httptest.NewRequest(http.MethodDelete, "/api/v1/transactions/"+splitTxID, nil)
+	delReq.Header.Set("Authorization", "Bearer "+token)
+	delRec := httptest.NewRecorder()
+	r.ServeHTTP(delRec, delReq)
+	if delRec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 Conflict deleting settled transaction, got %d: %s", delRec.Code, delRec.Body.String())
+	}
+
+	// IDOR: different user cannot read first user's accounts
+	otherUser := &authDomain.User{ID: uuid.New(), Name: "Other", Email: "other@example.com", Mobile: "+919999999999", IsActive: true, IsVerified: true}
+	otherToken, _, _ := tokenService.GenerateAccessToken(otherUser)
+	idorReq := httptest.NewRequest(http.MethodGet, "/api/v1/accounts/"+accIDStr, nil)
+	idorReq.Header.Set("Authorization", "Bearer "+otherToken)
+	idorRec := httptest.NewRecorder()
+	r.ServeHTTP(idorRec, idorReq)
+	if idorRec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 NotFound for cross-tenant account access, got %d", idorRec.Code)
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/kritagyasingh/finance-tracker-backend/internal/auth/repository"
 	"github.com/kritagyasingh/finance-tracker-backend/internal/auth/usecase"
 	txHttp "github.com/kritagyasingh/finance-tracker-backend/internal/transaction/delivery/http"
+	txDomain "github.com/kritagyasingh/finance-tracker-backend/internal/transaction/domain"
 	txRepo "github.com/kritagyasingh/finance-tracker-backend/internal/transaction/repository"
 	txUsecase "github.com/kritagyasingh/finance-tracker-backend/internal/transaction/usecase"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/crypto"
@@ -154,16 +155,55 @@ func main() {
 	// Mount Auth Endpoints
 	authHttp.RegisterAuthRoutes(r, authHandler, tokenService, limiter, sessionCache)
 
-	// Mount Transaction & Ledger Endpoints
-	ledgerRepos := txRepo.NewMemoryRepositories()
-	txUC := txUsecase.NewTransactionUseCase(ledgerRepos.TransactionRepo, ledgerRepos.AccountRepo, ledgerRepos.CategoryRepo)
-	accountUC := txUsecase.NewAccountUseCase(ledgerRepos.AccountRepo)
-	categoryUC := txUsecase.NewCategoryUseCase(ledgerRepos.CategoryRepo)
-	budgetUC := txUsecase.NewBudgetUseCase(ledgerRepos.BudgetRepo, ledgerRepos.CategoryRepo)
-	analyticsUC := txUsecase.NewAnalyticsUseCase(ledgerRepos.AnalyticsRepo, ledgerRepos.ProfileRepo, ledgerRepos.NotificationRepo)
-	smsUC := txUsecase.NewSmsIngestUseCase(ledgerRepos.TransactionRepo, ledgerRepos.AccountRepo, ledgerRepos.CategoryRepo)
+	// Mount Transaction & Ledger Endpoints (PostgreSQL when available, in-memory fallback otherwise)
+	var (
+		txRepoIF   txDomain.TransactionRepository
+		accRepoIF  txDomain.AccountRepository
+		catRepoIF  txDomain.CategoryRepository
+		budRepoIF  txDomain.BudgetRepository
+		anaRepoIF  txDomain.AnalyticsRepository
+		profRepoIF txDomain.ProfileRepository
+		notRepoIF  txDomain.NotificationRepository
+		splitRepIF txDomain.SplitContactRepository
+		uowIF      txDomain.UnitOfWork
+	)
+	if pgPool != nil {
+		pgRepos := txRepo.NewPostgresRepositories(pgPool)
+		txRepoIF = pgRepos.TransactionRepo
+		accRepoIF = pgRepos.AccountRepo
+		catRepoIF = pgRepos.CategoryRepo
+		budRepoIF = pgRepos.BudgetRepo
+		anaRepoIF = pgRepos.AnalyticsRepo
+		profRepoIF = pgRepos.ProfileRepo
+		notRepoIF = pgRepos.NotificationRepo
+		splitRepIF = pgRepos.SplitContactRepo
+		uowIF = pgRepos.UnitOfWork
+		log.Println("✅ Ledger Storage: Backed by PostgreSQL Database (ACID + Splits)")
+	} else {
+		memRepos := txRepo.NewMemoryRepositories()
+		txRepoIF = memRepos.TransactionRepo
+		accRepoIF = memRepos.AccountRepo
+		catRepoIF = memRepos.CategoryRepo
+		budRepoIF = memRepos.BudgetRepo
+		anaRepoIF = memRepos.AnalyticsRepo
+		profRepoIF = memRepos.ProfileRepo
+		notRepoIF = memRepos.NotificationRepo
+		splitRepIF = memRepos.SplitContactRepo
+		uowIF = memRepos.UnitOfWork
+		log.Println("🚀 Ledger Storage: Using High-Speed In-Memory Store")
+	}
+
+	txUC := txUsecase.NewTransactionUseCase(txRepoIF, accRepoIF, catRepoIF)
+	txUC.SetUnitOfWork(uowIF)
+	accountUC := txUsecase.NewAccountUseCase(accRepoIF)
+	categoryUC := txUsecase.NewCategoryUseCase(catRepoIF)
+	budgetUC := txUsecase.NewBudgetUseCase(budRepoIF, catRepoIF)
+	analyticsUC := txUsecase.NewAnalyticsUseCase(anaRepoIF, profRepoIF, notRepoIF)
+	smsUC := txUsecase.NewSmsIngestUseCase(txRepoIF, accRepoIF, catRepoIF)
+	splitUC := txUsecase.NewSplitUseCase(splitRepIF, txRepoIF, accRepoIF, uowIF)
 
 	txHandler := txHttp.NewTransactionHandler(txUC, accountUC, categoryUC, budgetUC, analyticsUC, smsUC)
+	txHandler.SetSplitUseCase(splitUC)
 	txHttp.RegisterTransactionRoutes(r, txHandler, tokenService, sessionCache)
 
 	// 8. Start HTTP Server with Dual-Stack (IPv4 + IPv6) Listening

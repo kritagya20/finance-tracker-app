@@ -82,5 +82,15 @@ func RegisterTransactionRoutes(
 		protected.Route("/api/v1/sms", func(smsRouter chi.Router) {
 			smsRouter.Post("/ingest", handler.HandleIngestSMS)
 		})
+
+		// 9. Peer Splits & Settlements
+		protected.Route("/api/v1/splits", func(splitRouter chi.Router) {
+			splitRouter.Post("/contacts", handler.HandleCreateSplitContact)
+			splitRouter.Get("/contacts", handler.HandleListSplitContacts)
+			splitRouter.Put("/contacts/{id}", handler.HandleUpdateSplitContact)
+			splitRouter.Delete("/contacts/{id}", handler.HandleDeleteSplitContact)
+			splitRouter.Get("/ledgers", handler.HandleGetContactLedgers)
+			splitRouter.Post("/settle", handler.HandleSettleContact)
+		})
 	})
 }

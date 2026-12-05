@@ -22,6 +22,7 @@ type TransactionHandler struct {
 	budgetUC    *usecase.BudgetUseCase
 	analyticsUC *usecase.AnalyticsUseCase
 	smsUC       *usecase.SmsIngestUseCase
+	splitUC     *usecase.SplitUseCase
 }
 
 func NewTransactionHandler(
@@ -42,6 +43,10 @@ func NewTransactionHandler(
 	}
 }
 
+func (h *TransactionHandler) SetSplitUseCase(splitUC *usecase.SplitUseCase) {
+	h.splitUC = splitUC
+}
+
 func (h *TransactionHandler) getUserID(r *http.Request) (uuid.UUID, bool) {
 	return authHttp.GetUserIDFromContext(r.Context())
 }
@@ -56,12 +61,18 @@ func (h *TransactionHandler) respondDomainError(w http.ResponseWriter, err error
 		response.Error(w, http.StatusNotFound, "CATEGORY_NOT_FOUND", err.Error(), nil)
 	case errors.Is(err, domain.ErrBudgetNotFound):
 		response.Error(w, http.StatusNotFound, "BUDGET_NOT_FOUND", err.Error(), nil)
+	case errors.Is(err, domain.ErrSplitContactNotFound):
+		response.Error(w, http.StatusNotFound, "SPLIT_CONTACT_NOT_FOUND", err.Error(), nil)
 	case errors.Is(err, domain.ErrDuplicateSms):
 		response.Error(w, http.StatusConflict, "DUPLICATE_SMS", err.Error(), nil)
 	case errors.Is(err, domain.ErrAccountInUse):
 		response.Error(w, http.StatusConflict, "ACCOUNT_IN_USE", err.Error(), nil)
 	case errors.Is(err, domain.ErrCategoryInUse):
 		response.Error(w, http.StatusConflict, "CATEGORY_IN_USE", err.Error(), nil)
+	case errors.Is(err, domain.ErrSplitContactInUse):
+		response.Error(w, http.StatusConflict, "SPLIT_CONTACT_IN_USE", err.Error(), nil)
+	case errors.Is(err, domain.ErrSettledTransactionLocked):
+		response.Error(w, http.StatusConflict, "SETTLED_TRANSACTION_LOCKED", err.Error(), nil)
 	case errors.Is(err, domain.ErrCannotModifyDefaultCategory):
 		response.Error(w, http.StatusForbidden, "CANNOT_MODIFY_DEFAULT_CATEGORY", err.Error(), nil)
 	case errors.Is(err, domain.ErrInvalidAmount),
@@ -70,6 +81,8 @@ func (h *TransactionHandler) respondDomainError(w http.ResponseWriter, err error
 		errors.Is(err, domain.ErrMissingMerchant),
 		errors.Is(err, domain.ErrInvalidAccountName),
 		errors.Is(err, domain.ErrInvalidCategoryName),
+		errors.Is(err, domain.ErrInvalidContactName),
+		errors.Is(err, domain.ErrInvalidSettlement),
 		errors.Is(err, domain.ErrInvalidBudgetLimit),
 		errors.Is(err, domain.ErrInsufficientBalance):
 		response.Error(w, http.StatusUnprocessableEntity, "VALIDATION_FAILED", err.Error(), nil)
@@ -115,6 +128,13 @@ func (h *TransactionHandler) HandleCreateTransaction(w http.ResponseWriter, r *h
 		Notes:                req.Notes,
 		IsSplit:              req.IsSplit,
 		Splits:               req.Splits,
+		PersonalShareAmount:  req.PersonalShareAmount,
+		PaidByContactID:      req.PaidByContactID,
+		PeerSplits:           req.PeerSplits,
+		IsSettlement:         req.IsSettlement,
+		SettlementContactID:  req.SettlementContactID,
+		IsRefund:             req.IsRefund,
+		LinkedTransactionID:  req.LinkedTransactionID,
 	})
 	if err != nil {
 		h.respondDomainError(w, err)
@@ -249,6 +269,9 @@ func (h *TransactionHandler) HandleUpdateTransaction(w http.ResponseWriter, r *h
 		Notes:                req.Notes,
 		IsSplit:              req.IsSplit,
 		Splits:               req.Splits,
+		PersonalShareAmount:  req.PersonalShareAmount,
+		PaidByContactID:      req.PaidByContactID,
+		PeerSplits:           req.PeerSplits,
 	})
 	if err != nil {
 		h.respondDomainError(w, err)
@@ -298,13 +321,16 @@ func (h *TransactionHandler) HandleCreateAccount(w http.ResponseWriter, r *http.
 	}
 
 	acc, err := h.accountUC.CreateAccount(r.Context(), userID, usecase.CreateAccountRequest{
-		Name:            req.Name,
-		Type:            req.Type,
-		MaskNumber:      req.MaskNumber,
-		StartingBalance: req.StartingBalance,
-		Currency:        req.Currency,
-		InstitutionName: req.InstitutionName,
-		Color:           req.Color,
+		Name:                 req.Name,
+		Type:                 req.Type,
+		MaskNumber:           req.MaskNumber,
+		StartingBalance:      req.StartingBalance,
+		CreditLimit:          req.CreditLimit,
+		AvailableCreditLimit: req.AvailableCreditLimit,
+		IsBalanceCalibrated:  req.IsBalanceCalibrated,
+		Currency:             req.Currency,
+		InstitutionName:      req.InstitutionName,
+		Color:                req.Color,
 	})
 	if err != nil {
 		h.respondDomainError(w, err)
@@ -374,11 +400,16 @@ func (h *TransactionHandler) HandleUpdateAccount(w http.ResponseWriter, r *http.
 	}
 
 	acc, err := h.accountUC.UpdateAccount(r.Context(), userID, id, usecase.UpdateAccountRequest{
-		Name:            req.Name,
-		MaskNumber:      req.MaskNumber,
-		InstitutionName: req.InstitutionName,
-		Color:           req.Color,
-		IsActive:        req.IsActive,
+		Name:                 req.Name,
+		MaskNumber:           req.MaskNumber,
+		InstitutionName:      req.InstitutionName,
+		Color:                req.Color,
+		CurrentBalance:       req.CurrentBalance,
+		CreditLimit:          req.CreditLimit,
+		AvailableCreditLimit: req.AvailableCreditLimit,
+		IsBalanceCalibrated:  req.IsBalanceCalibrated,
+		ReconciliationNotes:  req.ReconciliationNotes,
+		IsActive:             req.IsActive,
 	})
 	if err != nil {
 		h.respondDomainError(w, err)
@@ -931,4 +962,166 @@ func (h *TransactionHandler) HandleIngestSMS(w http.ResponseWriter, r *http.Requ
 	}
 
 	response.JSON(w, http.StatusCreated, "SMS parsed and transaction recorded successfully", tx, nil)
+}
+
+// =====================================================================
+// Peer Split Contacts & Settlement Handlers
+// =====================================================================
+
+func (h *TransactionHandler) HandleCreateSplitContact(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+	if h.splitUC == nil {
+		response.Error(w, http.StatusServiceUnavailable, "SPLITS_UNAVAILABLE", "Split service is not configured", nil)
+		return
+	}
+
+	var req CreateSplitContactRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		return
+	}
+
+	res, err := h.splitUC.CreateContact(r.Context(), userID, usecase.CreateContactRequest{
+		Name:              req.Name,
+		Phone:             req.Phone,
+		IsDefaultFlatmate: req.IsDefaultFlatmate,
+	})
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusCreated, "Split contact created successfully", res, nil)
+}
+
+func (h *TransactionHandler) HandleListSplitContacts(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+	if h.splitUC == nil {
+		response.Error(w, http.StatusServiceUnavailable, "SPLITS_UNAVAILABLE", "Split service is not configured", nil)
+		return
+	}
+
+	contacts, err := h.splitUC.ListContacts(r.Context(), userID)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Split contacts retrieved successfully", contacts, nil)
+}
+
+func (h *TransactionHandler) HandleUpdateSplitContact(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+	if h.splitUC == nil {
+		response.Error(w, http.StatusServiceUnavailable, "SPLITS_UNAVAILABLE", "Split service is not configured", nil)
+		return
+	}
+
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid contact ID format", nil)
+		return
+	}
+
+	var req UpdateSplitContactRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		return
+	}
+
+	res, err := h.splitUC.UpdateContact(r.Context(), userID, id, usecase.UpdateContactRequest{
+		Name:              req.Name,
+		Phone:             req.Phone,
+		IsDefaultFlatmate: req.IsDefaultFlatmate,
+	})
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Split contact updated successfully", res, nil)
+}
+
+func (h *TransactionHandler) HandleDeleteSplitContact(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+	if h.splitUC == nil {
+		response.Error(w, http.StatusServiceUnavailable, "SPLITS_UNAVAILABLE", "Split service is not configured", nil)
+		return
+	}
+
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid contact ID format", nil)
+		return
+	}
+
+	if err := h.splitUC.DeleteContact(r.Context(), userID, id); err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Split contact deleted successfully", nil, nil)
+}
+
+func (h *TransactionHandler) HandleGetContactLedgers(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+	if h.splitUC == nil {
+		response.Error(w, http.StatusServiceUnavailable, "SPLITS_UNAVAILABLE", "Split service is not configured", nil)
+		return
+	}
+
+	ledgers, err := h.splitUC.GetContactLedgers(r.Context(), userID)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Contact ledgers retrieved successfully", ledgers, nil)
+}
+
+func (h *TransactionHandler) HandleSettleContact(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+	if h.splitUC == nil {
+		response.Error(w, http.StatusServiceUnavailable, "SPLITS_UNAVAILABLE", "Split service is not configured", nil)
+		return
+	}
+
+	var req SettleContactRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		return
+	}
+
+	res, err := h.splitUC.SettleContact(r.Context(), userID, domain.SettleContactRequest{
+		ContactID:   req.ContactID,
+		AccountID:   req.AccountID,
+		CategoryID:  req.CategoryID,
+		AmountPaise: req.AmountPaise,
+		Notes:       req.Notes,
+		SettledAt:   req.SettledAt,
+	})
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Settlement recorded successfully", res, nil)
 }

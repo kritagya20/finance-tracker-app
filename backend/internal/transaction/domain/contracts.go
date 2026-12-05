@@ -76,3 +76,27 @@ type NotificationRepository interface {
 	Delete(ctx context.Context, userID, id uuid.UUID) error
 	ClearAll(ctx context.Context, userID uuid.UUID) error
 }
+
+type SplitContactRepository interface {
+	CreateContact(ctx context.Context, contact *SplitContact) error
+	GetContactByID(ctx context.Context, userID, id uuid.UUID) (*SplitContact, error)
+	ListContacts(ctx context.Context, userID uuid.UUID) ([]SplitContact, error)
+	UpdateContact(ctx context.Context, contact *SplitContact) error
+	DeleteContact(ctx context.Context, userID, id uuid.UUID) error
+	ListAllocationsByUser(ctx context.Context, userID uuid.UUID) ([]PeerSplitAllocation, error)
+	ListOpenAllocationsForContact(ctx context.Context, userID, contactID uuid.UUID) ([]PeerSplitAllocation, error)
+	UpdateAllocation(ctx context.Context, alloc *PeerSplitAllocation) error
+}
+
+// TxScope bundles repositories operating inside an atomic database transaction (or mutex scope).
+type TxScope struct {
+	TransactionRepo  TransactionRepository
+	AccountRepo      AccountRepository
+	CategoryRepo     CategoryRepository
+	SplitContactRepo SplitContactRepository
+}
+
+// UnitOfWork executes mutating ledger operations atomically (via pgx.Tx in Postgres).
+type UnitOfWork interface {
+	WithinTransaction(ctx context.Context, fn func(scope TxScope) error) error
+}

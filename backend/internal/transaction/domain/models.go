@@ -46,6 +46,74 @@ const (
 	ClassUncategorized CategoryClassification = "UNCATEGORIZED"
 )
 
+type PeerSplitStatus string
+
+const (
+	PeerStatusOpen    PeerSplitStatus = "OPEN"
+	PeerStatusPartial PeerSplitStatus = "PARTIAL"
+	PeerStatusSettled PeerSplitStatus = "SETTLED"
+)
+
+type PeerSplitDirection string
+
+const (
+	PeerDirOwedToYou PeerSplitDirection = "OWED_TO_YOU"
+	PeerDirYouOwe    PeerSplitDirection = "YOU_OWE"
+)
+
+type SplitContact struct {
+	ID                uuid.UUID `json:"id"`
+	UserID            uuid.UUID `json:"user_id"`
+	Name              string    `json:"name"`
+	Phone             *string   `json:"phone,omitempty"`
+	IsDefaultFlatmate bool      `json:"is_default_flatmate"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
+}
+
+type PeerSplitAllocation struct {
+	ID              uuid.UUID          `json:"id"`
+	TransactionID   uuid.UUID          `json:"transaction_id"`
+	UserID          uuid.UUID          `json:"user_id"`
+	ContactID       uuid.UUID          `json:"contact_id"`
+	ContactName     string             `json:"contact_name"`
+	Direction       PeerSplitDirection `json:"direction"`
+	OwedAmount      IntegerMoney       `json:"owed_amount"`
+	SettledAmount   IntegerMoney       `json:"settled_amount"`
+	Status          PeerSplitStatus    `json:"status"`
+	SettledAt       *time.Time         `json:"settled_at,omitempty"`
+	SettlementTxIDs []uuid.UUID        `json:"settlement_tx_ids,omitempty"`
+	CreatedAt       time.Time          `json:"created_at"`
+	UpdatedAt       time.Time          `json:"updated_at"`
+}
+
+type ContactLedgerSummary struct {
+	Contact               SplitContact  `json:"contact"`
+	OwedToYouOpen         IntegerMoney  `json:"owed_to_you_open"`
+	YouOweOpen            IntegerMoney  `json:"you_owe_open"`
+	NetBalance            IntegerMoney  `json:"net_balance"`
+	UnsettledCount        int           `json:"unsettled_count"`
+	LastActivityAt        time.Time     `json:"last_activity_at"`
+	UnsettledTransactions []Transaction `json:"unsettled_transactions"`
+	SettledTransactions   []Transaction `json:"settled_transactions"`
+	SettlementHistory     []Transaction `json:"settlement_history"`
+}
+
+type SettleContactRequest struct {
+	ContactID    uuid.UUID    `json:"contact_id"`
+	AccountID    uuid.UUID    `json:"account_id"`
+	CategoryID   *uuid.UUID   `json:"category_id,omitempty"`
+	AmountPaise  IntegerMoney `json:"amount_paise"`
+	Notes        *string      `json:"notes,omitempty"`
+	SettledAt    *time.Time   `json:"settled_at,omitempty"`
+}
+
+type SettleContactResult struct {
+	SettlementTransaction *Transaction          `json:"settlement_transaction,omitempty"`
+	UpdatedAllocations    []PeerSplitAllocation `json:"updated_allocations"`
+	SettledTotalApplied   IntegerMoney          `json:"settled_total_applied"`
+}
+
 type SplitItem struct {
 	ID            uuid.UUID    `json:"id"`
 	TransactionID uuid.UUID    `json:"transaction_id"`
@@ -68,42 +136,54 @@ type TransactionEditLog struct {
 }
 
 type Transaction struct {
-	ID                   uuid.UUID            `json:"id"`
-	UserID               uuid.UUID            `json:"user_id"`
-	AccountID            uuid.UUID            `json:"account_id"`
-	DestinationAccountID *uuid.UUID           `json:"destination_account_id,omitempty"`
-	CategoryID           uuid.UUID            `json:"category_id"`
-	Type                 TransactionType      `json:"type"`
-	Amount               IntegerMoney         `json:"amount"` // in paise
-	Currency             string               `json:"currency"`
-	MerchantName         string               `json:"merchant_name"`
-	Date                 time.Time            `json:"date"`
-	Source               TransactionSource    `json:"source"`
-	Notes                *string              `json:"notes,omitempty"`
-	IsSplit              bool                 `json:"is_split"`
-	Splits               []SplitItem          `json:"splits,omitempty"`
-	RawSmsText           *string              `json:"raw_sms_text,omitempty"`
-	SmsReferenceID       *string              `json:"sms_reference_id,omitempty"`
-	CreatedAt            time.Time            `json:"created_at"`
-	UpdatedAt            time.Time            `json:"updated_at"`
-	EditHistory          []TransactionEditLog `json:"edit_history,omitempty"`
+	ID                   uuid.UUID             `json:"id"`
+	UserID               uuid.UUID             `json:"user_id"`
+	AccountID            uuid.UUID             `json:"account_id"`
+	DestinationAccountID *uuid.UUID            `json:"destination_account_id,omitempty"`
+	CategoryID           uuid.UUID             `json:"category_id"`
+	Type                 TransactionType       `json:"type"`
+	Amount               IntegerMoney          `json:"amount"` // in paise
+	Currency             string                `json:"currency"`
+	MerchantName         string                `json:"merchant_name"`
+	Date                 time.Time             `json:"date"`
+	Source               TransactionSource     `json:"source"`
+	Notes                *string               `json:"notes,omitempty"`
+	IsSplit              bool                  `json:"is_split"`
+	Splits               []SplitItem           `json:"splits,omitempty"`
+	RawSmsText           *string               `json:"raw_sms_text,omitempty"`
+	SmsReferenceID       *string               `json:"sms_reference_id,omitempty"`
+	PersonalShareAmount  *IntegerMoney         `json:"personal_share_amount,omitempty"`
+	PaidByContactID      *uuid.UUID            `json:"paid_by_contact_id,omitempty"`
+	PeerSplits           []PeerSplitAllocation `json:"peer_splits,omitempty"`
+	IsSettlement         bool                  `json:"is_settlement"`
+	SettlementContactID  *uuid.UUID            `json:"settlement_contact_id,omitempty"`
+	IsRefund             bool                  `json:"is_refund"`
+	LinkedTransactionID  *uuid.UUID            `json:"linked_transaction_id,omitempty"`
+	RefundedAmount       IntegerMoney          `json:"refunded_amount"`
+	CreatedAt            time.Time             `json:"created_at"`
+	UpdatedAt            time.Time             `json:"updated_at"`
+	EditHistory          []TransactionEditLog  `json:"edit_history,omitempty"`
 }
 
 type Account struct {
-	ID                  uuid.UUID    `json:"id"`
-	UserID              uuid.UUID    `json:"user_id"`
-	Name                string       `json:"name"`
-	Type                AccountType  `json:"type"`
-	Currency            string       `json:"currency"`
-	CurrentBalance      IntegerMoney `json:"current_balance"`
-	MaskNumber          *string      `json:"mask_number,omitempty"`
-	InstitutionName     *string      `json:"institution_name,omitempty"`
-	Color               *string      `json:"color,omitempty"`
-	IsActive            bool         `json:"is_active"`
-	IsBalanceCalibrated bool         `json:"is_balance_calibrated"`
-	LastReconciledAt    *time.Time   `json:"last_reconciled_at,omitempty"`
-	CreatedAt           time.Time    `json:"created_at"`
-	UpdatedAt           time.Time    `json:"updated_at"`
+	ID                   uuid.UUID     `json:"id"`
+	UserID               uuid.UUID     `json:"user_id"`
+	Name                 string        `json:"name"`
+	Type                 AccountType   `json:"type"`
+	Currency             string        `json:"currency"`
+	CurrentBalance       IntegerMoney  `json:"current_balance"`
+	CreditLimit          *IntegerMoney `json:"credit_limit,omitempty"`
+	AvailableCreditLimit *IntegerMoney `json:"available_credit_limit,omitempty"`
+	MaskNumber           *string       `json:"mask_number,omitempty"`
+	InstitutionName      *string       `json:"institution_name,omitempty"`
+	Color                *string       `json:"color,omitempty"`
+	IsActive             bool          `json:"is_active"`
+	InitialBalance       IntegerMoney  `json:"initial_balance"`
+	IsBalanceCalibrated  bool          `json:"is_balance_calibrated"`
+	LastReconciledAt     *time.Time    `json:"last_reconciled_at,omitempty"`
+	ReconciliationNotes  *string       `json:"reconciliation_notes,omitempty"`
+	CreatedAt            time.Time     `json:"created_at"`
+	UpdatedAt            time.Time     `json:"updated_at"`
 }
 
 type Category struct {
@@ -133,13 +213,20 @@ type Budget struct {
 }
 
 type FinanceSummary struct {
-	TotalBalance       IntegerMoney `json:"total_balance"`
-	MonthlyIncome      IntegerMoney `json:"monthly_income"`
-	MonthlySpent       IntegerMoney `json:"monthly_spent"`
-	MonthlyBudgetLimit IntegerMoney `json:"monthly_budget_limit"`
-	MonthlyBudgetSpent IntegerMoney `json:"monthly_budget_spent"`
-	BudgetUsedPercent  float64      `json:"budget_used_percent"`
-	BudgetRemaining    IntegerMoney `json:"budget_remaining"`
+	TotalBalance              IntegerMoney `json:"total_balance"`
+	MonthlyIncome             IntegerMoney `json:"monthly_income"`
+	MonthlySpent              IntegerMoney `json:"monthly_spent"`
+	MonthlyBudgetLimit        IntegerMoney `json:"monthly_budget_limit"`
+	MonthlyBudgetSpent        IntegerMoney `json:"monthly_budget_spent"`
+	BudgetUsedPercent         float64      `json:"budget_used_percent"`
+	BudgetRemaining           IntegerMoney `json:"budget_remaining"`
+	IsBalanceCalibrated       bool         `json:"is_balance_calibrated"`
+	HasUncalibratedAccounts   bool         `json:"has_uncalibrated_accounts"`
+	CalibratedAccountsCount   int          `json:"calibrated_accounts_count"`
+	UncalibratedAccountsCount int          `json:"uncalibrated_accounts_count"`
+	TotalOwedToYou            IntegerMoney `json:"total_owed_to_you"`
+	TotalYouOwe               IntegerMoney `json:"total_you_owe"`
+	TotalCreditCardDues       IntegerMoney `json:"total_credit_card_dues"`
 }
 
 type CashFlowPoint struct {
@@ -182,11 +269,11 @@ type NeedsWantsReport struct {
 }
 
 type VelocityReport struct {
-	DailyAverage     IntegerMoney `json:"daily_average"`
-	ProjectedMonth   IntegerMoney `json:"projected_month"`
-	DaysInMonth      int          `json:"days_in_month"`
-	DaysElapsed      int          `json:"days_elapsed"`
-	VelocityVsPrevPct float64     `json:"velocity_vs_prev_pct"`
+	DailyAverage      IntegerMoney `json:"daily_average"`
+	ProjectedMonth    IntegerMoney `json:"projected_month"`
+	DaysInMonth       int          `json:"days_in_month"`
+	DaysElapsed       int          `json:"days_elapsed"`
+	VelocityVsPrevPct float64      `json:"velocity_vs_prev_pct"`
 }
 
 type UserFinancialProfile struct {

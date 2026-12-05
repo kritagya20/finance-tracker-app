@@ -9,31 +9,41 @@ import (
 
 // Transaction DTOs
 type CreateTransactionRequestDTO struct {
-	AccountID            uuid.UUID                `json:"account_id"`
-	DestinationAccountID *uuid.UUID               `json:"destination_account_id,omitempty"`
-	CategoryID           uuid.UUID                `json:"category_id"`
-	Type                 domain.TransactionType   `json:"type"`
-	Amount               domain.IntegerMoney      `json:"amount"` // paise
-	Currency             string                   `json:"currency,omitempty"`
-	MerchantName         string                   `json:"merchant_name"`
-	Date                 *time.Time               `json:"date,omitempty"`
-	Source               domain.TransactionSource `json:"source,omitempty"`
-	Notes                *string                  `json:"notes,omitempty"`
-	IsSplit              bool                     `json:"is_split"`
-	Splits               []domain.SplitItem       `json:"splits,omitempty"`
+	AccountID            uuid.UUID                    `json:"account_id"`
+	DestinationAccountID *uuid.UUID                   `json:"destination_account_id,omitempty"`
+	CategoryID           uuid.UUID                    `json:"category_id"`
+	Type                 domain.TransactionType       `json:"type"`
+	Amount               domain.IntegerMoney          `json:"amount"` // paise
+	Currency             string                       `json:"currency,omitempty"`
+	MerchantName         string                       `json:"merchant_name"`
+	Date                 *time.Time                   `json:"date,omitempty"`
+	Source               domain.TransactionSource     `json:"source,omitempty"`
+	Notes                *string                      `json:"notes,omitempty"`
+	IsSplit              bool                         `json:"is_split"`
+	Splits               []domain.SplitItem           `json:"splits,omitempty"`
+	PersonalShareAmount  *domain.IntegerMoney         `json:"personal_share_amount,omitempty"`
+	PaidByContactID      *uuid.UUID                   `json:"paid_by_contact_id,omitempty"`
+	PeerSplits           []domain.PeerSplitAllocation `json:"peer_splits,omitempty"`
+	IsSettlement         bool                         `json:"is_settlement"`
+	SettlementContactID  *uuid.UUID                   `json:"settlement_contact_id,omitempty"`
+	IsRefund             bool                         `json:"is_refund"`
+	LinkedTransactionID  *uuid.UUID                   `json:"linked_transaction_id,omitempty"`
 }
 
 type UpdateTransactionRequestDTO struct {
-	AccountID            *uuid.UUID              `json:"account_id,omitempty"`
-	DestinationAccountID *uuid.UUID              `json:"destination_account_id,omitempty"`
-	CategoryID           *uuid.UUID              `json:"category_id,omitempty"`
-	Type                 *domain.TransactionType `json:"type,omitempty"`
-	Amount               *domain.IntegerMoney    `json:"amount,omitempty"`
-	MerchantName         *string                 `json:"merchant_name,omitempty"`
-	Date                 *time.Time              `json:"date,omitempty"`
-	Notes                *string                 `json:"notes,omitempty"`
-	IsSplit              *bool                   `json:"is_split,omitempty"`
-	Splits               []domain.SplitItem      `json:"splits,omitempty"`
+	AccountID            *uuid.UUID                   `json:"account_id,omitempty"`
+	DestinationAccountID *uuid.UUID                   `json:"destination_account_id,omitempty"`
+	CategoryID           *uuid.UUID                   `json:"category_id,omitempty"`
+	Type                 *domain.TransactionType      `json:"type,omitempty"`
+	Amount               *domain.IntegerMoney         `json:"amount,omitempty"`
+	MerchantName         *string                      `json:"merchant_name,omitempty"`
+	Date                 *time.Time                   `json:"date,omitempty"`
+	Notes                *string                      `json:"notes,omitempty"`
+	IsSplit              *bool                        `json:"is_split,omitempty"`
+	Splits               []domain.SplitItem           `json:"splits,omitempty"`
+	PersonalShareAmount  *domain.IntegerMoney         `json:"personal_share_amount,omitempty"`
+	PaidByContactID      *uuid.UUID                   `json:"paid_by_contact_id,omitempty"`
+	PeerSplits           []domain.PeerSplitAllocation `json:"peer_splits,omitempty"`
 }
 
 type TransactionListResponseDTO struct {
@@ -45,21 +55,29 @@ type TransactionListResponseDTO struct {
 
 // Account DTOs
 type CreateAccountRequestDTO struct {
-	Name            string              `json:"name"`
-	Type            domain.AccountType  `json:"type"`
-	MaskNumber      *string             `json:"mask_number,omitempty"`
-	StartingBalance domain.IntegerMoney `json:"starting_balance"`
-	Currency        string              `json:"currency,omitempty"`
-	InstitutionName *string             `json:"institution_name,omitempty"`
-	Color           *string             `json:"color,omitempty"`
+	Name                 string               `json:"name"`
+	Type                 domain.AccountType   `json:"type"`
+	MaskNumber           *string              `json:"mask_number,omitempty"`
+	StartingBalance      domain.IntegerMoney  `json:"starting_balance"`
+	CreditLimit          *domain.IntegerMoney `json:"credit_limit,omitempty"`
+	AvailableCreditLimit *domain.IntegerMoney `json:"available_credit_limit,omitempty"`
+	IsBalanceCalibrated  *bool                `json:"is_balance_calibrated,omitempty"`
+	Currency             string               `json:"currency,omitempty"`
+	InstitutionName      *string              `json:"institution_name,omitempty"`
+	Color                *string              `json:"color,omitempty"`
 }
 
 type UpdateAccountRequestDTO struct {
-	Name            *string `json:"name,omitempty"`
-	MaskNumber      *string `json:"mask_number,omitempty"`
-	InstitutionName *string `json:"institution_name,omitempty"`
-	Color           *string `json:"color,omitempty"`
-	IsActive        *bool   `json:"is_active,omitempty"`
+	Name                 *string              `json:"name,omitempty"`
+	MaskNumber           *string              `json:"mask_number,omitempty"`
+	InstitutionName      *string              `json:"institution_name,omitempty"`
+	Color                *string              `json:"color,omitempty"`
+	CurrentBalance       *domain.IntegerMoney `json:"current_balance,omitempty"`
+	CreditLimit          *domain.IntegerMoney `json:"credit_limit,omitempty"`
+	AvailableCreditLimit *domain.IntegerMoney `json:"available_credit_limit,omitempty"`
+	IsBalanceCalibrated  *bool                `json:"is_balance_calibrated,omitempty"`
+	ReconciliationNotes  *string              `json:"reconciliation_notes,omitempty"`
+	IsActive             *bool                `json:"is_active,omitempty"`
 }
 
 // Category DTOs
@@ -107,4 +125,26 @@ type UpdateProfileRequestDTO struct {
 	SavingsTargetPercent int                 `json:"savings_target_percent"`
 	BudgetStartDay       int                 `json:"budget_start_day"`
 	OnboardingCompleted  bool                `json:"onboarding_completed"`
+}
+
+// Split Contact & Settlement DTOs
+type CreateSplitContactRequestDTO struct {
+	Name              string  `json:"name"`
+	Phone             *string `json:"phone,omitempty"`
+	IsDefaultFlatmate bool    `json:"is_default_flatmate"`
+}
+
+type UpdateSplitContactRequestDTO struct {
+	Name              *string `json:"name,omitempty"`
+	Phone             *string `json:"phone,omitempty"`
+	IsDefaultFlatmate *bool   `json:"is_default_flatmate,omitempty"`
+}
+
+type SettleContactRequestDTO struct {
+	ContactID   uuid.UUID           `json:"contact_id"`
+	AccountID   uuid.UUID           `json:"account_id"`
+	CategoryID  *uuid.UUID          `json:"category_id,omitempty"`
+	AmountPaise domain.IntegerMoney `json:"amount_paise"`
+	Notes       *string             `json:"notes,omitempty"`
+	SettledAt   *time.Time          `json:"settled_at,omitempty"`
 }
