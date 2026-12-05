@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { SlidersHorizontal, ShieldCheck } from '../icons';
+import { SlidersHorizontal, ShieldCheck, AlertCircle } from '../icons';
 import { useTheme } from '../../context/ThemeContext';
 
 export type AnalyticsTimeframe = 'WEEK' | 'MONTH' | 'QUARTER' | 'YEAR';
@@ -45,13 +45,10 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
   const actualDailyAvgPaise = Math.round(monthToDateSpending / elapsedDays);
   const budgetedDailyPacePaise = totalDaysInPeriod > 0 ? Math.round(monthlyBudget / totalDaysInPeriod) : 0;
 
-  // Percentage for visual pace bar
+  // Percentages for visual pace bar
   const percentBudgetUsed = monthlyBudget > 0 ? Math.min(100, Math.round((monthToDateSpending / monthlyBudget) * 100)) : 0;
-
-  // Percentage metrics for privacy mode
-  const actualPacePct = budgetedDailyPacePaise > 0 ? Math.round((actualDailyAvgPaise / budgetedDailyPacePaise) * 100) : 0;
-  const unspentPct = Math.max(0, 100 - percentBudgetUsed);
-  const dailySafePct = remainingDays > 0 && monthlyBudget > 0 ? Math.max(0, (remainingBudget / monthlyBudget * 100) / remainingDays) : 0;
+  const percentTimeElapsed = totalDaysInPeriod > 0 ? Math.min(100, Math.round((elapsedDays / totalDaysInPeriod) * 100)) : 0;
+  const unspentPercent = Math.max(0, 100 - percentBudgetUsed);
 
   // Dynamic budget label based on selected timeframe
   // e.g. "Total Budget for Nov26", "Total Budget for Oct26", "Total Budget for Sep-Dec 26", "Total Budget for 2026"
@@ -95,6 +92,9 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
             <Text style={[styles.titleText, { color: colors.textPrimary }]}>
               Daily Spending Ceiling
             </Text>
+            <Text style={[styles.subtitleText, { color: colors.textSecondary }]} numberOfLines={1}>
+              {timeframeLabel} Pace Gauge
+            </Text>
           </View>
         </View>
 
@@ -110,26 +110,33 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
         ) : null}
       </View>
 
-      {/* Hero Section: Daily Spend Ceiling */}
+      {/* Hero Section: Daily Spend Ceiling (Max Upper Limit) */}
       <View style={styles.ceilingHeroContainer}>
-        <Text style={[styles.ceilingLabel, { color: colors.textSecondary }]}>
-          Safe To Spend Upto
-        </Text>
+        <View style={styles.ceilingLabelRow}>
+          <Text style={[styles.ceilingLabel, { color: colors.textSecondary }]}>
+            DAILY SPEND CEILING
+          </Text>
+          <View style={[styles.ceilingTag, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
+            <Text style={[styles.ceilingTagText, { color: colors.textSecondary }]}>UPPER LIMIT</Text>
+          </View>
+        </View>
 
         <View style={styles.ceilingAmountRow}>
           <Text style={[styles.ceilingAmount, { color: isOverBudget ? colors.expense : colors.income }]}>
             {hideBalances
-              ? `${dailySafePct.toFixed(1)}%`
+              ? '₹ ••••••'
               : `₹${(dailySafeToSpendPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
           </Text>
           <Text style={[styles.perDayText, { color: colors.textSecondary }]}>/ day</Text>
         </View>
 
-        {isOverBudget && (
-          <Text style={[styles.ceilingSubtext, { color: colors.expense }]}>
-            Budget exhausted
-          </Text>
-        )}
+        <Text style={[styles.ceilingSubtext, { color: colors.textSecondary }]}>
+          {isOverBudget
+            ? 'Budget exhausted. Limit additional spend.'
+            : remainingDays > 0
+              ? `Upper limit for remaining ${remainingDays} days to stay within budget`
+              : 'Period completed'}
+        </Text>
       </View>
 
       {/* Pace Comparison Grid: Actual Avg vs Budgeted Pace vs Remaining Buffer */}
@@ -137,8 +144,8 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
         <View style={styles.paceCol}>
           <Text style={[styles.paceColLabel, { color: colors.textMuted }]}>Actual Daily Avg</Text>
           <Text style={[styles.paceColValue, { color: colors.textPrimary }]}>
-            {hideBalances ? `${actualPacePct}%` : `₹${(actualDailyAvgPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
-            <Text style={styles.paceUnitText}>{hideBalances ? ' pace' : '/d'}</Text>
+            {hideBalances ? '••••' : `₹${(actualDailyAvgPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
+            <Text style={styles.paceUnitText}>/d</Text>
           </Text>
         </View>
 
@@ -147,8 +154,8 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
         <View style={styles.paceCol}>
           <Text style={[styles.paceColLabel, { color: colors.textMuted }]}>Budgeted Pace</Text>
           <Text style={[styles.paceColValue, { color: colors.textSecondary }]}>
-            {hideBalances ? '100%' : `₹${(budgetedDailyPacePaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
-            <Text style={styles.paceUnitText}>{hideBalances ? ' base' : '/d'}</Text>
+            {hideBalances ? '••••' : `₹${(budgetedDailyPacePaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
+            <Text style={styles.paceUnitText}>/d</Text>
           </Text>
         </View>
 
@@ -157,7 +164,7 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
         <View style={styles.paceCol}>
           <Text style={[styles.paceColLabel, { color: colors.textMuted }]}>Unspent Buffer</Text>
           <Text style={[styles.paceColValue, { color: isOverBudget ? colors.expense : colors.income }]}>
-            {hideBalances ? `${unspentPct}%` : `₹${(remainingBudget / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
+            {hideBalances ? '••••' : `₹${(remainingBudget / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
           </Text>
         </View>
       </View>
@@ -169,7 +176,7 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
             Budget Used: <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>{percentBudgetUsed}%</Text>
           </Text>
           <Text style={[styles.progressLabel, { color: colors.textMuted }]}>
-            Day {elapsedDays} of {totalDaysInPeriod}
+            Day {elapsedDays} of {totalDaysInPeriod} ({percentTimeElapsed}%)
           </Text>
         </View>
         <View style={[styles.progressBarTrack, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
@@ -185,6 +192,31 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
         </View>
       </View>
 
+      {/* Pace Status Banner */}
+      <View
+        style={[
+          styles.statusBanner,
+          {
+            backgroundColor: isAhead ? colors.incomeBg : colors.investmentBg,
+            borderColor: isAhead ? colors.incomeBorder : colors.investmentBorder,
+          },
+        ]}
+      >
+        <AlertCircle size={15} color={isAhead ? colors.income : colors.investment} />
+        <Text
+          style={[
+            styles.statusBannerText,
+            { color: isAhead ? colors.income : colors.investment },
+          ]}
+        >
+          {isOverBudget
+            ? `You have exceeded your budget by ₹${((monthToDateSpending - monthlyBudget) / 100).toLocaleString('en-IN')}.`
+            : isAhead
+              ? `Great discipline! You have an unspent buffer of ₹${(remainingBudget / 100).toLocaleString('en-IN')} (${unspentPercent}% left).`
+              : 'Spending pace is higher than target. Keep daily spend under your ceiling.'}
+        </Text>
+      </View>
+
       {/* Footer Metrics with Dynamic Period Budget Heading */}
       <View style={[styles.footerRow, { borderTopColor: colors.borderDivider || colors.border }]}>
         <View style={styles.footerLeftCol}>
@@ -192,14 +224,14 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
             {budgetHeading}
           </Text>
           <Text style={[styles.metricValue, { color: colors.textPrimary }]}>
-            {hideBalances ? '100% Budget' : `₹${(monthlyBudget / 100).toLocaleString('en-IN')}`}
+            {hideBalances ? '₹ •••' : `₹${(monthlyBudget / 100).toLocaleString('en-IN')}`}
           </Text>
         </View>
 
         <View style={styles.metricRightCol}>
           <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>Spent to Date</Text>
           <Text style={[styles.metricValue, { color: colors.expense }]}>
-            {hideBalances ? `${percentBudgetUsed}%` : `₹${(monthToDateSpending / 100).toLocaleString('en-IN')}`}
+            {hideBalances ? '₹ •••' : `₹${(monthToDateSpending / 100).toLocaleString('en-IN')}`}
           </Text>
         </View>
       </View>
@@ -257,12 +289,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
   },
+  ceilingLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
   ceilingLabel: {
     fontSize: 11,
     fontFamily: 'Inter-Medium',
     textTransform: 'uppercase',
     letterSpacing: 0.6,
-    marginBottom: 4,
+  },
+  ceilingTag: {
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 4,
+    borderWidth: 1,
+  },
+  ceilingTagText: {
+    fontSize: 9,
+    fontFamily: 'JetBrainsMono-Bold',
+    fontWeight: '700',
   },
   ceilingAmountRow: {
     flexDirection: 'row',
@@ -341,6 +389,21 @@ const styles = StyleSheet.create({
   progressBarFill: {
     height: '100%',
     borderRadius: 3,
+  },
+  statusBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginTop: 10,
+  },
+  statusBannerText: {
+    fontSize: 11,
+    fontFamily: 'Inter-Medium',
+    flex: 1,
+    lineHeight: 15,
   },
   footerRow: {
     flexDirection: 'row',

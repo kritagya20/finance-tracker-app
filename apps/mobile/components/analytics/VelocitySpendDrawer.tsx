@@ -1,10 +1,10 @@
 import React from 'react';
 import { View, Text, Modal, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { TrendingUp } from '../icons';
-import { Transaction } from '@/domain/models/types';
+import { Category, Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { getEffectiveExpenseAmount } from '@/domain/engine/splitUtils';
-import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
+import { formatDateDDMMYYYY, toLocalYMD } from '@/domain/engine/dateUtils';
 import { getCategoryById } from '@/domain/engine/categories';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
@@ -13,6 +13,7 @@ import { commonDrawerStyles } from '../ui/DrawerShell';
 export interface VelocityDayPoint {
   day: number;
   dateStr: string;
+  isoDate?: string;
   cumulative: number;
   daily: number;
 }
@@ -22,6 +23,7 @@ export interface VelocitySpendDrawerProps {
   onClose: () => void;
   dayPoint: VelocityDayPoint | null;
   transactions: Transaction[];
+  categories?: Category[];
   onSelectTransaction?: (tx: Transaction) => void;
 }
 
@@ -30,19 +32,32 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
   onClose,
   dayPoint,
   transactions,
+  categories,
   onSelectTransaction,
 }) => {
   const { colors } = useTheme();
   const { hideBalances } = usePrivacy();
+  const categoryNameMap = React.useMemo(() => {
+    const map = new Map<string, string>();
+    categories?.forEach((c) => map.set(c.id, c.name));
+    return map;
+  }, [categories]);
+
   const dayTxList = React.useMemo(() => {
     if (!visible || !dayPoint) return [];
-    const targetYMD = dayPoint.dateStr.slice(0, 10);
+    const targetYMD = dayPoint.isoDate || toLocalYMD(dayPoint.dateStr);
+    if (!targetYMD) return [];
     return transactions.filter(
-      (tx) => tx.type === 'EXPENSE' && tx.date.slice(0, 10) === targetYMD
+      (tx) =>
+        tx.type === 'EXPENSE' &&
+        getEffectiveExpenseAmount(tx) > 0 &&
+        toLocalYMD(tx.date) === targetYMD
     );
   }, [visible, dayPoint, transactions]);
 
-  const formattedDate = dayPoint ? formatDateDDMMYYYY(dayPoint.dateStr) : '';
+  const formattedDate = dayPoint
+    ? formatDateDDMMYYYY(dayPoint.isoDate || dayPoint.dateStr)
+    : '';
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
@@ -109,7 +124,7 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
                       {tx.merchantName}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      {getCategoryById(tx.categoryId).name} • {formatDateDDMMYYYY(tx.date)}
+                      {categoryNameMap.get(tx.categoryId) || getCategoryById(tx.categoryId).name} • {formatDateDDMMYYYY(tx.date)}
                     </Text>
                   </View>
                   <Text style={{ color: colors.textPrimary }} className="font-mono text-sm font-bold">

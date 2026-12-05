@@ -22,7 +22,6 @@ import { SpendingVelocityCard } from '../../components/analytics/SpendingVelocit
 import { SpendingCalendar } from '../../components/analytics/SpendingCalendar';
 import { TopMerchantsCard, MerchantSpendItem } from '../../components/analytics/TopMerchantsCard';
 import { NeedsWantsCapsule } from '../../components/analytics/NeedsWantsCapsule';
-import { SpendingPaceCard } from '../../components/analytics/SpendingPaceCard';
 import { BudgetEnvelopesSection } from '../../components/analytics/BudgetEnvelopesSection';
 import { SavingsRateRing } from '../../components/analytics/SavingsRateRing';
 import { CategorySpendDrawer } from '../../components/analytics/CategorySpendDrawer';
@@ -42,7 +41,7 @@ import {
   getTransactionPeerSplits,
 } from '@/domain/engine/splitUtils';
 import { formatDateDDMMYYYY, formatDateRangeDDMMYYYY } from '@/domain/engine/dateUtils';
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { getSecureItem } from '../../lib/secureStorage';
 
 export type AnalyticsTimeframe = 'WEEK' | 'MONTH' | 'QUARTER' | 'YEAR';
@@ -371,19 +370,6 @@ export default function AnalyticsScreen() {
     if (timeframe === 'WEEK') return Math.round(base / 4);
     return base;
   }, [budgets, timeframe]);
-
-  const totalDaysInPeriod = useMemo(() => {
-    const diffTime = Math.abs(period.end.getTime() - period.start.getTime());
-    return Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
-  }, [period.start, period.end]);
-
-  const remainingDays = useMemo(() => {
-    const today = new Date();
-    if (today > period.end) return 1;
-    if (today < period.start) return totalDaysInPeriod;
-    const diffTime = Math.abs(period.end.getTime() - today.getTime());
-    return Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
-  }, [period.start, period.end, totalDaysInPeriod]);
 
   // Category Spending Breakdown
   const categorySpending = useMemo<CategorySpendItem[]>(() => {
@@ -848,23 +834,7 @@ export default function AnalyticsScreen() {
           {/* TAB 1: SPENDING DOMAIN */}
           {activeTab === 'spending' && (
             <>
-              {/* 1. Daily Safe-to-Spend Hero Pace Gauge */}
-              <Pressable
-                disabled={!selectedCategoryDialId}
-                onPress={() => setSelectedCategoryDialId(null)}
-              >
-                <SpendingPaceCard
-                  monthlyBudget={totalBudget}
-                  monthToDateSpending={totalExpense}
-                  remainingDays={remainingDays}
-                  totalDaysInPeriod={totalDaysInPeriod}
-                  timeframeLabel={period.label}
-                  hideBalances={hideBalances}
-                  onConfigureBudget={() => router.push('/(tabs)/profile')}
-                />
-              </Pressable>
-
-              {/* 2. Category Breakdown Donut Dial & MoM Deltas */}
+              {/* 1. Category Breakdown Donut Dial & MoM Deltas */}
               <CategoryDonutDial
                 categorySpending={categorySpending}
                 totalExpense={totalExpense}
@@ -992,6 +962,7 @@ export default function AnalyticsScreen() {
               {/* 2. Spending Velocity Spline Curve */}
               <SpendingVelocityCard
                 transactions={periodTransactions}
+                categories={categories}
                 totalExpense={totalExpense}
                 totalBudget={totalBudget}
                 periodStart={period.start}

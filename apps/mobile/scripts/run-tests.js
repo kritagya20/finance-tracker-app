@@ -42,6 +42,9 @@ async function main() {
   const catRes = require(path.join(projectRoot, 'domain/engine/categoryBreakdown.test.ts')).runCategoryBreakdownTests();
   if (catRes.failed > 0) process.exit(1);
 
+  const dateRes = require(path.join(projectRoot, 'domain/engine/dateUtils.test.ts')).runDateUtilsTests();
+  if (dateRes.failed > 0) process.exit(1);
+
   require(path.join(projectRoot, 'services/reportExportService.test.ts'));
   require(path.join(projectRoot, 'services/smsService.test.ts'));
   require(path.join(projectRoot, 'lib/apiClient.test.ts'));

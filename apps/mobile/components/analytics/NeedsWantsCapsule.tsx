@@ -75,8 +75,8 @@ export const NeedsWantsCapsule: React.FC<NeedsWantsCapsuleProps> = ({
       {/* Header */}
       <View style={styles.cardHeader}>
         <View style={styles.headerTitleRow}>
-          <View style={[styles.headerIconWrapper, { backgroundColor: colors.primaryBg }]}>
-            <PieChart size={16} color={colors.primaryLight || colors.primary} />
+          <View style={[styles.headerIconWrapper, { backgroundColor: colors.incomeBg }]}>
+            <PieChart size={16} color={colors.income} />
           </View>
           <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Needs, Wants & Savings Breakdown</Text>
         </View>

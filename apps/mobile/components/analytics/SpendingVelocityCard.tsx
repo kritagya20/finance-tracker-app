@@ -2,15 +2,16 @@ import React, { useState, useMemo, useCallback } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import Svg, { Path, Line, Circle, Defs, LinearGradient, Stop, Text as SvgText, G } from 'react-native-svg';
 import { Activity, Calendar, ChevronRight } from '../icons';
-import { Transaction } from '@/domain/models/types';
+import { Category, Transaction } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
 import { getEffectiveExpenseAmount } from '@/domain/engine/splitUtils';
-import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
+import { formatDateDDMMYYYY, toLocalYMD } from '@/domain/engine/dateUtils';
 import { VelocitySpendDrawer } from './VelocitySpendDrawer';
 import { useTheme } from '../../context/ThemeContext';
 
 interface SpendingVelocityCardProps {
   transactions: Transaction[];
+  categories?: Category[];
   totalExpense: number;
   totalBudget?: number;
   periodStart: Date;
@@ -24,6 +25,7 @@ interface SpendingVelocityCardProps {
 interface DataPoint {
   day: number;
   dateStr: string;
+  isoDate: string;
   cumulative: number;
   daily: number;
 }
@@ -81,6 +83,7 @@ function calculateNiceYScale(highestPaise: number, numIntervals: number = 4): {
 
 export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
   transactions,
+  categories,
   totalExpense,
   totalBudget = 0,
   periodStart,
@@ -171,12 +174,14 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
       const pointDate = new Date(periodStart);
       pointDate.setDate(periodStart.getDate() + (day - 1));
       const dateStr = formatDateDDMMYYYY(pointDate);
+      const isoDate = toLocalYMD(pointDate);
       const dayAmount = dailyMap.get(day) || 0;
       running += dayAmount;
 
       points.push({
         day,
         dateStr,
+        isoDate,
         cumulative: running,
         daily: dayAmount,
       });
@@ -566,6 +571,7 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
           onClose={() => setIsDrawerOpen(false)}
           dayPoint={selectedPoint}
           transactions={transactions}
+          categories={categories}
           onSelectTransaction={onSelectTransaction}
         />
       )}
