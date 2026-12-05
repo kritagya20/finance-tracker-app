@@ -29,6 +29,7 @@ type PostgresRepositories struct {
 	NotificationRepo domain.NotificationRepository
 	SplitContactRepo domain.SplitContactRepository
 	BugReportRepo    domain.BugReportRepository
+	ReferenceRepo    domain.ReferenceRepository
 	UnitOfWork       domain.UnitOfWork
 }
 
@@ -45,6 +46,7 @@ func NewPostgresRepositories(pool *pgxpool.Pool) *PostgresRepositories {
 		NotificationRepo: NewPostgresNotificationRepository(pool),
 		SplitContactRepo: NewPostgresSplitContactRepository(pool),
 		BugReportRepo:    NewPostgresBugReportRepository(pool),
+		ReferenceRepo:    NewPostgresReferenceRepository(pool),
 		UnitOfWork:       &PostgresUnitOfWork{pool: pool},
 	}
 }

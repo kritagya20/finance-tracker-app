@@ -9,20 +9,38 @@ import (
 )
 
 type UpdateProfileRequest struct {
-	Currency             string              `json:"currency"`
-	CurrencySymbol       string              `json:"currency_symbol"`
-	MonthlyIncome        domain.IntegerMoney `json:"monthly_income"` // in paise
-	PrimaryGoal          string              `json:"primary_goal"`
-	EmploymentType       string              `json:"employment_type"`
-	SavingsTargetPercent int                 `json:"savings_target_percent"`
-	BudgetStartDay       int                 `json:"budget_start_day"`
-	OnboardingCompleted  bool                `json:"onboarding_completed"`
+	Name                 *string              `json:"name,omitempty"`
+	Currency             *string              `json:"currency,omitempty"`
+	CurrencySymbol       *string              `json:"currency_symbol,omitempty"`
+	MonthlyIncome        *domain.IntegerMoney `json:"monthly_income,omitempty"` // in paise
+	PrimaryGoal          *string              `json:"primary_goal,omitempty"`
+	EmploymentType       *string              `json:"employment_type,omitempty"`
+	SavingsTargetPercent *int                 `json:"savings_target_percent,omitempty"`
+	BudgetStartDay       *int                 `json:"budget_start_day,omitempty"`
+	OnboardingCompleted  *bool                `json:"onboarding_completed,omitempty"`
+	ThemePreference      *string              `json:"theme_preference,omitempty"`
+	PrivacyHideBalances  *bool                `json:"privacy_hide_balances,omitempty"`
+	NumberingSystem      *string              `json:"numbering_system,omitempty"`
+	DecimalMode          *string              `json:"decimal_mode,omitempty"`
+	TargetNeedsPercent   *int                 `json:"target_needs_percent,omitempty"`
+	TargetWantsPercent   *int                 `json:"target_wants_percent,omitempty"`
+	AutoDetectSms        *bool                `json:"auto_detect_sms,omitempty"`
+	AutoBackupEnabled    *bool                `json:"auto_backup_enabled,omitempty"`
+}
+
+type CreateNotificationRequest struct {
+	Type          string         `json:"type"`
+	Title         string         `json:"title"`
+	Message       string         `json:"message"`
+	TransactionID *uuid.UUID     `json:"transaction_id,omitempty"`
+	Metadata      map[string]any `json:"metadata,omitempty"`
 }
 
 type AnalyticsUseCase struct {
 	analyticsRepo    domain.AnalyticsRepository
 	profileRepo      domain.ProfileRepository
 	notificationRepo domain.NotificationRepository
+	referenceRepo    domain.ReferenceRepository
 }
 
 func NewAnalyticsUseCase(
@@ -110,45 +128,112 @@ func (uc *AnalyticsUseCase) GetVelocity(ctx context.Context, userID uuid.UUID, s
 	return uc.analyticsRepo.GetVelocity(ctx, userID, start, end)
 }
 
+func (uc *AnalyticsUseCase) SetReferenceRepository(refRepo domain.ReferenceRepository) {
+	uc.referenceRepo = refRepo
+}
+
+func (uc *AnalyticsUseCase) GetReferenceBootstrap(ctx context.Context) (*domain.ReferenceBootstrap, error) {
+	if uc.referenceRepo == nil {
+		return &domain.ReferenceBootstrap{
+			Currencies:      []domain.RefCurrency{},
+			DropdownOptions: map[string][]domain.RefDropdownOption{},
+			BankParsers:     []domain.RefBankParser{},
+			SupportContent:  []domain.RefSupportContent{},
+		}, nil
+	}
+	return uc.referenceRepo.GetBootstrap(ctx)
+}
+
 func (uc *AnalyticsUseCase) GetProfile(ctx context.Context, userID uuid.UUID) (*domain.UserFinancialProfile, error) {
 	return uc.profileRepo.GetByUserID(ctx, userID)
 }
 
 func (uc *AnalyticsUseCase) UpsertProfile(ctx context.Context, userID uuid.UUID, req UpdateProfileRequest) (*domain.UserFinancialProfile, error) {
-	curr := req.Currency
-	if curr == "" {
-		curr = "INR"
-	}
-	sym := req.CurrencySymbol
-	if sym == "" {
-		sym = "₹"
-	}
-	startDay := req.BudgetStartDay
-	if startDay <= 0 || startDay > 31 {
-		startDay = 1
-	}
-	savePct := req.SavingsTargetPercent
-	if savePct <= 0 || savePct > 100 {
-		savePct = 20
-	}
-
-	profile := &domain.UserFinancialProfile{
-		UserID:               userID,
-		Currency:             curr,
-		CurrencySymbol:       sym,
-		MonthlyIncome:        req.MonthlyIncome,
-		PrimaryGoal:          req.PrimaryGoal,
-		EmploymentType:       req.EmploymentType,
-		SavingsTargetPercent: savePct,
-		BudgetStartDay:       startDay,
-		OnboardingCompleted:  req.OnboardingCompleted,
-		UpdatedAt:            time.Now().UTC(),
-	}
-
-	if err := uc.profileRepo.Upsert(ctx, profile); err != nil {
+	existing, err := uc.profileRepo.GetByUserID(ctx, userID)
+	if err != nil {
 		return nil, err
 	}
-	return profile, nil
+
+	profile := *existing
+	profile.UserID = userID
+	if req.Name != nil && *req.Name != "" {
+		profile.Name = *req.Name
+	}
+	if req.Currency != nil && *req.Currency != "" {
+		profile.Currency = *req.Currency
+	}
+	if req.CurrencySymbol != nil && *req.CurrencySymbol != "" {
+		profile.CurrencySymbol = *req.CurrencySymbol
+	}
+	if req.MonthlyIncome != nil {
+		profile.MonthlyIncome = *req.MonthlyIncome
+	}
+	if req.PrimaryGoal != nil && *req.PrimaryGoal != "" {
+		profile.PrimaryGoal = *req.PrimaryGoal
+	}
+	if req.EmploymentType != nil && *req.EmploymentType != "" {
+		profile.EmploymentType = *req.EmploymentType
+	}
+	if req.SavingsTargetPercent != nil && *req.SavingsTargetPercent >= 0 && *req.SavingsTargetPercent <= 100 {
+		profile.SavingsTargetPercent = *req.SavingsTargetPercent
+	}
+	if req.BudgetStartDay != nil && *req.BudgetStartDay >= 1 && *req.BudgetStartDay <= 28 {
+		profile.BudgetStartDay = *req.BudgetStartDay
+	}
+	if req.OnboardingCompleted != nil {
+		profile.OnboardingCompleted = *req.OnboardingCompleted
+	}
+	if req.ThemePreference != nil && *req.ThemePreference != "" {
+		profile.ThemePreference = *req.ThemePreference
+	}
+	if req.PrivacyHideBalances != nil {
+		profile.PrivacyHideBalances = *req.PrivacyHideBalances
+	}
+	if req.NumberingSystem != nil && *req.NumberingSystem != "" {
+		profile.NumberingSystem = *req.NumberingSystem
+	}
+	if req.DecimalMode != nil && *req.DecimalMode != "" {
+		profile.DecimalMode = *req.DecimalMode
+	}
+	if req.TargetNeedsPercent != nil && *req.TargetNeedsPercent >= 0 && *req.TargetNeedsPercent <= 100 {
+		profile.TargetNeedsPercent = *req.TargetNeedsPercent
+	}
+	if req.TargetWantsPercent != nil && *req.TargetWantsPercent >= 0 && *req.TargetWantsPercent <= 100 {
+		profile.TargetWantsPercent = *req.TargetWantsPercent
+	}
+	if req.AutoDetectSms != nil {
+		profile.AutoDetectSms = *req.AutoDetectSms
+	}
+	if req.AutoBackupEnabled != nil {
+		profile.AutoBackupEnabled = *req.AutoBackupEnabled
+	}
+	profile.UpdatedAt = time.Now().UTC()
+
+	if err := uc.profileRepo.Upsert(ctx, &profile); err != nil {
+		return nil, err
+	}
+	return &profile, nil
+}
+
+func (uc *AnalyticsUseCase) CreateNotification(ctx context.Context, userID uuid.UUID, req CreateNotificationRequest) (*domain.Notification, error) {
+	t := req.Type
+	if t == "" {
+		t = "SYSTEM"
+	}
+	n := &domain.Notification{
+		ID:            uuid.New(),
+		UserID:        userID,
+		Type:          t,
+		Title:         req.Title,
+		Message:       req.Message,
+		TransactionID: req.TransactionID,
+		Metadata:      req.Metadata,
+		IsRead:        false,
+	}
+	if err := uc.notificationRepo.Create(ctx, n); err != nil {
+		return nil, err
+	}
+	return n, nil
 }
 
 func (uc *AnalyticsUseCase) ListNotifications(ctx context.Context, userID uuid.UUID, unreadOnly bool, limit int) ([]domain.Notification, error) {

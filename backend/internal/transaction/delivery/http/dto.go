@@ -120,16 +120,33 @@ type IngestSmsRequestDTO struct {
 	Timestamp *time.Time `json:"timestamp,omitempty"`
 }
 
-// Profile DTO
+// Profile DTO (partial update safe)
 type UpdateProfileRequestDTO struct {
-	Currency             string              `json:"currency"`
-	CurrencySymbol       string              `json:"currency_symbol"`
-	MonthlyIncome        domain.IntegerMoney `json:"monthly_income"`
-	PrimaryGoal          string              `json:"primary_goal"`
-	EmploymentType       string              `json:"employment_type"`
-	SavingsTargetPercent int                 `json:"savings_target_percent"`
-	BudgetStartDay       int                 `json:"budget_start_day"`
-	OnboardingCompleted  bool                `json:"onboarding_completed"`
+	Name                 *string              `json:"name,omitempty"`
+	Currency             *string              `json:"currency,omitempty"`
+	CurrencySymbol       *string              `json:"currency_symbol,omitempty"`
+	MonthlyIncome        *domain.IntegerMoney `json:"monthly_income,omitempty"`
+	PrimaryGoal          *string              `json:"primary_goal,omitempty"`
+	EmploymentType       *string              `json:"employment_type,omitempty"`
+	SavingsTargetPercent *int                 `json:"savings_target_percent,omitempty"`
+	BudgetStartDay       *int                 `json:"budget_start_day,omitempty"`
+	OnboardingCompleted  *bool                `json:"onboarding_completed,omitempty"`
+	ThemePreference      *string              `json:"theme_preference,omitempty"`
+	PrivacyHideBalances  *bool                `json:"privacy_hide_balances,omitempty"`
+	NumberingSystem      *string              `json:"numbering_system,omitempty"`
+	DecimalMode          *string              `json:"decimal_mode,omitempty"`
+	TargetNeedsPercent   *int                 `json:"target_needs_percent,omitempty"`
+	TargetWantsPercent   *int                 `json:"target_wants_percent,omitempty"`
+	AutoDetectSms        *bool                `json:"auto_detect_sms,omitempty"`
+	AutoBackupEnabled    *bool                `json:"auto_backup_enabled,omitempty"`
+}
+
+type CreateNotificationRequestDTO struct {
+	Type          string         `json:"type"`
+	Title         string         `json:"title"`
+	Message       string         `json:"message"`
+	TransactionID *uuid.UUID     `json:"transaction_id,omitempty"`
+	Metadata      map[string]any `json:"metadata,omitempty"`
 }
 
 // Split Contact & Settlement DTOs

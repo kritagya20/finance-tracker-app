@@ -89,6 +89,7 @@ type MemoryRepositories struct {
 	NotificationRepo domain.NotificationRepository
 	SplitContactRepo domain.SplitContactRepository
 	BugReportRepo    domain.BugReportRepository
+	ReferenceRepo    domain.ReferenceRepository
 	UnitOfWork       domain.UnitOfWork
 }
 
@@ -112,6 +113,7 @@ func NewMemoryRepositories() *MemoryRepositories {
 		NotificationRepo: NewMemoryNotificationRepository(store),
 		SplitContactRepo: splitRepo,
 		BugReportRepo:    bugRepo,
+		ReferenceRepo:    NewMemoryReferenceRepository(),
 		UnitOfWork: &MemoryUnitOfWork{
 			store: store,
 			scope: domain.TxScope{
@@ -918,18 +920,25 @@ func (r *MemoryProfileRepository) GetByUserID(ctx context.Context, userID uuid.U
 
 	prof, ok := r.store.profiles[userID]
 	if !ok {
-		// Return standard default profile
 		now := time.Now().UTC()
 		return &domain.UserFinancialProfile{
 			UserID:               userID,
 			Currency:             "INR",
 			CurrencySymbol:       "₹",
-			MonthlyIncome:        8500000, // ₹85,000
+			MonthlyIncome:        0,
 			PrimaryGoal:          "SAVINGS_INVESTING",
 			EmploymentType:       "SALARIED",
 			SavingsTargetPercent: 20,
 			BudgetStartDay:       1,
-			OnboardingCompleted:  true,
+			OnboardingCompleted:  false,
+			ThemePreference:      "system",
+			PrivacyHideBalances:  false,
+			NumberingSystem:      "indian",
+			DecimalMode:          "auto",
+			TargetNeedsPercent:   50,
+			TargetWantsPercent:   30,
+			AutoDetectSms:        true,
+			AutoBackupEnabled:    true,
 			CreatedAt:            now,
 			UpdatedAt:            now,
 		}, nil
@@ -1215,4 +1224,41 @@ func (r *MemoryBugReportRepository) ListByUser(ctx context.Context, userID uuid.
 		}
 	}
 	return result, nil
+}
+
+// =====================================================================
+// ReferenceRepository Implementation (In-Memory Fallback for Tests)
+// =====================================================================
+
+type MemoryReferenceRepository struct{}
+
+func NewMemoryReferenceRepository() *MemoryReferenceRepository {
+	return &MemoryReferenceRepository{}
+}
+
+func (r *MemoryReferenceRepository) GetBootstrap(ctx context.Context) (*domain.ReferenceBootstrap, error) {
+	statusActive := "Phase 1 Active"
+	statusSoon := "Coming in v2.0"
+	return &domain.ReferenceBootstrap{
+		Currencies: []domain.RefCurrency{
+			{Code: "INR", Symbol: "₹", Name: "Indian Rupee", Region: "India", Locale: "en-IN", DecimalPlaces: 2, DefaultNumberingSystem: "indian", IsEnabled: true, StatusTag: &statusActive, SortOrder: 1},
+			{Code: "USD", Symbol: "$", Name: "US Dollar", Region: "United States", Locale: "en-US", DecimalPlaces: 2, DefaultNumberingSystem: "international", IsEnabled: false, StatusTag: &statusSoon, SortOrder: 2},
+		},
+		DropdownOptions: map[string][]domain.RefDropdownOption{
+			"account_type": {
+				{GroupKey: "account_type", Value: "SAVINGS", Label: "Bank Account", SortOrder: 1, Metadata: map[string]any{"icon": "Landmark"}},
+				{GroupKey: "account_type", Value: "CREDIT_CARD", Label: "Credit Card", SortOrder: 2, Metadata: map[string]any{"icon": "CreditCard"}},
+				{GroupKey: "account_type", Value: "CASH", Label: "Cash Wallet", SortOrder: 3, Metadata: map[string]any{"icon": "Wallet"}},
+			},
+			"transaction_type": {
+				{GroupKey: "transaction_type", Value: "EXPENSE", Label: "Expense", SortOrder: 1, Metadata: map[string]any{}},
+				{GroupKey: "transaction_type", Value: "INCOME", Label: "Income", SortOrder: 2, Metadata: map[string]any{}},
+				{GroupKey: "transaction_type", Value: "TRANSFER", Label: "Transfer", SortOrder: 3, Metadata: map[string]any{}},
+			},
+		},
+		BankParsers: []domain.RefBankParser{
+			{BankCode: "HDFC", DisplayName: "HDFC Bank", SmsRegex: `\bhdfc(?:\s*bank)?\b`, CsvPresetEnabled: true, CsvHeaderKeywords: []string{"narration"}, SortOrder: 1},
+		},
+		SupportContent: []domain.RefSupportContent{},
+	}, nil
 }

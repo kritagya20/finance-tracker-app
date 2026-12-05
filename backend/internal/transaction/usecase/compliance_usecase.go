@@ -2,6 +2,9 @@ package usecase
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"regexp"
 	"strings"
 	"time"
@@ -101,6 +104,10 @@ func (uc *ComplianceUseCase) SubmitBugReport(ctx context.Context, userID uuid.UU
 	return report, nil
 }
 
+func (uc *ComplianceUseCase) ListBugReports(ctx context.Context, userID uuid.UUID) ([]domain.BugReport, error) {
+	return uc.bugRepo.ListByUser(ctx, userID)
+}
+
 func (uc *ComplianceUseCase) ExportBackup(ctx context.Context, userID uuid.UUID) (*domain.ProfileExportBundle, error) {
 	prof, err := uc.profRepo.GetByUserID(ctx, userID)
 	if err != nil {
@@ -133,7 +140,7 @@ func (uc *ComplianceUseCase) ExportBackup(ctx context.Context, userID uuid.UUID)
 		return nil, err
 	}
 
-	return &domain.ProfileExportBundle{
+	bundle := &domain.ProfileExportBundle{
 		SchemaVersion: 1,
 		ExportedAt:    time.Now().UTC(),
 		Profile:       prof,
@@ -142,7 +149,22 @@ func (uc *ComplianceUseCase) ExportBackup(ctx context.Context, userID uuid.UUID)
 		Budgets:       budgets,
 		SplitContacts: contacts,
 		Transactions:  txs,
-	}, nil
+	}
+
+	if prof != nil {
+		if rawBytes, err := json.Marshal(bundle); err == nil {
+			sum := sha256.Sum256(rawBytes)
+			checksum := hex.EncodeToString(sum[:16])
+			sizeBytes := int64(len(rawBytes))
+			now := bundle.ExportedAt
+			prof.LastBackupAt = &now
+			prof.LastBackupChecksum = &checksum
+			prof.LastBackupSizeBytes = &sizeBytes
+			_ = uc.profRepo.Upsert(ctx, prof)
+		}
+	}
+
+	return bundle, nil
 }
 
 func (uc *ComplianceUseCase) ImportBackup(ctx context.Context, userID uuid.UUID, bundle domain.ProfileExportBundle) (*domain.ProfileImportResult, error) {

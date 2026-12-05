@@ -15,6 +15,12 @@ func RegisterTransactionRoutes(
 	tokenService authDomain.TokenService,
 	sessionCache authDomain.SessionCache,
 ) {
+	// Public static reference catalog endpoint (dropdowns, currencies, bank parsers, support FAQs)
+	r.Group(func(public chi.Router) {
+		public.Use(authHttp.SecurityHeadersMiddleware)
+		public.Get("/api/v1/reference/bootstrap", handler.HandleGetReferenceBootstrap)
+	})
+
 	// Protected subrouter wrapping all endpoints with JWT auth
 	r.Group(func(protected chi.Router) {
 		protected.Use(authHttp.SecurityHeadersMiddleware)
@@ -76,12 +82,14 @@ func RegisterTransactionRoutes(
 
 		// 10. Support & Bug Reports
 		protected.Route("/api/v1/support", func(supRouter chi.Router) {
+			supRouter.Get("/bug-reports", handler.HandleListBugReports)
 			supRouter.Post("/bug-reports", handler.HandleSubmitBugReport)
 		})
 
 		// 7. Notifications
 		protected.Route("/api/v1/notifications", func(notifRouter chi.Router) {
 			notifRouter.Get("/", handler.HandleListNotifications)
+			notifRouter.Post("/", handler.HandleCreateNotification)
 			notifRouter.Put("/{id}/read", handler.HandleMarkNotificationRead)
 			notifRouter.Put("/read-all", handler.HandleMarkAllNotificationsRead)
 			notifRouter.Delete("/{id}", handler.HandleDeleteNotification)

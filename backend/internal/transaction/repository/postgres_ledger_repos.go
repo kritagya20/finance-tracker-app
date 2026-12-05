@@ -417,21 +417,39 @@ func NewPostgresProfileRepository(db DBTX) *PostgresProfileRepository {
 func (r *PostgresProfileRepository) GetByUserID(ctx context.Context, userID uuid.UUID) (*domain.UserFinancialProfile, error) {
 	var p domain.UserFinancialProfile
 	err := r.db.QueryRow(ctx,
-		`SELECT user_id, currency, currency_symbol, monthly_income, primary_goal,
-		        employment_type, savings_target_percent, budget_start_day, onboarding_completed,
-		        created_at, updated_at
-		 FROM user_financial_profiles WHERE user_id = $1`,
+		`SELECT p.user_id, COALESCE(u.name, ''), COALESCE(u.email, ''), COALESCE(u.mobile, ''),
+		        p.currency, p.currency_symbol, p.monthly_income, p.primary_goal,
+		        p.employment_type, p.savings_target_percent, p.budget_start_day, p.onboarding_completed,
+		        p.theme_preference, p.privacy_hide_balances, p.numbering_system, p.decimal_mode,
+		        p.target_needs_percent, p.target_wants_percent, p.auto_detect_sms, p.auto_backup_enabled,
+		        p.last_backup_at, p.last_backup_checksum, p.last_backup_size_bytes,
+		        p.created_at, p.updated_at
+		 FROM user_financial_profiles p
+		 LEFT JOIN users u ON u.id = p.user_id
+		 WHERE p.user_id = $1`,
 		userID,
 	).Scan(
-		&p.UserID, &p.Currency, &p.CurrencySymbol, &p.MonthlyIncome, &p.PrimaryGoal,
+		&p.UserID, &p.Name, &p.Email, &p.Mobile,
+		&p.Currency, &p.CurrencySymbol, &p.MonthlyIncome, &p.PrimaryGoal,
 		&p.EmploymentType, &p.SavingsTargetPercent, &p.BudgetStartDay, &p.OnboardingCompleted,
+		&p.ThemePreference, &p.PrivacyHideBalances, &p.NumberingSystem, &p.DecimalMode,
+		&p.TargetNeedsPercent, &p.TargetWantsPercent, &p.AutoDetectSms, &p.AutoBackupEnabled,
+		&p.LastBackupAt, &p.LastBackupChecksum, &p.LastBackupSizeBytes,
 		&p.CreatedAt, &p.UpdatedAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			now := time.Now().UTC()
+			var uName, uEmail, uMobile string
+			_ = r.db.QueryRow(ctx,
+				`SELECT COALESCE(name, ''), COALESCE(email, ''), COALESCE(mobile, '') FROM users WHERE id = $1`,
+				userID,
+			).Scan(&uName, &uEmail, &uMobile)
 			return &domain.UserFinancialProfile{
 				UserID:               userID,
+				Name:                 uName,
+				Email:                uEmail,
+				Mobile:               uMobile,
 				Currency:             "INR",
 				CurrencySymbol:       "₹",
 				MonthlyIncome:        0,
@@ -440,6 +458,14 @@ func (r *PostgresProfileRepository) GetByUserID(ctx context.Context, userID uuid
 				SavingsTargetPercent: 20,
 				BudgetStartDay:       1,
 				OnboardingCompleted:  false,
+				ThemePreference:      "system",
+				PrivacyHideBalances:  false,
+				NumberingSystem:      "indian",
+				DecimalMode:          "auto",
+				TargetNeedsPercent:   50,
+				TargetWantsPercent:   30,
+				AutoDetectSms:        true,
+				AutoBackupEnabled:    true,
 				CreatedAt:            now,
 				UpdatedAt:            now,
 			}, nil
@@ -470,13 +496,36 @@ func (r *PostgresProfileRepository) Upsert(ctx context.Context, p *domain.UserFi
 	if p.BudgetStartDay <= 0 || p.BudgetStartDay > 28 {
 		p.BudgetStartDay = 1
 	}
+	if p.ThemePreference == "" {
+		p.ThemePreference = "system"
+	}
+	if p.NumberingSystem == "" {
+		p.NumberingSystem = "indian"
+	}
+	if p.DecimalMode == "" {
+		p.DecimalMode = "auto"
+	}
+
+	if strings.TrimSpace(p.Name) != "" {
+		_, _ = r.db.Exec(ctx, `UPDATE users SET name = $2, updated_at = $3 WHERE id = $1`, p.UserID, strings.TrimSpace(p.Name), now)
+	}
 
 	err := r.db.QueryRow(ctx,
 		`INSERT INTO user_financial_profiles (
 			user_id, currency, currency_symbol, monthly_income, primary_goal,
 			employment_type, savings_target_percent, budget_start_day, onboarding_completed,
+			theme_preference, privacy_hide_balances, numbering_system, decimal_mode,
+			target_needs_percent, target_wants_percent, auto_detect_sms, auto_backup_enabled,
+			last_backup_at, last_backup_checksum, last_backup_size_bytes,
 			created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		) VALUES (
+			$1, $2, $3, $4, $5,
+			$6, $7, $8, $9,
+			$10, $11, $12, $13,
+			$14, $15, $16, $17,
+			$18, $19, $20,
+			$21, $22
+		)
 		ON CONFLICT (user_id) DO UPDATE SET
 			currency = EXCLUDED.currency,
 			currency_symbol = EXCLUDED.currency_symbol,
@@ -486,15 +535,33 @@ func (r *PostgresProfileRepository) Upsert(ctx context.Context, p *domain.UserFi
 			savings_target_percent = EXCLUDED.savings_target_percent,
 			budget_start_day = EXCLUDED.budget_start_day,
 			onboarding_completed = EXCLUDED.onboarding_completed,
+			theme_preference = EXCLUDED.theme_preference,
+			privacy_hide_balances = EXCLUDED.privacy_hide_balances,
+			numbering_system = EXCLUDED.numbering_system,
+			decimal_mode = EXCLUDED.decimal_mode,
+			target_needs_percent = EXCLUDED.target_needs_percent,
+			target_wants_percent = EXCLUDED.target_wants_percent,
+			auto_detect_sms = EXCLUDED.auto_detect_sms,
+			auto_backup_enabled = EXCLUDED.auto_backup_enabled,
+			last_backup_at = COALESCE(EXCLUDED.last_backup_at, user_financial_profiles.last_backup_at),
+			last_backup_checksum = COALESCE(EXCLUDED.last_backup_checksum, user_financial_profiles.last_backup_checksum),
+			last_backup_size_bytes = COALESCE(EXCLUDED.last_backup_size_bytes, user_financial_profiles.last_backup_size_bytes),
 			updated_at = EXCLUDED.updated_at
 		RETURNING created_at, updated_at`,
 		p.UserID, p.Currency, p.CurrencySymbol, int64(p.MonthlyIncome), p.PrimaryGoal,
 		p.EmploymentType, p.SavingsTargetPercent, p.BudgetStartDay, p.OnboardingCompleted,
+		p.ThemePreference, p.PrivacyHideBalances, p.NumberingSystem, p.DecimalMode,
+		p.TargetNeedsPercent, p.TargetWantsPercent, p.AutoDetectSms, p.AutoBackupEnabled,
+		p.LastBackupAt, p.LastBackupChecksum, p.LastBackupSizeBytes,
 		p.CreatedAt, p.UpdatedAt,
 	).Scan(&p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("upsert user financial profile: %w", err)
 	}
+	_ = r.db.QueryRow(ctx,
+		`SELECT COALESCE(name, ''), COALESCE(email, ''), COALESCE(mobile, '') FROM users WHERE id = $1`,
+		p.UserID,
+	).Scan(&p.Name, &p.Email, &p.Mobile)
 	return nil
 }
 

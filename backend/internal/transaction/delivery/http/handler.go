@@ -856,6 +856,17 @@ func (h *TransactionHandler) HandleGetVelocity(w http.ResponseWriter, r *http.Re
 // Profile Handlers
 // =====================================================================
 
+func (h *TransactionHandler) HandleGetReferenceBootstrap(w http.ResponseWriter, r *http.Request) {
+	bundle, err := h.analyticsUC.GetReferenceBootstrap(r.Context())
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	response.JSON(w, http.StatusOK, "Reference catalog retrieved successfully", bundle, nil)
+}
+
 func (h *TransactionHandler) HandleGetProfile(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
@@ -886,6 +897,7 @@ func (h *TransactionHandler) HandleUpdateProfile(w http.ResponseWriter, r *http.
 	}
 
 	p, err := h.analyticsUC.UpsertProfile(r.Context(), userID, usecase.UpdateProfileRequest{
+		Name:                 req.Name,
 		Currency:             req.Currency,
 		CurrencySymbol:       req.CurrencySymbol,
 		MonthlyIncome:        req.MonthlyIncome,
@@ -894,6 +906,14 @@ func (h *TransactionHandler) HandleUpdateProfile(w http.ResponseWriter, r *http.
 		SavingsTargetPercent: req.SavingsTargetPercent,
 		BudgetStartDay:       req.BudgetStartDay,
 		OnboardingCompleted:  req.OnboardingCompleted,
+		ThemePreference:      req.ThemePreference,
+		PrivacyHideBalances:  req.PrivacyHideBalances,
+		NumberingSystem:      req.NumberingSystem,
+		DecimalMode:          req.DecimalMode,
+		TargetNeedsPercent:   req.TargetNeedsPercent,
+		TargetWantsPercent:   req.TargetWantsPercent,
+		AutoDetectSms:        req.AutoDetectSms,
+		AutoBackupEnabled:    req.AutoBackupEnabled,
 	})
 	if err != nil {
 		h.respondDomainError(w, err)
@@ -929,6 +949,37 @@ func (h *TransactionHandler) HandleListNotifications(w http.ResponseWriter, r *h
 	}
 
 	response.JSON(w, http.StatusOK, "Notifications retrieved successfully", notes, nil)
+}
+
+func (h *TransactionHandler) HandleCreateNotification(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	var req CreateNotificationRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		return
+	}
+	if strings.TrimSpace(req.Title) == "" || strings.TrimSpace(req.Message) == "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_NOTIFICATION", "Title and message are required", nil)
+		return
+	}
+
+	note, err := h.analyticsUC.CreateNotification(r.Context(), userID, usecase.CreateNotificationRequest{
+		Type:          req.Type,
+		Title:         req.Title,
+		Message:       req.Message,
+		TransactionID: req.TransactionID,
+		Metadata:      req.Metadata,
+	})
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusCreated, "Notification created successfully", note, nil)
 }
 
 func (h *TransactionHandler) HandleMarkNotificationRead(w http.ResponseWriter, r *http.Request) {
@@ -1236,6 +1287,25 @@ func (h *TransactionHandler) HandleSubmitBugReport(w http.ResponseWriter, r *htt
 		return
 	}
 	response.JSON(w, http.StatusCreated, "Bug report submitted successfully", report, nil)
+}
+
+func (h *TransactionHandler) HandleListBugReports(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+	if h.complianceUC == nil {
+		response.Error(w, http.StatusServiceUnavailable, "SUPPORT_UNAVAILABLE", "Support service is not configured", nil)
+		return
+	}
+
+	reports, err := h.complianceUC.ListBugReports(r.Context(), userID)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Bug reports retrieved successfully", reports, nil)
 }
 
 func (h *TransactionHandler) HandleExportBackup(w http.ResponseWriter, r *http.Request) {

@@ -278,6 +278,9 @@ type VelocityReport struct {
 
 type UserFinancialProfile struct {
 	UserID               uuid.UUID    `json:"user_id"`
+	Name                 string       `json:"name,omitempty"`
+	Email                string       `json:"email,omitempty"`
+	Mobile               string       `json:"mobile,omitempty"`
 	Currency             string       `json:"currency"`
 	CurrencySymbol       string       `json:"currency_symbol"`
 	MonthlyIncome        IntegerMoney `json:"monthly_income"`
@@ -286,8 +289,67 @@ type UserFinancialProfile struct {
 	SavingsTargetPercent int          `json:"savings_target_percent"`
 	BudgetStartDay       int          `json:"budget_start_day"`
 	OnboardingCompleted  bool         `json:"onboarding_completed"`
+	ThemePreference      string       `json:"theme_preference"`
+	PrivacyHideBalances  bool         `json:"privacy_hide_balances"`
+	NumberingSystem      string       `json:"numbering_system"`
+	DecimalMode          string       `json:"decimal_mode"`
+	TargetNeedsPercent   int          `json:"target_needs_percent"`
+	TargetWantsPercent   int          `json:"target_wants_percent"`
+	AutoDetectSms        bool         `json:"auto_detect_sms"`
+	AutoBackupEnabled    bool         `json:"auto_backup_enabled"`
+	LastBackupAt         *time.Time   `json:"last_backup_at,omitempty"`
+	LastBackupChecksum   *string      `json:"last_backup_checksum,omitempty"`
+	LastBackupSizeBytes  *int64       `json:"last_backup_size_bytes,omitempty"`
 	CreatedAt            time.Time    `json:"created_at"`
 	UpdatedAt            time.Time    `json:"updated_at"`
+}
+
+type RefCurrency struct {
+	Code                    string  `json:"code"`
+	Symbol                  string  `json:"symbol"`
+	Name                    string  `json:"name"`
+	Region                  string  `json:"region"`
+	Locale                  string  `json:"locale"`
+	DecimalPlaces           int     `json:"decimal_places"`
+	DefaultNumberingSystem  string  `json:"default_numbering_system"`
+	IsEnabled               bool    `json:"is_enabled"`
+	StatusTag               *string `json:"status_tag,omitempty"`
+	SortOrder               int     `json:"sort_order"`
+}
+
+type RefDropdownOption struct {
+	GroupKey    string         `json:"group_key"`
+	Value       string         `json:"value"`
+	Label       string         `json:"label"`
+	Description *string        `json:"description,omitempty"`
+	SortOrder   int            `json:"sort_order"`
+	Metadata    map[string]any `json:"metadata"`
+}
+
+type RefBankParser struct {
+	BankCode           string   `json:"bank_code"`
+	DisplayName        string   `json:"display_name"`
+	SmsRegex           string   `json:"sms_regex"`
+	CsvPresetEnabled   bool     `json:"csv_preset_enabled"`
+	CsvPresetLabel     *string  `json:"csv_preset_label,omitempty"`
+	CsvHeaderKeywords  []string `json:"csv_header_keywords"`
+	SortOrder          int      `json:"sort_order"`
+}
+
+type RefSupportContent struct {
+	ID          string         `json:"id"`
+	ContentType string         `json:"content_type"`
+	Title       string         `json:"title"`
+	Body        string         `json:"body"`
+	Metadata    map[string]any `json:"metadata"`
+	SortOrder   int            `json:"sort_order"`
+}
+
+type ReferenceBootstrap struct {
+	Currencies      []RefCurrency                  `json:"currencies"`
+	DropdownOptions map[string][]RefDropdownOption `json:"dropdown_options"`
+	BankParsers     []RefBankParser                `json:"bank_parsers"`
+	SupportContent  []RefSupportContent            `json:"support_content"`
 }
 
 type Notification struct {

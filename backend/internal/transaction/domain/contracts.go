@@ -93,6 +93,10 @@ type BugReportRepository interface {
 	ListByUser(ctx context.Context, userID uuid.UUID) ([]BugReport, error)
 }
 
+type ReferenceRepository interface {
+	GetBootstrap(ctx context.Context) (*ReferenceBootstrap, error)
+}
+
 // TxScope bundles repositories operating inside an atomic database transaction (or mutex scope).
 type TxScope struct {
 	TransactionRepo  TransactionRepository

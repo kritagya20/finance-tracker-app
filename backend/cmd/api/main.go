@@ -218,6 +218,7 @@ func main() {
 		notRepoIF  txDomain.NotificationRepository
 		splitRepIF txDomain.SplitContactRepository
 		bugRepIF   txDomain.BugReportRepository
+		refRepIF   txDomain.ReferenceRepository
 		uowIF      txDomain.UnitOfWork
 	)
 	if pgPool != nil {
@@ -231,6 +232,7 @@ func main() {
 		notRepoIF = pgRepos.NotificationRepo
 		splitRepIF = pgRepos.SplitContactRepo
 		bugRepIF = pgRepos.BugReportRepo
+		refRepIF = pgRepos.ReferenceRepo
 		uowIF = pgRepos.UnitOfWork
 		log.Println("✅ Ledger Storage: Backed by PostgreSQL Database (ACID + Splits)")
 	} else {
@@ -244,6 +246,7 @@ func main() {
 		notRepoIF = memRepos.NotificationRepo
 		splitRepIF = memRepos.SplitContactRepo
 		bugRepIF = memRepos.BugReportRepo
+		refRepIF = memRepos.ReferenceRepo
 		uowIF = memRepos.UnitOfWork
 		log.Println("🚀 Ledger Storage: Using High-Speed In-Memory Store")
 	}
@@ -254,6 +257,7 @@ func main() {
 	categoryUC := txUsecase.NewCategoryUseCase(catRepoIF)
 	budgetUC := txUsecase.NewBudgetUseCase(budRepoIF, catRepoIF)
 	analyticsUC := txUsecase.NewAnalyticsUseCase(anaRepoIF, profRepoIF, notRepoIF)
+	analyticsUC.SetReferenceRepository(refRepIF)
 	smsUC := txUsecase.NewSmsIngestUseCase(txRepoIF, accRepoIF, catRepoIF)
 	splitUC := txUsecase.NewSplitUseCase(splitRepIF, txRepoIF, accRepoIF, uowIF)
 	complianceUC := txUsecase.NewComplianceUseCase(txRepoIF, accRepoIF, catRepoIF, budRepoIF, profRepoIF, splitRepIF, bugRepIF, uowIF)
