@@ -130,7 +130,11 @@ func MaskAccountLabel(name string, maskDigits *string, hideDigits bool) string {
 		return fmt.Sprintf("%s (••••)", cleanName)
 	}
 	if maskDigits != nil && strings.TrimSpace(*maskDigits) != "" {
-		return fmt.Sprintf("%s (••%s)", cleanName, strings.TrimSpace(*maskDigits))
+		digits := strings.TrimSpace(*maskDigits)
+		if len(digits) > 4 {
+			digits = digits[len(digits)-4:]
+		}
+		return fmt.Sprintf("%s (••••%s)", cleanName, digits)
 	}
 	return cleanName
 }

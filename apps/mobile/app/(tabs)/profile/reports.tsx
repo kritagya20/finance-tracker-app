@@ -10,23 +10,20 @@ import {
   StyleSheet,
   Platform,
 } from 'react-native';
-import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
+import { useLocalSearchParams, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import {
-  ArrowLeft,
   Download,
   FileText,
   FileSpreadsheet,
   Calendar,
-  ShieldCheck,
   CheckCircle2,
   AlertCircle,
-  Check,
 } from '../../../components/icons';
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { useTheme } from '../../../context/ThemeContext';
 import { Account, TransactionType } from '../../../domain/models/types';
-import { formatDateDDMMYYYY } from '../../../domain/engine/dateUtils';
+import { formatDateDDMMYYYY, parseDDMMYYYYToYMD } from '../../../domain/engine/dateUtils';
 import { FinanceService } from '../../../services/FinanceService';
 import { ApiError } from '../../../lib/apiClient';
 import {
@@ -45,6 +42,8 @@ export type DatePresetKey =
   | 'ALL_TIME'
   | 'CUSTOM';
 
+type AccountSelection = 'ALL' | string | null;
+
 function toYMD(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -53,52 +52,48 @@ function toYMD(d: Date): string {
 }
 
 export function computePresetDates(preset: Exclude<DatePresetKey, 'CUSTOM'>): {
-  start: string;
-  end: string;
+  startYMD: string;
+  endYMD: string;
+  startDisplay: string;
+  endDisplay: string;
 } {
   const now = new Date();
+  let startYMD = '';
+  let endYMD = toYMD(now);
+
   if (preset === 'THIS_MONTH') {
-    return {
-      start: toYMD(new Date(now.getFullYear(), now.getMonth(), 1)),
-      end: toYMD(now),
-    };
+    startYMD = toYMD(new Date(now.getFullYear(), now.getMonth(), 1));
+  } else if (preset === 'LAST_MONTH') {
+    startYMD = toYMD(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+    endYMD = toYMD(new Date(now.getFullYear(), now.getMonth(), 0));
+  } else if (preset === 'LAST_3_MONTHS') {
+    startYMD = toYMD(new Date(now.getFullYear(), now.getMonth() - 2, 1));
+  } else if (preset === 'THIS_YEAR') {
+    startYMD = toYMD(new Date(now.getFullYear(), 0, 1));
+  } else if (preset === 'ALL_TIME') {
+    startYMD = '2025-01-01';
+  } else {
+    // Indian Financial Year: April 1 to Today
+    const fyStartYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+    startYMD = toYMD(new Date(fyStartYear, 3, 1));
   }
-  if (preset === 'LAST_MONTH') {
-    return {
-      start: toYMD(new Date(now.getFullYear(), now.getMonth() - 1, 1)),
-      end: toYMD(new Date(now.getFullYear(), now.getMonth(), 0)),
-    };
-  }
-  if (preset === 'LAST_3_MONTHS') {
-    return {
-      start: toYMD(new Date(now.getFullYear(), now.getMonth() - 2, 1)),
-      end: toYMD(now),
-    };
-  }
-  if (preset === 'THIS_YEAR') {
-    return {
-      start: toYMD(new Date(now.getFullYear(), 0, 1)),
-      end: toYMD(now),
-    };
-  }
-  if (preset === 'ALL_TIME') {
-    return {
-      start: '2025-01-01',
-      end: toYMD(now),
-    };
-  }
-  // Indian Financial Year: April 1 to Today
-  const fyStartYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+
   return {
-    start: toYMD(new Date(fyStartYear, 3, 1)),
-    end: toYMD(now),
+    startYMD,
+    endYMD,
+    startDisplay: formatDateDDMMYYYY(startYMD),
+    endDisplay: formatDateDDMMYYYY(endYMD),
   };
 }
 
-const DATE_YMD_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+function formatCredentialMask(maskNumber?: string): string | null {
+  if (!maskNumber) return null;
+  const trimmed = maskNumber.trim();
+  if (!trimmed) return null;
+  return `••••${trimmed.slice(-4)}`;
+}
 
 export default function DownloadReportScreen() {
-  const router = useRouter();
   const params = useLocalSearchParams<{
     preset?: string;
     startDate?: string;
@@ -111,32 +106,40 @@ export default function DownloadReportScreen() {
   }>();
   const { colors, isDark } = useTheme();
 
-  const initialPreset: DatePresetKey =
+  const initialPreset: DatePresetKey | null =
     params.startDate && params.endDate
       ? 'CUSTOM'
-      : params.preset && ['THIS_MONTH', 'LAST_MONTH', 'LAST_3_MONTHS', 'THIS_YEAR', 'FINANCIAL_YEAR', 'ALL_TIME', 'CUSTOM'].includes(params.preset)
+      : params.preset &&
+          ['THIS_MONTH', 'LAST_MONTH', 'LAST_3_MONTHS', 'THIS_YEAR', 'FINANCIAL_YEAR', 'ALL_TIME', 'CUSTOM'].includes(
+            params.preset
+          )
         ? (params.preset as DatePresetKey)
-        : 'THIS_MONTH';
+        : null;
 
-  const defaultRange = useMemo(
-    () =>
-      initialPreset === 'CUSTOM' && params.startDate && params.endDate
-        ? { start: params.startDate, end: params.endDate }
-        : computePresetDates(initialPreset === 'CUSTOM' ? 'THIS_MONTH' : initialPreset),
+  const initialDates = useMemo(() => {
+    if (initialPreset === 'CUSTOM' && params.startDate && params.endDate) {
+      return {
+        startDisplay: formatDateDDMMYYYY(params.startDate),
+        endDisplay: formatDateDDMMYYYY(params.endDate),
+      };
+    }
+    if (initialPreset && initialPreset !== 'CUSTOM') {
+      const r = computePresetDates(initialPreset);
+      return { startDisplay: r.startDisplay, endDisplay: r.endDisplay };
+    }
+    return { startDisplay: '', endDisplay: '' };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
-  );
+  }, []);
 
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [format, setFormat] = useState<StatementFormat>('xlsx');
-  const [preset, setPreset] = useState<DatePresetKey>(initialPreset);
-  const [startDate, setStartDate] = useState(defaultRange.start);
-  const [endDate, setEndDate] = useState(defaultRange.end);
-  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(
-    params.accountId || null
+  const [format, setFormat] = useState<StatementFormat | null>(null);
+  const [preset, setPreset] = useState<DatePresetKey | null>(initialPreset);
+  const [startInput, setStartInput] = useState(initialDates.startDisplay);
+  const [endInput, setEndInput] = useState(initialDates.endDisplay);
+  const [accountSelection, setAccountSelection] = useState<AccountSelection>(
+    params.accountId ? params.accountId : null
   );
   const [includeSplits, setIncludeSplits] = useState(true);
-  const [maskAccountNumbers, setMaskAccountNumbers] = useState(false);
 
   // Optional contextual filters passed from Activity
   const [filterType, setFilterType] = useState<TransactionType | 'ALL'>(
@@ -186,44 +189,44 @@ export default function DownloadReportScreen() {
     setSuccessMsg(null);
     if (key !== 'CUSTOM') {
       const range = computePresetDates(key);
-      setStartDate(range.start);
-      setEndDate(range.end);
+      setStartInput(range.startDisplay);
+      setEndInput(range.endDisplay);
     }
   };
 
-  const isDateRangeValid =
-    DATE_YMD_REGEX.test(startDate.trim()) &&
-    DATE_YMD_REGEX.test(endDate.trim()) &&
-    endDate.trim() >= startDate.trim();
+  const startYMD = useMemo(() => parseDDMMYYYYToYMD(startInput), [startInput]);
+  const endYMD = useMemo(() => parseDDMMYYYYToYMD(endInput), [endInput]);
+  const isDateRangeValid = Boolean(startYMD && endYMD && endYMD >= startYMD);
+  const isAllSelected = Boolean(format && preset && isDateRangeValid && accountSelection !== null);
 
   const buildRequest = useCallback((): ReportExportFilters => {
     return {
-      format,
-      startDate: startDate.trim(),
-      endDate: endDate.trim(),
+      format: format || 'xlsx',
+      startDate: startYMD || '',
+      endDate: endYMD || '',
       type: filterType !== 'ALL' ? filterType : undefined,
       categoryIds: filterCategoryId ? [filterCategoryId] : undefined,
-      accountId: selectedAccountId || undefined,
+      accountId: accountSelection && accountSelection !== 'ALL' ? accountSelection : undefined,
       source: filterSource && filterSource !== 'ALL' ? filterSource : undefined,
       q: filterQuery?.trim() || undefined,
       includeSplits,
-      maskAccountNumbers,
+      // Keep default backend credential masking enabled (email/mobile + last 4 digits only)
+      maskAccountNumbers: false,
     };
   }, [
     format,
-    startDate,
-    endDate,
+    startYMD,
+    endYMD,
     filterType,
     filterCategoryId,
-    selectedAccountId,
+    accountSelection,
     filterSource,
     filterQuery,
     includeSplits,
-    maskAccountNumbers,
   ]);
 
   useEffect(() => {
-    if (!isDateRangeValid) {
+    if (!isAllSelected) {
       setPreview(null);
       return;
     }
@@ -251,7 +254,7 @@ export default function DownloadReportScreen() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [isDateRangeValid, buildRequest]);
+  }, [isAllSelected, buildRequest]);
 
   const isLimitBlocked =
     preview !== null &&
@@ -259,20 +262,25 @@ export default function DownloadReportScreen() {
       (format === 'pdf' && !preview.can_export_pdf) ||
       (format === 'xlsx' && !preview.can_export_xlsx));
 
+  const isDownloadEnabled =
+    isAllSelected && !isDownloading && !isPreviewLoading && preview !== null && !isLimitBlocked;
+
   const selectedAccountLabel = useMemo(() => {
-    if (!selectedAccountId) return 'All Accounts';
-    const acc = accounts.find((a) => a.id === selectedAccountId);
+    if (accountSelection === null) return 'Select an account';
+    if (accountSelection === 'ALL') return 'All Accounts';
+    const acc = accounts.find((a) => a.id === accountSelection);
     if (!acc) return 'Selected Account';
-    return acc.maskNumber ? `${acc.name} ••${acc.maskNumber}` : acc.name;
-  }, [selectedAccountId, accounts]);
+    const masked = formatCredentialMask(acc.maskNumber);
+    return masked ? `${acc.name} (${masked})` : acc.name;
+  }, [accountSelection, accounts]);
 
   const formattedDisplayRange = useMemo(() => {
     if (!isDateRangeValid) return 'Select valid dates';
-    return `${formatDateDDMMYYYY(startDate.trim())} – ${formatDateDDMMYYYY(endDate.trim())}`;
-  }, [isDateRangeValid, startDate, endDate]);
+    return `${startInput.trim()} – ${endInput.trim()}`;
+  }, [isDateRangeValid, startInput, endInput]);
 
   const handleDownload = async () => {
-    if (isDownloading || !isDateRangeValid || isLimitBlocked) return;
+    if (!isDownloadEnabled) return;
 
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     setIsDownloading(true);
@@ -297,10 +305,6 @@ export default function DownloadReportScreen() {
     }
   };
 
-  const formatAccent = format === 'xlsx' ? colors.income : colors.primaryLight;
-  const formatAccentBg = format === 'xlsx' ? colors.incomeBg : colors.primaryBg;
-  const formatAccentBorder = format === 'xlsx' ? colors.incomeBorder : colors.primaryBorder;
-
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgApp }}>
       <View style={styles.responsiveShell}>
@@ -311,42 +315,9 @@ export default function DownloadReportScreen() {
             { borderBottomColor: colors.borderDivider, backgroundColor: colors.bgApp },
           ]}
         >
-          <Pressable
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              if (router.canGoBack()) {
-                router.back();
-              } else {
-                router.replace('/(tabs)/profile');
-              }
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Go Back"
-            style={[
-              styles.backButton,
-              { backgroundColor: colors.bgCardSubtle, borderColor: colors.border },
-            ]}
-          >
-            <ArrowLeft size={18} color={colors.textPrimary} />
-          </Pressable>
-
           <View style={{ flex: 1 }}>
             <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
               Download Report
-            </Text>
-            <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
-              Bank-grade INR financial statements
-            </Text>
-          </View>
-
-          <View
-            style={[
-              styles.headerBadge,
-              { backgroundColor: formatAccentBg, borderColor: formatAccentBorder },
-            ]}
-          >
-            <Text style={[styles.headerBadgeText, { color: formatAccent }]}>
-              {format.toUpperCase()}
             </Text>
           </View>
         </View>
@@ -356,188 +327,99 @@ export default function DownloadReportScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
         >
-          {/* Live Statement Summary Cover Card */}
-          <View
-            style={[
-              styles.heroCard,
-              {
-                backgroundColor: colors.bgCard,
-                borderColor: formatAccentBorder,
-              },
-            ]}
-          >
-            <View style={[styles.heroTopBar, { backgroundColor: formatAccent }]} />
-
-            <View style={styles.heroHeaderRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.heroOverline, { color: colors.textSecondary }]}>
-                  STATEMENT PREVIEW
-                </Text>
-                <Text style={[styles.heroPeriodText, { color: colors.textPrimary }]}>
-                  {formattedDisplayRange}
-                </Text>
-              </View>
-
-              <View style={styles.heroCountCol}>
-                {isPreviewLoading ? (
-                  <ActivityIndicator size="small" color={formatAccent} />
-                ) : (
-                  <Text
-                    style={[
-                      styles.heroCountNumber,
-                      {
-                        color:
-                          !isDateRangeValid || isLimitBlocked
-                            ? colors.expense
-                            : colors.textPrimary,
-                      },
-                    ]}
-                  >
-                    {preview ? preview.matching_count : '—'}
-                  </Text>
-                )}
-                <Text style={[styles.heroCountLabel, { color: colors.textSecondary }]}>
-                  records
-                </Text>
-              </View>
-            </View>
-
-            <View style={[styles.heroMetaRow, { borderTopColor: colors.borderDivider }]}>
-              <View style={styles.heroMetaItem}>
-                <ShieldCheck size={14} color={formatAccent} />
-                <Text style={[styles.heroMetaText, { color: colors.textSecondary }]} numberOfLines={1}>
-                  {selectedAccountLabel} • {includeSplits ? 'With Peer Splits' : 'Direct Ledger'}
-                </Text>
-              </View>
-
-              {hasExtraFilters && (
-                <Pressable onPress={handleResetContextualFilters} hitSlop={6}>
-                  <Text style={[styles.resetLink, { color: colors.primaryLight }]}>
-                    Clear filters
-                  </Text>
-                </Pressable>
-              )}
-            </View>
-          </View>
-
-          {/* 1. Export Format Selector */}
+          {/* 1. Export Format (Simple 1-Liner List) */}
           <View style={styles.sectionBlock}>
             <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
               EXPORT FORMAT
             </Text>
 
-            <View style={styles.formatGrid}>
-              <Pressable
-                onPress={() => {
-                  Haptics.selectionAsync().catch(() => {});
-                  setFormat('xlsx');
-                  setSuccessMsg(null);
-                }}
-                style={[
-                  styles.formatCard,
+            <View
+              style={[
+                styles.groupedCard,
+                { backgroundColor: colors.bgCard, borderColor: colors.border, padding: 0 },
+              ]}
+            >
+              {(
+                [
                   {
-                    backgroundColor: format === 'xlsx' ? colors.incomeBg : colors.bgCard,
-                    borderColor: format === 'xlsx' ? colors.incomeBorder : colors.border,
+                    key: 'xlsx' as StatementFormat,
+                    title: 'Excel (.xlsx)',
+                    meta: 'Up to 25,000 rows',
+                    icon: FileSpreadsheet,
+                    accent: colors.income,
+                    accentBg: colors.incomeBg,
                   },
-                ]}
-              >
-                <View style={styles.formatCardTop}>
-                  <View
-                    style={[
-                      styles.formatIconBox,
-                      {
-                        backgroundColor:
-                          format === 'xlsx' ? 'rgba(16, 185, 129, 0.2)' : colors.bgCardSubtle,
-                      },
-                    ]}
-                  >
-                    <FileSpreadsheet
-                      size={18}
-                      color={format === 'xlsx' ? colors.income : colors.textSecondary}
-                    />
-                  </View>
-                  {format === 'xlsx' && (
-                    <View style={[styles.checkCircle, { backgroundColor: colors.income }]}>
-                      <Check size={11} color="#ffffff" strokeWidth={3} />
-                    </View>
-                  )}
-                </View>
-
-                <Text style={[styles.formatTitle, { color: colors.textPrimary }]}>
-                  Excel (.xlsx)
-                </Text>
-                <Text style={[styles.formatDesc, { color: colors.textSecondary }]}>
-                  Multi-sheet workbook + SUM formulas
-                </Text>
-                <View
-                  style={[
-                    styles.limitTag,
-                    { backgroundColor: colors.bgApp, borderColor: colors.border },
-                  ]}
-                >
-                  <Text style={[styles.limitTagText, { color: colors.textSecondary }]}>
-                    Up to 25,000 rows
-                  </Text>
-                </View>
-              </Pressable>
-
-              <Pressable
-                onPress={() => {
-                  Haptics.selectionAsync().catch(() => {});
-                  setFormat('pdf');
-                  setSuccessMsg(null);
-                }}
-                style={[
-                  styles.formatCard,
                   {
-                    backgroundColor: format === 'pdf' ? colors.primaryBg : colors.bgCard,
-                    borderColor: format === 'pdf' ? colors.primaryBorder : colors.border,
+                    key: 'pdf' as StatementFormat,
+                    title: 'PDF Statement (.pdf)',
+                    meta: 'Up to 2,500 rows',
+                    icon: FileText,
+                    accent: colors.primaryLight,
+                    accentBg: colors.primaryBg,
                   },
-                ]}
-              >
-                <View style={styles.formatCardTop}>
-                  <View
-                    style={[
-                      styles.formatIconBox,
-                      {
-                        backgroundColor:
-                          format === 'pdf' ? 'rgba(124, 58, 237, 0.2)' : colors.bgCardSubtle,
-                      },
-                    ]}
-                  >
-                    <FileText
-                      size={18}
-                      color={format === 'pdf' ? colors.primaryLight : colors.textSecondary}
-                    />
-                  </View>
-                  {format === 'pdf' && (
-                    <View style={[styles.checkCircle, { backgroundColor: colors.primary }]}>
-                      <Check size={11} color="#ffffff" strokeWidth={3} />
-                    </View>
-                  )}
-                </View>
+                ] as const
+              ).map((item, idx) => {
+                const active = format === item.key;
+                const Icon = item.icon;
+                return (
+                  <React.Fragment key={item.key}>
+                    {idx > 0 && (
+                      <View
+                        style={[styles.rowDivider, { backgroundColor: colors.borderDivider }]}
+                      />
+                    )}
+                    <Pressable
+                      onPress={() => {
+                        Haptics.selectionAsync().catch(() => {});
+                        setFormat(item.key);
+                        setSuccessMsg(null);
+                      }}
+                      style={styles.listRow}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: active }}
+                    >
+                      <View style={styles.listRowLeft}>
+                        <View
+                          style={[
+                            styles.rowIconBox,
+                            {
+                              backgroundColor: active ? item.accentBg : colors.bgCardSubtle,
+                            },
+                          ]}
+                        >
+                          <Icon
+                            size={16}
+                            color={active ? item.accent : colors.textSecondary}
+                          />
+                        </View>
+                        <Text style={[styles.listRowTitle, { color: colors.textPrimary }]}>
+                          {item.title}
+                        </Text>
+                        <Text style={[styles.listRowMeta, { color: colors.textSecondary }]}>
+                          • {item.meta}
+                        </Text>
+                      </View>
 
-                <Text style={[styles.formatTitle, { color: colors.textPrimary }]}>
-                  PDF Statement
-                </Text>
-                <Text style={[styles.formatDesc, { color: colors.textSecondary }]}>
-                  A4 printable bank statement layout
-                </Text>
-                <View
-                  style={[
-                    styles.limitTag,
-                    { backgroundColor: colors.bgApp, borderColor: colors.border },
-                  ]}
-                >
-                  <Text style={[styles.limitTagText, { color: colors.textSecondary }]}>
-                    Up to 2,500 rows
-                  </Text>
-                </View>
-              </Pressable>
+                      <View
+                        style={[
+                          styles.radioOuter,
+                          { borderColor: active ? colors.primary : colors.borderSubtle },
+                        ]}
+                      >
+                        {active && (
+                          <View
+                            style={[styles.radioInner, { backgroundColor: colors.primary }]}
+                          />
+                        )}
+                      </View>
+                    </Pressable>
+                  </React.Fragment>
+                );
+              })}
             </View>
           </View>
 
-          {/* 2. Statement Period Card */}
+          {/* 2. Statement Period */}
           <View style={styles.sectionBlock}>
             <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
               STATEMENT PERIOD
@@ -587,176 +469,197 @@ export default function DownloadReportScreen() {
                 })}
               </View>
 
-              <View style={[styles.cardDivider, { backgroundColor: colors.borderDivider }]} />
-
-              <View style={styles.dateInputRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                    From (YYYY-MM-DD)
-                  </Text>
+              {preset === 'CUSTOM' && (
+                <>
                   <View
                     style={[
-                      styles.inputBox,
-                      {
-                        backgroundColor: colors.bgApp,
-                        borderColor: !isDateRangeValid ? colors.expenseBorder : colors.border,
-                      },
+                      styles.cardDivider,
+                      { backgroundColor: colors.borderDivider, marginVertical: 12 },
                     ]}
-                  >
-                    <Calendar size={14} color={colors.textSecondary} />
-                    <TextInput
-                      value={startDate}
-                      onChangeText={(txt) => {
-                        setPreset('CUSTOM');
-                        setStartDate(txt);
-                        setSuccessMsg(null);
-                      }}
-                      placeholder="2026-01-01"
-                      placeholderTextColor={colors.textMuted}
-                      style={[styles.dateInput, { color: colors.textPrimary }]}
-                      maxLength={10}
-                    />
-                  </View>
-                </View>
+                  />
+                  <View style={styles.dateInputRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                        From (DD-MM-YYYY)
+                      </Text>
+                      <View
+                        style={[
+                          styles.inputBox,
+                          {
+                            backgroundColor: colors.bgApp,
+                            borderColor:
+                              startInput.length > 0 && !isDateRangeValid
+                                ? colors.expenseBorder
+                                : colors.border,
+                          },
+                        ]}
+                      >
+                        <Calendar size={14} color={colors.textSecondary} />
+                        <TextInput
+                          value={startInput}
+                          onChangeText={(txt) => {
+                            setStartInput(txt);
+                            setSuccessMsg(null);
+                          }}
+                          placeholder="DD-MM-YYYY"
+                          placeholderTextColor={colors.textMuted}
+                          style={[styles.dateInput, { color: colors.textPrimary }]}
+                          maxLength={10}
+                          keyboardType="numbers-and-punctuation"
+                        />
+                      </View>
+                    </View>
 
-                <View style={{ width: 12 }} />
+                    <View style={{ width: 12 }} />
 
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                    To (YYYY-MM-DD)
-                  </Text>
-                  <View
-                    style={[
-                      styles.inputBox,
-                      {
-                        backgroundColor: colors.bgApp,
-                        borderColor: !isDateRangeValid ? colors.expenseBorder : colors.border,
-                      },
-                    ]}
-                  >
-                    <Calendar size={14} color={colors.textSecondary} />
-                    <TextInput
-                      value={endDate}
-                      onChangeText={(txt) => {
-                        setPreset('CUSTOM');
-                        setEndDate(txt);
-                        setSuccessMsg(null);
-                      }}
-                      placeholder="2026-12-31"
-                      placeholderTextColor={colors.textMuted}
-                      style={[styles.dateInput, { color: colors.textPrimary }]}
-                      maxLength={10}
-                    />
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                        To (DD-MM-YYYY)
+                      </Text>
+                      <View
+                        style={[
+                          styles.inputBox,
+                          {
+                            backgroundColor: colors.bgApp,
+                            borderColor:
+                              endInput.length > 0 && !isDateRangeValid
+                                ? colors.expenseBorder
+                                : colors.border,
+                          },
+                        ]}
+                      >
+                        <Calendar size={14} color={colors.textSecondary} />
+                        <TextInput
+                          value={endInput}
+                          onChangeText={(txt) => {
+                            setEndInput(txt);
+                            setSuccessMsg(null);
+                          }}
+                          placeholder="DD-MM-YYYY"
+                          placeholderTextColor={colors.textMuted}
+                          style={[styles.dateInput, { color: colors.textPrimary }]}
+                          maxLength={10}
+                          keyboardType="numbers-and-punctuation"
+                        />
+                      </View>
+                    </View>
                   </View>
-                </View>
-              </View>
+                </>
+              )}
             </View>
           </View>
 
-          {/* 3. Account Scope & Privacy */}
+          {/* 3. Account (Simple List) */}
           <View style={styles.sectionBlock}>
             <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-              ACCOUNT SCOPE & PRIVACY
+              ACCOUNT
             </Text>
 
             <View
               style={[
                 styles.groupedCard,
-                { backgroundColor: colors.bgCard, borderColor: colors.border },
+                { backgroundColor: colors.bgCard, borderColor: colors.border, padding: 0 },
               ]}
             >
-              <View style={styles.chipsWrap}>
-                <Pressable
-                  onPress={() => {
-                    Haptics.selectionAsync().catch(() => {});
-                    setSelectedAccountId(null);
-                    setSuccessMsg(null);
-                  }}
+              <Pressable
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setAccountSelection('ALL');
+                  setSuccessMsg(null);
+                }}
+                style={styles.listRow}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: accountSelection === 'ALL' }}
+              >
+                <Text style={[styles.listRowTitle, { color: colors.textPrimary }]}>
+                  All Accounts
+                </Text>
+                <View
                   style={[
-                    styles.chip,
+                    styles.radioOuter,
                     {
-                      backgroundColor: !selectedAccountId ? colors.primary : colors.bgApp,
-                      borderColor: !selectedAccountId ? colors.primary : colors.border,
+                      borderColor:
+                        accountSelection === 'ALL' ? colors.primary : colors.borderSubtle,
                     },
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      { color: !selectedAccountId ? '#FFFFFF' : colors.textPrimary },
-                    ]}
-                  >
-                    All Accounts
-                  </Text>
-                </Pressable>
+                  {accountSelection === 'ALL' && (
+                    <View style={[styles.radioInner, { backgroundColor: colors.primary }]} />
+                  )}
+                </View>
+              </Pressable>
 
-                {accounts.map((acc) => {
-                  const active = selectedAccountId === acc.id;
-                  const label = acc.maskNumber ? `${acc.name} ••${acc.maskNumber}` : acc.name;
-                  return (
+              {accounts.map((acc) => {
+                const active = accountSelection === acc.id;
+                const maskedDigits = formatCredentialMask(acc.maskNumber);
+                return (
+                  <React.Fragment key={acc.id}>
+                    <View style={[styles.rowDivider, { backgroundColor: colors.borderDivider }]} />
                     <Pressable
-                      key={acc.id}
                       onPress={() => {
                         Haptics.selectionAsync().catch(() => {});
-                        setSelectedAccountId(acc.id);
+                        setAccountSelection(acc.id);
                         setSuccessMsg(null);
                       }}
-                      style={[
-                        styles.chip,
-                        {
-                          backgroundColor: active ? colors.primary : colors.bgApp,
-                          borderColor: active ? colors.primary : colors.border,
-                        },
-                      ]}
+                      style={styles.listRow}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: active }}
                     >
-                      <Text
+                      <View style={styles.listRowLeft}>
+                        <Text style={[styles.listRowTitle, { color: colors.textPrimary }]}>
+                          {acc.name}
+                        </Text>
+                        {maskedDigits && (
+                          <Text style={[styles.accountMaskText, { color: colors.textSecondary }]}>
+                            {maskedDigits}
+                          </Text>
+                        )}
+                      </View>
+
+                      <View
                         style={[
-                          styles.chipText,
-                          { color: active ? '#FFFFFF' : colors.textPrimary },
+                          styles.radioOuter,
+                          { borderColor: active ? colors.primary : colors.borderSubtle },
                         ]}
                       >
-                        {label}
-                      </Text>
+                        {active && (
+                          <View style={[styles.radioInner, { backgroundColor: colors.primary }]} />
+                        )}
+                      </View>
                     </Pressable>
-                  );
-                })}
+                  </React.Fragment>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* Compact Split Toggle Row */}
+          <View
+            style={[
+              styles.groupedCard,
+              {
+                backgroundColor: colors.bgCard,
+                borderColor: colors.border,
+                paddingHorizontal: 14,
+                paddingVertical: 12,
+              },
+            ]}
+          >
+            <View style={styles.toggleRow}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text style={[styles.toggleTitle, { color: colors.textPrimary }]}>
+                  Include Shared Balances
+                </Text>
+                <Text style={[styles.toggleSub, { color: colors.textSecondary }]}>
+                  Adds peer split &amp; settlement breakdown
+                </Text>
               </View>
-
-              <View style={[styles.cardDivider, { backgroundColor: colors.borderDivider }]} />
-
-              <View style={styles.toggleRow}>
-                <View style={{ flex: 1, paddingRight: 12 }}>
-                  <Text style={[styles.toggleTitle, { color: colors.textPrimary }]}>
-                    Include Shared Balances
-                  </Text>
-                  <Text style={[styles.toggleSub, { color: colors.textSecondary }]}>
-                    Adds peer split &amp; settlement breakdown
-                  </Text>
-                </View>
-                <ToggleSwitch value={includeSplits} onValueChange={setIncludeSplits} />
-              </View>
-
-              <View style={[styles.cardDivider, { backgroundColor: colors.borderDivider }]} />
-
-              <View style={styles.toggleRow}>
-                <View style={{ flex: 1, paddingRight: 12 }}>
-                  <Text style={[styles.toggleTitle, { color: colors.textPrimary }]}>
-                    Mask Account Digits
-                  </Text>
-                  <Text style={[styles.toggleSub, { color: colors.textSecondary }]}>
-                    Hides last-4 card &amp; bank digits as ••••
-                  </Text>
-                </View>
-                <ToggleSwitch
-                  value={maskAccountNumbers}
-                  onValueChange={setMaskAccountNumbers}
-                />
-              </View>
+              <ToggleSwitch value={includeSplits} onValueChange={setIncludeSplits} />
             </View>
           </View>
 
           {/* Status & Limit Feedback Banners */}
-          {!isDateRangeValid && (
+          {preset === 'CUSTOM' && (startInput.length > 0 || endInput.length > 0) && !isDateRangeValid && (
             <View
               style={[
                 styles.banner,
@@ -768,12 +671,12 @@ export default function DownloadReportScreen() {
             >
               <AlertCircle size={16} color={colors.expense} />
               <Text style={[styles.bannerText, { color: colors.expense }]}>
-                Enter valid YYYY-MM-DD dates with end date on or after start date.
+                Enter valid DD-MM-YYYY dates with end date on or after start date.
               </Text>
             </View>
           )}
 
-          {isDateRangeValid && isLimitBlocked && preview && (
+          {isAllSelected && isLimitBlocked && preview && (
             <View
               style={[
                 styles.banner,
@@ -820,6 +723,58 @@ export default function DownloadReportScreen() {
               <Text style={[styles.bannerText, { color: colors.income }]}>{successMsg}</Text>
             </View>
           )}
+
+          {/* Summary Preview Card at Bottom of Screen */}
+          {isAllSelected && (
+            <View
+              style={[
+                styles.summaryCard,
+                {
+                  backgroundColor: colors.bgCard,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.summaryDate, { color: colors.textPrimary }]}>
+                  {formattedDisplayRange}
+                </Text>
+                <View style={styles.summaryMetaRow}>
+                  <Text style={[styles.summaryMeta, { color: colors.textSecondary }]} numberOfLines={1}>
+                    {selectedAccountLabel}
+                  </Text>
+                  {hasExtraFilters && (
+                    <Pressable onPress={handleResetContextualFilters} hitSlop={6}>
+                      <Text style={[styles.resetLink, { color: colors.primaryLight }]}>
+                        • Clear filters
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              </View>
+
+              <View style={styles.summaryCountCol}>
+                {isPreviewLoading ? (
+                  <ActivityIndicator size="small" color={colors.primaryLight} />
+                ) : (
+                  <Text
+                    style={[
+                      styles.summaryCountNum,
+                      {
+                        color:
+                          isLimitBlocked ? colors.expense : colors.textPrimary,
+                      },
+                    ]}
+                  >
+                    {preview ? preview.matching_count : '—'}
+                  </Text>
+                )}
+                <Text style={[styles.summaryCountLabel, { color: colors.textSecondary }]}>
+                  records
+                </Text>
+              </View>
+            </View>
+          )}
         </ScrollView>
 
         {/* Pinned Download Footer */}
@@ -831,16 +786,20 @@ export default function DownloadReportScreen() {
         >
           <Pressable
             onPress={handleDownload}
-            disabled={isDownloading || !isDateRangeValid || isLimitBlocked}
+            disabled={!isDownloadEnabled}
             style={[
               styles.downloadBtn,
               {
                 backgroundColor: colors.primary,
-                opacity: isDownloading || !isDateRangeValid || isLimitBlocked ? 0.48 : 1,
+                opacity: isDownloadEnabled ? 1 : 0.45,
               },
             ]}
             accessibilityRole="button"
-            accessibilityLabel={`Download ${format.toUpperCase()} Statement`}
+            accessibilityLabel={
+              format
+                ? `Download ${format.toUpperCase()} Statement`
+                : 'Select format, period, and account to download'
+            }
           >
             {isDownloading ? (
               <ActivityIndicator color="#FFFFFF" size="small" />
@@ -848,7 +807,11 @@ export default function DownloadReportScreen() {
               <>
                 <Download size={17} color="#FFFFFF" />
                 <Text style={styles.downloadBtnText}>
-                  Download {format === 'xlsx' ? 'Excel (.xlsx)' : 'PDF Statement (.pdf)'}
+                  {format === 'xlsx'
+                    ? 'Download Excel (.xlsx)'
+                    : format === 'pdf'
+                      ? 'Download PDF Statement (.pdf)'
+                      : 'Select Options to Download'}
                 </Text>
               </>
             )}
@@ -874,115 +837,58 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     gap: 12,
   },
-  backButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   headerTitle: {
-    fontSize: 18,
+    fontSize: 19,
     fontFamily: 'Inter-Bold',
     letterSpacing: -0.3,
-  },
-  headerSubtitle: {
-    fontSize: 12,
-    fontFamily: 'Inter-Regular',
-    marginTop: 1,
-  },
-  headerBadge: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  headerBadgeText: {
-    fontSize: 11,
-    fontFamily: 'JetBrainsMono-Bold',
-    letterSpacing: 0.5,
   },
   scrollContent: {
     padding: 16,
     paddingBottom: 28,
     gap: 18,
   },
-  heroCard: {
-    borderRadius: 22,
+  summaryCard: {
+    borderRadius: 18,
     borderWidth: 1,
-    overflow: 'hidden',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.08,
-        shadowRadius: 12,
-      },
-      android: { elevation: 2 },
-      web: { boxShadow: '0 4px 16px rgba(0, 0, 0, 0.06)' } as any,
-    }),
-  },
-  heroTopBar: {
-    height: 3,
-    width: '100%',
-  },
-  heroHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 14,
-    gap: 12,
-  },
-  heroOverline: {
-    fontSize: 10.5,
-    fontFamily: 'Inter-Bold',
-    letterSpacing: 0.7,
-  },
-  heroPeriodText: {
-    fontSize: 15,
-    fontFamily: 'Inter-Bold',
-    marginTop: 4,
-    letterSpacing: -0.2,
-  },
-  heroCountCol: {
-    alignItems: 'flex-end',
-    minWidth: 58,
-  },
-  heroCountNumber: {
-    fontSize: 24,
-    fontFamily: 'JetBrainsMono-Bold',
-    letterSpacing: -0.6,
-  },
-  heroCountLabel: {
-    fontSize: 11,
-    fontFamily: 'Inter-Medium',
-    marginTop: -2,
-  },
-  heroMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderTopWidth: 1,
-    gap: 8,
+    gap: 12,
   },
-  heroMetaItem: {
-    flex: 1,
+  summaryDate: {
+    fontSize: 15,
+    fontFamily: 'Inter-Bold',
+    letterSpacing: -0.2,
+  },
+  summaryMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    marginTop: 3,
   },
-  heroMetaText: {
+  summaryMeta: {
     fontSize: 12,
     fontFamily: 'Inter-Medium',
-    flex: 1,
   },
   resetLink: {
     fontSize: 12,
     fontFamily: 'Inter-SemiBold',
+  },
+  summaryCountCol: {
+    alignItems: 'flex-end',
+    minWidth: 52,
+  },
+  summaryCountNum: {
+    fontSize: 22,
+    fontFamily: 'JetBrainsMono-Bold',
+    letterSpacing: -0.5,
+  },
+  summaryCountLabel: {
+    fontSize: 11,
+    fontFamily: 'Inter-Medium',
+    marginTop: -2,
   },
   sectionBlock: {
     gap: 8,
@@ -993,63 +899,61 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     paddingHorizontal: 4,
   },
-  formatGrid: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  formatCard: {
-    flex: 1,
+  groupedCard: {
     borderRadius: 18,
-    borderWidth: 1.5,
+    borderWidth: 1,
     padding: 14,
+    overflow: 'hidden',
   },
-  formatCardTop: {
+  listRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    gap: 12,
   },
-  formatIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
+  listRowLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  rowIconBox: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkCircle: {
+  listRowTitle: {
+    fontSize: 14,
+    fontFamily: 'Inter-SemiBold',
+  },
+  listRowMeta: {
+    fontSize: 12,
+    fontFamily: 'Inter-Regular',
+  },
+  accountMaskText: {
+    fontSize: 12,
+    fontFamily: 'JetBrainsMono-Medium',
+  },
+  rowDivider: {
+    height: 1,
+    marginHorizontal: 14,
+  },
+  radioOuter: {
     width: 20,
     height: 20,
     borderRadius: 10,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  formatTitle: {
-    fontSize: 14,
-    fontFamily: 'Inter-Bold',
-    marginBottom: 3,
-  },
-  formatDesc: {
-    fontSize: 11.5,
-    fontFamily: 'Inter-Regular',
-    lineHeight: 16,
-    marginBottom: 10,
-  },
-  limitTag: {
-    alignSelf: 'flex-start',
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  limitTagText: {
-    fontSize: 10.5,
-    fontFamily: 'JetBrainsMono-Medium',
-  },
-  groupedCard: {
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 14,
-    gap: 12,
+  radioInner: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
   },
   chipsWrap: {
     flexDirection: 'row',
@@ -1095,7 +999,6 @@ const styles = StyleSheet.create({
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 2,
   },
   toggleTitle: {
     fontSize: 13.5,

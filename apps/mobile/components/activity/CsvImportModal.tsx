@@ -192,9 +192,6 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
               <Text style={{ color: colors.textPrimary }} className="text-base font-bold font-sans">
                 Import Bank CSV Statement
               </Text>
-              <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
-                HDFC, ICICI, SBI & Custom Formats with Duplicate Guard
-              </Text>
             </View>
             <Pressable
               onPress={onClose}
