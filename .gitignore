@@ -31,6 +31,8 @@ Thumbs.db
 .dev_meta/
 agent/
 docs/
+temp/
+temp_seed/
 *.tsbuildinfo
 # Markdown documentation files
 *.md
