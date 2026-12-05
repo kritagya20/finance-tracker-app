@@ -10,10 +10,7 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.financetracker.app",
-      "infoPlist": {
-        "NSFaceIDUsageDescription": "Use Face ID for fast, secure access to your financial data."
-      }
+      "bundleIdentifier": "com.financetracker.app"
     },
     "android": {
       "adaptiveIcon": {
@@ -23,9 +20,7 @@
       "package": "com.financetracker.app",
       "permissions": [
         "RECEIVE_SMS",
-        "READ_SMS",
-        "USE_BIOMETRIC",
-        "USE_FINGERPRINT"
+        "READ_SMS"
       ]
     },
     "web": {
@@ -42,8 +37,12 @@
       ],
       "expo-font",
       "expo-sqlite",
-      "expo-secure-store",
-      "expo-local-authentication"
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": false
+        }
+      ]
     ]
   }
 }

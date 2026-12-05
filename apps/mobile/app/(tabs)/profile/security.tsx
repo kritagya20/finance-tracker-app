@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { View, Text, SafeAreaView, Pressable, ScrollView, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Key, Fingerprint, ShieldAlert, Trash2 } from '../../../components/icons';
+import { Key, ShieldAlert, Trash2 } from '../../../components/icons';
 import { MpinInput } from '../../../components/ui/MpinInput';
-import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { useTheme } from '../../../context/ThemeContext';
 import { AuthService } from '@/services/AuthService';
 import { ApiError } from '@/lib/apiClient';
@@ -11,7 +10,6 @@ import { ApiError } from '@/lib/apiClient';
 export default function SecurityScreen() {
   const router = useRouter();
   const { colors } = useTheme();
-  const [biometricsEnabled, setBiometricsEnabled] = useState(true);
   const [isChangingMpin, setIsChangingMpin] = useState(false);
   const [mpinStep, setMpinStep] = useState<'CURRENT' | 'NEW' | 'CONFIRM'>('CURRENT');
   const [mpinValue, setMpinValue] = useState('');
@@ -85,33 +83,12 @@ export default function SecurityScreen() {
           Security & Privacy
         </Text>
         <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-          Biometric lock, 6-digit MPIN management & account removal
+          6-digit MPIN management &amp; account removal
         </Text>
       </View>
 
       <ScrollView className="flex-1 p-4 gap-y-4">
         <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border overflow-hidden shadow-sm">
-          <View style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }} className="p-4 flex-row items-center justify-between">
-            <View className="flex-row items-center gap-x-3.5 flex-1 mr-3">
-              <View className="size-10 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 items-center justify-center">
-                <Fingerprint size={20} color="#34d399" />
-              </View>
-              <View className="flex-1">
-                <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                  Face ID / Biometric Lock
-                </Text>
-                <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                  Biometric unlock {biometricsEnabled ? 'enabled' : 'disabled'}
-                </Text>
-              </View>
-            </View>
-            <ToggleSwitch
-              value={biometricsEnabled}
-              onValueChange={setBiometricsEnabled}
-              accessibilityLabel="Toggle Face ID or Biometric Lock"
-            />
-          </View>
-
           <Pressable
             onPress={() => {
               setIsChangingMpin(!isChangingMpin);

@@ -10,8 +10,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ShieldCheck, ArrowRight, Fingerprint, RotateCcw, Eye, EyeOff } from '../../components/icons';
-import * as LocalAuthentication from 'expo-local-authentication';
+import { ShieldCheck, ArrowRight, RotateCcw, Eye, EyeOff } from '../../components/icons';
 import { MpinInput } from '../../components/ui/MpinInput';
 import { useTheme } from '../../context/ThemeContext';
 import { AuthService } from '../../services/AuthService';
@@ -70,30 +69,6 @@ export default function LoginScreen() {
       }
     } finally {
       setIsSubmitting(false);
-    }
-  };
-
-  const handleBiometricAuth = async () => {
-    try {
-      const hasHardware = await LocalAuthentication.hasHardwareAsync();
-      const isEnrolled = await LocalAuthentication.isEnrolledAsync();
-
-      if (hasHardware && isEnrolled) {
-        const result = await LocalAuthentication.authenticateAsync({
-          promptMessage: 'Unlock Ledger Finance Tracker',
-          fallbackLabel: 'Use MPIN',
-        });
-        if (result.success) {
-          const valid = await AuthService.restoreSession();
-          if (valid) {
-            router.replace('/(tabs)');
-          } else {
-            setAuthError('Session expired. Please sign in with your 6-digit MPIN.');
-          }
-        }
-      }
-    } catch {
-      // Intentionally do nothing on biometric cancellation/failure
     }
   };
 
@@ -389,46 +364,6 @@ export default function LoginScreen() {
               </Text>
             </Pressable>
           </View>
-
-          {/* Divider */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 }}>
-            <View style={{ height: 1, flex: 1, backgroundColor: colors.border }} />
-            <Text
-              style={{
-                fontSize: 11,
-                fontWeight: '500',
-                textTransform: 'uppercase',
-                letterSpacing: 0.8,
-                color: colors.textMuted,
-                fontFamily: 'Inter-Medium',
-              }}
-            >
-              or instant access
-            </Text>
-            <View style={{ height: 1, flex: 1, backgroundColor: colors.border }} />
-          </View>
-
-          {/* Biometric Quick Unlock */}
-          <Pressable
-            onPress={handleBiometricAuth}
-            style={{
-              height: 48,
-              width: '100%',
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              borderRadius: 14,
-              borderWidth: 1,
-              borderColor: colors.border,
-              backgroundColor: colors.bgApp,
-            }}
-          >
-            <Fingerprint size={18} color="#10b981" />
-            <Text style={{ fontSize: 12, fontWeight: '600', color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }}>
-              Biometric Passkey / Face ID
-            </Text>
-          </Pressable>
         </View>
 
         {/* Navigation to Signup */}

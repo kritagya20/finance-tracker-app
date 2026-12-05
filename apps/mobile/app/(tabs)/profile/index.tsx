@@ -172,7 +172,7 @@ export default function ProfileMainScreen() {
         </View>
       ),
       title: 'Security & MPIN',
-      subtitle: 'Biometrics & 6-Digit Protection',
+      subtitle: '6-Digit MPIN & Account Protection',
       action: () => router.push('/(tabs)/profile/security'),
     },
     {
@@ -663,7 +663,7 @@ export default function ProfileMainScreen() {
                       Change Security MPIN
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Verify With Biometrics Or OTP To Update PIN
+                      Verify Current MPIN Or Email OTP To Update PIN
                     </Text>
                   </View>
                 </View>

@@ -56,7 +56,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
       id: 'faq-2',
       question: 'Can anyone access my financial records?',
       answer:
-        'No. Your financial data is stored exclusively on this physical device. Access is protected by biometric unlock (fingerprint or Face ID) or your secret 6-digit MPIN.',
+        'No. Only you can access your financial records. Access is protected by your secret 6-digit MPIN and encrypted session tokens stored in hardware-backed storage.',
     },
     {
       id: 'faq-3',
