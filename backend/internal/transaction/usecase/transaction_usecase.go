@@ -347,10 +347,33 @@ func (uc *TransactionUseCase) UpdateTransaction(ctx context.Context, userID, id 
 			existing.PersonalShareAmount = req.PersonalShareAmount
 		}
 		if req.PaidByContactID != nil {
-			existing.PaidByContactID = req.PaidByContactID
+			if *req.PaidByContactID == uuid.Nil {
+				existing.PaidByContactID = nil
+			} else {
+				existing.PaidByContactID = req.PaidByContactID
+			}
 		}
 		if req.PeerSplits != nil {
 			existing.PeerSplits = req.PeerSplits
+			if len(req.PeerSplits) == 0 {
+				if req.PersonalShareAmount == nil {
+					existing.PersonalShareAmount = nil
+				}
+				if req.PaidByContactID == nil {
+					existing.PaidByContactID = nil
+				}
+			} else if req.PaidByContactID == nil && existing.PaidByContactID != nil {
+				allOwedToYou := true
+				for _, ps := range req.PeerSplits {
+					if ps.Direction != domain.PeerDirOwedToYou {
+						allOwedToYou = false
+						break
+					}
+				}
+				if allOwedToYou {
+					existing.PaidByContactID = nil
+				}
+			}
 		}
 
 		if req.IsSplit != nil {
@@ -375,8 +398,11 @@ func (uc *TransactionUseCase) UpdateTransaction(ctx context.Context, userID, id 
 			}
 		}
 
+		paidByChanged := (oldSnapshot.PaidByContactID == nil) != (existing.PaidByContactID == nil) ||
+			(oldSnapshot.PaidByContactID != nil && existing.PaidByContactID != nil && *oldSnapshot.PaidByContactID != *existing.PaidByContactID)
+
 		// Reverse prior deltas on old accounts and apply new deltas atomically
-		if amountChanged || accountChanged || destChanged || typeChanged || req.PaidByContactID != nil {
+		if amountChanged || accountChanged || destChanged || typeChanged || paidByChanged {
 			oldSrc, oldDest := domain.ComputeAccountDeltas(oldSnapshot)
 			if oldSrc != 0 {
 				if err := scope.AccountRepo.UpdateBalance(ctx, oldSnapshot.AccountID, -oldSrc); err != nil {

@@ -260,6 +260,48 @@ async function runApiClientTests() {
     assert.strictEqual(dl.buffer.byteLength, 14);
   });
 
+  await test('ApiClient unwraps { data: null } to null and array repositories return [] instead of crashing', async () => {
+    const store = new Map<string, string>([
+      [AUTH_ACCESS_TOKEN_KEY, 'valid-jwt'],
+    ]);
+    let requestedLimit = '';
+    const client = new ApiClient({
+      baseUrl: 'http://localhost:8080',
+      fetchFn: (async (input: any) => {
+        const url = String(input);
+        if (url.includes('/api/v1/transactions')) {
+          requestedLimit = new URL(url).searchParams.get('limit') || '';
+          return new Response(
+            JSON.stringify({ success: true, statusCode: 200, data: { transactions: [], total: 0 } }),
+            { status: 200 }
+          );
+        }
+        return new Response(
+          JSON.stringify({ success: true, statusCode: 200, message: 'ok', data: null }),
+          { status: 200 }
+        );
+      }) as any,
+      getItem: async (k) => store.get(k) ?? null,
+      setItem: async (k, v) => {
+        store.set(k, v);
+      },
+      deleteItem: async (k) => {
+        store.delete(k);
+      },
+    });
+
+    const unwrapped = await client.request<null>('/api/v1/splits/contacts');
+    assert.strictEqual(unwrapped, null);
+
+    const repo = new ApiFinanceRepository(client);
+    assert.deepStrictEqual(await repo.getSplitContacts(), []);
+    assert.deepStrictEqual(await repo.getBudgets(), []);
+    assert.deepStrictEqual(await repo.getAccounts(), []);
+    assert.deepStrictEqual(await repo.getCategories(), []);
+    assert.deepStrictEqual(await repo.getTransactions(), []);
+    assert.strictEqual(requestedLimit, '1000');
+  });
+
   console.log(`ApiClient & Repository Mapper Tests Completed: ${passed} passed, ${failed} failed.`);
   if (failed > 0) process.exit(1);
 }

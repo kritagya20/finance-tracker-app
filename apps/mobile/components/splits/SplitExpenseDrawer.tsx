@@ -111,8 +111,8 @@ interface SplitExpenseContentProps {
   merchantName?: string;
   contacts: SplitContact[];
   initialConfig: SplitConfiguration | null;
-  onApply: (config: SplitConfiguration) => void;
-  onClearSplit: () => void;
+  onApply: (config: SplitConfiguration) => void | Promise<void>;
+  onClearSplit: () => void | Promise<void>;
   onCancel: () => void;
   onAddContact: (name: string) => Promise<SplitContact | null>;
 }
@@ -178,6 +178,8 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
   // Add person inline form
   const [isAddingPerson, setIsAddingPerson] = useState(false);
   const [newPersonName, setNewPersonName] = useState('');
+  const [isApplying, setIsApplying] = useState(false);
+  const [applyError, setApplyError] = useState<string | null>(null);
 
   // Ensure initial default contacts if list had none
   const allParticipants = useMemo(() => {
@@ -221,11 +223,11 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
     const nextExact =
       initialConfig?.mode === 'EXACT' && initialConfig.allocationsByParticipantPaise
         ? allParticipants.reduce<Record<string, string>>((acc, p) => {
-            const isChecked = checkedIds.includes(p.id);
-            const paise = initialConfig.allocationsByParticipantPaise[p.id] || 0;
-            acc[p.id] = isChecked && paise > 0 ? formatPaiseInput(paise) : '';
-            return acc;
-          }, {})
+          const isChecked = checkedIds.includes(p.id);
+          const paise = initialConfig.allocationsByParticipantPaise[p.id] || 0;
+          acc[p.id] = isChecked && paise > 0 ? formatPaiseInput(paise) : '';
+          return acc;
+        }, {})
         : buildDefaultExactInputs(checkedIds);
 
     const nextShares: Record<string, number> = {};
@@ -241,11 +243,11 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
     const nextPct =
       initialConfig?.mode === 'PERCENT' && initialConfig.percentById
         ? allParticipants.reduce<Record<string, string>>((acc, p) => {
-            const isChecked = checkedIds.includes(p.id);
-            const pct = initialConfig.percentById?.[p.id] || 0;
-            acc[p.id] = isChecked && pct > 0 ? pct.toString() : '';
-            return acc;
-          }, {})
+          const isChecked = checkedIds.includes(p.id);
+          const pct = initialConfig.percentById?.[p.id] || 0;
+          acc[p.id] = isChecked && pct > 0 ? pct.toString() : '';
+          return acc;
+        }, {})
         : buildDefaultPercentInputs(checkedIds);
 
     setExactRupeesById(nextExact);
@@ -253,9 +255,49 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
     setPercentTextById(nextPct);
   }, []);
 
+  // Replace placeholder 'contact_flatmate' once real backend contacts arrive
+  useEffect(() => {
+    if (contacts.length === 0) return;
+    const realDefaultId =
+      contacts.find((c) => c.isDefaultFlatmate)?.id || contacts[0].id;
+    if (!realDefaultId || realDefaultId === 'contact_flatmate') return;
+
+    const remapId = (id: string) => (id === 'contact_flatmate' ? realDefaultId : id);
+
+    setPaidById((prev) => remapId(prev));
+    setCheckedIds((prev) => {
+      if (!prev.includes('contact_flatmate')) return prev;
+      return Array.from(new Set(prev.map(remapId)));
+    });
+    setPinnedIds((prev) =>
+      prev.includes('contact_flatmate') ? Array.from(new Set(prev.map(remapId))) : prev
+    );
+    setExactRupeesById((prev) => {
+      if (!('contact_flatmate' in prev)) return prev;
+      const next = { ...prev };
+      if (!next[realDefaultId]) next[realDefaultId] = next['contact_flatmate'];
+      delete next['contact_flatmate'];
+      return next;
+    });
+    setSharesById((prev) => {
+      if (!('contact_flatmate' in prev)) return prev;
+      const next = { ...prev };
+      if (next[realDefaultId] === undefined) next[realDefaultId] = next['contact_flatmate'];
+      delete next['contact_flatmate'];
+      return next;
+    });
+    setPercentTextById((prev) => {
+      if (!('contact_flatmate' in prev)) return prev;
+      const next = { ...prev };
+      if (!next[realDefaultId]) next[realDefaultId] = next['contact_flatmate'];
+      delete next['contact_flatmate'];
+      return next;
+    });
+  }, [contacts]);
+
   // Toggle participant without wiping custom amounts/percentages for existing participants
   const handleToggleParticipant = (id: string) => {
-    Haptics.selectionAsync().catch(() => {});
+    Haptics.selectionAsync().catch(() => { });
     setPinnedIds([]);
     setCheckedIds((prev) => {
       const exists = prev.includes(id);
@@ -290,7 +332,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
   };
 
   const handleModeSwitch = (nextMode: SplitMode) => {
-    Haptics.selectionAsync().catch(() => {});
+    Haptics.selectionAsync().catch(() => { });
     setMode(nextMode);
     setPinnedIds([]);
 
@@ -396,7 +438,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
   const handleSaveNewPerson = async () => {
     const trimmed = newPersonName.trim();
     if (!trimmed) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
     const created = await onAddContact(trimmed);
     setNewPersonName('');
     setIsAddingPerson(false);
@@ -423,7 +465,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
   };
 
   const handleClearModeInputs = () => {
-    Haptics.selectionAsync().catch(() => {});
+    Haptics.selectionAsync().catch(() => { });
     setPinnedIds([]);
     if (mode === 'EXACT') {
       setHasCustomExactEdits(false);
@@ -494,10 +536,10 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
         validationMessage: !hasFriendShare
           ? 'Select a friend to split with'
           : diff === 0
-          ? '100% of amount assigned ✓'
-          : diff > 0
-          ? `${formatCurrency(diff, 'INR', 'auto')} left to assign`
-          : `${formatCurrency(Math.abs(diff), 'INR', 'auto')} over total bill`,
+            ? '100% of amount assigned ✓'
+            : diff > 0
+              ? `${formatCurrency(diff, 'INR', 'auto')} left to assign`
+              : `${formatCurrency(Math.abs(diff), 'INR', 'auto')} over total bill`,
         isValid: valid,
         remainingPaise: Math.max(0, diff),
         remainingTenths: 0,
@@ -516,8 +558,8 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
           totalShares <= 0
             ? 'Assign at least 1 share'
             : !hasFriendShare
-            ? 'Select a friend to split with'
-            : `${totalShares} total ${totalShares === 1 ? 'share' : 'shares'} • Exact split ✓`,
+              ? 'Select a friend to split with'
+              : `${totalShares} total ${totalShares === 1 ? 'share' : 'shares'} • Exact split ✓`,
         isValid: totalShares > 0 && totalAmountPaise > 0 && hasFriendShare,
         remainingPaise: 0,
         remainingTenths: 0,
@@ -545,10 +587,10 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
       validationMessage: !hasFriendShare
         ? 'Select a friend to split with'
         : Math.abs(diffPct) < 0.05
-        ? '100% allocated ✓'
-        : diffPct > 0
-        ? `${diffPct}% left to assign (${roundedTotalPct}% / 100%)`
-        : `${Math.abs(diffPct)}% over 100% (${roundedTotalPct}%)`,
+          ? '100% allocated ✓'
+          : diffPct > 0
+            ? `${diffPct}% left to assign (${roundedTotalPct}% / 100%)`
+            : `${Math.abs(diffPct)}% over 100% (${roundedTotalPct}%)`,
       isValid: valid,
       remainingPaise: 0,
       remainingTenths: remainingT,
@@ -571,21 +613,70 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
     0
   );
 
-  const handleConfirm = () => {
-    if (!isValid) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    const pctRecord: Record<string, number> = {};
-    checkedIds.forEach((id) => {
-      pctRecord[id] = parseFloat(percentTextById[id] || '0') || 0;
-    });
-    onApply({
-      mode,
-      paidById,
-      checkedIds,
-      allocationsByParticipantPaise,
-      sharesById,
-      percentById: pctRecord,
-    });
+  const handleConfirm = async () => {
+    if (!isValid || isApplying) return;
+    setApplyError(null);
+    setIsApplying(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
+
+    try {
+      let resolvedPaidById = paidById;
+      let resolvedCheckedIds = [...checkedIds];
+      let resolvedAllocations = { ...allocationsByParticipantPaise };
+      let resolvedShares = { ...sharesById };
+      const pctRecord: Record<string, number> = {};
+      checkedIds.forEach((id) => {
+        pctRecord[id] = parseFloat(percentTextById[id] || '0') || 0;
+      });
+
+      // Ensure placeholder 'contact_flatmate' is backed by a real DB contact UUID before saving
+      const needsPlaceholderPersist =
+        resolvedPaidById === 'contact_flatmate' ||
+        resolvedCheckedIds.includes('contact_flatmate');
+
+      if (needsPlaceholderPersist) {
+        const existingReal =
+          contacts.find((c) => c.isDefaultFlatmate) || contacts[0] || null;
+        const realContact = existingReal || (await onAddContact('Flatmate'));
+        if (!realContact) {
+          setApplyError('Unable to create default split contact. Please add a person first.');
+          return;
+        }
+        const realId = realContact.id;
+        if (resolvedPaidById === 'contact_flatmate') {
+          resolvedPaidById = realId;
+        }
+        resolvedCheckedIds = Array.from(
+          new Set(resolvedCheckedIds.map((id) => (id === 'contact_flatmate' ? realId : id)))
+        );
+        if ('contact_flatmate' in resolvedAllocations) {
+          resolvedAllocations[realId] =
+            (resolvedAllocations[realId] || 0) + resolvedAllocations['contact_flatmate'];
+          delete resolvedAllocations['contact_flatmate'];
+        }
+        if ('contact_flatmate' in resolvedShares) {
+          resolvedShares[realId] = resolvedShares['contact_flatmate'];
+          delete resolvedShares['contact_flatmate'];
+        }
+        if ('contact_flatmate' in pctRecord) {
+          pctRecord[realId] = pctRecord['contact_flatmate'];
+          delete pctRecord['contact_flatmate'];
+        }
+      }
+
+      await onApply({
+        mode,
+        paidById: resolvedPaidById,
+        checkedIds: resolvedCheckedIds,
+        allocationsByParticipantPaise: resolvedAllocations,
+        sharesById: resolvedShares,
+        percentById: pctRecord,
+      });
+    } catch (err: any) {
+      setApplyError(err?.message || 'Unable to save split. Please try again.');
+    } finally {
+      setIsApplying(false);
+    }
   };
 
   return (
@@ -604,7 +695,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
         <View className="flex-row items-center gap-x-3">
           <Pressable
             onPress={() => {
-              Haptics.selectionAsync().catch(() => {});
+              Haptics.selectionAsync().catch(() => { });
               onCancel();
             }}
             style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
@@ -627,7 +718,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
         {initialConfig && (
           <Pressable
             onPress={() => {
-              Haptics.selectionAsync().catch(() => {});
+              Haptics.selectionAsync().catch(() => { });
               onClearSplit();
             }}
             style={{ backgroundColor: colors.expenseBg, borderColor: colors.expenseBorder }}
@@ -658,7 +749,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
 
           <Pressable
             onPress={() => {
-              Haptics.selectionAsync().catch(() => {});
+              Haptics.selectionAsync().catch(() => { });
               setShowPayerPicker((prev) => !prev);
             }}
             style={{
@@ -686,7 +777,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                   <Pressable
                     key={p.id}
                     onPress={() => {
-                      Haptics.selectionAsync().catch(() => {});
+                      Haptics.selectionAsync().catch(() => { });
                       setPaidById(p.id);
                       if (!checkedIds.includes(p.id)) {
                         handleToggleParticipant(p.id);
@@ -738,10 +829,10 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
             {mode === 'EQUAL'
               ? 'Split evenly'
               : mode === 'EXACT'
-              ? 'Exact amounts per person'
-              : mode === 'SHARES'
-              ? 'By shares (Pie slices)'
-              : 'By percentage (%)'}
+                ? 'Exact amounts per person'
+                : mode === 'SHARES'
+                  ? 'By shares (Pie slices)'
+                  : 'By percentage (%)'}
           </Text>
 
           <View className="flex-row items-center gap-x-2">
@@ -895,7 +986,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                     {mode === 'EXACT' && checkedIds.length >= 3 && isChecked && isExactZero && remainingPaise > 0 && (
                       <Pressable
                         onPress={() => {
-                          Haptics.selectionAsync().catch(() => {});
+                          Haptics.selectionAsync().catch(() => { });
                           handleExactAmountChange(person.id, formatPaiseInput(remainingPaise));
                         }}
                         className="mt-0.5 self-start active:opacity-70"
@@ -910,7 +1001,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                       checkedIds.length >= 3 && isPctZero && remainingTenths > 0 ? (
                         <Pressable
                           onPress={() => {
-                            Haptics.selectionAsync().catch(() => {});
+                            Haptics.selectionAsync().catch(() => { });
                             handlePercentChange(person.id, formatTenthsInput(remainingTenths));
                           }}
                           className="mt-0.5 self-start active:opacity-70"
@@ -971,7 +1062,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                     <Pressable
                       disabled={!isChecked || shareUnits <= 0}
                       onPress={() => {
-                        Haptics.selectionAsync().catch(() => {});
+                        Haptics.selectionAsync().catch(() => { });
                         setSharesById((prev) => ({
                           ...prev,
                           [person.id]: Math.max(0, (prev[person.id] || 0) - 1),
@@ -1001,7 +1092,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                     <Pressable
                       disabled={!isChecked}
                       onPress={() => {
-                        Haptics.selectionAsync().catch(() => {});
+                        Haptics.selectionAsync().catch(() => { });
                         setSharesById((prev) => ({
                           ...prev,
                           [person.id]: (prev[person.id] || 0) + 1,
@@ -1054,30 +1145,30 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
         </View>
       </ScrollView>
 
-      {/* Pinned Footer: Error Hint (only when invalid) & Apply Split CTA */}
+      {/* Pinned Footer: Error Hint (only when invalid or submit error) & Apply Split CTA */}
       <View style={{ borderTopColor: colors.borderDivider }} className="pt-3 border-t gap-y-2">
-        {!isValid && (
+        {(!isValid || applyError) && (
           <Text
             style={{ color: colors.expense }}
             className="text-xs font-semibold font-sans text-center"
           >
-            {validationMessage}
+            {applyError || validationMessage}
           </Text>
         )}
 
         <Pressable
           onPress={handleConfirm}
-          disabled={!isValid}
+          disabled={!isValid || isApplying}
           accessibilityRole="button"
           accessibilityLabel="Apply Split"
           style={{
             backgroundColor: colors.primary,
-            opacity: isValid ? 1 : 0.45,
+            opacity: isValid && !isApplying ? 1 : 0.45,
           }}
           className="h-12 rounded-xl items-center justify-center active:scale-[0.98]"
         >
           <Text className="text-white font-bold font-sans text-sm">
-            Apply Split
+            {isApplying ? 'Applying Split...' : 'Apply Split'}
           </Text>
         </Pressable>
       </View>

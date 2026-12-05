@@ -114,20 +114,16 @@ export default function ActivityScreen() {
   const repo = useMemo(() => FinanceService.getRepo(), []);
 
   const loadData = useCallback(async () => {
-    try {
-      const [txs, cats, accs, contacts] = await Promise.all([
-        repo.getTransactions(),
-        repo.getCategories(),
-        repo.getAccounts(),
-        repo.getSplitContacts(),
-      ]);
-      if (txs) setTransactions(txs);
-      if (cats) setCategories(cats);
-      if (accs) setAccounts(accs);
-      if (contacts) setSplitContacts(contacts);
-    } catch {
-      // fallback
-    }
+    const [txRes, catRes, accRes, contactRes] = await Promise.allSettled([
+      repo.getTransactions(),
+      repo.getCategories(),
+      repo.getAccounts(),
+      repo.getSplitContacts(),
+    ]);
+    if (txRes.status === 'fulfilled' && txRes.value) setTransactions(txRes.value);
+    if (catRes.status === 'fulfilled' && catRes.value) setCategories(catRes.value);
+    if (accRes.status === 'fulfilled' && accRes.value) setAccounts(accRes.value);
+    if (contactRes.status === 'fulfilled' && contactRes.value) setSplitContacts(contactRes.value);
   }, [repo]);
 
   useEffect(() => {

@@ -57,6 +57,8 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
   const [splitConfig, setSplitConfig] = useState<SplitConfiguration | null>(null);
   const [isSplitDrawerOpen, setIsSplitDrawerOpen] = useState(false);
   const [sheetHeight, setSheetHeight] = useState<number | undefined>(undefined);
+  const splitContactsRef = React.useRef<SplitContact[]>(splitContacts);
+  splitContactsRef.current = splitContacts;
 
   const [merchantError, setMerchantError] = useState('');
   const [amountError, setAmountError] = useState('');
@@ -134,7 +136,27 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
     });
   }, [accounts]);
 
+  const currentAmountPaise = parseKeypadToPaise(amountInput);
+  const currentSplitPayload = useMemo(() => {
+    if (!splitConfig || type !== 'EXPENSE' || currentAmountPaise <= 0) return null;
+    const allocations = recomputeSplitAllocations(splitConfig, currentAmountPaise);
+    return buildMultiPeerSplitPayload({
+      totalAmountPaise: currentAmountPaise,
+      contacts: splitContacts,
+      allocationsByParticipantPaise: allocations,
+      paidById: splitConfig.paidById,
+    });
+  }, [splitConfig, type, currentAmountPaise, splitContacts]);
+
   if (!transaction) return null;
+
+  const resolveTransferCategoryId = () => {
+    const match =
+      categories.find((c) => c.id === 'cat_transfer') ||
+      categories.find((c) => c.name.toLowerCase() === 'transfer') ||
+      categories.find((c) => c.name.toLowerCase() === 'other');
+    return match?.id || transaction.categoryId || categories[0]?.id || 'cat_transfer';
+  };
 
   const handleTypeChange = (newType: TransactionType) => {
     setType(newType);
@@ -156,7 +178,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
         setCategoryId(incomeCategories[0]?.id || 'cat_salary');
       }
     } else if (newType === 'TRANSFER') {
-      setCategoryId('cat_transfer');
+      setCategoryId(resolveTransferCategoryId());
       if (fromAccountId === toAccountId && accounts.length > 1) {
         const otherAcc = accounts.find((a) => a.id !== fromAccountId);
         if (otherAcc) setToAccountId(otherAcc.id);
@@ -211,18 +233,19 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
 
     const amountPaise = parseKeypadToPaise(amountInput);
 
+    const hadPeerSplits = getTransactionPeerSplits(transaction).length > 0;
     let splitUpdates: Partial<Transaction> = {
       personalShareAmount: undefined,
       paidByContactId: undefined,
       peerSplit: undefined,
-      peerSplits: undefined,
+      peerSplits: hadPeerSplits ? [] : undefined,
     };
 
     if (type === 'EXPENSE' && splitConfig) {
       const resolvedAllocations = recomputeSplitAllocations(splitConfig, amountPaise);
       const built = buildMultiPeerSplitPayload({
         totalAmountPaise: amountPaise,
-        contacts: splitContacts,
+        contacts: splitContactsRef.current,
         allocationsByParticipantPaise: resolvedAllocations,
         paidById: splitConfig.paidById,
       });
@@ -237,8 +260,8 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
           prevSettled >= alloc.owedAmount
             ? 'SETTLED'
             : prevSettled > 0
-            ? 'PARTIAL'
-            : 'OPEN';
+              ? 'PARTIAL'
+              : 'OPEN';
         return {
           ...alloc,
           settledAmount: prevSettled,
@@ -261,7 +284,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
       merchantName: merchantName.trim(),
       amount: amountPaise,
       type: type,
-      categoryId: type === 'TRANSFER' ? 'cat_transfer' : categoryId,
+      categoryId: type === 'TRANSFER' ? resolveTransferCategoryId() : categoryId,
       accountId: fromAccountId,
       destinationAccountId: type === 'TRANSFER' ? toAccountId : undefined,
       notes: notes.trim().slice(0, 256) || undefined,
@@ -272,18 +295,6 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
     onSave(updatedTx);
     onClose();
   };
-
-  const currentAmountPaise = parseKeypadToPaise(amountInput);
-  const currentSplitPayload = useMemo(() => {
-    if (!splitConfig || type !== 'EXPENSE' || currentAmountPaise <= 0) return null;
-    const allocations = recomputeSplitAllocations(splitConfig, currentAmountPaise);
-    return buildMultiPeerSplitPayload({
-      totalAmountPaise: currentAmountPaise,
-      contacts: splitContacts,
-      allocationsByParticipantPaise: allocations,
-      paidById: splitConfig.paidById,
-    });
-  }, [splitConfig, type, currentAmountPaise, splitContacts]);
 
   return (
     <Modal
@@ -341,8 +352,13 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
               onAddContact={async (name) => {
                 try {
                   const repo = FinanceService.getRepo();
-                  const created = await repo.addSplitContact({ name });
-                  setSplitContacts((prev) => [...prev, created]);
+                  const created = await repo.addSplitContact({
+                    name,
+                    isDefaultFlatmate: splitContactsRef.current.length === 0,
+                  });
+                  const nextContacts = [...splitContactsRef.current, created];
+                  splitContactsRef.current = nextContacts;
+                  setSplitContacts(nextContacts);
                   return created;
                 } catch {
                   return null;
@@ -362,345 +378,339 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
               </View>
 
               <ScrollView showsVerticalScrollIndicator={false} className="my-4 gap-y-4">
-            {/* Transaction Type Segment Selector */}
-            <View style={{ backgroundColor: colors.bgApp, borderColor: colors.border }} className="flex-row p-1 rounded-xl border mb-2">
-              <Pressable
-                onPress={() => handleTypeChange('EXPENSE')}
-                className={`flex-1 py-2.5 rounded-lg items-center active:scale-95 ${
-                  type === 'EXPENSE' ? 'bg-rose-500/20 border border-rose-500/40' : ''
-                }`}
-              >
-                <Text
-                  className={`text-xs font-sans font-bold ${
-                    type === 'EXPENSE' ? 'text-rose-400' : 'text-slate-400'
-                  }`}
-                >
-                  Expense
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => handleTypeChange('INCOME')}
-                className={`flex-1 py-2.5 rounded-lg items-center active:scale-95 ${
-                  type === 'INCOME' ? 'bg-emerald-500/20 border border-emerald-500/40' : ''
-                }`}
-              >
-                <Text
-                  className={`text-xs font-sans font-bold ${
-                    type === 'INCOME' ? 'text-emerald-400' : 'text-slate-400'
-                  }`}
-                >
-                  Income
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => handleTypeChange('TRANSFER')}
-                className={`flex-1 py-2.5 rounded-lg items-center active:scale-95 ${
-                  type === 'TRANSFER' ? 'bg-indigo-500/20 border border-indigo-500/40' : ''
-                }`}
-              >
-                <Text
-                  className={`text-xs font-sans font-bold ${
-                    type === 'TRANSFER' ? 'text-indigo-400' : 'text-slate-400'
-                  }`}
-                >
-                  Transfer
-                </Text>
-              </Pressable>
-            </View>
-
-            {/* Merchant / Description */}
-            <View className="mb-2">
-              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                {type === 'TRANSFER' ? 'Transfer Description' : 'Merchant / Description'}
-                <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
-              </Text>
-              <TextInput
-                value={merchantName}
-                onChangeText={setMerchantName}
-                onBlur={validateMerchant}
-                placeholder={
-                  type === 'TRANSFER'
-                    ? 'e.g. Savings transfer, Self transfer'
-                    : type === 'INCOME'
-                    ? 'e.g. Salary, Client payment, Freelance'
-                    : 'e.g. Swiggy, Amazon, Groceries'
-                }
-                placeholderTextColor={colors.textMuted}
-                style={[
-                  { backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary },
-                  Platform.select({ web: { outlineStyle: 'none' } as any }),
-                ]}
-                className="px-4 py-3 rounded-xl border font-sans text-sm outline-none"
-              />
-              {merchantError.length > 0 && (
-                <Text className="text-rose-400 text-xs font-sans mt-1">
-                  {merchantError}
-                </Text>
-              )}
-            </View>
-
-            {/* Amount Input with inline Split Expense button */}
-            <View className="mb-2">
-              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                Amount (₹)
-                <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
-              </Text>
-              <View
-                style={{ backgroundColor: colors.bgApp, borderColor: colors.border }}
-                className="flex-row items-center rounded-xl border pr-2"
-              >
-                <TextInput
-                  value={amountInput}
-                  onChangeText={setAmountInput}
-                  onBlur={validateAmount}
-                  placeholder="0.00"
-                  placeholderTextColor={colors.textMuted}
-                  keyboardType="decimal-pad"
-                  style={[
-                    { color: colors.textPrimary },
-                    Platform.select({ web: { outlineStyle: 'none' } as any }),
-                  ]}
-                  className="flex-1 px-4 py-3 font-mono text-base font-bold outline-none"
-                />
-                {type === 'EXPENSE' && !transaction.isSettlement && (
+                {/* Transaction Type Segment Selector */}
+                <View style={{ backgroundColor: colors.bgApp, borderColor: colors.border }} className="flex-row p-1 rounded-xl border mb-2">
                   <Pressable
-                    disabled={currentAmountPaise <= 0}
-                    onPress={() => {
-                      Haptics.selectionAsync().catch(() => {});
-                      setIsSplitDrawerOpen(true);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel="Split Expense"
-                    accessibilityState={{ disabled: currentAmountPaise <= 0 }}
-                    style={{
-                      backgroundColor: splitConfig
-                        ? colors.primaryBg
-                        : currentAmountPaise > 0
-                        ? isDark
-                          ? 'rgba(139, 92, 246, 0.16)'
-                          : 'rgba(124, 58, 237, 0.08)'
-                        : colors.bgCardSubtle,
-                      borderColor:
-                        splitConfig || currentAmountPaise > 0
-                          ? colors.primaryBorder
-                          : colors.border,
-                      opacity: currentAmountPaise > 0 ? 1 : 0.45,
-                    }}
-                    className="px-3 py-1.5 rounded-lg border flex-row items-center gap-x-1.5 active:scale-95"
+                    onPress={() => handleTypeChange('EXPENSE')}
+                    className={`flex-1 py-2.5 rounded-lg items-center active:scale-95 ${type === 'EXPENSE' ? 'bg-rose-500/20 border border-rose-500/40' : ''
+                      }`}
                   >
-                    <Users
-                      size={13}
-                      color={currentAmountPaise > 0 ? colors.primaryLight : colors.textMuted}
-                    />
                     <Text
-                      style={{
-                        color: currentAmountPaise > 0 ? colors.primaryLight : colors.textMuted,
-                      }}
-                      className="text-xs font-semibold font-sans"
+                      className={`text-xs font-sans font-bold ${type === 'EXPENSE' ? 'text-rose-400' : 'text-slate-400'
+                        }`}
                     >
-                      {splitConfig ? `Split (${splitConfig.checkedIds.length})` : 'Split Expense'}
+                      Expense
                     </Text>
                   </Pressable>
-                )}
-              </View>
-
-              {currentSplitPayload && (
-                <View
-                  style={{
-                    backgroundColor: currentSplitPayload.paidByContactId
-                      ? colors.expenseBg
-                      : colors.primaryBg,
-                    borderColor: currentSplitPayload.paidByContactId
-                      ? colors.expenseBorder
-                      : colors.primaryBorder,
-                  }}
-                  className="mt-2 px-3 py-2 rounded-xl border flex-row items-center justify-between"
-                >
-                  <Text style={{ color: colors.textPrimary }} className="text-[11px] font-sans flex-1 mr-2" numberOfLines={1}>
-                    {currentSplitPayload.paidByContactId
-                      ? `Paid by ${currentSplitPayload.peerSplits[0]?.contactName || 'Flatmate'} • You owe ${formatCurrency(currentSplitPayload.personalShareAmount, 'INR', 'auto')}`
-                      : `Your spend: ${formatCurrency(currentSplitPayload.personalShareAmount, 'INR', 'auto')} • ${currentSplitPayload.peerSplits.map((s) => `${s.contactName} ${formatCurrency(s.owedAmount, 'INR', 'auto')}`).join(', ')}`}
-                  </Text>
                   <Pressable
-                    onPress={() => setSplitConfig(null)}
-                    hitSlop={6}
-                    accessibilityLabel="Clear split"
+                    onPress={() => handleTypeChange('INCOME')}
+                    className={`flex-1 py-2.5 rounded-lg items-center active:scale-95 ${type === 'INCOME' ? 'bg-emerald-500/20 border border-emerald-500/40' : ''
+                      }`}
                   >
-                    <X size={13} color={colors.textSecondary} />
+                    <Text
+                      className={`text-xs font-sans font-bold ${type === 'INCOME' ? 'text-emerald-400' : 'text-slate-400'
+                        }`}
+                    >
+                      Income
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => handleTypeChange('TRANSFER')}
+                    className={`flex-1 py-2.5 rounded-lg items-center active:scale-95 ${type === 'TRANSFER' ? 'bg-indigo-500/20 border border-indigo-500/40' : ''
+                      }`}
+                  >
+                    <Text
+                      className={`text-xs font-sans font-bold ${type === 'TRANSFER' ? 'text-indigo-400' : 'text-slate-400'
+                        }`}
+                    >
+                      Transfer
+                    </Text>
                   </Pressable>
                 </View>
-              )}
 
-              {amountError.length > 0 && (
-                <Text className="text-rose-400 text-xs font-sans mt-1">
-                  {amountError}
-                </Text>
-              )}
-            </View>
-
-            {/* Category Selector Grid - ONLY for EXPENSE and INCOME */}
-            {type !== 'TRANSFER' && (
-              <View className="mb-2">
-                <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                  Category
-                  <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
-                </Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
-                  {(type === 'EXPENSE' ? expenseCategories : incomeCategories).map((cat) => {
-                    const isSelected = categoryId === cat.id;
-                    return (
-                      <Pressable
-                        key={cat.id}
-                        onPress={() => setCategoryId(cat.id)}
-                        style={[
-                          {
-                            backgroundColor: isSelected
-                              ? type === 'INCOME'
-                                ? 'rgba(16, 185, 129, 0.2)'
-                                : 'rgba(124, 58, 237, 0.2)'
-                              : colors.bgApp,
-                            borderColor: isSelected
-                              ? type === 'INCOME'
-                                ? '#10b981'
-                                : colors.primary
-                              : colors.border,
-                          },
-                        ]}
-                        className="mr-2 px-3.5 py-2 rounded-xl border active:scale-95"
-                      >
-                        <Text
-                          style={{
-                            color: isSelected
-                              ? type === 'INCOME'
-                                ? '#34d399'
-                                : colors.primaryLight
-                              : colors.textSecondary,
-                          }}
-                          className="text-xs font-sans font-medium"
-                        >
-                          {cat.name}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-              </View>
-            )}
-
-            {/* Registered Payment Methods / Accounts Section */}
-            {type === 'TRANSFER' ? (
-              /* DUAL DROPDOWNS: FROM BANK AND TO BANK (SELF-TRANSFER) */
-              <View className="gap-y-3 mb-2">
-                {/* From Bank Dropdown */}
-                <View>
-                  <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                    From Bank / Account (Debit)
-                    <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
-                  </Text>
-                  <Dropdown
-                    label="Select Source Bank"
-                    options={accountOptions}
-                    selectedValue={fromAccountId}
-                    onSelect={(val) => {
-                      setFromAccountId(val);
-                      setAccountError('');
-                    }}
-                    variant="form"
-                    inline={true}
-                  />
-                </View>
-
-                {/* To Bank Dropdown */}
-                <View>
-                  <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                    To Bank / Account (Credit)
-                    <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
-                  </Text>
-                  <Dropdown
-                    label="Select Destination Bank"
-                    options={accountOptions}
-                    selectedValue={toAccountId}
-                    onSelect={(val) => {
-                      setToAccountId(val);
-                      setAccountError('');
-                    }}
-                    variant="form"
-                    inline={true}
-                  />
-                </View>
-
-                {accountError.length > 0 && (
-                  <Text className="text-rose-400 text-xs font-sans mt-0.5">
-                    {accountError}
-                  </Text>
-                )}
-              </View>
-            ) : (
-              /* SINGLE PAYMENT ACCOUNT DROPDOWN FOR EXPENSE / INCOME */
-              !(splitConfig && splitConfig.paidById !== SELF_PARTICIPANT_ID) ? (
+                {/* Merchant / Description */}
                 <View className="mb-2">
                   <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                    Payment Account
+                    {type === 'TRANSFER' ? 'Transfer Description' : 'Merchant / Description'}
                     <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
                   </Text>
-                  <Dropdown
-                    label="Select Account"
-                    options={accountOptions}
-                    selectedValue={fromAccountId}
-                    onSelect={(val) => setFromAccountId(val)}
-                    variant="form"
-                    inline={true}
+                  <TextInput
+                    value={merchantName}
+                    onChangeText={setMerchantName}
+                    onBlur={validateMerchant}
+                    placeholder={
+                      type === 'TRANSFER'
+                        ? 'e.g. Savings transfer, Self transfer'
+                        : type === 'INCOME'
+                          ? 'e.g. Salary, Client payment, Freelance'
+                          : 'e.g. Swiggy, Amazon, Groceries'
+                    }
+                    placeholderTextColor={colors.textMuted}
+                    style={[
+                      { backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary },
+                      Platform.select({ web: { outlineStyle: 'none' } as any }),
+                    ]}
+                    className="px-4 py-3 rounded-xl border font-sans text-sm outline-none"
+                  />
+                  {merchantError.length > 0 && (
+                    <Text className="text-rose-400 text-xs font-sans mt-1">
+                      {merchantError}
+                    </Text>
+                  )}
+                </View>
+
+                {/* Amount Input with inline Split Expense button */}
+                <View className="mb-2">
+                  <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
+                    Amount (₹)
+                    <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
+                  </Text>
+                  <View
+                    style={{ backgroundColor: colors.bgApp, borderColor: colors.border }}
+                    className="flex-row items-center rounded-xl border pr-2"
+                  >
+                    <TextInput
+                      value={amountInput}
+                      onChangeText={setAmountInput}
+                      onBlur={validateAmount}
+                      placeholder="0.00"
+                      placeholderTextColor={colors.textMuted}
+                      keyboardType="decimal-pad"
+                      style={[
+                        { color: colors.textPrimary },
+                        Platform.select({ web: { outlineStyle: 'none' } as any }),
+                      ]}
+                      className="flex-1 px-4 py-3 font-mono text-base font-bold outline-none"
+                    />
+                    {type === 'EXPENSE' && !transaction.isSettlement && (
+                      <Pressable
+                        disabled={currentAmountPaise <= 0}
+                        onPress={() => {
+                          Haptics.selectionAsync().catch(() => { });
+                          setIsSplitDrawerOpen(true);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Split Expense"
+                        accessibilityState={{ disabled: currentAmountPaise <= 0 }}
+                        style={{
+                          backgroundColor: splitConfig
+                            ? colors.primaryBg
+                            : currentAmountPaise > 0
+                              ? isDark
+                                ? 'rgba(139, 92, 246, 0.16)'
+                                : 'rgba(124, 58, 237, 0.08)'
+                              : colors.bgCardSubtle,
+                          borderColor:
+                            splitConfig || currentAmountPaise > 0
+                              ? colors.primaryBorder
+                              : colors.border,
+                          opacity: currentAmountPaise > 0 ? 1 : 0.45,
+                        }}
+                        className="px-3 py-1.5 rounded-lg border flex-row items-center gap-x-1.5 active:scale-95"
+                      >
+                        <Users
+                          size={13}
+                          color={currentAmountPaise > 0 ? colors.primaryLight : colors.textMuted}
+                        />
+                        <Text
+                          style={{
+                            color: currentAmountPaise > 0 ? colors.primaryLight : colors.textMuted,
+                          }}
+                          className="text-xs font-semibold font-sans"
+                        >
+                          {splitConfig ? `Split (${splitConfig.checkedIds.length})` : 'Split Expense'}
+                        </Text>
+                      </Pressable>
+                    )}
+                  </View>
+
+                  {currentSplitPayload && (
+                    <View
+                      style={{
+                        backgroundColor: currentSplitPayload.paidByContactId
+                          ? colors.expenseBg
+                          : colors.primaryBg,
+                        borderColor: currentSplitPayload.paidByContactId
+                          ? colors.expenseBorder
+                          : colors.primaryBorder,
+                      }}
+                      className="mt-2 px-3 py-2 rounded-xl border flex-row items-center justify-between"
+                    >
+                      <Text style={{ color: colors.textPrimary }} className="text-[11px] font-sans flex-1 mr-2" numberOfLines={1}>
+                        {currentSplitPayload.paidByContactId
+                          ? `Paid by ${currentSplitPayload.peerSplits[0]?.contactName || 'Flatmate'} • You owe ${formatCurrency(currentSplitPayload.personalShareAmount, 'INR', 'auto')}`
+                          : `Your spend: ${formatCurrency(currentSplitPayload.personalShareAmount, 'INR', 'auto')} • ${currentSplitPayload.peerSplits.map((s) => `${s.contactName} ${formatCurrency(s.owedAmount, 'INR', 'auto')}`).join(', ')}`}
+                      </Text>
+                      <Pressable
+                        onPress={() => setSplitConfig(null)}
+                        hitSlop={6}
+                        accessibilityLabel="Clear split"
+                      >
+                        <X size={13} color={colors.textSecondary} />
+                      </Pressable>
+                    </View>
+                  )}
+
+                  {amountError.length > 0 && (
+                    <Text className="text-rose-400 text-xs font-sans mt-1">
+                      {amountError}
+                    </Text>
+                  )}
+                </View>
+
+                {/* Category Selector Grid - ONLY for EXPENSE and INCOME */}
+                {type !== 'TRANSFER' && (
+                  <View className="mb-2">
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
+                      Category
+                      <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
+                    </Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
+                      {(type === 'EXPENSE' ? expenseCategories : incomeCategories).map((cat) => {
+                        const isSelected = categoryId === cat.id;
+                        return (
+                          <Pressable
+                            key={cat.id}
+                            onPress={() => setCategoryId(cat.id)}
+                            style={[
+                              {
+                                backgroundColor: isSelected
+                                  ? type === 'INCOME'
+                                    ? 'rgba(16, 185, 129, 0.2)'
+                                    : 'rgba(124, 58, 237, 0.2)'
+                                  : colors.bgApp,
+                                borderColor: isSelected
+                                  ? type === 'INCOME'
+                                    ? '#10b981'
+                                    : colors.primary
+                                  : colors.border,
+                              },
+                            ]}
+                            className="mr-2 px-3.5 py-2 rounded-xl border active:scale-95"
+                          >
+                            <Text
+                              style={{
+                                color: isSelected
+                                  ? type === 'INCOME'
+                                    ? '#34d399'
+                                    : colors.primaryLight
+                                  : colors.textSecondary,
+                              }}
+                              className="text-xs font-sans font-medium"
+                            >
+                              {cat.name}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                )}
+
+                {/* Registered Payment Methods / Accounts Section */}
+                {type === 'TRANSFER' ? (
+                  /* DUAL DROPDOWNS: FROM BANK AND TO BANK (SELF-TRANSFER) */
+                  <View className="gap-y-3 mb-2">
+                    {/* From Bank Dropdown */}
+                    <View>
+                      <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
+                        From Bank / Account (Debit)
+                        <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
+                      </Text>
+                      <Dropdown
+                        label="Select Source Bank"
+                        options={accountOptions}
+                        selectedValue={fromAccountId}
+                        onSelect={(val) => {
+                          setFromAccountId(val);
+                          setAccountError('');
+                        }}
+                        variant="form"
+                        inline={true}
+                      />
+                    </View>
+
+                    {/* To Bank Dropdown */}
+                    <View>
+                      <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
+                        To Bank / Account (Credit)
+                        <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
+                      </Text>
+                      <Dropdown
+                        label="Select Destination Bank"
+                        options={accountOptions}
+                        selectedValue={toAccountId}
+                        onSelect={(val) => {
+                          setToAccountId(val);
+                          setAccountError('');
+                        }}
+                        variant="form"
+                        inline={true}
+                      />
+                    </View>
+
+                    {accountError.length > 0 && (
+                      <Text className="text-rose-400 text-xs font-sans mt-0.5">
+                        {accountError}
+                      </Text>
+                    )}
+                  </View>
+                ) : (
+                  /* SINGLE PAYMENT ACCOUNT DROPDOWN FOR EXPENSE / INCOME */
+                  !(splitConfig && splitConfig.paidById !== SELF_PARTICIPANT_ID) ? (
+                    <View className="mb-2">
+                      <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
+                        Payment Account
+                        <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
+                      </Text>
+                      <Dropdown
+                        label="Select Account"
+                        options={accountOptions}
+                        selectedValue={fromAccountId}
+                        onSelect={(val) => setFromAccountId(val)}
+                        variant="form"
+                        inline={true}
+                      />
+                    </View>
+                  ) : null
+                )}
+
+                {/* Notes Field */}
+                <View className="mb-2">
+                  <View className="flex-row items-center justify-between mb-1.5">
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
+                      Notes
+                    </Text>
+                    <Text style={{ color: colors.textMuted }} className="text-[10px] font-mono">
+                      {notes.length}/256
+                    </Text>
+                  </View>
+                  <TextInput
+                    value={notes}
+                    onChangeText={(t) => setNotes(t.slice(0, 256))}
+                    maxLength={256}
+                    placeholder="Add additional remarks or tags..."
+                    placeholderTextColor={colors.textMuted}
+                    multiline
+                    numberOfLines={2}
+                    textAlignVertical="top"
+                    style={[
+                      {
+                        backgroundColor: colors.bgApp,
+                        borderColor: colors.border,
+                        color: colors.textPrimary,
+                        minHeight: 64,
+                        textAlignVertical: 'top',
+                      },
+                      Platform.select({ web: { outlineStyle: 'none' } as any }),
+                    ]}
+                    className="px-4 py-3 rounded-xl border font-sans text-sm outline-none"
                   />
                 </View>
-              ) : null
-            )}
+              </ScrollView>
 
-            {/* Notes Field */}
-            <View className="mb-2">
-              <View className="flex-row items-center justify-between mb-1.5">
-                <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
-                  Notes
+              {/* Primary CTA Button */}
+              <Pressable
+                onPress={handleSave}
+                accessibilityRole="button"
+                accessibilityLabel="Save Changes"
+                style={{ backgroundColor: colors.primary }}
+                className="h-12 rounded-xl items-center justify-center active:scale-[0.97] mt-2 shadow-lg"
+              >
+                <Text className="text-white font-bold font-sans text-base">
+                  Save Changes
                 </Text>
-                <Text style={{ color: colors.textMuted }} className="text-[10px] font-mono">
-                  {notes.length}/256
-                </Text>
-              </View>
-              <TextInput
-                value={notes}
-                onChangeText={(t) => setNotes(t.slice(0, 256))}
-                maxLength={256}
-                placeholder="Add additional remarks or tags..."
-                placeholderTextColor={colors.textMuted}
-                multiline
-                numberOfLines={2}
-                textAlignVertical="top"
-                style={[
-                  {
-                    backgroundColor: colors.bgApp,
-                    borderColor: colors.border,
-                    color: colors.textPrimary,
-                    minHeight: 64,
-                    textAlignVertical: 'top',
-                  },
-                  Platform.select({ web: { outlineStyle: 'none' } as any }),
-                ]}
-                className="px-4 py-3 rounded-xl border font-sans text-sm outline-none"
-              />
-            </View>
-          </ScrollView>
-
-          {/* Primary CTA Button */}
-          <Pressable
-            onPress={handleSave}
-            accessibilityRole="button"
-            accessibilityLabel="Save Changes"
-            style={{ backgroundColor: colors.primary }}
-            className="h-12 rounded-xl items-center justify-center active:scale-[0.97] mt-2 shadow-lg"
-          >
-            <Text className="text-white font-bold font-sans text-base">
-              Save Changes
-            </Text>
-          </Pressable>
+              </Pressable>
             </>
           )}
         </View>

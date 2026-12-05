@@ -52,13 +52,17 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
   const [contacts, setContacts] = useState<SplitContact[]>([]);
   const [allTransactions, setAllTransactions] = useState<Transaction[]>([]);
   const [isApplyingSplit, setIsApplyingSplit] = useState(false);
+  const [splitError, setSplitError] = useState<string | null>(null);
   const [localTx, setLocalTx] = useState<Transaction | null>(transaction);
   const [isSplitMode, setIsSplitMode] = useState(false);
   const [sheetHeight, setSheetHeight] = useState<number | undefined>(undefined);
+  const contactsRef = React.useRef<SplitContact[]>(contacts);
+  contactsRef.current = contacts;
 
   useEffect(() => {
     setLocalTx(transaction);
     setIsSplitMode(false);
+    setSplitError(null);
   }, [transaction]);
 
   useEffect(() => {
@@ -72,7 +76,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
             setAllTransactions(txs);
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     }
     return () => {
       mounted = false;
@@ -110,13 +114,15 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
 
   const handleApplyMultiSplit = async (config: SplitConfiguration) => {
     if (isApplyingSplit) return;
+    setSplitError(null);
     setIsApplyingSplit(true);
     try {
       const repo = FinanceService.getRepo();
+      const currentContacts = contactsRef.current;
       const allocations = recomputeSplitAllocations(config, activeTx.amount);
       const built = buildMultiPeerSplitPayload({
         totalAmountPaise: activeTx.amount,
-        contacts,
+        contacts: currentContacts,
         allocationsByParticipantPaise: allocations,
         paidById: config.paidById,
       });
@@ -129,6 +135,10 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
       setLocalTx(updated);
       setIsSplitMode(false);
       onTransactionUpdated?.(updated);
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to save split. Please try again.';
+      setSplitError(msg);
+      throw err;
     } finally {
       setIsApplyingSplit(false);
     }
@@ -136,6 +146,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
 
   const handleClearMultiSplit = async () => {
     if (isApplyingSplit) return;
+    setSplitError(null);
     setIsApplyingSplit(true);
     try {
       const repo = FinanceService.getRepo();
@@ -143,11 +154,15 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
         personalShareAmount: undefined,
         paidByContactId: undefined,
         peerSplit: undefined,
-        peerSplits: undefined,
+        peerSplits: [],
       });
       setLocalTx(updated);
       setIsSplitMode(false);
       onTransactionUpdated?.(updated);
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to remove split. Please try again.';
+      setSplitError(msg);
+      throw err;
     } finally {
       setIsApplyingSplit(false);
     }
@@ -155,11 +170,23 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
 
   const handleQuickHalfSplit = async () => {
     if (isApplyingSplit) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    setSplitError(null);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
     setIsApplyingSplit(true);
     try {
       const repo = FinanceService.getRepo();
-      const built = buildEqualPeerSplit(activeTx.amount, primaryContact, false);
+      let targetContact = primaryContact;
+      if (targetContact.id === 'contact_flatmate') {
+        const created = await repo.addSplitContact({
+          name: 'Flatmate',
+          isDefaultFlatmate: true,
+        });
+        const nextContacts = [...contactsRef.current, created];
+        contactsRef.current = nextContacts;
+        setContacts(nextContacts);
+        targetContact = created;
+      }
+      const built = buildEqualPeerSplit(activeTx.amount, targetContact, false);
       const updated = await repo.updateTransaction(activeTx.id, {
         personalShareAmount: built.personalShareAmount,
         peerSplit: built.peerSplit,
@@ -167,9 +194,9 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
       });
       setLocalTx(updated);
       onTransactionUpdated?.(updated);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    } catch {
-      // ignore fallback error
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => { });
+    } catch (err: any) {
+      setSplitError(err?.message || 'Unable to apply 50/50 split. Please try again.');
     } finally {
       setIsApplyingSplit(false);
     }
@@ -177,7 +204,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
 
   const handleLinkSettlement = async () => {
     if (!settlementSuggestion || isApplyingSplit) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
     setIsApplyingSplit(true);
     try {
       const repo = FinanceService.getRepo();
@@ -191,7 +218,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
         setLocalTx(res.settlementTransaction);
       }
       onTransactionUpdated?.(res.settlementTransaction || undefined);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => { });
     } finally {
       setIsApplyingSplit(false);
     }
@@ -297,8 +324,13 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
               onAddContact={async (name) => {
                 try {
                   const repo = FinanceService.getRepo();
-                  const created = await repo.addSplitContact({ name });
-                  setContacts((prev) => [...prev, created]);
+                  const created = await repo.addSplitContact({
+                    name,
+                    isDefaultFlatmate: contactsRef.current.length === 0,
+                  });
+                  const nextContacts = [...contactsRef.current, created];
+                  contactsRef.current = nextContacts;
+                  setContacts(nextContacts);
                   return created;
                 } catch {
                   return null;
@@ -325,12 +357,12 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                       {activeTx.isSettlement
                         ? 'Settlement'
                         : activeTx.isRefund
-                        ? 'Refund'
-                        : isIncome
-                        ? 'Income'
-                        : activeTx.type === 'TRANSFER'
-                        ? 'Transfer'
-                        : 'Expense'}
+                          ? 'Refund'
+                          : isIncome
+                            ? 'Income'
+                            : activeTx.type === 'TRANSFER'
+                              ? 'Transfer'
+                              : 'Expense'}
                     </Text>
                     {activeSplits.length > 0 && (
                       <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
@@ -350,15 +382,15 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                         isIncome
                           ? styles.amountIncomeText
                           : activeTx.type === 'TRANSFER'
-                          ? { color: colors.primaryLight }
-                          : { color: colors.textPrimary },
+                            ? { color: colors.primaryLight }
+                            : { color: colors.textPrimary },
                       ]}
                     >
                       {hideBalances
                         ? '••••••'
                         : activeTx.type === 'TRANSFER'
-                        ? formatRupees(activeTx.amount)
-                        : `${isIncome ? '+' : '-'}${formatRupees(effectiveShare)}`}
+                          ? formatRupees(activeTx.amount)
+                          : `${isIncome ? '+' : '-'}${formatRupees(effectiveShare)}`}
                     </Text>
                     <Text style={[styles.amountMerchantText, { color: colors.textSecondary }]} numberOfLines={1}>
                       {activeTx.merchantName}
@@ -427,16 +459,16 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                                 split.status === 'SETTLED'
                                   ? colors.income
                                   : split.direction === 'YOU_OWE'
-                                  ? colors.expense
-                                  : colors.investment,
+                                    ? colors.expense
+                                    : colors.investment,
                             }}
                             className="text-xs font-mono font-bold"
                           >
                             {hideBalances
                               ? '••••'
                               : split.status === 'SETTLED'
-                              ? formatRupees(split.owedAmount)
-                              : formatRupees(getRemainingSplitAmount(activeTx, split.contactId))}
+                                ? formatRupees(split.owedAmount)
+                                : formatRupees(getRemainingSplitAmount(activeTx, split.contactId))}
                           </Text>
                           <View
                             style={{
@@ -509,7 +541,10 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                         )}
                       </Pressable>
                       <Pressable
-                        onPress={() => setIsSplitMode(true)}
+                        onPress={() => {
+                          setSplitError(null);
+                          setIsSplitMode(true);
+                        }}
                         style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
                         className="px-3.5 py-2 rounded-xl border items-center justify-center active:opacity-80"
                       >
@@ -518,229 +553,234 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                         </Text>
                       </Pressable>
                     </View>
+                    {splitError ? (
+                      <Text style={{ color: colors.expense }} className="text-[11px] font-semibold font-sans">
+                        {splitError}
+                      </Text>
+                    ) : null}
                   </View>
                 ) : null}
 
-            {/* Smart SMS Settlement Match for Unlinked Incoming Credits */}
-            {settlementSuggestion && (
-              <Pressable
-                onPress={handleLinkSettlement}
-                disabled={isApplyingSplit}
-                style={{
-                  backgroundColor: colors.incomeBg,
-                  borderColor: colors.incomeBorder,
-                }}
-                className="p-3.5 rounded-2xl border mb-4 flex-row items-center justify-between active:opacity-80"
-              >
-                <View className="flex-row items-center gap-x-2.5 flex-1 mr-2">
-                  <CheckCircle2 size={17} color={colors.income} />
-                  <View className="flex-1">
-                    <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
-                      Settlement from {settlementSuggestion.contactName}?
-                    </Text>
-                    <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
-                      Open balance is {formatRupees(settlementSuggestion.netBalance)}. Link & exclude from Income.
-                    </Text>
-                  </View>
-                </View>
-                {isApplyingSplit ? (
-                  <ActivityIndicator size="small" color={colors.income} />
-                ) : (
-                  <View style={{ backgroundColor: colors.income }} className="px-3 py-1.5 rounded-xl">
-                    <Text className="text-white text-xs font-bold font-sans">Mark Settled</Text>
-                  </View>
-                )}
-              </Pressable>
-            )}
-
-            {/* Metadata Rows */}
-            <View style={[styles.metadataCard, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
-              {activeTx.type === 'TRANSFER' ? (
-                <>
-                  <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
-                    <View style={styles.metadataLabelGroup}>
-                      <Building2 size={16} color={colors.textSecondary} />
-                      <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>From Account</Text>
-                    </View>
-                    <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
-                      {getAccountName()}
-                    </Text>
-                  </View>
-
-                  <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
-                    <View style={styles.metadataLabelGroup}>
-                      <Building2 size={16} color={colors.textSecondary} />
-                      <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>To Account</Text>
-                    </View>
-                    <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
-                      {getDestinationAccountName() || 'Destination Account'}
-                    </Text>
-                  </View>
-                </>
-              ) : (
-                <>
-                  <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
-                    <View style={styles.metadataLabelGroup}>
-                      <Tag size={16} color={colors.textSecondary} />
-                      <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Category</Text>
-                    </View>
-                    <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
-                      {getCategoryName()}
-                    </Text>
-                  </View>
-
-                  <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
-                    <View style={styles.metadataLabelGroup}>
-                      <Building2 size={16} color={colors.textSecondary} />
-                      <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Account</Text>
-                    </View>
-                    <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
-                      {getAccountName()}
-                    </Text>
-                  </View>
-                </>
-              )}
-
-              <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }, !activeTx.notes && { borderBottomWidth: 0 }]}>
-                <View style={styles.metadataLabelGroup}>
-                  <Calendar size={16} color={colors.textSecondary} />
-                  <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Timestamp</Text>
-                </View>
-                {/* Date display format invariant: DD-MM-YYYY, hh:mm A in font-mono */}
-                <Text style={[styles.metadataValueMono, { color: colors.textPrimary }]}>
-                  {formatDateTimeDDMMYYYY(activeTx.date)}
-                </Text>
-              </View>
-
-              {activeTx.notes ? (
-                <View
-                  style={[
-                    styles.metadataRow,
-                    {
-                      borderBottomWidth: 0,
-                      alignItems: 'flex-start',
-                      paddingVertical: 12,
-                    },
-                  ]}
-                >
-                  <View style={[styles.metadataLabelGroup, { paddingTop: 2 }]}>
-                    <FileText size={16} color={colors.textSecondary} />
-                    <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Notes</Text>
-                  </View>
-                  <View style={{ flex: 1, paddingLeft: 24, alignItems: 'flex-end' }}>
-                    <Text
-                      style={[
-                        styles.metadataValueText,
-                        {
-                          color: colors.textPrimary,
-                          textAlign: 'left',
-                          maxWidth: '100%',
-                          lineHeight: 20,
-                        },
-                        Platform.select({
-                          web: { wordBreak: 'break-word', overflowWrap: 'anywhere' } as any,
-                        }),
-                      ]}
-                      selectable
-                    >
-                      {activeTx.notes}
-                    </Text>
-                  </View>
-                </View>
-              ) : null}
-            </View>
-
-            {/* Stepper Timeline & Audit Trail (Mathematically Centered Rail) */}
-            <View style={[styles.timelineCard, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
-              <Text style={[styles.timelineTitle, { color: colors.textSecondary }]}>
-                Timeline & Audit Trail
-              </Text>
-              
-              <View style={styles.timelineContainer}>
-                {/* Top active state: Current State */}
-                <View style={styles.timelineItem}>
-                  <View style={styles.timelineRail}>
-                    <View style={[styles.timelineLine, { backgroundColor: isDark ? '#475569' : '#cbd5e1' }]} />
-                    <View style={styles.timelineDotActive} />
-                  </View>
-                  <View style={styles.timelineContent}>
-                    <Text style={[styles.timelineStateTitle, { color: colors.textPrimary }]}>
-                      Current State
-                    </Text>
-                    <Text style={[styles.timelineStateTime, { color: colors.textSecondary }]}>
-                      {formatDateTimeDDMMYYYY(activeTx.updatedAt || activeTx.createdAt)}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Audit & Refund History Entries */}
-                {activeTx.editHistory &&
-                  [...activeTx.editHistory]
-                    .sort((a, b) => b.timestamp - a.timestamp)
-                    .map((entry, idx) => (
-                      <View key={`${entry.timestamp}-${idx}`} style={styles.timelineItem}>
-                        <View style={styles.timelineRail}>
-                          <View style={[styles.timelineLine, { backgroundColor: isDark ? '#475569' : '#cbd5e1' }]} />
-                          <View style={[styles.timelineDotPast, { backgroundColor: colors.primaryLight }]} />
-                        </View>
-                        <View style={styles.timelineContent}>
-                          <Text style={[styles.timelineStatePastTitle, { color: colors.textPrimary }]}>
-                            {entry.summary}
-                          </Text>
-                          <Text style={[styles.timelineStatePastTime, { color: colors.textMuted }]}>
-                            {formatDateTimeDDMMYYYY(entry.timestamp)}
-                          </Text>
-                        </View>
+                {/* Smart SMS Settlement Match for Unlinked Incoming Credits */}
+                {settlementSuggestion && (
+                  <Pressable
+                    onPress={handleLinkSettlement}
+                    disabled={isApplyingSplit}
+                    style={{
+                      backgroundColor: colors.incomeBg,
+                      borderColor: colors.incomeBorder,
+                    }}
+                    className="p-3.5 rounded-2xl border mb-4 flex-row items-center justify-between active:opacity-80"
+                  >
+                    <View className="flex-row items-center gap-x-2.5 flex-1 mr-2">
+                      <CheckCircle2 size={17} color={colors.income} />
+                      <View className="flex-1">
+                        <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
+                          Settlement from {settlementSuggestion.contactName}?
+                        </Text>
+                        <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
+                          Open balance is {formatRupees(settlementSuggestion.netBalance)}. Link & exclude from Income.
+                        </Text>
                       </View>
-                    ))}
+                    </View>
+                    {isApplyingSplit ? (
+                      <ActivityIndicator size="small" color={colors.income} />
+                    ) : (
+                      <View style={{ backgroundColor: colors.income }} className="px-3 py-1.5 rounded-xl">
+                        <Text className="text-white text-xs font-bold font-sans">Mark Settled</Text>
+                      </View>
+                    )}
+                  </Pressable>
+                )}
 
-                {/* Created state */}
-                <View style={[styles.timelineItem, { minHeight: 0 }]}>
-                  <View style={styles.timelineRail}>
-                    <View style={styles.timelineDotPast} />
+                {/* Metadata Rows */}
+                <View style={[styles.metadataCard, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
+                  {activeTx.type === 'TRANSFER' ? (
+                    <>
+                      <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
+                        <View style={styles.metadataLabelGroup}>
+                          <Building2 size={16} color={colors.textSecondary} />
+                          <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>From Account</Text>
+                        </View>
+                        <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
+                          {getAccountName()}
+                        </Text>
+                      </View>
+
+                      <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
+                        <View style={styles.metadataLabelGroup}>
+                          <Building2 size={16} color={colors.textSecondary} />
+                          <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>To Account</Text>
+                        </View>
+                        <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
+                          {getDestinationAccountName() || 'Destination Account'}
+                        </Text>
+                      </View>
+                    </>
+                  ) : (
+                    <>
+                      <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
+                        <View style={styles.metadataLabelGroup}>
+                          <Tag size={16} color={colors.textSecondary} />
+                          <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Category</Text>
+                        </View>
+                        <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
+                          {getCategoryName()}
+                        </Text>
+                      </View>
+
+                      <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
+                        <View style={styles.metadataLabelGroup}>
+                          <Building2 size={16} color={colors.textSecondary} />
+                          <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Account</Text>
+                        </View>
+                        <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
+                          {getAccountName()}
+                        </Text>
+                      </View>
+                    </>
+                  )}
+
+                  <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }, !activeTx.notes && { borderBottomWidth: 0 }]}>
+                    <View style={styles.metadataLabelGroup}>
+                      <Calendar size={16} color={colors.textSecondary} />
+                      <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Timestamp</Text>
+                    </View>
+                    {/* Date display format invariant: DD-MM-YYYY, hh:mm A in font-mono */}
+                    <Text style={[styles.metadataValueMono, { color: colors.textPrimary }]}>
+                      {formatDateTimeDDMMYYYY(activeTx.date)}
+                    </Text>
                   </View>
-                  <View style={styles.timelineContent}>
-                    <Text style={[styles.timelineStatePastTitle, { color: colors.textSecondary }]}>
-                      Created via {activeTx.source}
-                    </Text>
-                    <Text style={[styles.timelineStatePastTime, { color: colors.textMuted }]}>
-                      {formatDateTimeDDMMYYYY(activeTx.createdAt)}
-                    </Text>
+
+                  {activeTx.notes ? (
+                    <View
+                      style={[
+                        styles.metadataRow,
+                        {
+                          borderBottomWidth: 0,
+                          alignItems: 'flex-start',
+                          paddingVertical: 12,
+                        },
+                      ]}
+                    >
+                      <View style={[styles.metadataLabelGroup, { paddingTop: 2 }]}>
+                        <FileText size={16} color={colors.textSecondary} />
+                        <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Notes</Text>
+                      </View>
+                      <View style={{ flex: 1, paddingLeft: 24, alignItems: 'flex-end' }}>
+                        <Text
+                          style={[
+                            styles.metadataValueText,
+                            {
+                              color: colors.textPrimary,
+                              textAlign: 'left',
+                              maxWidth: '100%',
+                              lineHeight: 20,
+                            },
+                            Platform.select({
+                              web: { wordBreak: 'break-word', overflowWrap: 'anywhere' } as any,
+                            }),
+                          ]}
+                          selectable
+                        >
+                          {activeTx.notes}
+                        </Text>
+                      </View>
+                    </View>
+                  ) : null}
+                </View>
+
+                {/* Stepper Timeline & Audit Trail (Mathematically Centered Rail) */}
+                <View style={[styles.timelineCard, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
+                  <Text style={[styles.timelineTitle, { color: colors.textSecondary }]}>
+                    Timeline & Audit Trail
+                  </Text>
+
+                  <View style={styles.timelineContainer}>
+                    {/* Top active state: Current State */}
+                    <View style={styles.timelineItem}>
+                      <View style={styles.timelineRail}>
+                        <View style={[styles.timelineLine, { backgroundColor: isDark ? '#475569' : '#cbd5e1' }]} />
+                        <View style={styles.timelineDotActive} />
+                      </View>
+                      <View style={styles.timelineContent}>
+                        <Text style={[styles.timelineStateTitle, { color: colors.textPrimary }]}>
+                          Current State
+                        </Text>
+                        <Text style={[styles.timelineStateTime, { color: colors.textSecondary }]}>
+                          {formatDateTimeDDMMYYYY(activeTx.updatedAt || activeTx.createdAt)}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Audit & Refund History Entries */}
+                    {activeTx.editHistory &&
+                      [...activeTx.editHistory]
+                        .sort((a, b) => b.timestamp - a.timestamp)
+                        .map((entry, idx) => (
+                          <View key={`${entry.timestamp}-${idx}`} style={styles.timelineItem}>
+                            <View style={styles.timelineRail}>
+                              <View style={[styles.timelineLine, { backgroundColor: isDark ? '#475569' : '#cbd5e1' }]} />
+                              <View style={[styles.timelineDotPast, { backgroundColor: colors.primaryLight }]} />
+                            </View>
+                            <View style={styles.timelineContent}>
+                              <Text style={[styles.timelineStatePastTitle, { color: colors.textPrimary }]}>
+                                {entry.summary}
+                              </Text>
+                              <Text style={[styles.timelineStatePastTime, { color: colors.textMuted }]}>
+                                {formatDateTimeDDMMYYYY(entry.timestamp)}
+                              </Text>
+                            </View>
+                          </View>
+                        ))}
+
+                    {/* Created state */}
+                    <View style={[styles.timelineItem, { minHeight: 0 }]}>
+                      <View style={styles.timelineRail}>
+                        <View style={styles.timelineDotPast} />
+                      </View>
+                      <View style={styles.timelineContent}>
+                        <Text style={[styles.timelineStatePastTitle, { color: colors.textSecondary }]}>
+                          Created via {activeTx.source}
+                        </Text>
+                        <Text style={[styles.timelineStatePastTime, { color: colors.textMuted }]}>
+                          {formatDateTimeDDMMYYYY(activeTx.createdAt)}
+                        </Text>
+                      </View>
+                    </View>
                   </View>
                 </View>
+              </ScrollView>
+
+              {/* Action CTAs */}
+              <View className="flex-row gap-x-3 pt-2">
+                <Pressable
+                  onPress={() => {
+                    onClose();
+                    if (onEdit) onEdit(activeTx);
+                  }}
+                  style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.borderSubtle }}
+                  className="flex-1 h-12 rounded-xl border flex-row items-center justify-center gap-x-2 active:scale-[0.98]"
+                >
+                  <Pencil size={16} color={colors.primaryLight} />
+                  <Text style={{ color: colors.textPrimary }} className="font-semibold font-sans text-sm">
+                    Edit
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => {
+                    onClose();
+                    if (onDelete) onDelete(activeTx.id);
+                  }}
+                  className="h-12 px-5 rounded-xl bg-rose-500/10 border border-rose-500/30 flex-row items-center justify-center gap-x-2 active:scale-[0.98]"
+                >
+                  <Trash2 size={16} color="#fb7185" />
+                  <Text className="text-rose-400 font-semibold font-sans text-sm">
+                    Delete
+                  </Text>
+                </Pressable>
               </View>
-            </View>
-          </ScrollView>
-
-          {/* Action CTAs */}
-          <View className="flex-row gap-x-3 pt-2">
-            <Pressable
-              onPress={() => {
-                onClose();
-                if (onEdit) onEdit(activeTx);
-              }}
-              style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.borderSubtle }}
-              className="flex-1 h-12 rounded-xl border flex-row items-center justify-center gap-x-2 active:scale-[0.98]"
-            >
-              <Pencil size={16} color={colors.primaryLight} />
-              <Text style={{ color: colors.textPrimary }} className="font-semibold font-sans text-sm">
-                Edit
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => {
-                onClose();
-                if (onDelete) onDelete(activeTx.id);
-              }}
-              className="h-12 px-5 rounded-xl bg-rose-500/10 border border-rose-500/30 flex-row items-center justify-center gap-x-2 active:scale-[0.98]"
-            >
-              <Trash2 size={16} color="#fb7185" />
-              <Text className="text-rose-400 font-semibold font-sans text-sm">
-                Delete
-              </Text>
-            </Pressable>
-          </View>
             </>
           )}
         </View>

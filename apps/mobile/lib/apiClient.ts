@@ -218,7 +218,11 @@ export class ApiClient {
       throw new ApiError(response.status, code, message, payload?.error?.details);
     }
 
-    return (payload?.data ?? (payload as unknown)) as T;
+    if (payload && typeof payload === 'object' && 'data' in payload) {
+      return payload.data as T;
+    }
+
+    return payload as unknown as T;
   }
 
   /**

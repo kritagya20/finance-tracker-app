@@ -123,11 +123,11 @@ export function mapTransactionFromApi(raw: any): Transaction {
     isSplit: Boolean(raw.is_split),
     splits: Array.isArray(raw.splits)
       ? raw.splits.map((s: any) => ({
-          id: s.id,
-          categoryId: s.category_id,
-          amount: Number(s.amount ?? 0),
-          note: s.note ?? undefined,
-        }))
+        id: s.id,
+        categoryId: s.category_id,
+        amount: Number(s.amount ?? 0),
+        note: s.note ?? undefined,
+      }))
       : undefined,
     rawSmsText: raw.raw_sms_text ?? undefined,
     smsReferenceId: raw.sms_reference_id ?? undefined,
@@ -202,15 +202,32 @@ function serializePeerSplits(tx: {
   peerSplit?: PeerSplitAllocation;
   peerSplits?: PeerSplitAllocation[];
 }) {
-  const list = tx.peerSplits && tx.peerSplits.length > 0 ? tx.peerSplits : tx.peerSplit ? [tx.peerSplit] : undefined;
-  return list?.map((s) => ({
-    contact_id: s.contactId,
-    contact_name: s.contactName,
-    direction: s.direction,
-    owed_amount: s.owedAmount,
-    settled_amount: s.settledAmount || 0,
-    status: s.status || 'OPEN',
-  }));
+  if (tx.peerSplits && tx.peerSplits.length > 0) {
+    return tx.peerSplits.map((s) => ({
+      contact_id: s.contactId,
+      contact_name: s.contactName,
+      direction: s.direction,
+      owed_amount: s.owedAmount,
+      settled_amount: s.settledAmount || 0,
+      status: s.status || 'OPEN',
+    }));
+  }
+  if (tx.peerSplit) {
+    return [
+      {
+        contact_id: tx.peerSplit.contactId,
+        contact_name: tx.peerSplit.contactName,
+        direction: tx.peerSplit.direction,
+        owed_amount: tx.peerSplit.owedAmount,
+        settled_amount: tx.peerSplit.settledAmount || 0,
+        status: tx.peerSplit.status || 'OPEN',
+      },
+    ];
+  }
+  if (Array.isArray(tx.peerSplits)) {
+    return [];
+  }
+  return undefined;
 }
 
 export class ApiFinanceRepository implements IFinanceRepository {
@@ -227,7 +244,7 @@ export class ApiFinanceRepository implements IFinanceRepository {
 
   async getTransactions(filter?: TransactionFilter): Promise<Transaction[]> {
     const params = new URLSearchParams();
-    params.set('limit', String(filter?.limit ?? 200));
+    params.set('limit', String(filter?.limit ?? 1000));
     if (filter?.type) params.set('type', filter.type);
     if (filter?.categoryId) params.set('category_id', filter.categoryId);
     if (filter?.query) params.set('q', filter.query);
@@ -235,7 +252,7 @@ export class ApiFinanceRepository implements IFinanceRepository {
 
     const qs = params.toString();
     const res = await this.client.request<{ transactions: any[] }>(`/api/v1/transactions?${qs}`);
-    return (res?.transactions || []).map(mapTransactionFromApi);
+    return Array.isArray(res?.transactions) ? res.transactions.map(mapTransactionFromApi) : [];
   }
 
   async getTransactionById(id: string): Promise<Transaction | null> {
@@ -316,7 +333,7 @@ export class ApiFinanceRepository implements IFinanceRepository {
 
   async getAccounts(): Promise<Account[]> {
     const raw = await this.client.request<any[]>('/api/v1/accounts');
-    return (raw || []).map(mapAccountFromApi);
+    return Array.isArray(raw) ? raw.map(mapAccountFromApi) : [];
   }
 
   async addAccount(account: Omit<Account, 'id'>): Promise<Account> {
@@ -372,7 +389,7 @@ export class ApiFinanceRepository implements IFinanceRepository {
 
   async getCategories(): Promise<Category[]> {
     const raw = await this.client.request<any[]>('/api/v1/categories');
-    return (raw || []).map(mapCategoryFromApi);
+    return Array.isArray(raw) ? raw.map(mapCategoryFromApi) : [];
   }
 
   async addCategory(category: Omit<Category, 'id'>): Promise<Category> {
@@ -416,13 +433,13 @@ export class ApiFinanceRepository implements IFinanceRepository {
 
   async getBudgets(): Promise<Budget[]> {
     const raw = await this.client.request<any[]>('/api/v1/budgets');
-    return (raw || []).map((b) => ({
+    return Array.isArray(raw) ? raw.map((b) => ({
       id: b.id,
       categoryId: b.category_id,
       limitAmount: Number(b.limit_amount ?? 0),
       period: b.period || 'MONTHLY',
       alertThresholdPercent: Number(b.alert_threshold_percent ?? 80),
-    }));
+    })) : [];
   }
 
   async setCategoryBudget(categoryId: string, limitAmount: number): Promise<Budget | null> {
@@ -486,7 +503,7 @@ export class ApiFinanceRepository implements IFinanceRepository {
 
   async getSplitContacts(): Promise<SplitContact[]> {
     const raw = await this.client.request<any[]>('/api/v1/splits/contacts');
-    return (raw || []).map(mapSplitContactFromApi);
+    return Array.isArray(raw) ? raw.map(mapSplitContactFromApi) : [];
   }
 
   async addSplitContact(contact: Omit<SplitContact, 'id' | 'createdAt'>): Promise<SplitContact> {
