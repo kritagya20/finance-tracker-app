@@ -19,6 +19,7 @@ import { useFocusEffect } from 'expo-router';
 import {
   Search,
   Download,
+  Upload,
   X,
   ChevronDown,
   Receipt,
@@ -54,6 +55,7 @@ import {
 import { TransactionDetailDrawer } from '../../components/activity/TransactionDetailDrawer';
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
 import { AddTransactionDrawer } from '../../components/activity/AddTransactionDrawer';
+import { CsvImportModal } from '../../components/activity/CsvImportModal';
 import { ConfirmDeleteModal } from '../../components/common/ConfirmDeleteModal';
 import { EmptyState } from '../../components/common/EmptyState';
 import { FinanceService } from '@/services/FinanceService';
@@ -89,6 +91,7 @@ export default function ActivityScreen() {
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [isCsvImportOpen, setIsCsvImportOpen] = useState(false);
   const [isSplitsOpen, setIsSplitsOpen] = useState(false);
   const [splitsContactId, setSplitsContactId] = useState<string | null>(null);
 
@@ -501,15 +504,26 @@ export default function ActivityScreen() {
                 <X size={14} color={colors.textSecondary} />
               </Pressable>
             ) : (
-              <Pressable
-                onPress={handleExportCSV}
-                style={{ backgroundColor: colors.bgCardSubtle }}
-                className="size-8 rounded-full items-center justify-center active:scale-95"
-                hitSlop={6}
-                accessibilityLabel="Export CSV"
-              >
-                <Download size={16} color={colors.textSecondary} />
-              </Pressable>
+              <View className="flex-row items-center gap-x-1.5">
+                <Pressable
+                  onPress={() => setIsCsvImportOpen(true)}
+                  style={{ backgroundColor: colors.bgCardSubtle }}
+                  className="size-8 rounded-full items-center justify-center active:scale-95"
+                  hitSlop={6}
+                  accessibilityLabel="Import Bank CSV Statement"
+                >
+                  <Upload size={15} color={colors.textSecondary} />
+                </Pressable>
+                <Pressable
+                  onPress={handleExportCSV}
+                  style={{ backgroundColor: colors.bgCardSubtle }}
+                  className="size-8 rounded-full items-center justify-center active:scale-95"
+                  hitSlop={6}
+                  accessibilityLabel="Export CSV"
+                >
+                  <Download size={16} color={colors.textSecondary} />
+                </Pressable>
+              </View>
             )}
           </View>
         </View>
@@ -968,6 +982,16 @@ export default function ActivityScreen() {
           setIsSplitsOpen(false);
           setInspectingTransaction(tx);
         }}
+      />
+
+      {/* Bank CSV Statement Importer */}
+      <CsvImportModal
+        visible={isCsvImportOpen}
+        onClose={() => setIsCsvImportOpen(false)}
+        accounts={accounts}
+        categories={categories}
+        existingTransactions={transactions}
+        onImported={loadData}
       />
 
       {/* Edit Transaction Drawer */}

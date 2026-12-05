@@ -6,6 +6,7 @@ import { Transaction, TransactionType, Account, Category, SplitContact } from '@
 import { parseKeypadToPaise, formatCurrency } from '@/domain/engine/moneyUtils';
 import { buildMultiPeerSplitPayload, SELF_PARTICIPANT_ID } from '@/domain/engine/splitUtils';
 import { FinanceService } from '@/services/FinanceService';
+import { SmsService } from '@/services/SmsService';
 import {
   SplitExpenseSheetContent,
   SplitConfiguration,
@@ -65,6 +66,11 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
   const [splitConfig, setSplitConfig] = useState<SplitConfiguration | null>(null);
   const [isSplitDrawerOpen, setIsSplitDrawerOpen] = useState(false);
   const [sheetHeight, setSheetHeight] = useState<number | undefined>(undefined);
+  const [showSmsPaste, setShowSmsPaste] = useState(false);
+  const [smsDraftText, setSmsDraftText] = useState('');
+  const [smsStatusMsg, setSmsStatusMsg] = useState<string | null>(null);
+  const [smsRefId, setSmsRefId] = useState<string | undefined>(undefined);
+  const [isRefundFlag, setIsRefundFlag] = useState(false);
 
   // Validation state
   const [merchantError, setMerchantError] = useState('');
@@ -238,7 +244,9 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
       destinationAccountId: type === 'TRANSFER' ? toAccountId : undefined,
       currency: 'INR',
       date: new Date().toISOString(),
-      source: 'MANUAL',
+      source: smsRefId ? 'AUTO_SMS' : 'MANUAL',
+      smsReferenceId: smsRefId,
+      isRefund: isRefundFlag,
       notes: notes.trim().slice(0, 256) || undefined,
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -271,6 +279,11 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
     setAccountError('');
     setSplitConfig(null);
     setIsSplitDrawerOpen(false);
+    setShowSmsPaste(false);
+    setSmsDraftText('');
+    setSmsStatusMsg(null);
+    setSmsRefId(undefined);
+    setIsRefundFlag(false);
     if (type === 'EXPENSE') {
       setCategoryId(expenseCategories[0]?.id || 'cat_groceries');
     } else if (type === 'INCOME') {
@@ -360,11 +373,79 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
               <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto mb-4" />
 
               {/* Header */}
-              <View style={{ borderBottomColor: colors.borderDivider }} className="pb-4 border-b">
+              <View style={{ borderBottomColor: colors.borderDivider }} className="pb-4 border-b flex-row items-center justify-between">
                 <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
                   Add New Transaction
                 </Text>
+                <Pressable
+                  onPress={async () => {
+                    setSmsStatusMsg(null);
+                    const clip = await SmsService.detectClipboardSms();
+                    if (clip && clip.success) {
+                      handleTypeChange(clip.type);
+                      setAmountInput((clip.amount / 100).toFixed(2).replace(/\.00$/, ''));
+                      setMerchantName(clip.merchantName || '');
+                      setSmsRefId(clip.smsReferenceId);
+                      setIsRefundFlag(Boolean(clip.isRefund));
+                      if (clip.accountMask) {
+                        const matched = accounts.find((a) => a.maskNumber?.replace(/\*/g, '') === clip.accountMask);
+                        if (matched) setFromAccountId(matched.id);
+                      }
+                      setSmsStatusMsg(`Auto-filled from clipboard (${clip.type})`);
+                      return;
+                    }
+                    setShowSmsPaste((v) => !v);
+                  }}
+                  style={{ backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }}
+                  className="px-2.5 py-1 rounded-full border"
+                >
+                  <Text style={{ color: colors.primaryLight }} className="text-[11px] font-semibold font-sans">
+                    {showSmsPaste ? 'Hide SMS Paste' : 'Quick-Detect SMS'}
+                  </Text>
+                </Pressable>
               </View>
+
+              {showSmsPaste && (
+                <View style={{ backgroundColor: colors.bgApp, borderColor: colors.border }} className="mt-3 p-3 rounded-2xl border gap-y-2">
+                  <TextInput
+                    value={smsDraftText}
+                    onChangeText={setSmsDraftText}
+                    multiline
+                    placeholder="Paste bank SMS alert to auto-fill..."
+                    placeholderTextColor={colors.textMuted}
+                    style={{ color: colors.textPrimary, fontSize: 12, minHeight: 54 }}
+                  />
+                  <Pressable
+                    onPress={() => {
+                      const parsed = SmsService.parseSms(smsDraftText);
+                      if (!parsed.success) {
+                        setSmsStatusMsg(parsed.rejectedReason || 'Ignored non-transaction SMS');
+                        return;
+                      }
+                      handleTypeChange(parsed.type);
+                      setAmountInput((parsed.amount / 100).toFixed(2).replace(/\.00$/, ''));
+                      setMerchantName(parsed.merchantName || '');
+                      setSmsRefId(parsed.smsReferenceId);
+                      setIsRefundFlag(Boolean(parsed.isRefund));
+                      if (parsed.accountMask) {
+                        const matched = accounts.find((a) => a.maskNumber?.replace(/\*/g, '') === parsed.accountMask);
+                        if (matched) setFromAccountId(matched.id);
+                      }
+                      setSmsStatusMsg(`Parsed ${parsed.type} (${formatCurrency(parsed.amount)})`);
+                      setShowSmsPaste(false);
+                    }}
+                    style={{ backgroundColor: colors.primary }}
+                    className="h-9 rounded-xl items-center justify-center"
+                  >
+                    <Text className="text-white text-xs font-bold font-sans">Auto-Fill Form</Text>
+                  </Pressable>
+                </View>
+              )}
+              {smsStatusMsg ? (
+                <Text style={{ color: colors.primaryLight }} className="text-[11px] font-medium font-sans mt-2">
+                  {smsStatusMsg}
+                </Text>
+              ) : null}
 
               <ScrollView showsVerticalScrollIndicator={false} className="my-4 gap-y-4">
             {/* Transaction Type Segment Selector */}

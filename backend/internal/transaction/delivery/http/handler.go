@@ -141,6 +141,7 @@ func (h *TransactionHandler) HandleCreateTransaction(w http.ResponseWriter, r *h
 		SettlementContactID:  req.SettlementContactID,
 		IsRefund:             req.IsRefund,
 		LinkedTransactionID:  req.LinkedTransactionID,
+		SmsReferenceID:       req.SmsReferenceID,
 	})
 	if err != nil {
 		h.respondDomainError(w, err)
@@ -148,6 +149,53 @@ func (h *TransactionHandler) HandleCreateTransaction(w http.ResponseWriter, r *h
 	}
 
 	response.JSON(w, http.StatusCreated, "Transaction recorded successfully", res, nil)
+}
+
+func (h *TransactionHandler) HandleBatchCreateTransactions(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		return
+	}
+
+	var req BatchCreateTransactionsRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		return
+	}
+
+	items := make([]usecase.CreateTransactionRequest, 0, len(req.Transactions))
+	for _, item := range req.Transactions {
+		txDate := time.Now().UTC()
+		if item.Date != nil && !item.Date.IsZero() {
+			txDate = *item.Date
+		}
+		src := item.Source
+		if src == "" {
+			src = domain.SourceCSVImport
+		}
+		items = append(items, usecase.CreateTransactionRequest{
+			AccountID:            item.AccountID,
+			DestinationAccountID: item.DestinationAccountID,
+			CategoryID:           item.CategoryID,
+			Type:                 item.Type,
+			Amount:               item.Amount,
+			Currency:             item.Currency,
+			MerchantName:         item.MerchantName,
+			Date:                 txDate,
+			Source:               src,
+			Notes:                item.Notes,
+			IsRefund:             item.IsRefund,
+			SmsReferenceID:       item.SmsReferenceID,
+		})
+	}
+
+	res, err := h.txUC.BatchCreateTransactions(r.Context(), userID, items)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusCreated, "Batch transactions imported successfully", res, nil)
 }
 
 func (h *TransactionHandler) HandleGetTransaction(w http.ResponseWriter, r *http.Request) {

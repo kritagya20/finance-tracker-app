@@ -28,6 +28,11 @@ type CreateTransactionRequestDTO struct {
 	SettlementContactID  *uuid.UUID                   `json:"settlement_contact_id,omitempty"`
 	IsRefund             bool                         `json:"is_refund"`
 	LinkedTransactionID  *uuid.UUID                   `json:"linked_transaction_id,omitempty"`
+	SmsReferenceID       *string                      `json:"sms_reference_id,omitempty"`
+}
+
+type BatchCreateTransactionsRequestDTO struct {
+	Transactions []CreateTransactionRequestDTO `json:"transactions"`
 }
 
 type UpdateTransactionRequestDTO struct {

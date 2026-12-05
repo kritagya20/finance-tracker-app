@@ -21,6 +21,7 @@ func RegisterTransactionRoutes(
 		// 1. Transactions
 		protected.Route("/api/v1/transactions", func(txRouter chi.Router) {
 			txRouter.Post("/", handler.HandleCreateTransaction)
+			txRouter.Post("/batch", handler.HandleBatchCreateTransactions)
 			txRouter.Get("/", handler.HandleListTransactions)
 			txRouter.Get("/{id}", handler.HandleGetTransaction)
 			txRouter.Put("/{id}", handler.HandleUpdateTransaction)

@@ -276,6 +276,7 @@ export class ApiFinanceRepository implements IFinanceRepository {
         settlement_contact_id: tx.settlementContactId,
         is_refund: Boolean(tx.isRefund),
         linked_transaction_id: tx.linkedTransactionId,
+        sms_reference_id: tx.smsReferenceId,
       },
     });
     return mapTransactionFromApi(raw);
@@ -557,5 +558,42 @@ export class ApiFinanceRepository implements IFinanceRepository {
       method: 'POST',
       body: bundle,
     });
+  }
+
+  async batchImportTransactions(
+    items: Array<Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>>
+  ): Promise<{
+    imported_count: number;
+    skipped_duplicates: number;
+    transactions: Transaction[];
+  }> {
+    const raw = await this.client.request<{
+      imported_count: number;
+      skipped_duplicates: number;
+      transactions: any[];
+    }>('/api/v1/transactions/batch', {
+      method: 'POST',
+      body: {
+        transactions: items.map((tx) => ({
+          account_id: tx.accountId,
+          destination_account_id: tx.destinationAccountId,
+          category_id: tx.categoryId,
+          type: tx.type,
+          amount: tx.amount,
+          currency: 'INR',
+          merchant_name: tx.merchantName,
+          date: tx.date,
+          source: tx.source || 'CSV_IMPORT',
+          notes: tx.notes,
+          is_refund: Boolean(tx.isRefund),
+          sms_reference_id: tx.smsReferenceId,
+        })),
+      },
+    });
+    return {
+      imported_count: Number(raw?.imported_count ?? 0),
+      skipped_duplicates: Number(raw?.skipped_duplicates ?? 0),
+      transactions: Array.isArray(raw?.transactions) ? raw.transactions.map(mapTransactionFromApi) : [],
+    };
   }
 }

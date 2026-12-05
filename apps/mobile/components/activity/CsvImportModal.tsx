@@ -1,0 +1,419 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { Upload, X, CheckCircle2, AlertTriangle } from '../icons';
+import { useTheme } from '../../context/ThemeContext';
+import {
+  Account,
+  Category,
+  Transaction,
+} from '@/domain/models/types';
+import {
+  CsvBankPreset,
+  CsvColumnMapping,
+  parseBankStatementCsv,
+} from '@/domain/parsers/csvStatementParser';
+import { formatCurrency } from '@/domain/engine/moneyUtils';
+import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
+import { FinanceService } from '@/services/FinanceService';
+import { ApiFinanceRepository } from '@/services/ApiFinanceRepository';
+
+interface CsvImportModalProps {
+  visible: boolean;
+  onClose: () => void;
+  accounts: Account[];
+  categories: Category[];
+  existingTransactions: Transaction[];
+  onImported: () => void;
+}
+
+const PRESETS: Array<{ label: string; value: CsvBankPreset }> = [
+  { label: 'Auto-Detect', value: 'AUTO' },
+  { label: 'HDFC', value: 'HDFC' },
+  { label: 'ICICI', value: 'ICICI' },
+  { label: 'SBI', value: 'SBI' },
+  { label: 'Custom', value: 'CUSTOM' },
+];
+
+export const CsvImportModal: React.FC<CsvImportModalProps> = ({
+  visible,
+  onClose,
+  accounts,
+  categories,
+  existingTransactions,
+  onImported,
+}) => {
+  const { colors, isDark } = useTheme();
+  const [csvText, setCsvText] = useState('');
+  const [preset, setPreset] = useState<CsvBankPreset>('AUTO');
+  const [selectedAccountId, setSelectedAccountId] = useState<string>(accounts[0]?.id || '');
+  const [customMapping, setCustomMapping] = useState<CsvColumnMapping | undefined>(undefined);
+  const [isImporting, setIsImporting] = useState(false);
+  const [resultBanner, setResultBanner] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const activeAccountId = selectedAccountId || accounts[0]?.id || '';
+  const defaultExpenseCatId = useMemo(
+    () => categories.find((c) => !c.isIncome && c.name === 'Other')?.id || categories.find((c) => !c.isIncome)?.id || '',
+    [categories]
+  );
+  const defaultIncomeCatId = useMemo(
+    () => categories.find((c) => c.isIncome)?.id || defaultExpenseCatId,
+    [categories, defaultExpenseCatId]
+  );
+  const ccAccountId = useMemo(
+    () => accounts.find((a) => a.type === 'CREDIT_CARD' && a.id !== activeAccountId)?.id,
+    [accounts, activeAccountId]
+  );
+
+  const parsed = useMemo(() => {
+    if (!csvText.trim()) return null;
+    return parseBankStatementCsv({
+      csvText,
+      preset,
+      customMapping: preset === 'CUSTOM' ? customMapping : undefined,
+      existingTransactions,
+    });
+  }, [csvText, preset, customMapping, existingTransactions]);
+
+  const handlePickWebFile = () => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.csv,text/csv,text/plain';
+    input.onchange = async (e: any) => {
+      const file = e?.target?.files?.[0];
+      if (!file) return;
+      const text = await file.text();
+      setCsvText(text);
+      setResultBanner(null);
+      setErrorMsg(null);
+    };
+    input.click();
+  };
+
+  const handleConfirmImport = async () => {
+    if (!parsed || parsed.validCount === 0 || !activeAccountId || isImporting) return;
+    setIsImporting(true);
+    setErrorMsg(null);
+    setResultBanner(null);
+
+    try {
+      const toImport = parsed.rows
+        .filter((r) => !r.isDuplicate)
+        .map((r) => {
+          const isTransferWithTarget = r.type === 'TRANSFER' && Boolean(ccAccountId) && r.isCreditCardBill;
+          const mappedType = r.type === 'TRANSFER' && !isTransferWithTarget ? 'EXPENSE' : r.type;
+          const catId = mappedType === 'INCOME' ? defaultIncomeCatId : defaultExpenseCatId;
+
+          return {
+            accountId: activeAccountId,
+            destinationAccountId: isTransferWithTarget ? ccAccountId : undefined,
+            categoryId: catId,
+            type: mappedType,
+            amount: r.amount,
+            currency: 'INR',
+            merchantName: r.merchantName,
+            date: r.date,
+            source: 'CSV_IMPORT' as const,
+            notes: r.isRefund ? 'Refund imported from CSV' : undefined,
+            isRefund: Boolean(r.isRefund),
+            smsReferenceId: r.referenceId,
+          };
+        });
+
+      const repo = FinanceService.getRepo();
+      let imported = 0;
+      let skipped = parsed.duplicateCount;
+
+      if (repo instanceof ApiFinanceRepository) {
+        const res = await repo.batchImportTransactions(toImport);
+        imported = res.imported_count;
+        skipped += res.skipped_duplicates;
+      } else {
+        for (const item of toImport) {
+          try {
+            await repo.addTransaction(item);
+            imported++;
+          } catch {
+            skipped++;
+          }
+        }
+      }
+
+      setResultBanner(`${imported} imported, ${skipped} duplicates skipped`);
+      onImported();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Import failed. Please verify the file and try again.');
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
+  const activeMapping = customMapping || parsed?.mapping || {
+    dateIndex: 0,
+    narrationIndex: 1,
+    debitIndex: 2,
+    creditIndex: 3,
+  };
+
+  const cycleHeaderIdx = (key: keyof CsvColumnMapping, allowNeg = true) => {
+    if (!parsed?.headers.length) return;
+    const len = parsed.headers.length;
+    const cur = activeMapping[key] ?? -1;
+    const next = cur + 1 >= len ? (allowNeg ? -1 : 0) : cur + 1;
+    setCustomMapping({ ...activeMapping, [key]: next });
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(2, 6, 23, 0.72)', justifyContent: 'flex-end' }}>
+        <View
+          style={{
+            backgroundColor: colors.bgCard,
+            borderColor: colors.border,
+            maxHeight: '90%',
+            maxWidth: 540,
+            width: '100%',
+            alignSelf: 'center',
+          }}
+          className="rounded-t-3xl border p-5"
+        >
+          <View className="flex-row items-center justify-between pb-3 mb-3 border-b" style={{ borderBottomColor: colors.borderDivider }}>
+            <View>
+              <Text style={{ color: colors.textPrimary }} className="text-base font-bold font-sans">
+                Import Bank CSV Statement
+              </Text>
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
+                HDFC, ICICI, SBI & Custom Formats with Duplicate Guard
+              </Text>
+            </View>
+            <Pressable
+              onPress={onClose}
+              style={{ backgroundColor: colors.bgCardSubtle }}
+              className="size-8 rounded-full items-center justify-center"
+            >
+              <X size={16} color={colors.textSecondary} />
+            </Pressable>
+          </View>
+
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingBottom: 16 }}>
+            {/* Account Selector */}
+            <View className="gap-y-1.5">
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
+                Target Bank / Card Account
+              </Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                {accounts.map((acc) => {
+                  const active = acc.id === activeAccountId;
+                  return (
+                    <Pressable
+                      key={acc.id}
+                      onPress={() => setSelectedAccountId(acc.id)}
+                      style={{
+                        backgroundColor: active ? colors.primaryBg : colors.bgApp,
+                        borderColor: active ? colors.primary : colors.border,
+                      }}
+                      className="px-3 py-2 rounded-xl border"
+                    >
+                      <Text style={{ color: active ? colors.primaryLight : colors.textPrimary }} className="text-xs font-semibold font-sans">
+                        {acc.name}{acc.maskNumber ? ` ••${acc.maskNumber}` : ''}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+
+            {/* Bank Format Preset */}
+            <View className="gap-y-1.5">
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
+                Statement Format Preset
+              </Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                {PRESETS.map((p) => {
+                  const active = preset === p.value;
+                  return (
+                    <Pressable
+                      key={p.value}
+                      onPress={() => setPreset(p.value)}
+                      style={{
+                        backgroundColor: active ? colors.primaryBg : colors.bgApp,
+                        borderColor: active ? colors.primary : colors.border,
+                      }}
+                      className="px-3 py-1.5 rounded-full border"
+                    >
+                      <Text style={{ color: active ? colors.primaryLight : colors.textSecondary }} className="text-xs font-medium font-sans">
+                        {p.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+
+            {/* File Picker + Paste Input */}
+            <View className="gap-y-2">
+              {Platform.OS === 'web' && (
+                <Pressable
+                  onPress={handlePickWebFile}
+                  style={{ backgroundColor: colors.bgApp, borderColor: colors.primaryBorder }}
+                  className="h-11 rounded-xl border flex-row items-center justify-center gap-x-2"
+                >
+                  <Upload size={15} color={colors.primaryLight} />
+                  <Text style={{ color: colors.primaryLight }} className="text-xs font-semibold font-sans">
+                    Choose .CSV Bank Statement File
+                  </Text>
+                </Pressable>
+              )}
+              <TextInput
+                value={csvText}
+                onChangeText={(txt) => {
+                  setCsvText(txt);
+                  setResultBanner(null);
+                  setErrorMsg(null);
+                }}
+                multiline
+                numberOfLines={5}
+                placeholder="Paste bank CSV content here (or select file on Web)..."
+                placeholderTextColor={colors.textMuted}
+                style={{
+                  minHeight: 96,
+                  maxHeight: 150,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  backgroundColor: colors.bgApp,
+                  padding: 12,
+                  color: colors.textPrimary,
+                  fontSize: 11,
+                  textAlignVertical: 'top',
+                }}
+              />
+            </View>
+
+            {/* Custom Column Mapping Controls */}
+            {preset === 'CUSTOM' && parsed && parsed.headers.length > 0 && (
+              <View style={{ backgroundColor: colors.bgApp, borderColor: colors.border }} className="p-3 rounded-2xl border gap-y-2">
+                <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
+                  Tap column chips to cycle CSV header mapping:
+                </Text>
+                <View className="flex-row flex-wrap gap-2">
+                  {(
+                    [
+                      ['Date', 'dateIndex', false],
+                      ['Narration', 'narrationIndex', false],
+                      ['Debit', 'debitIndex', true],
+                      ['Credit', 'creditIndex', true],
+                      ['Ref/UTR', 'refIndex', true],
+                    ] as const
+                  ).map(([label, key, allowNeg]) => {
+                    const idx = activeMapping[key] ?? -1;
+                    const colName = idx >= 0 ? parsed.headers[idx] || `#${idx + 1}` : 'None';
+                    return (
+                      <Pressable
+                        key={key}
+                        onPress={() => cycleHeaderIdx(key, allowNeg)}
+                        style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
+                        className="px-2.5 py-1.5 rounded-lg border"
+                      >
+                        <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans">
+                          {label}: <Text style={{ color: colors.primaryLight }} className="font-semibold">{colName}</Text>
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+
+            {/* Parsed Summary & Preview */}
+            {parsed && (
+              <View style={{ backgroundColor: colors.bgApp, borderColor: colors.border }} className="p-3.5 rounded-2xl border gap-y-2.5">
+                <View className="flex-row items-center justify-between">
+                  <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
+                    Preview ({parsed.detectedBank} Format)
+                  </Text>
+                  <Text style={{ color: colors.textSecondary }} className="text-[11px] font-mono">
+                    {parsed.validCount} ready • {parsed.duplicateCount} dup skipped
+                  </Text>
+                </View>
+                <View className="flex-row justify-between">
+                  <Text style={{ color: colors.expense }} className="text-xs font-mono">
+                    Debits: {formatCurrency(parsed.totalDebitedPaise)}
+                  </Text>
+                  <Text style={{ color: colors.income }} className="text-xs font-mono">
+                    Credits: {formatCurrency(parsed.totalCreditedPaise)}
+                  </Text>
+                </View>
+
+                {parsed.rows.slice(0, 6).map((row) => (
+                  <View
+                    key={row.rowIndex}
+                    style={{ borderTopColor: colors.borderDivider, borderTopWidth: 1, opacity: row.isDuplicate ? 0.5 : 1 }}
+                    className="pt-2 flex-row items-center justify-between"
+                  >
+                    <View className="flex-1 pr-2">
+                      <Text style={{ color: colors.textPrimary }} className="text-xs font-medium font-sans" numberOfLines={1}>
+                        {row.merchantName} {row.isDuplicate ? '(Duplicate)' : ''}
+                      </Text>
+                      <Text style={{ color: colors.textMuted }} className="text-[10px] font-mono">
+                        {formatDateDDMMYYYY(row.date)} • {row.type}{row.referenceId ? ` • ${row.referenceId}` : ''}
+                      </Text>
+                    </View>
+                    <Text
+                      style={{ color: row.type === 'INCOME' ? colors.income : colors.textPrimary }}
+                      className="text-xs font-mono font-semibold"
+                    >
+                      {row.type === 'INCOME' ? '+' : '-'}{formatCurrency(row.amount)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {resultBanner ? (
+              <View className="p-3 rounded-xl flex-row items-center gap-x-2" style={{ backgroundColor: colors.incomeBg }}>
+                <CheckCircle2 size={16} color={colors.income} />
+                <Text style={{ color: colors.income }} className="text-xs font-semibold font-sans">{resultBanner}</Text>
+              </View>
+            ) : null}
+
+            {errorMsg ? (
+              <View className="p-3 rounded-xl flex-row items-center gap-x-2" style={{ backgroundColor: isDark ? 'rgba(244,63,94,0.12)' : '#fff1f2' }}>
+                <AlertTriangle size={16} color={colors.expense} />
+                <Text style={{ color: colors.expense }} className="text-xs font-semibold font-sans">{errorMsg}</Text>
+              </View>
+            ) : null}
+
+            <Pressable
+              onPress={handleConfirmImport}
+              disabled={!parsed || parsed.validCount === 0 || isImporting || !activeAccountId}
+              style={{
+                backgroundColor: colors.primary,
+                opacity: !parsed || parsed.validCount === 0 || isImporting || !activeAccountId ? 0.5 : 1,
+              }}
+              className="h-12 rounded-xl items-center justify-center"
+            >
+              {isImporting ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <Text className="text-white text-sm font-bold font-sans">
+                  Import {parsed?.validCount || 0} New Transactions
+                </Text>
+              )}
+            </Pressable>
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+};

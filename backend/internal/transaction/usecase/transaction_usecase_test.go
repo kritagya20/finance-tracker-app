@@ -358,4 +358,54 @@ func TestSmsIngestHardening(t *testing.T) {
 	}
 }
 
+func TestBatchCreateTransactions_DedupAndBalance(t *testing.T) {
+	ctx := context.Background()
+	_, txUC, accUC, _, _, _, _ := setupTestSubsystem()
+	userID := uuid.New()
+
+	acc, err := accUC.CreateAccount(ctx, userID, usecase.CreateAccountRequest{
+		Name:            "HDFC Savings",
+		Type:            domain.AccountSavings,
+		StartingBalance: 1000000, // ₹10,000
+		Currency:        "INR",
+	})
+	if err != nil {
+		t.Fatalf("create account: %v", err)
+	}
+
+	catID := uuid.MustParse("00000000-0000-0000-0001-000000000001")
+	ref1 := "CSV-UTR-1"
+	ref2 := "CSV-UTR-2"
+
+	res1, err := txUC.BatchCreateTransactions(ctx, userID, []usecase.CreateTransactionRequest{
+		{AccountID: acc.ID, CategoryID: catID, Type: domain.TypeExpense, Amount: 120000, MerchantName: "Zomato", Source: domain.SourceCSVImport, SmsReferenceID: &ref1},
+		{AccountID: acc.ID, CategoryID: catID, Type: domain.TypeIncome, Amount: 50000, MerchantName: "Refund", Source: domain.SourceCSVImport, SmsReferenceID: &ref2, IsRefund: true},
+		{AccountID: acc.ID, CategoryID: catID, Type: domain.TypeExpense, Amount: 120000, MerchantName: "Zomato Dup", Source: domain.SourceCSVImport, SmsReferenceID: &ref1},
+	})
+	if err != nil {
+		t.Fatalf("batch import 1 failed: %v", err)
+	}
+	if res1.ImportedCount != 2 || res1.SkippedDuplicates != 1 {
+		t.Fatalf("expected 2 imported & 1 duplicate skipped, got imported=%d skipped=%d", res1.ImportedCount, res1.SkippedDuplicates)
+	}
+
+	gotAcc, _ := accUC.GetAccount(ctx, userID, acc.ID)
+	// ₹10,000 - ₹1,200 + ₹500 = ₹9,300
+	if gotAcc.CurrentBalance != 930000 {
+		t.Fatalf("expected balance 930000, got %d", gotAcc.CurrentBalance)
+	}
+
+	// Re-importing same batch must skip all existing references
+	res2, err := txUC.BatchCreateTransactions(ctx, userID, []usecase.CreateTransactionRequest{
+		{AccountID: acc.ID, CategoryID: catID, Type: domain.TypeExpense, Amount: 120000, MerchantName: "Zomato", Source: domain.SourceCSVImport, SmsReferenceID: &ref1},
+		{AccountID: acc.ID, CategoryID: catID, Type: domain.TypeIncome, Amount: 50000, MerchantName: "Refund", Source: domain.SourceCSVImport, SmsReferenceID: &ref2},
+	})
+	if err != nil {
+		t.Fatalf("batch import 2 failed: %v", err)
+	}
+	if res2.ImportedCount != 0 || res2.SkippedDuplicates != 2 {
+		t.Fatalf("expected 0 imported & 2 skipped on re-import, got imported=%d skipped=%d", res2.ImportedCount, res2.SkippedDuplicates)
+	}
+}
+
 func strPtr(s string) *string { return &s }

@@ -489,3 +489,131 @@ func (uc *TransactionUseCase) GetTransaction(ctx context.Context, userID, id uui
 func (uc *TransactionUseCase) ListTransactions(ctx context.Context, userID uuid.UUID, filter domain.TransactionFilter) ([]domain.Transaction, int64, error) {
 	return uc.txRepo.List(ctx, userID, filter)
 }
+
+type BatchImportResult struct {
+	ImportedCount     int                  `json:"imported_count"`
+	SkippedDuplicates int                  `json:"skipped_duplicates"`
+	Transactions      []domain.Transaction `json:"transactions"`
+}
+
+// BatchCreateTransactions imports multiple transactions (e.g., CSV statements) atomically,
+// cleanly skipping duplicate sms_reference_id records while adjusting account balances once per row.
+func (uc *TransactionUseCase) BatchCreateTransactions(ctx context.Context, userID uuid.UUID, items []CreateTransactionRequest) (*BatchImportResult, error) {
+	if len(items) == 0 {
+		return &BatchImportResult{Transactions: []domain.Transaction{}}, nil
+	}
+	if len(items) > 1000 {
+		return nil, domain.ErrInvalidAmount
+	}
+
+	res := &BatchImportResult{
+		Transactions: make([]domain.Transaction, 0, len(items)),
+	}
+
+	err := uc.withScope(ctx, func(scope domain.TxScope) error {
+		seenRefs := make(map[string]bool)
+		now := time.Now().UTC()
+
+		for _, req := range items {
+			if req.Amount <= 0 {
+				continue
+			}
+			cleanMerchant := strings.TrimSpace(req.MerchantName)
+			if cleanMerchant == "" {
+				continue
+			}
+			if req.SmsReferenceID != nil && *req.SmsReferenceID != "" {
+				refKey := strings.TrimSpace(*req.SmsReferenceID)
+				if seenRefs[refKey] {
+					res.SkippedDuplicates++
+					continue
+				}
+				exists, err := scope.TransactionRepo.ExistsBySmsRef(ctx, userID, refKey)
+				if err == nil && exists {
+					res.SkippedDuplicates++
+					continue
+				}
+				seenRefs[refKey] = true
+			}
+
+			account, err := scope.AccountRepo.GetByID(ctx, userID, req.AccountID)
+			if err != nil {
+				return domain.ErrAccountNotFound
+			}
+			if _, err := scope.CategoryRepo.GetByID(ctx, req.CategoryID); err != nil {
+				return domain.ErrCategoryNotFound
+			}
+			if req.Type == domain.TypeTransfer {
+				if req.DestinationAccountID == nil || *req.DestinationAccountID == req.AccountID {
+					return domain.ErrInvalidTransferTarget
+				}
+				if _, err := scope.AccountRepo.GetByID(ctx, userID, *req.DestinationAccountID); err != nil {
+					return domain.ErrAccountNotFound
+				}
+			}
+
+			txDate := req.Date
+			if txDate.IsZero() {
+				txDate = now
+			}
+			txSource := req.Source
+			if txSource == "" {
+				txSource = domain.SourceCSVImport
+			}
+			curr := req.Currency
+			if curr == "" {
+				curr = account.Currency
+			}
+			if curr == "" {
+				curr = "INR"
+			}
+
+			tx := &domain.Transaction{
+				ID:                   uuid.New(),
+				UserID:               userID,
+				AccountID:            req.AccountID,
+				DestinationAccountID: req.DestinationAccountID,
+				CategoryID:           req.CategoryID,
+				Type:                 req.Type,
+				Amount:               req.Amount,
+				Currency:             curr,
+				MerchantName:         cleanMerchant,
+				Date:                 txDate,
+				Source:               txSource,
+				Notes:                req.Notes,
+				SmsReferenceID:       req.SmsReferenceID,
+				IsRefund:             req.IsRefund,
+				CreatedAt:            now,
+				UpdatedAt:            now,
+			}
+
+			if err := scope.TransactionRepo.Create(ctx, tx); err != nil {
+				if err == domain.ErrDuplicateSms {
+					res.SkippedDuplicates++
+					continue
+				}
+				return err
+			}
+
+			srcDelta, destDelta := domain.ComputeAccountDeltas(*tx)
+			if srcDelta != 0 {
+				if err := scope.AccountRepo.UpdateBalance(ctx, tx.AccountID, srcDelta); err != nil {
+					return err
+				}
+			}
+			if destDelta != 0 && tx.DestinationAccountID != nil {
+				if err := scope.AccountRepo.UpdateBalance(ctx, *tx.DestinationAccountID, destDelta); err != nil {
+					return err
+				}
+			}
+
+			res.Transactions = append(res.Transactions, *tx)
+			res.ImportedCount++
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
+}
