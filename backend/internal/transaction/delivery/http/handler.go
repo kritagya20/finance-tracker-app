@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -16,21 +17,23 @@ import (
 	"github.com/kritagyasingh/finance-tracker-backend/internal/transaction/domain"
 	"github.com/kritagyasingh/finance-tracker-backend/internal/transaction/usecase"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/export"
+	"github.com/kritagyasingh/finance-tracker-backend/pkg/importer"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/response"
 )
 
 type TransactionHandler struct {
-	txUC           *usecase.TransactionUseCase
-	accountUC      *usecase.AccountUseCase
-	categoryUC     *usecase.CategoryUseCase
-	budgetUC       *usecase.BudgetUseCase
-	analyticsUC    *usecase.AnalyticsUseCase
-	smsUC          *usecase.SmsIngestUseCase
-	splitUC        *usecase.SplitUseCase
-	complianceUC   *usecase.ComplianceUseCase
-	reportExportUC *usecase.ReportExportUseCase
-	recurringUC    *usecase.RecurringUseCase
-	rateLimiter    authDomain.RateLimiter
+	txUC              *usecase.TransactionUseCase
+	accountUC         *usecase.AccountUseCase
+	categoryUC        *usecase.CategoryUseCase
+	budgetUC          *usecase.BudgetUseCase
+	analyticsUC       *usecase.AnalyticsUseCase
+	smsUC             *usecase.SmsIngestUseCase
+	splitUC           *usecase.SplitUseCase
+	complianceUC      *usecase.ComplianceUseCase
+	reportExportUC    *usecase.ReportExportUseCase
+	recurringUC       *usecase.RecurringUseCase
+	statementImportUC *usecase.StatementImportUseCase
+	rateLimiter       authDomain.RateLimiter
 }
 
 func NewTransactionHandler(
@@ -65,6 +68,10 @@ func (h *TransactionHandler) SetReportExportUseCase(reportExportUC *usecase.Repo
 
 func (h *TransactionHandler) SetRecurringUseCase(recurringUC *usecase.RecurringUseCase) {
 	h.recurringUC = recurringUC
+}
+
+func (h *TransactionHandler) SetStatementImportUseCase(statementImportUC *usecase.StatementImportUseCase) {
+	h.statementImportUC = statementImportUC
 }
 
 func (h *TransactionHandler) SetRateLimiter(limiter authDomain.RateLimiter) {
@@ -124,6 +131,25 @@ func (h *TransactionHandler) respondDomainError(w http.ResponseWriter, err error
 		response.Error(w, http.StatusBadRequest, "INVALID_EXPORT_FORMAT", err.Error(), nil)
 	case errors.Is(err, domain.ErrInvalidCursor):
 		response.Error(w, http.StatusBadRequest, "INVALID_CURSOR", err.Error(), nil)
+	case errors.Is(err, domain.ErrInvalidDate):
+		response.Error(w, http.StatusUnprocessableEntity, "INVALID_DATE", err.Error(), nil)
+	case errors.Is(err, domain.ErrStatementTooLarge), errors.Is(err, importer.ErrFileTooLarge):
+		response.Error(w, http.StatusRequestEntityTooLarge, "STATEMENT_TOO_LARGE", err.Error(), nil)
+	case errors.Is(err, importer.ErrPdfNotSupported):
+		response.Error(w, http.StatusUnprocessableEntity, "PDF_NOT_SUPPORTED", err.Error(), nil)
+	case errors.Is(err, importer.ErrLegacyBinaryXls):
+		response.Error(w, http.StatusUnprocessableEntity, "LEGACY_XLS_NOT_SUPPORTED", err.Error(), nil)
+	case errors.Is(err, importer.ErrUnsupportedBinary),
+		errors.Is(err, importer.ErrZipBombDetected),
+		errors.Is(err, domain.ErrUnsupportedStatementFormat):
+		response.Error(w, http.StatusUnprocessableEntity, "UNSUPPORTED_STATEMENT_FORMAT", err.Error(), nil)
+	case errors.Is(err, importer.ErrTooManyRows):
+		response.Error(w, http.StatusUnprocessableEntity, "STATEMENT_TOO_MANY_ROWS", err.Error(), nil)
+	case errors.Is(err, importer.ErrEmptyStatement),
+		errors.Is(err, importer.ErrNoTransactionsFound),
+		errors.Is(err, domain.ErrStatementNoRows),
+		errors.Is(err, domain.ErrStatementParseFailed):
+		response.Error(w, http.StatusUnprocessableEntity, "STATEMENT_PARSE_FAILED", err.Error(), nil)
 	case errors.Is(err, domain.ErrInvalidSmsPayload):
 		response.Error(w, http.StatusBadRequest, "INVALID_SMS_PAYLOAD", err.Error(), nil)
 	default:
@@ -1752,4 +1778,103 @@ func (h *TransactionHandler) HandleBackfillRecurringSeries(w http.ResponseWriter
 		return
 	}
 	response.JSON(w, http.StatusOK, "Matching past transactions linked", res, nil)
+}
+
+func (h *TransactionHandler) HandleParseStatement(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
+		return
+	}
+	if h.statementImportUC == nil {
+		response.Error(w, http.StatusServiceUnavailable, "STATEMENT_IMPORT_UNAVAILABLE", "Statement upload parser is unavailable", nil)
+		return
+	}
+
+	// Cap total multipart HTTP body slightly above 5 MB so form metadata fits while ensuring
+	// ParseMultipartForm's in-memory threshold exceeds MaxBytesReader (zero disk temp files).
+	const multipartEnvelopeLimit = importer.MaxUploadBytes + 128*1024
+	r.Body = http.MaxBytesReader(w, r.Body, multipartEnvelopeLimit)
+	if err := r.ParseMultipartForm(multipartEnvelopeLimit + 128*1024); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			response.Error(w, http.StatusRequestEntityTooLarge, "STATEMENT_TOO_LARGE", importer.ErrFileTooLarge.Error(), nil)
+			return
+		}
+		response.Error(w, http.StatusBadRequest, "INVALID_MULTIPART", "Expected multipart/form-data upload with a statement file", nil)
+		return
+	}
+	if r.MultipartForm != nil {
+		defer func() {
+			_ = r.MultipartForm.RemoveAll()
+		}()
+	}
+
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "MISSING_FILE", "Please choose an Excel (.xlsx/.xls) or CSV statement file", nil)
+		return
+	}
+	defer file.Close()
+
+	if header != nil && header.Size > importer.MaxUploadBytes {
+		response.Error(w, http.StatusRequestEntityTooLarge, "STATEMENT_TOO_LARGE", importer.ErrFileTooLarge.Error(), nil)
+		return
+	}
+
+	rawBytes, err := io.ReadAll(io.LimitReader(file, importer.MaxUploadBytes+1))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "FILE_READ_FAILED", "Could not read uploaded statement stream", nil)
+		return
+	}
+	if len(rawBytes) > importer.MaxUploadBytes {
+		response.Error(w, http.StatusRequestEntityTooLarge, "STATEMENT_TOO_LARGE", importer.ErrFileTooLarge.Error(), nil)
+		return
+	}
+
+	var accountID *uuid.UUID
+	if rawAccID := strings.TrimSpace(r.FormValue("account_id")); rawAccID != "" {
+		parsedAccID, parseErr := uuid.Parse(rawAccID)
+		if parseErr != nil {
+			response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid account identifier", nil)
+			return
+		}
+		accountID = &parsedAccID
+	}
+
+	preset := strings.TrimSpace(r.FormValue("preset"))
+	if preset == "" {
+		preset = "AUTO"
+	}
+	sheetName := strings.TrimSpace(r.FormValue("sheet_name"))
+
+	var customMapping *importer.ColumnMapping
+	if rawMapping := strings.TrimSpace(r.FormValue("custom_mapping")); rawMapping != "" {
+		var m importer.ColumnMapping
+		if decErr := json.Unmarshal([]byte(rawMapping), &m); decErr != nil {
+			response.Error(w, http.StatusBadRequest, "INVALID_CUSTOM_MAPPING", "Invalid custom column mapping JSON", nil)
+			return
+		}
+		if m.DateIndex < 0 || m.NarrationIndex < 0 || m.DebitIndex < -1 || m.CreditIndex < -1 ||
+			(m.AmountIndex != nil && *m.AmountIndex < -1) ||
+			(m.DrCrIndex != nil && *m.DrCrIndex < -1) ||
+			(m.RefIndex != nil && *m.RefIndex < -1) {
+			response.Error(w, http.StatusUnprocessableEntity, "INVALID_CUSTOM_MAPPING", "Column indexes must be non-negative", nil)
+			return
+		}
+		customMapping = &m
+	}
+
+	res, err := h.statementImportUC.ParseStatement(r.Context(), userID, usecase.ParseStatementRequest{
+		RawBytes:      rawBytes,
+		AccountID:     accountID,
+		Preset:        preset,
+		SheetName:     sheetName,
+		CustomMapping: customMapping,
+	})
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Statement parsed successfully", res, nil)
 }

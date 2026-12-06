@@ -160,22 +160,31 @@ export class ApiClient {
 
   public async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     const url = path.startsWith('http') ? path : `${this.baseUrl}${path.startsWith('/') ? '' : '/'}${path}`;
+    const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const execute = async (overrideToken?: string): Promise<Response> => {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        ...(options.headers || {}),
-      };
+      const headers: Record<string, string> = isFormData
+        ? { ...(options.headers || {}) }
+        : {
+            'Content-Type': 'application/json',
+            ...(options.headers || {}),
+          };
       if (!options.skipAuth) {
         const token = overrideToken ?? (await this.getItem(AUTH_ACCESS_TOKEN_KEY));
         if (token) {
           headers.Authorization = `Bearer ${token}`;
         }
       }
+      const encodedBody =
+        options.body === undefined
+          ? undefined
+          : isFormData
+            ? (options.body as any)
+            : JSON.stringify(options.body);
       return this.fetchFn(url, {
         method: options.method || 'GET',
         headers,
         credentials: 'include',
-        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        body: encodedBody,
       });
     };
 

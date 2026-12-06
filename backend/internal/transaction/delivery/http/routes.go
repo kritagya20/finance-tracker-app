@@ -127,5 +127,11 @@ func RegisterTransactionRoutes(
 			recRouter.Delete("/{id}", handler.HandleDeleteRecurringSeries)
 			recRouter.Post("/{id}/backfill", handler.HandleBackfillRecurringSeries)
 		})
+
+		// 13. Stateless Bank Statement Upload & Parse (Excel .xlsx/.xls & CSV)
+		statementRateLimit := authHttp.UserRateLimitMiddleware(handler.rateLimiter, 15, time.Minute, "statement_parse")
+		protected.Route("/api/v1/statements", func(stmtRouter chi.Router) {
+			stmtRouter.With(statementRateLimit).Post("/parse", handler.HandleParseStatement)
+		})
 	})
 }

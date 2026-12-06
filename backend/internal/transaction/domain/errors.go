@@ -34,4 +34,8 @@ var (
 	ErrInvalidCursor               = errors.New("Unable to load the next page; please refresh and try again")
 	ErrRecurringSeriesNotFound     = errors.New("Recurring series not found")
 	ErrInvalidRecurringSeries      = errors.New("Series title and valid configuration are required")
+	ErrStatementParseFailed        = errors.New("Could not extract transactions from the uploaded statement")
+	ErrStatementTooLarge           = errors.New("Statement file exceeds the 5 MB limit")
+	ErrUnsupportedStatementFormat  = errors.New("Unsupported statement format; upload Excel (.xlsx/.xls) or CSV")
+	ErrStatementNoRows             = errors.New("No valid transaction rows found in this statement")
 )

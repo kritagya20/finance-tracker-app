@@ -15,11 +15,13 @@ import {
   Category,
   CategoryType,
   FinanceSummary,
+  ParsedStatementResult,
   PeerSplitAllocation,
   RecurringSeriesDetail,
   RecurringSeriesRollup,
   RecurringSeriesWithStats,
   SplitContact,
+  StatementUploadInput,
   Transaction,
   TransactionEditLog,
   UserProfile,
@@ -784,6 +786,7 @@ export class ApiFinanceRepository implements IFinanceRepository {
           notes: tx.notes,
           is_refund: Boolean(tx.isRefund),
           sms_reference_id: tx.smsReferenceId,
+          recurring_series_id: tx.recurringSeriesId,
         })),
       },
     });
@@ -792,6 +795,40 @@ export class ApiFinanceRepository implements IFinanceRepository {
       skipped_duplicates: Number(raw?.skipped_duplicates ?? 0),
       transactions: Array.isArray(raw?.transactions) ? raw.transactions.map(mapTransactionFromApi) : [],
     };
+  }
+
+  async parseStatementFile(input: StatementUploadInput): Promise<ParsedStatementResult> {
+    const formData = new FormData();
+    formData.append('file', input.file);
+    if (input.accountId) {
+      formData.append('account_id', input.accountId);
+    }
+    if (input.preset) {
+      formData.append('preset', input.preset);
+    }
+    if (input.sheetName) {
+      formData.append('sheet_name', input.sheetName);
+    }
+    if (input.customMapping) {
+      formData.append(
+        'custom_mapping',
+        JSON.stringify({
+          date_index: input.customMapping.dateIndex,
+          narration_index: input.customMapping.narrationIndex,
+          debit_index: input.customMapping.debitIndex,
+          credit_index: input.customMapping.creditIndex,
+          amount_index: input.customMapping.amountIndex,
+          dr_cr_index: input.customMapping.drCrIndex,
+          ref_index: input.customMapping.refIndex,
+        })
+      );
+    }
+
+    const raw = await this.client.request<any>('/api/v1/statements/parse', {
+      method: 'POST',
+      body: formData,
+    });
+    return mapStatementResultFromApi(raw);
   }
 
   async getRecurringSeries(includeArchived = false): Promise<RecurringSeriesWithStats[]> {
@@ -880,4 +917,49 @@ export class ApiFinanceRepository implements IFinanceRepository {
       detail: mapRecurringDetailFromApi(raw?.detail),
     };
   }
+}
+
+export function mapStatementResultFromApi(raw: any): ParsedStatementResult {
+  const m = raw?.mapping || {};
+  return {
+    fileFormat: String(raw?.file_format || 'CSV'),
+    detectedBank: String(raw?.detected_bank || 'CUSTOM'),
+    sheetName: raw?.sheet_name || undefined,
+    availableSheets: Array.isArray(raw?.available_sheets) ? raw.available_sheets.map(String) : undefined,
+    selectedSheet: raw?.selected_sheet || undefined,
+    headers: Array.isArray(raw?.headers) ? raw.headers.map(String) : [],
+    sampleRow: Array.isArray(raw?.sample_row) ? raw.sample_row.map(String) : undefined,
+    mapping: {
+      dateIndex: Number(m.date_index ?? 0),
+      narrationIndex: Number(m.narration_index ?? 1),
+      debitIndex: Number(m.debit_index ?? 2),
+      creditIndex: Number(m.credit_index ?? 3),
+      amountIndex: m.amount_index !== undefined && m.amount_index !== null ? Number(m.amount_index) : undefined,
+      drCrIndex: m.dr_cr_index !== undefined && m.dr_cr_index !== null ? Number(m.dr_cr_index) : undefined,
+      refIndex: m.ref_index !== undefined && m.ref_index !== null ? Number(m.ref_index) : undefined,
+    },
+    rows: Array.isArray(raw?.rows)
+      ? raw.rows.map((r: any) => ({
+          rowIndex: Number(r?.row_index ?? 0),
+          sheetName: r?.sheet_name || undefined,
+          date: String(r?.date || ''),
+          merchantName: String(r?.merchant_name || ''),
+          amount: Number(r?.amount ?? 0),
+          type: (r?.type || 'EXPENSE') as ParsedStatementResult['rows'][number]['type'],
+          referenceId: r?.reference_id || undefined,
+          isRefund: Boolean(r?.is_refund),
+          isCreditCardBill: Boolean(r?.is_credit_card_bill),
+          isDuplicate: Boolean(r?.is_duplicate),
+          duplicateReason: r?.duplicate_reason || undefined,
+          suggestedSeriesId: r?.suggested_series_id || undefined,
+          suggestedSeriesTitle: r?.suggested_series_title || undefined,
+          rawLineSummary: String(r?.raw_line_summary || ''),
+        }))
+      : [],
+    validCount: Number(raw?.valid_count ?? 0),
+    duplicateCount: Number(raw?.duplicate_count ?? 0),
+    skippedInvalidCount: Number(raw?.skipped_invalid_count ?? 0),
+    totalDebitedPaise: Number(raw?.total_debited_paise ?? 0),
+    totalCreditedPaise: Number(raw?.total_credited_paise ?? 0),
+  };
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/kritagyasingh/finance-tracker-backend/internal/transaction/domain"
+	"github.com/kritagyasingh/finance-tracker-backend/pkg/importer"
 )
 
 type CreateTransactionRequest struct {
@@ -729,13 +730,13 @@ type BatchImportResult struct {
 	Transactions      []domain.Transaction `json:"transactions"`
 }
 
-// BatchCreateTransactions imports multiple transactions (e.g., CSV statements) atomically,
-// cleanly skipping duplicate sms_reference_id records while adjusting account balances once per row.
+// BatchCreateTransactions imports multiple transactions (e.g., CSV/Excel statements) atomically,
+// cleanly skipping duplicate reference IDs and replay keyless duplicates while guarding bounds.
 func (uc *TransactionUseCase) BatchCreateTransactions(ctx context.Context, userID uuid.UUID, items []CreateTransactionRequest) (*BatchImportResult, error) {
 	if len(items) == 0 {
 		return &BatchImportResult{Transactions: []domain.Transaction{}}, nil
 	}
-	if len(items) > 1000 {
+	if len(items) > importer.MaxParsedRows {
 		return nil, domain.ErrInvalidAmount
 	}
 
@@ -747,26 +748,109 @@ func (uc *TransactionUseCase) BatchCreateTransactions(ctx context.Context, userI
 		seenRefs := make(map[string]bool)
 		now := time.Now().UTC()
 
+		var (
+			needsKeylessLookup bool
+			minDate, maxDate   time.Time
+		)
+		for _, req := range items {
+			txSource := req.Source
+			if txSource == "" {
+				txSource = domain.SourceCSVImport
+			}
+			hasRef := req.SmsReferenceID != nil && strings.TrimSpace(*req.SmsReferenceID) != ""
+			if !hasRef && txSource == domain.SourceCSVImport {
+				needsKeylessLookup = true
+			}
+			d := req.Date
+			if d.IsZero() {
+				d = now
+			}
+			if minDate.IsZero() || d.Before(minDate) {
+				minDate = d
+			}
+			if maxDate.IsZero() || d.After(maxDate) {
+				maxDate = d
+			}
+		}
+
+		// Preload existing transactions in the imported date window so keyless (no RefID) rows
+		// cannot corrupt balances on accidental double-submit or repeat uploads.
+		existingDBExactCounts := make(map[string]int)
+		if needsKeylessLookup && !minDate.IsZero() {
+			winStart := minDate.AddDate(0, 0, -1)
+			winEnd := maxDate.AddDate(0, 0, 1)
+			existing, _, listErr := scope.TransactionRepo.List(ctx, userID, domain.TransactionFilter{
+				StartDate: &winStart,
+				EndDate:   &winEnd,
+				Limit:     5000,
+			})
+			if listErr == nil {
+				for _, etx := range existing {
+					k := etx.AccountID.String() + "|" + importer.BuildExactSignature(etx.Date, int64(etx.Amount), etx.MerchantName)
+					existingDBExactCounts[k]++
+				}
+			}
+		}
+
 		for _, req := range items {
 			if req.Amount <= 0 {
 				continue
 			}
-			cleanMerchant := strings.TrimSpace(req.MerchantName)
+			if int64(req.Amount) > importer.MaxAmountPaise {
+				return domain.ErrInvalidAmount
+			}
+			cleanMerchant := importer.SanitizeSpreadsheetText(req.MerchantName, importer.MaxMerchantLen)
 			if cleanMerchant == "" {
 				continue
 			}
-			if req.SmsReferenceID != nil && *req.SmsReferenceID != "" {
-				refKey := strings.TrimSpace(*req.SmsReferenceID)
-				if seenRefs[refKey] {
+
+			txDate := req.Date
+			if txDate.IsZero() {
+				txDate = now
+			}
+			if txDate.Year() < 1990 || txDate.After(now.AddDate(0, 0, 31)) {
+				return domain.ErrInvalidDate
+			}
+
+			txSource := req.Source
+			if txSource == "" {
+				txSource = domain.SourceCSVImport
+			}
+
+			var cleanRef *string
+			if req.SmsReferenceID != nil {
+				sanitizedRef := importer.SanitizeSpreadsheetText(*req.SmsReferenceID, importer.MaxRefLen)
+				if sanitizedRef != "" {
+					cleanRef = &sanitizedRef
+				}
+			}
+
+			if cleanRef != nil {
+				if seenRefs[*cleanRef] {
 					res.SkippedDuplicates++
 					continue
 				}
-				exists, err := scope.TransactionRepo.ExistsBySmsRef(ctx, userID, refKey)
+				exists, err := scope.TransactionRepo.ExistsBySmsRef(ctx, userID, *cleanRef)
 				if err == nil && exists {
 					res.SkippedDuplicates++
 					continue
 				}
-				seenRefs[refKey] = true
+				seenRefs[*cleanRef] = true
+			} else if txSource == domain.SourceCSVImport {
+				sigKey := req.AccountID.String() + "|" + importer.BuildExactSignature(txDate, int64(req.Amount), cleanMerchant)
+				if existingDBExactCounts[sigKey] > 0 {
+					existingDBExactCounts[sigKey]--
+					res.SkippedDuplicates++
+					continue
+				}
+			}
+
+			var cleanNotes *string
+			if req.Notes != nil {
+				sanitizedNotes := importer.SanitizeSpreadsheetText(*req.Notes, 256)
+				if sanitizedNotes != "" {
+					cleanNotes = &sanitizedNotes
+				}
 			}
 
 			account, err := scope.AccountRepo.GetByID(ctx, userID, req.AccountID)
@@ -785,14 +869,6 @@ func (uc *TransactionUseCase) BatchCreateTransactions(ctx context.Context, userI
 				}
 			}
 
-			txDate := req.Date
-			if txDate.IsZero() {
-				txDate = now
-			}
-			txSource := req.Source
-			if txSource == "" {
-				txSource = domain.SourceCSVImport
-			}
 			curr := req.Currency
 			if curr == "" {
 				curr = account.Currency
@@ -805,8 +881,8 @@ func (uc *TransactionUseCase) BatchCreateTransactions(ctx context.Context, userI
 			if recSeriesID == nil && !req.IsRefund && !req.IsSettlement {
 				if recRepo := uc.resolveRecurringRepo(scope); recRepo != nil {
 					noteStr := ""
-					if req.Notes != nil {
-						noteStr = *req.Notes
+					if cleanNotes != nil {
+						noteStr = *cleanNotes
 					}
 					catID := req.CategoryID
 					if matchedID, mErr := recRepo.FindAutoMatchSeriesID(ctx, userID, req.Type, cleanMerchant, noteStr, &catID); mErr == nil && matchedID != nil {
@@ -827,8 +903,8 @@ func (uc *TransactionUseCase) BatchCreateTransactions(ctx context.Context, userI
 				MerchantName:         cleanMerchant,
 				Date:                 txDate,
 				Source:               txSource,
-				Notes:                req.Notes,
-				SmsReferenceID:       req.SmsReferenceID,
+				Notes:                cleanNotes,
+				SmsReferenceID:       cleanRef,
 				IsRefund:             req.IsRefund,
 				RecurringSeriesID:    recSeriesID,
 				CreatedAt:            now,

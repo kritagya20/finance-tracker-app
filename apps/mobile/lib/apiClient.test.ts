@@ -3,6 +3,7 @@ import { ApiClient, ApiError, AUTH_ACCESS_TOKEN_KEY, AUTH_REFRESH_TOKEN_KEY } fr
 import {
   ApiFinanceRepository,
   mapAccountFromApi,
+  mapStatementResultFromApi,
   mapSummaryFromApi,
   mapTransactionFromApi,
 } from '../services/ApiFinanceRepository';
@@ -374,6 +375,115 @@ async function runApiClientTests() {
     assert.strictEqual(page.monthlyTotals.length, 1);
     assert.strictEqual(page.monthlyTotals[0].totalExpense, 120000);
     assert.strictEqual(page.monthlyTotals[0].transactionCount, 14);
+  });
+
+  await test('FormData multipart upload omits Content-Type: application/json and maps /statements/parse response', async () => {
+    const store = new Map<string, string>([[AUTH_ACCESS_TOKEN_KEY, 'jwt-upload-1']]);
+    let capturedHeaders: Record<string, string> = {};
+    let capturedBody: any = null;
+
+    const client = new ApiClient({
+      baseUrl: 'http://localhost:8080',
+      fetchFn: (async (_url: any, init: any) => {
+        capturedHeaders = init?.headers || {};
+        capturedBody = init?.body;
+        return new Response(
+          JSON.stringify({
+            success: true,
+            statusCode: 200,
+            message: 'Statement parsed successfully',
+            data: {
+              file_format: 'XLSX',
+              detected_bank: 'HDFC',
+              sheet_name: 'Transactions',
+              headers: ['Date', 'Narration', 'Withdrawal', 'Deposit'],
+              mapping: { date_index: 0, narration_index: 1, debit_index: 2, credit_index: 3 },
+              rows: [
+                {
+                  row_index: 5,
+                  date: '2026-12-05T12:00:00Z',
+                  merchant_name: 'NETFLIX INDIA',
+                  amount: 64900,
+                  type: 'EXPENSE',
+                  reference_id: 'UTR-99',
+                  is_refund: false,
+                  is_credit_card_bill: false,
+                  is_duplicate: false,
+                  suggested_series_id: 'series-nf',
+                  suggested_series_title: 'Netflix',
+                  raw_line_summary: 'NETFLIX INDIA',
+                },
+              ],
+              valid_count: 1,
+              duplicate_count: 0,
+              skipped_invalid_count: 0,
+              total_debited_paise: 64900,
+              total_credited_paise: 0,
+            },
+          }),
+          { status: 200 }
+        );
+      }) as any,
+      getItem: async (k) => store.get(k) ?? null,
+      setItem: async (k, v) => { store.set(k, v); },
+      deleteItem: async (k) => { store.delete(k); },
+    });
+
+    const repo = new ApiFinanceRepository(client);
+    const fakeBlob = new Blob(['dummy xlsx'], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const parsed = await repo.parseStatementFile({
+      file: fakeBlob,
+      accountId: 'acc-hdfc-1',
+      preset: 'AUTO',
+    });
+
+    assert.strictEqual(capturedHeaders['Content-Type'], undefined);
+    assert.strictEqual(capturedHeaders.Authorization, 'Bearer jwt-upload-1');
+    assert.ok(capturedBody instanceof FormData);
+    assert.strictEqual(capturedBody.get('account_id'), 'acc-hdfc-1');
+    assert.strictEqual(parsed.fileFormat, 'XLSX');
+    assert.strictEqual(parsed.sheetName, 'Transactions');
+    assert.strictEqual(parsed.rows[0].suggestedSeriesId, 'series-nf');
+    assert.strictEqual(parsed.rows[0].suggestedSeriesTitle, 'Netflix');
+  });
+
+  await test('mapStatementResultFromApi throws ApiError cleanly for PDF rejection (422)', async () => {
+    const store = new Map<string, string>([[AUTH_ACCESS_TOKEN_KEY, 'jwt-upload-2']]);
+    const client = new ApiClient({
+      baseUrl: 'http://localhost:8080',
+      fetchFn: (async () =>
+        new Response(
+          JSON.stringify({
+            success: false,
+            statusCode: 422,
+            message: 'PDF statements are not supported yet; upload Excel (.xlsx/.xls) or CSV',
+            error: {
+              code: 'PDF_NOT_SUPPORTED',
+              message: 'PDF statements are not supported yet; upload Excel (.xlsx/.xls) or CSV',
+            },
+          }),
+          { status: 422 }
+        )) as any,
+      getItem: async (k) => store.get(k) ?? null,
+      setItem: async (k, v) => { store.set(k, v); },
+      deleteItem: async (k) => { store.delete(k); },
+    });
+
+    const repo = new ApiFinanceRepository(client);
+    let caught: any = null;
+    try {
+      await repo.parseStatementFile({ file: new Blob(['%PDF-1.7']), preset: 'AUTO' });
+    } catch (e) {
+      caught = e;
+    }
+    assert.ok(caught instanceof ApiError);
+    assert.strictEqual(caught.code, 'PDF_NOT_SUPPORTED');
+    assert.strictEqual(caught.status, 422);
+
+    const directMapped = mapStatementResultFromApi({ file_format: 'HTML_XLS', detected_bank: 'SBI', valid_count: 0, duplicate_count: 0 });
+    assert.strictEqual(directMapped.fileFormat, 'HTML_XLS');
   });
 
   console.log(`ApiClient & Repository Mapper Tests Completed: ${passed} passed, ${failed} failed.`);

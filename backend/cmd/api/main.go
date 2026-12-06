@@ -268,12 +268,14 @@ func main() {
 	complianceUC := txUsecase.NewComplianceUseCase(txRepoIF, accRepoIF, catRepoIF, budRepoIF, profRepoIF, splitRepIF, bugRepIF, uowIF)
 	reportExportUC := txUsecase.NewReportExportUseCase(txRepoIF, accRepoIF, catRepoIF, splitRepIF, userRepo)
 	recurringUC := txUsecase.NewRecurringUseCase(recRepIF, uowIF)
+	statementImportUC := txUsecase.NewStatementImportUseCase(txRepoIF, accRepoIF, recRepIF)
 
 	txHandler := txHttp.NewTransactionHandler(txUC, accountUC, categoryUC, budgetUC, analyticsUC, smsUC)
 	txHandler.SetSplitUseCase(splitUC)
 	txHandler.SetComplianceUseCase(complianceUC)
 	txHandler.SetReportExportUseCase(reportExportUC)
 	txHandler.SetRecurringUseCase(recurringUC)
+	txHandler.SetStatementImportUseCase(statementImportUC)
 	txHandler.SetRateLimiter(limiter)
 	txHttp.RegisterTransactionRoutes(r, txHandler, tokenService, sessionCache)
 

@@ -340,3 +340,55 @@ export interface RecurringSeriesDetail {
   unlinkedMatchTotal: IntegerMoney;
 }
 
+export interface StatementColumnMapping {
+  dateIndex: number;
+  narrationIndex: number;
+  debitIndex: number;
+  creditIndex: number;
+  amountIndex?: number;
+  drCrIndex?: number;
+  refIndex?: number;
+}
+
+export interface ParsedStatementRow {
+  rowIndex: number;
+  sheetName?: string;
+  date: string;
+  merchantName: string;
+  amount: IntegerMoney;
+  type: TransactionType;
+  referenceId?: string;
+  isRefund: boolean;
+  isCreditCardBill: boolean;
+  isDuplicate: boolean;
+  duplicateReason?: string;
+  suggestedSeriesId?: string;
+  suggestedSeriesTitle?: string;
+  rawLineSummary: string;
+}
+
+export interface ParsedStatementResult {
+  fileFormat: string;
+  detectedBank: string;
+  sheetName?: string;
+  availableSheets?: string[];
+  selectedSheet?: string;
+  headers: string[];
+  sampleRow?: string[];
+  mapping: StatementColumnMapping;
+  rows: ParsedStatementRow[];
+  validCount: number;
+  duplicateCount: number;
+  skippedInvalidCount: number;
+  totalDebitedPaise: IntegerMoney;
+  totalCreditedPaise: IntegerMoney;
+}
+
+export interface StatementUploadInput {
+  file: any;
+  accountId?: string;
+  preset?: string;
+  sheetName?: string;
+  customMapping?: StatementColumnMapping;
+}
+

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   Platform,
   Pressable,
   SafeAreaView,
@@ -12,8 +13,23 @@ import {
   View,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { CheckCircle2, FileSpreadsheet, Upload, X } from '../../../components/icons';
-import { Account, Category, Transaction } from '@/domain/models/types';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  FileSpreadsheet,
+  Repeat,
+  Upload,
+  X,
+} from '../../../components/icons';
+import {
+  Account,
+  Category,
+  ParsedStatementResult,
+  StatementColumnMapping,
+  Transaction,
+} from '@/domain/models/types';
 import {
   CsvBankPreset,
   CsvColumnMapping,
@@ -27,9 +43,44 @@ import { useTheme } from '../../../context/ThemeContext';
 import { useReferenceData } from '../../../context/ReferenceDataContext';
 import { useToast } from '../../../context/ToastContext';
 
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const BATCH_CHUNK_SIZE = 1000;
+
+function formatLabelBadge(fmt: string): string {
+  if (fmt === 'HTML_XLS') return 'XLS';
+  return fmt;
+}
+
+function colIndexToLetters(index: number): string {
+  if (index < 0) return 'Skip';
+  let n = index + 1;
+  let letters = '';
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    letters = String.fromCharCode(65 + rem) + letters;
+    n = Math.floor((n - 1) / 26);
+  }
+  return `Col ${letters}`;
+}
+
+const MAPPING_FIELD_META: Array<{
+  key: keyof StatementColumnMapping;
+  label: string;
+  hint: string;
+  required?: boolean;
+}> = [
+  { key: 'dateIndex', label: 'Date', hint: 'Transaction date', required: true },
+  { key: 'narrationIndex', label: 'Merchant / Note', hint: 'Payee or description', required: true },
+  { key: 'debitIndex', label: 'Debit', hint: 'Money spent' },
+  { key: 'creditIndex', label: 'Credit', hint: 'Money received' },
+  { key: 'amountIndex', label: 'Amount', hint: 'If debit & credit share 1 column' },
+  { key: 'drCrIndex', label: 'Type (Dr / Cr)', hint: 'Income / Expense or Dr / Cr column' },
+  { key: 'refIndex', label: 'Ref / UTR', hint: 'Cheque or reference number' },
+];
+
 export default function UploadStatementScreen() {
   const { colors, isDark } = useTheme();
-  const { bankParsers, getOptions } = useReferenceData();
+  const { bankParsers } = useReferenceData();
   const toast = useToast();
   const repo = useMemo(() => FinanceService.getRepo(), []);
 
@@ -43,16 +94,22 @@ export default function UploadStatementScreen() {
         })),
     [bankParsers]
   );
-  const columnFields = getOptions('csv_column_field');
 
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [existingTransactions, setExistingTransactions] = useState<Transaction[]>([]);
   const [selectedAccountId, setSelectedAccountId] = useState<string>('');
   const [preset, setPreset] = useState<CsvBankPreset>('AUTO');
-  const [customMapping, setCustomMapping] = useState<CsvColumnMapping | undefined>(undefined);
+  const [selectedSheet, setSelectedSheet] = useState<string>('ALL');
+  const [customMapping, setCustomMapping] = useState<StatementColumnMapping | undefined>(undefined);
+  const [editingFieldKey, setEditingFieldKey] = useState<keyof StatementColumnMapping | null>(null);
+  const [isMappingExpanded, setIsMappingExpanded] = useState(false);
   const [csvText, setCsvText] = useState('');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
+  const [serverParsed, setServerParsed] = useState<ParsedStatementResult | null>(null);
+  const [isParsingFile, setIsParsingFile] = useState(false);
+  const [parseError, setParseError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isImporting, setIsImporting] = useState(false);
 
@@ -98,53 +155,169 @@ export default function UploadStatementScreen() {
     [accounts, activeAccountId]
   );
 
-  const parsed = useMemo(() => {
+  useEffect(() => {
+    if (!selectedFile || !(repo instanceof ApiFinanceRepository)) return;
+    let cancelled = false;
+    setIsParsingFile(true);
+    setParseError(null);
+
+    repo
+      .parseStatementFile({
+        file: selectedFile,
+        accountId: activeAccountId || undefined,
+        preset,
+        sheetName: selectedSheet,
+        customMapping: preset === 'CUSTOM' ? customMapping : undefined,
+      })
+      .then((res) => {
+        if (!cancelled) {
+          setServerParsed(res);
+          setParseError(null);
+        }
+      })
+      .catch((err: any) => {
+        if (!cancelled) {
+          setServerParsed(null);
+          setParseError(err?.message || 'Unable to parse uploaded statement file.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsParsingFile(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedFile, activeAccountId, preset, selectedSheet, customMapping, repo]);
+
+  const parsed: ParsedStatementResult | null = useMemo(() => {
+    if (selectedFile) {
+      return serverParsed;
+    }
     if (!csvText.trim()) return null;
-    return parseBankStatementCsv({
+    const local = parseBankStatementCsv({
       csvText,
       preset,
-      customMapping: preset === 'CUSTOM' ? customMapping : undefined,
+      customMapping: preset === 'CUSTOM' ? (customMapping as CsvColumnMapping | undefined) : undefined,
       existingTransactions,
     });
-  }, [csvText, preset, customMapping, existingTransactions]);
+    return {
+      fileFormat: 'CSV',
+      detectedBank: local.detectedBank,
+      headers: local.headers,
+      mapping: local.mapping,
+      rows: local.rows.map((r) => ({
+        ...r,
+        isRefund: Boolean(r.isRefund),
+        isCreditCardBill: Boolean(r.isCreditCardBill),
+        isDuplicate: r.isDuplicate,
+        duplicateReason: r.isDuplicate ? 'EXISTING' : undefined,
+      })),
+      validCount: local.validCount,
+      duplicateCount: local.duplicateCount,
+      skippedInvalidCount: 0,
+      totalDebitedPaise: local.totalDebitedPaise,
+      totalCreditedPaise: local.totalCreditedPaise,
+    };
+  }, [selectedFile, serverParsed, csvText, preset, customMapping, existingTransactions]);
 
-  const activeMapping = customMapping || parsed?.mapping || {
+  const activeMapping: StatementColumnMapping = customMapping || parsed?.mapping || {
     dateIndex: 0,
     narrationIndex: 1,
     debitIndex: 2,
     creditIndex: 3,
   };
 
-  const cycleHeaderIdx = (key: keyof CsvColumnMapping, allowNeg = true) => {
-    if (!parsed?.headers.length) return;
-    const len = parsed.headers.length;
-    const cur = activeMapping[key] ?? -1;
-    const next = cur + 1 >= len ? (allowNeg ? -1 : 0) : cur + 1;
-    setCustomMapping({ ...activeMapping, [key]: next });
+  const selectColumnForField = (key: keyof StatementColumnMapping, colIdx: number) => {
+    Haptics.selectionAsync().catch(() => {});
+    const updated: StatementColumnMapping = { ...activeMapping };
+    if (colIdx < 0) {
+      if (key === 'amountIndex' || key === 'drCrIndex' || key === 'refIndex') {
+        delete updated[key];
+      } else {
+        updated[key] = -1;
+      }
+    } else {
+      updated[key] = colIdx;
+    }
+    setCustomMapping(updated);
+    if (preset !== 'CUSTOM') {
+      setPreset('CUSTOM');
+    }
+    setEditingFieldKey(null);
   };
+
+  useEffect(() => {
+    if (preset === 'CUSTOM' || serverParsed?.detectedBank === 'CUSTOM') {
+      setIsMappingExpanded(true);
+    }
+  }, [preset, serverParsed?.detectedBank]);
 
   const handlePickWebFile = () => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.csv,text/csv,text/plain';
+    input.accept =
+      '.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/plain';
     input.onchange = async (e: any) => {
-      const file = e?.target?.files?.[0];
+      const file: File | undefined = e?.target?.files?.[0];
       if (!file) return;
-      const text = await file.text();
+
+      setParseError(null);
       setFileName(file.name);
-      setCsvText(text);
+      setSelectedSheet('ALL');
+      setCustomMapping(undefined);
+
+      if (file.size === 0) {
+        setSelectedFile(null);
+        setServerParsed(null);
+        setCsvText('');
+        setParseError('Uploaded file is empty.');
+        return;
+      }
+      if (file.size > MAX_UPLOAD_BYTES) {
+        setSelectedFile(null);
+        setServerParsed(null);
+        setCsvText('');
+        setParseError('Statement file exceeds the 5 MB limit. Split it into smaller monthly exports.');
+        return;
+      }
+
+      if (repo instanceof ApiFinanceRepository) {
+        setCsvText('');
+        setServerParsed(null);
+        setSelectedFile(file);
+        return;
+      }
+
+      // Offline/Mock fallback supports CSV client parsing directly
+      const lowerName = file.name.toLowerCase();
+      if (lowerName.endsWith('.csv') || lowerName.endsWith('.txt')) {
+        const text = await file.text();
+        setSelectedFile(null);
+        setServerParsed(null);
+        setCsvText(text);
+      } else {
+        setSelectedFile(null);
+        setServerParsed(null);
+        setParseError('Excel (.xlsx / .xls) parsing requires a connected server session.');
+      }
     };
     input.click();
   };
 
   const handleClear = () => {
     setCsvText('');
+    setSelectedFile(null);
+    setServerParsed(null);
     setFileName(null);
+    setParseError(null);
+    setSelectedSheet('ALL');
+    setCustomMapping(undefined);
   };
 
   const handleImport = async () => {
-    if (!parsed || parsed.validCount === 0 || !activeAccountId || isImporting) return;
+    if (!parsed || parsed.validCount === 0 || !activeAccountId || isImporting || isParsingFile) return;
     setIsImporting(true);
     try {
       const toImport = parsed.rows
@@ -155,6 +328,9 @@ export default function UploadStatementScreen() {
           const mappedType =
             r.type === 'TRANSFER' && !isTransferWithTarget ? 'EXPENSE' : r.type;
           const catId = mappedType === 'INCOME' ? defaultIncomeCatId : defaultExpenseCatId;
+          const importNote = r.isRefund
+            ? `Refund imported from ${formatLabelBadge(parsed.fileFormat)}`
+            : undefined;
 
           return {
             accountId: activeAccountId,
@@ -166,9 +342,10 @@ export default function UploadStatementScreen() {
             merchantName: r.merchantName,
             date: r.date,
             source: 'CSV_IMPORT' as const,
-            notes: r.isRefund ? 'Refund imported from CSV' : undefined,
+            notes: importNote,
             isRefund: Boolean(r.isRefund),
             smsReferenceId: r.referenceId,
+            recurringSeriesId: r.suggestedSeriesId,
           };
         });
 
@@ -176,9 +353,12 @@ export default function UploadStatementScreen() {
       let skipped = parsed.duplicateCount;
 
       if (repo instanceof ApiFinanceRepository) {
-        const res = await repo.batchImportTransactions(toImport);
-        imported = res.imported_count;
-        skipped += res.skipped_duplicates;
+        for (let i = 0; i < toImport.length; i += BATCH_CHUNK_SIZE) {
+          const chunk = toImport.slice(i, i + BATCH_CHUNK_SIZE);
+          const res = await repo.batchImportTransactions(chunk);
+          imported += res.imported_count;
+          skipped += res.skipped_duplicates;
+        }
       } else {
         for (const item of toImport) {
           try {
@@ -195,8 +375,7 @@ export default function UploadStatementScreen() {
         `${imported} imported${skipped > 0 ? ` • ${skipped} skipped` : ''}`,
         'Statement Imported'
       );
-      setCsvText('');
-      setFileName(null);
+      handleClear();
       await loadContext();
     } catch (err: any) {
       toast.error(err?.message || 'Unable to import statement', 'Import');
@@ -217,7 +396,7 @@ export default function UploadStatementScreen() {
             Upload Statement
           </Text>
           <Text style={{ color: colors.textSecondary, fontFamily: 'Inter-Regular' }} className="text-xs mt-0.5">
-            Import Bank CSV Statements
+            Import Bank Excel (.xlsx / .xls) or CSV Statements
           </Text>
         </View>
 
@@ -324,22 +503,41 @@ export default function UploadStatementScreen() {
                       style={{ backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }}
                       className="size-10 rounded-full border items-center justify-center mb-1"
                     >
-                      <FileSpreadsheet size={18} color={colors.primaryLight} />
+                      {isParsingFile ? (
+                        <ActivityIndicator size="small" color={colors.primaryLight} />
+                      ) : (
+                        <FileSpreadsheet size={18} color={colors.primaryLight} />
+                      )}
                     </View>
                     <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }} className="text-sm">
-                      {fileName || 'Choose CSV File'}
+                      {isParsingFile ? 'Reading statement…' : fileName || 'Choose Excel (.xlsx / .xls) or CSV'}
                     </Text>
                     <Text style={{ color: colors.textMuted, fontFamily: 'Inter-Regular' }} className="text-[11px]">
-                      Auto-detects bank columns & skips duplicates
+                      Max 5 MB
                     </Text>
                   </Pressable>
                 )}
+
+                {parseError ? (
+                  <View
+                    style={{
+                      backgroundColor: isDark ? 'rgba(244,63,94,0.12)' : 'rgba(244,63,94,0.08)',
+                      borderColor: 'rgba(244,63,94,0.35)',
+                    }}
+                    className="p-3 rounded-2xl border flex-row items-start gap-x-2.5"
+                  >
+                    <AlertCircle size={16} color="#f43f5e" style={{ marginTop: 1 }} />
+                    <Text style={{ color: '#f43f5e', fontFamily: 'Inter-Medium' }} className="text-xs flex-1 leading-4">
+                      {parseError}
+                    </Text>
+                  </View>
+                ) : null}
 
                 <View className="flex-row items-center justify-between">
                   <Text style={{ color: colors.textSecondary, fontFamily: 'Inter-SemiBold' }} className="text-xs">
                     {Platform.OS === 'web' ? 'Or Paste CSV Content' : 'Paste CSV Statement'}
                   </Text>
-                  {csvText.length > 0 ? (
+                  {csvText.length > 0 || selectedFile !== null || fileName !== null ? (
                     <Pressable onPress={handleClear} hitSlop={8}>
                       <View className="flex-row items-center gap-x-1">
                         <X size={12} color={colors.textMuted} />
@@ -353,7 +551,15 @@ export default function UploadStatementScreen() {
 
                 <TextInput
                   value={csvText}
-                  onChangeText={setCsvText}
+                  onChangeText={(text) => {
+                    if (selectedFile || serverParsed || fileName || parseError) {
+                      setSelectedFile(null);
+                      setServerParsed(null);
+                      setFileName(null);
+                      setParseError(null);
+                    }
+                    setCsvText(text);
+                  }}
                   multiline
                   numberOfLines={4}
                   placeholder="Date, Narration, Debit, Credit..."
@@ -377,38 +583,152 @@ export default function UploadStatementScreen() {
                 />
               </View>
 
-              {/* Custom Column Mapping */}
-              {preset === 'CUSTOM' && parsed && parsed.headers.length > 0 && (
-                <View
-                  style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-                  className="p-3.5 rounded-2xl border gap-y-2"
-                >
+              {/* Sheet Selector for multi-sheet Excel workbooks */}
+              {parsed?.availableSheets && parsed.availableSheets.length > 1 && (
+                <View className="gap-y-2">
                   <Text style={{ color: colors.textSecondary, fontFamily: 'Inter-SemiBold' }} className="text-xs">
-                    Column Mapping
+                    Sheets ({parsed.availableSheets.length})
                   </Text>
-                  <View className="flex-row flex-wrap gap-2">
-                    {columnFields.map((col) => {
-                      const key = col.value as keyof CsvColumnMapping;
-                      const allowNeg = Boolean(col.metadata?.optional);
-                      const idx = activeMapping[key] ?? -1;
-                      const colName = idx >= 0 ? parsed.headers[idx] || `#${idx + 1}` : 'None';
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                    {['ALL', ...parsed.availableSheets].map((sheet) => {
+                      const active = selectedSheet === sheet;
                       return (
-                        <Pressable
-                          key={key}
-                          onPress={() => cycleHeaderIdx(key, allowNeg)}
-                          style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
-                          className="px-2.5 py-1.5 rounded-lg border"
+                        <TouchableOpacity
+                          key={sheet}
+                          onPress={() => {
+                            Haptics.selectionAsync().catch(() => {});
+                            setSelectedSheet(sheet);
+                          }}
+                          activeOpacity={0.8}
+                          style={{
+                            backgroundColor: active ? colors.primaryBg : colors.bgCardSubtle,
+                            borderColor: active ? colors.primary : colors.border,
+                          }}
+                          className="px-3 py-1.5 rounded-full border"
                         >
-                          <Text style={{ color: colors.textSecondary, fontFamily: 'Inter-Medium' }} className="text-[11px]">
-                            {col.label}:{' '}
-                            <Text style={{ color: colors.primaryLight, fontFamily: 'Inter-Bold' }}>
-                              {colName}
-                            </Text>
+                          <Text
+                            style={{
+                              color: active ? colors.primaryLight : colors.textSecondary,
+                              fontFamily: 'Inter-SemiBold',
+                            }}
+                            className="text-xs"
+                          >
+                            {sheet === 'ALL' ? 'All Sheets' : sheet}
                           </Text>
-                        </Pressable>
+                        </TouchableOpacity>
                       );
                     })}
-                  </View>
+                  </ScrollView>
+                </View>
+              )}
+
+              {/* Interactive Column Mapping Card */}
+              {parsed && parsed.headers.length > 0 && (
+                <View
+                  style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
+                  className="rounded-2xl border overflow-hidden"
+                >
+                  <Pressable
+                    onPress={() => setIsMappingExpanded((v) => !v)}
+                    className="p-3.5 flex-row items-center justify-between gap-x-2 active:opacity-80"
+                  >
+                    <View className="flex-1">
+                      <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-Bold' }} className="text-xs">
+                        Match Sheet Columns
+                      </Text>
+                      <Text style={{ color: colors.textMuted, fontFamily: 'Inter-Regular' }} className="text-[11px] mt-0.5">
+                        {isMappingExpanded
+                          ? 'Tap any row below to pick the right spreadsheet column'
+                          : `Using ${parsed.detectedBank} columns • Tap to adjust`}
+                      </Text>
+                    </View>
+                    <View className="flex-row items-center gap-x-2">
+                      {customMapping ? (
+                        <Pressable
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            setCustomMapping(undefined);
+                            if (preset === 'CUSTOM') setPreset('AUTO');
+                          }}
+                          hitSlop={8}
+                          style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
+                          className="px-2 py-1 rounded-lg border"
+                        >
+                          <Text style={{ color: colors.textSecondary, fontFamily: 'Inter-SemiBold' }} className="text-[11px]">
+                            Reset
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                      <ChevronDown
+                        size={16}
+                        color={colors.textSecondary}
+                        style={{ transform: [{ rotate: isMappingExpanded ? '180deg' : '0deg' }] }}
+                      />
+                    </View>
+                  </Pressable>
+
+                  {isMappingExpanded ? (
+                    <View style={{ borderTopColor: colors.borderDivider, borderTopWidth: StyleSheet.hairlineWidth }}>
+                      {MAPPING_FIELD_META.map((field, fIdx) => {
+                        const rawVal = activeMapping[field.key];
+                        const idx = typeof rawVal === 'number' ? rawVal : -1;
+                        const isMapped = idx >= 0 && idx < parsed.headers.length;
+                        const colHeader = isMapped
+                          ? parsed.headers[idx]?.trim() || 'Empty header'
+                          : 'Not mapped';
+                        return (
+                          <Pressable
+                            key={field.key}
+                            onPress={() => {
+                              Haptics.selectionAsync().catch(() => {});
+                              setEditingFieldKey(field.key);
+                            }}
+                            style={{
+                              borderTopColor: colors.borderDivider,
+                              borderTopWidth: fIdx === 0 ? 0 : StyleSheet.hairlineWidth,
+                            }}
+                            className="px-3.5 py-2.5 flex-row items-center justify-between gap-x-3 active:opacity-75"
+                          >
+                            <View className="flex-1">
+                              <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }} className="text-xs">
+                                {field.label}
+                                {field.required ? <Text style={{ color: '#f43f5e' }}> *</Text> : null}
+                              </Text>
+                              <Text style={{ color: colors.textMuted, fontFamily: 'Inter-Regular' }} className="text-[11px]">
+                                {field.hint}
+                              </Text>
+                            </View>
+
+                            <View
+                              style={{
+                                backgroundColor: isMapped ? colors.primaryBg : colors.bgCardSubtle,
+                                borderColor: isMapped ? colors.primaryBorder : colors.border,
+                                maxWidth: '58%',
+                              }}
+                              className="px-2.5 py-1.5 rounded-xl border flex-row items-center gap-x-1.5"
+                            >
+                              {isMapped ? (
+                                <Text style={{ color: colors.primaryLight, fontFamily: 'JetBrainsMono-Bold' }} className="text-[10px]">
+                                  {colIndexToLetters(idx)}
+                                </Text>
+                              ) : null}
+                              <Text
+                                numberOfLines={1}
+                                style={{
+                                  color: isMapped ? colors.textPrimary : colors.textMuted,
+                                  fontFamily: 'Inter-SemiBold',
+                                }}
+                                className="text-xs flex-shrink"
+                              >
+                                {colHeader}
+                              </Text>
+                              <ChevronDown size={13} color={isMapped ? colors.primaryLight : colors.textMuted} />
+                            </View>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ) : null}
                 </View>
               )}
 
@@ -418,13 +738,26 @@ export default function UploadStatementScreen() {
                   style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
                   className="p-4 rounded-2xl border gap-y-3"
                 >
-                  <View className="flex-row items-center justify-between">
-                    <View className="flex-row items-center gap-x-1.5">
+                  <View className="flex-row items-center justify-between gap-x-2">
+                    <View className="flex-row items-center gap-x-1.5 flex-1 flex-wrap">
                       <CheckCircle2 size={14} color={colors.income} />
+                      <View
+                        style={{ backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }}
+                        className="px-1.5 py-0.5 rounded border"
+                      >
+                        <Text style={{ color: colors.primaryLight, fontFamily: 'JetBrainsMono-Bold' }} className="text-[10px]">
+                          {formatLabelBadge(parsed.fileFormat)}
+                        </Text>
+                      </View>
                       <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-Bold' }} className="text-xs">
                         {parsed.detectedBank} •{' '}
                         <Text style={{ fontFamily: 'JetBrainsMono-Bold' }}>{parsed.validCount}</Text> ready
                       </Text>
+                      {parsed.sheetName ? (
+                        <Text style={{ color: colors.textMuted, fontFamily: 'Inter-Medium' }} className="text-[11px]">
+                          ({parsed.sheetName})
+                        </Text>
+                      ) : null}
                     </View>
                     {parsed.duplicateCount > 0 ? (
                       <Text style={{ color: colors.textMuted, fontFamily: 'JetBrainsMono-Medium' }} className="text-[11px]">
@@ -442,9 +775,9 @@ export default function UploadStatementScreen() {
                     </Text>
                   </View>
 
-                  {parsed.rows.slice(0, 6).map((row) => (
+                  {parsed.rows.slice(0, 6).map((row, idx) => (
                     <View
-                      key={row.rowIndex}
+                      key={`${row.sheetName || 'sheet'}-${row.rowIndex}-${idx}`}
                       style={{
                         borderTopColor: colors.borderDivider,
                         borderTopWidth: StyleSheet.hairlineWidth,
@@ -453,16 +786,34 @@ export default function UploadStatementScreen() {
                       className="pt-2.5 flex-row items-center justify-between"
                     >
                       <View className="flex-1 mr-3">
-                        <Text
-                          numberOfLines={1}
-                          style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }}
-                          className="text-xs"
-                        >
-                          {row.merchantName}
-                        </Text>
+                        <View className="flex-row items-center gap-x-1.5">
+                          <Text
+                            numberOfLines={1}
+                            style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }}
+                            className="text-xs flex-shrink"
+                          >
+                            {row.merchantName}
+                          </Text>
+                          {row.suggestedSeriesTitle && !row.isDuplicate ? (
+                            <View
+                              style={{ backgroundColor: colors.primaryBg }}
+                              className="px-1.5 py-0.5 rounded flex-row items-center gap-x-1"
+                            >
+                              <Repeat size={10} color={colors.primaryLight} />
+                              <Text style={{ color: colors.primaryLight, fontFamily: 'Inter-SemiBold' }} className="text-[10px]">
+                                {row.suggestedSeriesTitle}
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
                         <Text style={{ color: colors.textMuted, fontFamily: 'JetBrainsMono-Medium' }} className="text-[10px] mt-0.5">
                           {formatDateDDMMYYYY(row.date)}
-                          {row.isDuplicate ? ' • Duplicate' : ''}
+                          {row.sheetName && selectedSheet === 'ALL' && (parsed.availableSheets?.length ?? 0) > 1
+                            ? ` • ${row.sheetName}`
+                            : ''}
+                          {row.isDuplicate
+                            ? ` • Duplicate${row.duplicateReason === 'REF_ID' ? ' (Ref ID)' : row.duplicateReason === 'EXACT_MATCH' ? ' (Exact)' : ''}`
+                            : ''}
                         </Text>
                       </View>
                       <Text
@@ -477,6 +828,11 @@ export default function UploadStatementScreen() {
                       </Text>
                     </View>
                   ))}
+                  {parsed.rows.length > 6 ? (
+                    <Text style={{ color: colors.textMuted, fontFamily: 'JetBrainsMono-Medium' }} className="text-[11px] pt-1">
+                      +{parsed.rows.length - 6} more rows included
+                    </Text>
+                  ) : null}
                 </View>
               )}
             </>
@@ -490,10 +846,10 @@ export default function UploadStatementScreen() {
         >
           <Pressable
             onPress={handleImport}
-            disabled={!parsed || parsed.validCount === 0 || isImporting || !activeAccountId}
+            disabled={!parsed || parsed.validCount === 0 || isImporting || isParsingFile || !activeAccountId}
             style={{
               backgroundColor: colors.primary,
-              opacity: !parsed || parsed.validCount === 0 || isImporting || !activeAccountId ? 0.45 : 1,
+              opacity: !parsed || parsed.validCount === 0 || isImporting || isParsingFile || !activeAccountId ? 0.45 : 1,
             }}
             className="h-12 rounded-2xl flex-row items-center justify-center gap-x-2 active:scale-[0.98]"
           >
@@ -510,6 +866,137 @@ export default function UploadStatementScreen() {
           </Pressable>
         </View>
       </View>
+
+      {/* Column Selection Bottom Sheet Modal */}
+      <Modal
+        visible={Boolean(editingFieldKey && parsed)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEditingFieldKey(null)}
+      >
+        <Pressable
+          onPress={() => setEditingFieldKey(null)}
+          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.62)', justifyContent: 'flex-end', alignItems: 'center' }}
+        >
+          <Pressable
+            onPress={() => {}}
+            style={{
+              width: '100%',
+              maxWidth: 500,
+              maxHeight: '72%',
+              backgroundColor: colors.bgCard,
+              borderTopColor: colors.border,
+            }}
+            className="rounded-t-3xl border-t overflow-hidden"
+          >
+            {(() => {
+              const fieldMeta = MAPPING_FIELD_META.find((m) => m.key === editingFieldKey);
+              const currentIdx =
+                editingFieldKey && typeof activeMapping[editingFieldKey] === 'number'
+                  ? (activeMapping[editingFieldKey] as number)
+                  : -1;
+              return (
+                <>
+                  <View
+                    style={{ borderBottomColor: colors.borderDivider }}
+                    className="px-4 py-3.5 border-b flex-row items-center justify-between"
+                  >
+                    <View>
+                      <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-Bold' }} className="text-sm">
+                        Select Column for {fieldMeta?.label || 'Field'}
+                      </Text>
+                      <Text style={{ color: colors.textMuted, fontFamily: 'Inter-Regular' }} className="text-[11px] mt-0.5">
+                        Pick the matching header from your file
+                      </Text>
+                    </View>
+                    <Pressable onPress={() => setEditingFieldKey(null)} hitSlop={10} className="p-1">
+                      <X size={18} color={colors.textMuted} />
+                    </Pressable>
+                  </View>
+
+                  <ScrollView contentContainerStyle={{ padding: 12, gap: 8 }}>
+                    {!fieldMeta?.required && editingFieldKey ? (
+                      <Pressable
+                        onPress={() => selectColumnForField(editingFieldKey, -1)}
+                        style={{
+                          backgroundColor: currentIdx < 0 ? colors.primaryBg : colors.bgCardSubtle,
+                          borderColor: currentIdx < 0 ? colors.primaryBorder : colors.border,
+                        }}
+                        className="px-3.5 py-2.5 rounded-xl border flex-row items-center justify-between"
+                      >
+                        <View>
+                          <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }} className="text-xs">
+                            Not mapped (Skip)
+                          </Text>
+                          <Text style={{ color: colors.textMuted, fontFamily: 'Inter-Regular' }} className="text-[11px]">
+                            Do not read this field from any column
+                          </Text>
+                        </View>
+                        {currentIdx < 0 ? <Check size={16} color={colors.primaryLight} /> : null}
+                      </Pressable>
+                    ) : null}
+
+                    {(parsed?.headers || []).map((hdr, colIdx) => {
+                      const selected = currentIdx === colIdx;
+                      const sampleVal = parsed?.sampleRow?.[colIdx];
+                      return (
+                        <Pressable
+                          key={`${colIdx}-${hdr}`}
+                          onPress={() => editingFieldKey && selectColumnForField(editingFieldKey, colIdx)}
+                          style={{
+                            backgroundColor: selected ? colors.primaryBg : colors.bgCardSubtle,
+                            borderColor: selected ? colors.primaryBorder : colors.border,
+                          }}
+                          className="px-3.5 py-2.5 rounded-xl border flex-row items-center justify-between gap-x-3"
+                        >
+                          <View className="flex-row items-center gap-x-2.5 flex-1">
+                            <View
+                              style={{
+                                backgroundColor: selected ? colors.primary : colors.bgCard,
+                                borderColor: selected ? colors.primary : colors.border,
+                              }}
+                              className="px-2 py-1 rounded-lg border"
+                            >
+                              <Text
+                                style={{
+                                  color: selected ? '#ffffff' : colors.primaryLight,
+                                  fontFamily: 'JetBrainsMono-Bold',
+                                }}
+                                className="text-[10px]"
+                              >
+                                {colIndexToLetters(colIdx)}
+                              </Text>
+                            </View>
+                            <View className="flex-1">
+                              <Text
+                                numberOfLines={1}
+                                style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }}
+                                className="text-xs"
+                              >
+                                {hdr?.trim() || 'Empty header'}
+                              </Text>
+                              {sampleVal ? (
+                                <Text
+                                  numberOfLines={1}
+                                  style={{ color: colors.textMuted, fontFamily: 'JetBrainsMono-Regular' }}
+                                  className="text-[10px] mt-0.5"
+                                >
+                                  e.g. &ldquo;{sampleVal}&rdquo;
+                                </Text>
+                              ) : null}
+                            </View>
+                          </View>
+                          {selected ? <Check size={16} color={colors.primaryLight} /> : null}
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                </>
+              );
+            })()}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
