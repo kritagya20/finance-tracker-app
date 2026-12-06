@@ -2,16 +2,20 @@ package http_test
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	chiMiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/google/uuid"
 	authDomain "github.com/kritagyasingh/finance-tracker-backend/internal/auth/domain"
 	authRepo "github.com/kritagyasingh/finance-tracker-backend/internal/auth/repository"
@@ -266,4 +270,68 @@ func TestStatementParse_SecurityAdversarialHTTPChecks(t *testing.T) {
 	})
 
 	_ = tokenService
+}
+
+func TestStatementParse_GzipCompressionAndBinaryBypass(t *testing.T) {
+	innerRouter, _, _, token, _ := setupStatementUploadEnv(t)
+
+	// Mount exact same Compress(5) middleware used in main.go
+	compressedRouter := chi.NewRouter()
+	compressedRouter.Use(chiMiddleware.Compress(5))
+	compressedRouter.Get("/binary-xlsx", func(w http.ResponseWriter, r *http.Request) {
+		payload := []byte("PK\x03\x04dummy-already-compressed-xlsx-payload")
+		w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+		w.Header().Set("Content-Length", fmt.Sprintf("%d", len(payload)))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(payload)
+	})
+	compressedRouter.Mount("/", innerRouter)
+
+	// Build 350-row CSV mimicking ~80 KB JSON payload
+	var csvSb strings.Builder
+	csvSb.WriteString("Date,Narration,Ref No,Debit\n")
+	for i := 0; i < 350; i++ {
+		csvSb.WriteString(fmt.Sprintf("2026-12-01,MERCHANT TEST ENTRY %d,UTR-GZ-%04d,245.50\n", i, i))
+	}
+	csvBytes := []byte(csvSb.String())
+
+	// 1. Client advertising Accept-Encoding: gzip receives dramatic compression & decodable JSON
+	reqGz := makeMultipartReq(t, "/api/v1/statements/parse", "file", "gz.csv", csvBytes, nil, token)
+	reqGz.Header.Set("Accept-Encoding", "gzip")
+	recGz := httptest.NewRecorder()
+	compressedRouter.ServeHTTP(recGz, reqGz)
+	require.Equal(t, http.StatusOK, recGz.Code)
+	assert.Equal(t, "gzip", recGz.Header().Get("Content-Encoding"))
+	assert.Contains(t, recGz.Header().Get("Vary"), "Accept-Encoding")
+
+	gzReader, err := gzip.NewReader(bytes.NewReader(recGz.Body.Bytes()))
+	require.NoError(t, err)
+	defer gzReader.Close()
+	decompressed, err := io.ReadAll(gzReader)
+	require.NoError(t, err)
+
+	// Assert >5x reduction vs raw JSON and valid decoded 350 rows
+	assert.Less(t, recGz.Body.Len()*5, len(decompressed), "expected >80%% gzip savings, gz=%d raw=%d", recGz.Body.Len(), len(decompressed))
+	var parsedEnv struct {
+		Data importer.ParsedStatement `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(decompressed, &parsedEnv))
+	assert.Equal(t, 350, parsedEnv.Data.ValidCount)
+
+	// 2. Client without Accept-Encoding receives clean uncompressed JSON
+	reqPlain := makeMultipartReq(t, "/api/v1/statements/parse", "file", "plain.csv", csvBytes, nil, token)
+	recPlain := httptest.NewRecorder()
+	compressedRouter.ServeHTTP(recPlain, reqPlain)
+	require.Equal(t, http.StatusOK, recPlain.Code)
+	assert.Empty(t, recPlain.Header().Get("Content-Encoding"))
+	assert.Equal(t, len(decompressed), recPlain.Body.Len())
+
+	// 3. Binary .xlsx export bypasses gzip (never double-compressed or Content-Length mismatched)
+	reqBin := httptest.NewRequest(http.MethodGet, "/binary-xlsx", nil)
+	reqBin.Header.Set("Accept-Encoding", "gzip")
+	recBin := httptest.NewRecorder()
+	compressedRouter.ServeHTTP(recBin, reqBin)
+	require.Equal(t, http.StatusOK, recBin.Code)
+	assert.Empty(t, recBin.Header().Get("Content-Encoding"))
+	assert.True(t, bytes.HasPrefix(recBin.Body.Bytes(), []byte{'P', 'K', 0x03, 0x04}))
 }
