@@ -302,6 +302,79 @@ async function runApiClientTests() {
     assert.strictEqual(requestedLimit, '1000');
   });
 
+  await test('ApiFinanceRepository.getTransactionsPage forwards cursor/filters and maps nextCursor & monthlyTotals', async () => {
+    const store = new Map<string, string>([[AUTH_ACCESS_TOKEN_KEY, 'valid-jwt']]);
+    let capturedUrl = '';
+    const client = new ApiClient({
+      baseUrl: 'http://localhost:8080',
+      fetchFn: (async (input: any) => {
+        capturedUrl = String(input);
+        return new Response(
+          JSON.stringify({
+            success: true,
+            statusCode: 200,
+            data: {
+              transactions: [
+                {
+                  id: 'tx-cursor-1',
+                  account_id: 'acc-1',
+                  category_id: 'cat_dining',
+                  type: 'EXPENSE',
+                  amount: 45000,
+                  currency: 'INR',
+                  merchant_name: 'Swiggy',
+                  date: '2026-12-06T10:00:00Z',
+                  source: 'MANUAL',
+                  is_split: false,
+                  refunded_amount: 0,
+                  created_at: '2026-12-06T10:00:00Z',
+                  updated_at: '2026-12-06T10:00:00Z',
+                },
+              ],
+              next_cursor: 'opaque_tok_2',
+              has_more: true,
+              monthly_totals: [
+                {
+                  year: 2026,
+                  month: 12,
+                  total_income: 5000000,
+                  total_expense: 120000,
+                  transaction_count: 14,
+                },
+              ],
+            },
+          }),
+          { status: 200 }
+        );
+      }) as any,
+      getItem: async (k) => store.get(k) ?? null,
+      setItem: async (k, v) => { store.set(k, v); },
+      deleteItem: async (k) => { store.delete(k); },
+    });
+
+    const repo = new ApiFinanceRepository(client);
+    const page = await repo.getTransactionsPage({
+      limit: 25,
+      includeTotals: true,
+      amountBuckets: ['UP_TO_200', 'ABOVE_5000'],
+      investmentOnly: true,
+      tzOffsetMinutes: 330,
+    });
+
+    const parsed = new URL(capturedUrl);
+    assert.strictEqual(parsed.searchParams.get('mode'), 'cursor');
+    assert.strictEqual(parsed.searchParams.get('limit'), '25');
+    assert.strictEqual(parsed.searchParams.get('include_totals'), 'true');
+    assert.strictEqual(parsed.searchParams.get('amount_buckets'), 'UP_TO_200,ABOVE_5000');
+    assert.strictEqual(parsed.searchParams.get('payment_type'), 'INVESTMENT');
+    assert.strictEqual(page.hasMore, true);
+    assert.strictEqual(page.nextCursor, 'opaque_tok_2');
+    assert.strictEqual(page.transactions.length, 1);
+    assert.strictEqual(page.monthlyTotals.length, 1);
+    assert.strictEqual(page.monthlyTotals[0].totalExpense, 120000);
+    assert.strictEqual(page.monthlyTotals[0].transactionCount, 14);
+  });
+
   console.log(`ApiClient & Repository Mapper Tests Completed: ${passed} passed, ${failed} failed.`);
   if (failed > 0) process.exit(1);
 }

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,8 @@ import {
   Pressable,
   TouchableOpacity,
   ScrollView,
+  ActivityIndicator,
+  RefreshControl,
   Platform,
   StyleSheet,
 } from 'react-native';
@@ -29,10 +31,14 @@ import {
 import { Transaction, Category, Account, SplitContact } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import {
-  computeContactLedgers,
   getEffectiveExpenseAmount,
   getEffectiveIncomeAmount,
 } from '@/domain/engine/splitUtils';
+import {
+  buildMonthlySectionsFromFeed,
+  datePresetToIsoRange,
+  mergeTransactionPages,
+} from '@/domain/engine/feedUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { getCategoryById } from '@/domain/engine/categories';
 import { TransactionItem } from '../../components/common/TransactionItem';
@@ -56,32 +62,31 @@ import { CsvImportModal } from '../../components/activity/CsvImportModal';
 import { ConfirmDeleteModal } from '../../components/common/ConfirmDeleteModal';
 import { EmptyState } from '../../components/common/EmptyState';
 import { FinanceService } from '@/services/FinanceService';
+import {
+  MonthlyTransactionTotal,
+  TransactionFeedFilter,
+} from '@/services/contracts/IFinanceRepository';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 
-const MONTH_NAMES = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
-
-interface MonthSection {
-  year: number;
-  monthName: string;
-  key: string;
-  data: Transaction[];
-  totalExpense: number;
-  totalIncome: number;
-  isSurplus: boolean;
-  displayAmount: number;
-}
+const ACTIVITY_PAGE_SIZE = 25;
 
 export default function ActivityScreen() {
   const { colors, isDark } = useTheme();
   const { hideBalances } = usePrivacy();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [monthlyTotals, setMonthlyTotals] = useState<MonthlyTransactionTotal[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [splitContacts, setSplitContacts] = useState<SplitContact[]>([]);
+  const [openSplitsBalance, setOpenSplitsBalance] = useState(0);
+  const [splitsTransactions, setSplitsTransactions] = useState<Transaction[] | null>(null);
 
   // Modals & Drawers
   const [inspectingTransaction, setInspectingTransaction] = useState<Transaction | null>(null);
@@ -94,8 +99,9 @@ export default function ActivityScreen() {
   const [detailReturnContactId, setDetailReturnContactId] = useState<string | null>(null);
   const [editReturnTx, setEditReturnTx] = useState<Transaction | null>(null);
 
-  // GPay Filters State aligned with finance ledger dataset
+  // GPay Filters State pushed down to server cursor query
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [accountFilter, setAccountFilter] = useState<string>('ALL'); // 'ALL' or accountId
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL'); // 'ALL' or categoryId
   const [dateFilter, setDateFilter] = useState<DateFilterOption>('ALL');
@@ -112,23 +118,130 @@ export default function ActivityScreen() {
   const [isSourceSheetOpen, setIsSourceSheetOpen] = useState(false);
 
   const repo = useMemo(() => FinanceService.getRepo(), []);
+  const feedRequestSeqRef = useRef(0);
+  const isFetchingMoreRef = useRef(false);
 
-  const loadData = useCallback(async () => {
-    const [txRes, catRes, accRes, contactRes] = await Promise.allSettled([
-      repo.getTransactions(),
+  // Debounce search text cleanly (280ms) before firing server keyset query
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(searchQuery.trim());
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const buildFeedFilter = useCallback(
+    (cursor?: string | null, includeTotals = false): TransactionFeedFilter => {
+      const range = datePresetToIsoRange(dateFilter);
+      let mappedType: TransactionFeedFilter['type'];
+      let investmentOnly = false;
+      if (paymentTypeFilter === 'MONEY_SENT') mappedType = 'EXPENSE';
+      else if (paymentTypeFilter === 'MONEY_RECEIVED') mappedType = 'INCOME';
+      else if (paymentTypeFilter === 'SELF_TRANSFER') mappedType = 'TRANSFER';
+      else if (paymentTypeFilter === 'INVESTMENT') investmentOnly = true;
+
+      return {
+        limit: ACTIVITY_PAGE_SIZE,
+        cursor: cursor ?? undefined,
+        includeTotals,
+        tzOffsetMinutes: -new Date().getTimezoneOffset(),
+        query: debouncedQuery || undefined,
+        accountId: accountFilter !== 'ALL' ? accountFilter : undefined,
+        categoryId: categoryFilter !== 'ALL' ? categoryFilter : undefined,
+        source: sourceFilter !== 'ALL' ? sourceFilter : undefined,
+        type: mappedType,
+        investmentOnly,
+        startDate: range.startDate,
+        endDate: range.endDate,
+        amountBuckets: amountBuckets.length > 0 ? amountBuckets : undefined,
+      };
+    },
+    [
+      debouncedQuery,
+      accountFilter,
+      categoryFilter,
+      dateFilter,
+      amountBuckets,
+      paymentTypeFilter,
+      sourceFilter,
+    ]
+  );
+
+  const loadMetaData = useCallback(async () => {
+    const [sumRes, catRes, accRes, contactRes] = await Promise.allSettled([
+      repo.getSummary(),
       repo.getCategories(),
       repo.getAccounts(),
       repo.getSplitContacts(),
     ]);
-    if (txRes.status === 'fulfilled' && txRes.value) setTransactions(txRes.value);
+    if (sumRes.status === 'fulfilled' && sumRes.value) {
+      const owed = sumRes.value.totalOwedToYou ?? 0;
+      const owe = sumRes.value.totalYouOwe ?? 0;
+      setOpenSplitsBalance(owed - owe);
+    }
     if (catRes.status === 'fulfilled' && catRes.value) setCategories(catRes.value);
     if (accRes.status === 'fulfilled' && accRes.value) setAccounts(accRes.value);
     if (contactRes.status === 'fulfilled' && contactRes.value) setSplitContacts(contactRes.value);
   }, [repo]);
 
+  const fetchFirstFeedPage = useCallback(async () => {
+    const seq = ++feedRequestSeqRef.current;
+    isFetchingMoreRef.current = false;
+    setIsLoadingMore(false);
+    try {
+      const page = await repo.getTransactionsPage(buildFeedFilter(null, true));
+      if (seq !== feedRequestSeqRef.current) return;
+      setTransactions(mergeTransactionPages([], page.transactions));
+      setMonthlyTotals(page.monthlyTotals);
+      setNextCursor(page.nextCursor);
+      setHasMore(page.hasMore);
+    } finally {
+      if (seq === feedRequestSeqRef.current) {
+        setIsInitialLoading(false);
+        setIsRefreshing(false);
+      }
+    }
+  }, [repo, buildFeedFilter]);
+
+  const loadNextFeedPage = useCallback(async () => {
+    if (!hasMore || !nextCursor || isFetchingMoreRef.current) return;
+    isFetchingMoreRef.current = true;
+    setIsLoadingMore(true);
+    const seq = feedRequestSeqRef.current;
+    try {
+      const page = await repo.getTransactionsPage(buildFeedFilter(nextCursor, false));
+      if (seq !== feedRequestSeqRef.current) return;
+      setTransactions((prev) => mergeTransactionPages(prev, page.transactions));
+      setNextCursor(page.nextCursor);
+      setHasMore(page.hasMore);
+    } finally {
+      isFetchingMoreRef.current = false;
+      setIsLoadingMore(false);
+    }
+  }, [hasMore, nextCursor, repo, buildFeedFilter]);
+
+  const loadSplitsDataset = useCallback(async () => {
+    try {
+      const all = await repo.getTransactions({ limit: 500 });
+      setSplitsTransactions(all);
+    } catch {
+      // Fallback to already-loaded pages
+    }
+  }, [repo]);
+
+  const loadData = useCallback(async () => {
+    await Promise.all([loadMetaData(), fetchFirstFeedPage()]);
+    if (isSplitsOpen) {
+      await loadSplitsDataset();
+    }
+  }, [loadMetaData, fetchFirstFeedPage, isSplitsOpen, loadSplitsDataset]);
+
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    loadMetaData();
+  }, [loadMetaData]);
+
+  useEffect(() => {
+    fetchFirstFeedPage();
+  }, [fetchFirstFeedPage]);
 
   useFocusEffect(
     useCallback(() => {
@@ -136,10 +249,11 @@ export default function ActivityScreen() {
     }, [loadData])
   );
 
-  const openSplitsBalance = useMemo(() => {
-    const ledgers = computeContactLedgers(transactions, splitContacts);
-    return ledgers.reduce((sum, l) => sum + l.netBalance, 0);
-  }, [transactions, splitContacts]);
+  useEffect(() => {
+    if ((isSplitsOpen || isCsvImportOpen) && splitsTransactions === null) {
+      loadSplitsDataset();
+    }
+  }, [isSplitsOpen, isCsvImportOpen, splitsTransactions, loadSplitsDataset]);
 
   // Check if any filter is active
   const hasActiveFilters =
@@ -154,6 +268,7 @@ export default function ActivityScreen() {
   const handleResetFilters = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
     setSearchQuery('');
+    setDebouncedQuery('');
     setAccountFilter('ALL');
     setCategoryFilter('ALL');
     setDateFilter('ALL');
@@ -162,185 +277,13 @@ export default function ActivityScreen() {
     setSourceFilter('ALL');
   };
 
-  // Filtered transactions matching all active GPay filters
-  const filtered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const now = new Date();
+  const filtered = transactions;
 
-    return transactions.filter((tx) => {
-      // 1. Search Query
-      if (q) {
-        const matchMerchant = tx.merchantName.toLowerCase().includes(q);
-        const matchNotes = tx.notes ? tx.notes.toLowerCase().includes(q) : false;
-        const cat = categories.find((c) => c.id === tx.categoryId);
-        const matchCategory = cat ? cat.name.toLowerCase().includes(q) : false;
-        if (!matchMerchant && !matchNotes && !matchCategory) return false;
-      }
-
-      // 2. Bank Account Filter
-      if (accountFilter !== 'ALL' && tx.accountId !== accountFilter) {
-        return false;
-      }
-
-      // 3. Category Filter
-      if (categoryFilter !== 'ALL' && tx.categoryId !== categoryFilter) {
-        return false;
-      }
-
-      // 4. Source Filter (AUTO_SMS vs MANUAL)
-      if (sourceFilter !== 'ALL' && tx.source !== sourceFilter) {
-        return false;
-      }
-
-      // 5. Date Filter
-      const txDate = new Date(tx.date);
-      if (dateFilter === 'LAST_30_DAYS') {
-        const limit = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-        limit.setHours(0, 0, 0, 0);
-        if (txDate < limit) return false;
-      } else if (dateFilter === 'LAST_3_MONTHS') {
-        const limit = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
-        limit.setHours(0, 0, 0, 0);
-        if (txDate < limit) return false;
-      } else if (dateFilter === 'LAST_6_MONTHS') {
-        const limit = new Date(now.getTime() - 180 * 24 * 60 * 60 * 1000);
-        limit.setHours(0, 0, 0, 0);
-        if (txDate < limit) return false;
-      } else if (dateFilter === 'THIS_MONTH') {
-        const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
-        const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
-        if (txDate < start || txDate > end) return false;
-      } else if (dateFilter === 'THIS_YEAR') {
-        const start = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0);
-        const end = new Date(now.getFullYear(), 11, 31, 23, 59, 59, 999);
-        if (txDate < start || txDate > end) return false;
-      }
-
-      // 6. Amount Multi-Select Filter (satisfies ANY selected bucket)
-      if (amountBuckets.length > 0) {
-        const inRupees = tx.amount / 100;
-        const matchesAny = amountBuckets.some((bucket) => {
-          switch (bucket) {
-            case 'UP_TO_200':
-              return inRupees <= 200;
-            case '200_TO_500':
-              return inRupees > 200 && inRupees <= 500;
-            case '500_TO_2000':
-              return inRupees > 500 && inRupees <= 2000;
-            case '2000_TO_5000':
-              return inRupees > 2000 && inRupees <= 5000;
-            case 'ABOVE_5000':
-              return inRupees > 5000;
-            default:
-              return false;
-          }
-        });
-        if (!matchesAny) return false;
-      }
-
-      // 7. Payment Type Filter (Money sent, Money received, Investment, Self transfer)
-      if (paymentTypeFilter === 'MONEY_SENT') {
-        if (tx.type !== 'EXPENSE') return false;
-      } else if (paymentTypeFilter === 'MONEY_RECEIVED') {
-        if (tx.type !== 'INCOME') return false;
-      } else if (paymentTypeFilter === 'INVESTMENT') {
-        const isInvestment =
-          tx.categoryId === 'cat_investment' ||
-          tx.merchantName.toLowerCase().includes('invest') ||
-          tx.merchantName.toLowerCase().includes('sip') ||
-          tx.merchantName.toLowerCase().includes('zerodha') ||
-          tx.merchantName.toLowerCase().includes('groww') ||
-          (tx.notes || '').toLowerCase().includes('mutual fund') ||
-          (tx.notes || '').toLowerCase().includes('stock');
-        if (!isInvestment) return false;
-      } else if (paymentTypeFilter === 'SELF_TRANSFER') {
-        if (tx.type !== 'TRANSFER') return false;
-      }
-
-      return true;
-    });
-  }, [
-    transactions,
-    categories,
-    searchQuery,
-    accountFilter,
-    categoryFilter,
-    sourceFilter,
-    dateFilter,
-    amountBuckets,
-    paymentTypeFilter,
-  ]);
-
-  // Group transactions into Month & Year Sections (GPay Pattern)
-  const monthlySections: MonthSection[] = useMemo(() => {
-    // Sort transactions descending by date
-    const sorted = [...filtered].sort(
-      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-    );
-
-    const groupMap = new Map<string, { year: number; month: number; data: Transaction[] }>();
-
-    sorted.forEach((tx) => {
-      const d = new Date(tx.date);
-      const year = d.getFullYear();
-      const month = d.getMonth();
-      const key = `${year}-${month}`;
-
-      if (!groupMap.has(key)) {
-        groupMap.set(key, { year, month, data: [] });
-      }
-      groupMap.get(key)!.data.push(tx);
-    });
-
-    const sections: MonthSection[] = [];
-
-    groupMap.forEach(({ year, month, data }, key) => {
-      let totalExpense = 0;
-      let totalIncome = 0;
-
-      data.forEach((tx) => {
-        if (tx.type === 'EXPENSE') {
-          totalExpense += getEffectiveExpenseAmount(tx);
-        } else if (tx.type === 'INCOME') {
-          totalIncome += getEffectiveIncomeAmount(tx);
-        }
-      });
-
-      let isSurplus = false;
-      let displayAmount = 0;
-
-      if (paymentTypeFilter === 'MONEY_RECEIVED') {
-        isSurplus = true;
-        displayAmount = totalIncome;
-      } else if (paymentTypeFilter === 'MONEY_SENT') {
-        isSurplus = false;
-        displayAmount = totalExpense;
-      } else {
-        // Default GPay: If total income > total expense, show surplus in green (+ ₹X)
-        // If total expense >= total income, show total deducted in crisp white (₹X)
-        if (totalIncome > totalExpense) {
-          isSurplus = true;
-          displayAmount = totalIncome - totalExpense;
-        } else {
-          isSurplus = false;
-          displayAmount = totalExpense;
-        }
-      }
-
-      sections.push({
-        year,
-        monthName: MONTH_NAMES[month],
-        key,
-        data,
-        totalExpense,
-        totalIncome,
-        isSurplus,
-        displayAmount,
-      });
-    });
-
-    return sections;
-  }, [filtered, paymentTypeFilter]);
+  // Group paginated transactions cleanly into Month & Year sections using authoritative server totals
+  const monthlySections = useMemo(
+    () => buildMonthlySectionsFromFeed(transactions, monthlyTotals, paymentTypeFilter),
+    [transactions, monthlyTotals, paymentTypeFilter]
+  );
 
   // Selected Chip Label Helpers
   const selectedAccount = useMemo(() => {
@@ -396,16 +339,29 @@ export default function ActivityScreen() {
   }, [sourceFilter]);
 
   const totalFilteredExpense = useMemo(() => {
+    if (monthlyTotals.length > 0) {
+      return monthlyTotals.reduce((sum, m) => sum + m.totalExpense, 0);
+    }
     return filtered
       .filter((t) => t.type === 'EXPENSE')
       .reduce((sum, t) => sum + getEffectiveExpenseAmount(t), 0);
-  }, [filtered]);
+  }, [monthlyTotals, filtered]);
 
   const totalFilteredIncome = useMemo(() => {
+    if (monthlyTotals.length > 0) {
+      return monthlyTotals.reduce((sum, m) => sum + m.totalIncome, 0);
+    }
     return filtered
       .filter((t) => t.type === 'INCOME')
       .reduce((sum, t) => sum + getEffectiveIncomeAmount(t), 0);
-  }, [filtered]);
+  }, [monthlyTotals, filtered]);
+
+  const totalMatchingCount = useMemo(() => {
+    if (monthlyTotals.length > 0) {
+      return monthlyTotals.reduce((sum, m) => sum + m.transactionCount, 0);
+    }
+    return filtered.length;
+  }, [monthlyTotals, filtered.length]);
 
   const isIncomeFilteredView = paymentTypeFilter === 'MONEY_RECEIVED';
   const displayFilteredTotal = isIncomeFilteredView ? totalFilteredIncome : totalFilteredExpense;
@@ -772,12 +728,29 @@ export default function ActivityScreen() {
           </ScrollView>
         </View>
 
-        {/* Grouped SectionList by Calendar Month & Year (GPay Architecture) */}
+        {/* Grouped SectionList by Calendar Month & Year (Cursor Infinite Scroll) */}
         <SectionList
           sections={monthlySections}
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.listContent}
+          initialNumToRender={16}
+          maxToRenderPerBatch={15}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS !== 'web'}
+          onEndReached={loadNextFeedPage}
+          onEndReachedThreshold={0.4}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={() => {
+                setIsRefreshing(true);
+                loadData();
+              }}
+              tintColor="#8b5cf6"
+              colors={['#8b5cf6']}
+            />
+          }
           renderSectionHeader={({ section }) => (
             <View style={[styles.sectionHeader, { backgroundColor: colors.bgApp }]}>
               {/* Left Column: Year (Small) above Month Name (Big) */}
@@ -824,35 +797,55 @@ export default function ActivityScreen() {
             />
           )}
           ListEmptyComponent={
-            <EmptyState
-              icon={Receipt}
-              title={hasActiveFilters ? 'No matching transactions' : 'No transactions recorded'}
-              description={
-                hasActiveFilters
-                  ? 'No transactions match your search query or active filters.'
-                  : "You haven't recorded any transactions yet."
-              }
-              actionLabel={hasActiveFilters ? 'Reset Filters' : '+ Add Transaction'}
-              onAction={hasActiveFilters ? handleResetFilters : () => setIsAddOpen(true)}
-            />
+            isInitialLoading ? (
+              <View className="py-12 items-center justify-center gap-y-2">
+                <ActivityIndicator size="small" color={colors.primaryLight || colors.primary} />
+                <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
+                  Loading transactions...
+                </Text>
+              </View>
+            ) : (
+              <EmptyState
+                icon={Receipt}
+                title={hasActiveFilters ? 'No matching transactions' : 'No transactions recorded'}
+                description={
+                  hasActiveFilters
+                    ? 'No transactions match your search query or active filters.'
+                    : "You haven't recorded any transactions yet."
+                }
+                actionLabel={hasActiveFilters ? 'Reset Filters' : '+ Add Transaction'}
+                onAction={hasActiveFilters ? handleResetFilters : () => setIsAddOpen(true)}
+              />
+            )
           }
           ListFooterComponent={
             filtered.length > 0 ? (
               <View style={styles.footerContainer}>
-                {/* 1. Calm Non-Focusable Metadata Line */}
-                <View style={styles.footerMetadataRow}>
-                  <Text style={[styles.footerMetadataText, { color: colors.textSecondary }]}>
-                    Showing{' '}
-                    <Text style={[styles.footerMetadataBold, { color: colors.textPrimary }]}>
-                      {filtered.length} {filtered.length === 1 ? 'transaction' : 'transactions'}
+                {isLoadingMore ? (
+                  <View className="flex-row items-center justify-center gap-x-2 py-2">
+                    <ActivityIndicator size="small" color={colors.primaryLight || colors.primary} />
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
+                      Loading more records...
                     </Text>
-                    <Text style={styles.footerMetadataDot}> • </Text>
-                    {isIncomeFilteredView ? 'Total received: ' : 'Total spent: '}
-                    <Text style={[styles.footerMetadataAmount, { color: colors.textPrimary }]}>
-                      {hideBalances ? '••••••' : formatCurrency(displayFilteredTotal, undefined, true)}
+                  </View>
+                ) : (
+                  <View style={styles.footerMetadataRow}>
+                    <Text style={[styles.footerMetadataText, { color: colors.textSecondary }]}>
+                      Showing{' '}
+                      <Text style={[styles.footerMetadataBold, { color: colors.textPrimary }]}>
+                        {hasMore
+                          ? `${filtered.length} of ${totalMatchingCount}`
+                          : `${filtered.length}`}{' '}
+                        {totalMatchingCount === 1 ? 'transaction' : 'transactions'}
+                      </Text>
+                      <Text style={styles.footerMetadataDot}> • </Text>
+                      {isIncomeFilteredView ? 'Total received: ' : 'Total spent: '}
+                      <Text style={[styles.footerMetadataAmount, { color: colors.textPrimary }]}>
+                        {hideBalances ? '••••••' : formatCurrency(displayFilteredTotal, undefined, true)}
+                      </Text>
                     </Text>
-                  </Text>
-                </View>
+                  </View>
+                )}
 
 
                 {/* 3. Tap to inspect detail hint */}
@@ -963,22 +956,23 @@ export default function ActivityScreen() {
       <SplitsLedgerDrawer
         visible={isSplitsOpen}
         onClose={() => setIsSplitsOpen(false)}
-        transactions={transactions}
+        transactions={splitsTransactions ?? transactions}
         contacts={splitContacts}
         accounts={accounts}
         initialContactId={splitsContactId}
         onSettle={async (payload) => {
           await repo.settleContactBalance(payload);
+          await loadSplitsDataset();
           await loadData();
         }}
         onAddContact={async (name) => {
           const created = await repo.addSplitContact({ name });
-          await loadData();
+          await loadMetaData();
           return created;
         }}
         onRenameContact={async (id, name) => {
           await repo.updateSplitContact(id, { name });
-          await loadData();
+          await loadMetaData();
         }}
         onSelectTransaction={(tx, contactId) => {
           setIsSplitsOpen(false);
@@ -993,7 +987,7 @@ export default function ActivityScreen() {
         onClose={() => setIsCsvImportOpen(false)}
         accounts={accounts}
         categories={categories}
-        existingTransactions={transactions}
+        existingTransactions={splitsTransactions ?? transactions}
         onImported={loadData}
       />
 

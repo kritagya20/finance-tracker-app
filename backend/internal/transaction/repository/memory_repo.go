@@ -205,10 +205,7 @@ func (r *MemoryTransactionRepository) GetByID(ctx context.Context, userID, id uu
 	return &txCopy, nil
 }
 
-func (r *MemoryTransactionRepository) List(ctx context.Context, userID uuid.UUID, filter domain.TransactionFilter) ([]domain.Transaction, int64, error) {
-	r.store.mu.RLock()
-	defer r.store.mu.RUnlock()
-
+func (r *MemoryTransactionRepository) filterAndSortLocked(userID uuid.UUID, filter domain.TransactionFilter) []domain.Transaction {
 	var matching []domain.Transaction
 	for _, tx := range r.store.transactions {
 		if tx.UserID != userID {
@@ -220,7 +217,7 @@ func (r *MemoryTransactionRepository) List(ctx context.Context, userID uuid.UUID
 		if filter.CategoryID != nil && tx.CategoryID != *filter.CategoryID {
 			continue
 		}
-		if filter.AccountID != nil && tx.AccountID != *filter.AccountID {
+		if filter.AccountID != nil && tx.AccountID != *filter.AccountID && (tx.DestinationAccountID == nil || *tx.DestinationAccountID != *filter.AccountID) {
 			continue
 		}
 		if filter.Source != nil && tx.Source != *filter.Source {
@@ -232,11 +229,49 @@ func (r *MemoryTransactionRepository) List(ctx context.Context, userID uuid.UUID
 		if filter.EndDate != nil && tx.Date.After(*filter.EndDate) {
 			continue
 		}
-		if filter.SearchQuery != nil && *filter.SearchQuery != "" {
-			q := strings.ToLower(*filter.SearchQuery)
+		if filter.SearchQuery != nil && strings.TrimSpace(*filter.SearchQuery) != "" {
+			q := strings.ToLower(strings.TrimSpace(*filter.SearchQuery))
 			mMatch := strings.Contains(strings.ToLower(tx.MerchantName), q)
 			nMatch := tx.Notes != nil && strings.Contains(strings.ToLower(*tx.Notes), q)
-			if !mMatch && !nMatch {
+			cMatch := false
+			if cat, ok := r.store.categories[tx.CategoryID]; ok && cat != nil {
+				cMatch = strings.Contains(strings.ToLower(cat.Name), q)
+			}
+			if !mMatch && !nMatch && !cMatch {
+				continue
+			}
+		}
+		if len(filter.AmountBuckets) > 0 {
+			matchedBucket := false
+			for _, b := range filter.AmountBuckets {
+				okMin := b.Min == nil || (b.MinExclusive && tx.Amount > *b.Min) || (!b.MinExclusive && tx.Amount >= *b.Min)
+				okMax := b.Max == nil || tx.Amount <= *b.Max
+				if okMin && okMax {
+					matchedBucket = true
+					break
+				}
+			}
+			if !matchedBucket {
+				continue
+			}
+		}
+		if filter.InvestmentOnly {
+			cat, ok := r.store.categories[tx.CategoryID]
+			isInv := ok && cat != nil && cat.Classification == domain.ClassSavings
+			if !isInv {
+				lm := strings.ToLower(tx.MerchantName)
+				ln := ""
+				if tx.Notes != nil {
+					ln = strings.ToLower(*tx.Notes)
+				}
+				isInv = strings.Contains(lm, "invest") ||
+					strings.Contains(lm, "sip") ||
+					strings.Contains(lm, "zerodha") ||
+					strings.Contains(lm, "groww") ||
+					strings.Contains(ln, "mutual fund") ||
+					strings.Contains(ln, "stock")
+			}
+			if !isInv {
 				continue
 			}
 		}
@@ -244,11 +279,40 @@ func (r *MemoryTransactionRepository) List(ctx context.Context, userID uuid.UUID
 		matching = append(matching, txCopy)
 	}
 
-	// Sort by date DESC
+	// Deterministic total order: date DESC, created_at DESC, id DESC
 	sort.Slice(matching, func(i, j int) bool {
-		return matching[i].Date.After(matching[j].Date)
+		if !matching[i].Date.Equal(matching[j].Date) {
+			return matching[i].Date.After(matching[j].Date)
+		}
+		if !matching[i].CreatedAt.Equal(matching[j].CreatedAt) {
+			return matching[i].CreatedAt.After(matching[j].CreatedAt)
+		}
+		return matching[i].ID.String() > matching[j].ID.String()
 	})
+	return matching
+}
 
+func isBeforeTransactionCursor(tx domain.Transaction, cur domain.TransactionCursor) bool {
+	if tx.Date.Before(cur.Date) {
+		return true
+	}
+	if tx.Date.After(cur.Date) {
+		return false
+	}
+	if tx.CreatedAt.Before(cur.CreatedAt) {
+		return true
+	}
+	if tx.CreatedAt.After(cur.CreatedAt) {
+		return false
+	}
+	return tx.ID.String() < cur.ID.String()
+}
+
+func (r *MemoryTransactionRepository) List(ctx context.Context, userID uuid.UUID, filter domain.TransactionFilter) ([]domain.Transaction, int64, error) {
+	r.store.mu.RLock()
+	defer r.store.mu.RUnlock()
+
+	matching := r.filterAndSortLocked(userID, filter)
 	total := int64(len(matching))
 	offset := filter.Offset
 	if offset > len(matching) {
@@ -259,6 +323,90 @@ func (r *MemoryTransactionRepository) List(ctx context.Context, userID uuid.UUID
 		end = offset + filter.Limit
 	}
 	return matching[offset:end], total, nil
+}
+
+func (r *MemoryTransactionRepository) ListFeed(ctx context.Context, userID uuid.UUID, filter domain.TransactionFilter) (*domain.TransactionFeedResult, error) {
+	r.store.mu.RLock()
+	defer r.store.mu.RUnlock()
+
+	matching := r.filterAndSortLocked(userID, filter)
+
+	var totals []domain.MonthlyTransactionTotal
+	if filter.IncludeMonthlyTotals && filter.Cursor == nil {
+		tzMins := filter.TZOffsetMinutes
+		if tzMins < -720 || tzMins > 840 {
+			tzMins = 330
+		}
+		loc := time.FixedZone("CLIENT", tzMins*60)
+		type monthKey struct{ y, m int }
+		aggMap := make(map[monthKey]*domain.MonthlyTransactionTotal)
+		orderKeys := make([]monthKey, 0)
+		for _, tx := range matching {
+			localT := tx.Date.In(loc)
+			k := monthKey{y: localT.Year(), m: int(localT.Month())}
+			agg, exists := aggMap[k]
+			if !exists {
+				agg = &domain.MonthlyTransactionTotal{Year: k.y, Month: k.m}
+				aggMap[k] = agg
+				orderKeys = append(orderKeys, k)
+			}
+			agg.TotalIncome += domain.EffectiveIncomeAmount(tx)
+			agg.TotalExpense += domain.EffectiveExpenseAmount(tx)
+			agg.TransactionCount++
+		}
+		sort.Slice(orderKeys, func(i, j int) bool {
+			if orderKeys[i].y != orderKeys[j].y {
+				return orderKeys[i].y > orderKeys[j].y
+			}
+			return orderKeys[i].m > orderKeys[j].m
+		})
+		totals = make([]domain.MonthlyTransactionTotal, 0, len(orderKeys))
+		for _, k := range orderKeys {
+			totals = append(totals, *aggMap[k])
+		}
+	}
+
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 30
+	}
+	if limit > 200 {
+		limit = 200
+	}
+
+	paged := make([]domain.Transaction, 0, limit+1)
+	for _, tx := range matching {
+		if filter.Cursor != nil && !isBeforeTransactionCursor(tx, *filter.Cursor) {
+			continue
+		}
+		paged = append(paged, tx)
+		if len(paged) > limit {
+			break
+		}
+	}
+
+	hasMore := len(paged) > limit
+	if hasMore {
+		paged = paged[:limit]
+	}
+
+	var nextCursor *string
+	if hasMore && len(paged) > 0 {
+		last := paged[len(paged)-1]
+		tok := domain.EncodeTransactionCursor(domain.TransactionCursor{
+			Date:      last.Date,
+			CreatedAt: last.CreatedAt,
+			ID:        last.ID,
+		})
+		nextCursor = &tok
+	}
+
+	return &domain.TransactionFeedResult{
+		Transactions:  paged,
+		NextCursor:    nextCursor,
+		HasMore:       hasMore,
+		MonthlyTotals: totals,
+	}, nil
 }
 
 func (r *MemoryTransactionRepository) Update(ctx context.Context, tx *domain.Transaction, editLog *domain.TransactionEditLog) error {

@@ -114,6 +114,8 @@ func (h *TransactionHandler) respondDomainError(w http.ResponseWriter, err error
 		response.Error(w, http.StatusBadRequest, "INVALID_DATE_RANGE", err.Error(), nil)
 	case errors.Is(err, domain.ErrInvalidExportFormat):
 		response.Error(w, http.StatusBadRequest, "INVALID_EXPORT_FORMAT", err.Error(), nil)
+	case errors.Is(err, domain.ErrInvalidCursor):
+		response.Error(w, http.StatusBadRequest, "INVALID_CURSOR", err.Error(), nil)
 	case errors.Is(err, domain.ErrInvalidSmsPayload):
 		response.Error(w, http.StatusBadRequest, "INVALID_SMS_PAYLOAD", err.Error(), nil)
 	default:
@@ -243,6 +245,34 @@ func (h *TransactionHandler) HandleGetTransaction(w http.ResponseWriter, r *http
 	response.JSON(w, http.StatusOK, "Transaction retrieved successfully", tx, nil)
 }
 
+func parseAmountBucketsParam(raw string) []domain.AmountRangeBucket {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	buckets := make([]domain.AmountRangeBucket, 0, len(parts))
+	m200 := domain.IntegerMoney(20000)
+	m500 := domain.IntegerMoney(50000)
+	m2000 := domain.IntegerMoney(200000)
+	m5000 := domain.IntegerMoney(500000)
+
+	for _, p := range parts {
+		switch strings.TrimSpace(strings.ToUpper(p)) {
+		case "UP_TO_200":
+			buckets = append(buckets, domain.AmountRangeBucket{Max: &m200})
+		case "200_TO_500":
+			buckets = append(buckets, domain.AmountRangeBucket{Min: &m200, MinExclusive: true, Max: &m500})
+		case "500_TO_2000":
+			buckets = append(buckets, domain.AmountRangeBucket{Min: &m500, MinExclusive: true, Max: &m2000})
+		case "2000_TO_5000":
+			buckets = append(buckets, domain.AmountRangeBucket{Min: &m2000, MinExclusive: true, Max: &m5000})
+		case "ABOVE_5000":
+			buckets = append(buckets, domain.AmountRangeBucket{Min: &m5000, MinExclusive: true})
+		}
+	}
+	return buckets
+}
+
 func (h *TransactionHandler) HandleListTransactions(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
@@ -252,8 +282,9 @@ func (h *TransactionHandler) HandleListTransactions(w http.ResponseWriter, r *ht
 
 	q := r.URL.Query()
 	filter := domain.TransactionFilter{
-		Limit:  50,
-		Offset: 0,
+		Limit:           50,
+		Offset:          0,
+		TZOffsetMinutes: 330,
 	}
 
 	if limitStr := q.Get("limit"); limitStr != "" {
@@ -287,15 +318,68 @@ func (h *TransactionHandler) HandleListTransactions(w http.ResponseWriter, r *ht
 	if startStr := q.Get("start_date"); startStr != "" {
 		if st, err := time.Parse(time.RFC3339, startStr); err == nil {
 			filter.StartDate = &st
+		} else if d, err := time.Parse("2006-01-02", startStr); err == nil {
+			filter.StartDate = &d
 		}
 	}
 	if endStr := q.Get("end_date"); endStr != "" {
 		if et, err := time.Parse(time.RFC3339, endStr); err == nil {
 			filter.EndDate = &et
+		} else if d, err := time.Parse("2006-01-02", endStr); err == nil {
+			eod := d.Add(24*time.Hour - time.Nanosecond)
+			filter.EndDate = &eod
 		}
 	}
 	if searchStr := q.Get("q"); searchStr != "" {
 		filter.SearchQuery = &searchStr
+	}
+	if bucketsRaw := q.Get("amount_buckets"); bucketsRaw != "" {
+		filter.AmountBuckets = parseAmountBucketsParam(bucketsRaw)
+	}
+	if strings.EqualFold(strings.TrimSpace(q.Get("payment_type")), "INVESTMENT") {
+		filter.InvestmentOnly = true
+	}
+	if tzStr := q.Get("tz_offset"); tzStr != "" {
+		if tz, err := strconv.Atoi(tzStr); err == nil && tz >= -720 && tz <= 840 {
+			filter.TZOffsetMinutes = tz
+		}
+	}
+
+	includeTotals := q.Get("include_totals") == "true" || q.Get("include_totals") == "1"
+	cursorRaw := strings.TrimSpace(q.Get("cursor"))
+	useCursorMode := cursorRaw != "" || includeTotals || q.Get("mode") == "cursor"
+
+	if cursorRaw != "" {
+		cur, err := domain.DecodeTransactionCursor(cursorRaw)
+		if err != nil {
+			h.respondDomainError(w, err)
+			return
+		}
+		filter.Cursor = cur
+	}
+	filter.IncludeMonthlyTotals = includeTotals
+
+	if useCursorMode {
+		feed, err := h.txUC.ListTransactionFeed(r.Context(), userID, filter)
+		if err != nil {
+			h.respondDomainError(w, err)
+			return
+		}
+		txs := feed.Transactions
+		if txs == nil {
+			txs = []domain.Transaction{}
+		}
+		res := TransactionListResponseDTO{
+			Transactions:  txs,
+			Total:         int64(len(txs)),
+			Limit:         filter.Limit,
+			Offset:        0,
+			NextCursor:    feed.NextCursor,
+			HasMore:       feed.HasMore,
+			MonthlyTotals: feed.MonthlyTotals,
+		}
+		response.JSON(w, http.StatusOK, "Transactions retrieved successfully", res, nil)
+		return
 	}
 
 	txs, total, err := h.txUC.ListTransactions(r.Context(), userID, filter)
@@ -303,12 +387,16 @@ func (h *TransactionHandler) HandleListTransactions(w http.ResponseWriter, r *ht
 		h.respondDomainError(w, err)
 		return
 	}
+	if txs == nil {
+		txs = []domain.Transaction{}
+	}
 
 	res := TransactionListResponseDTO{
 		Transactions: txs,
 		Total:        total,
 		Limit:        filter.Limit,
 		Offset:       filter.Offset,
+		HasMore:      int64(filter.Offset+len(txs)) < total,
 	}
 
 	response.JSON(w, http.StatusOK, "Transactions retrieved successfully", res, nil)

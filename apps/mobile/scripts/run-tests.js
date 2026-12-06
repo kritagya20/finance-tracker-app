@@ -45,6 +45,9 @@ async function main() {
   const dateRes = require(path.join(projectRoot, 'domain/engine/dateUtils.test.ts')).runDateUtilsTests();
   if (dateRes.failed > 0) process.exit(1);
 
+  const feedRes = require(path.join(projectRoot, 'domain/engine/feedUtils.test.ts')).runFeedUtilsTests();
+  if (feedRes.failed > 0) process.exit(1);
+
   require(path.join(projectRoot, 'services/reportExportService.test.ts'));
   require(path.join(projectRoot, 'services/smsService.test.ts'));
   require(path.join(projectRoot, 'lib/apiClient.test.ts'));

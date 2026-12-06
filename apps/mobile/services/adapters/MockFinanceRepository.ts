@@ -10,8 +10,11 @@ import {
 import {
   IFinanceRepository,
   SettleContactPayload,
+  TransactionFeedFilter,
+  TransactionFeedPage,
   TransactionFilter,
 } from '../contracts/IFinanceRepository';
+import { paginateTransactionsLocally } from '@/domain/engine/feedUtils';
 import { DEFAULT_CATEGORIES } from '@/domain/engine/categories';
 import {
   computeContactLedgers,
@@ -129,6 +132,10 @@ export class MockFinanceRepository implements IFinanceRepository {
       if (filter.limit) txs = txs.slice(0, filter.limit);
     }
     return txs;
+  }
+
+  async getTransactionsPage(filter?: TransactionFeedFilter): Promise<TransactionFeedPage> {
+    return paginateTransactionsLocally(this.transactions, filter);
   }
 
   async getTransactionById(id: string): Promise<Transaction | null> {

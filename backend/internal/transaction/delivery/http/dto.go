@@ -52,10 +52,13 @@ type UpdateTransactionRequestDTO struct {
 }
 
 type TransactionListResponseDTO struct {
-	Transactions []domain.Transaction `json:"transactions"`
-	Total        int64                `json:"total"`
-	Limit        int                  `json:"limit"`
-	Offset       int                  `json:"offset"`
+	Transactions  []domain.Transaction             `json:"transactions"`
+	Total         int64                            `json:"total"`
+	Limit         int                              `json:"limit"`
+	Offset        int                              `json:"offset"`
+	NextCursor    *string                          `json:"next_cursor,omitempty"`
+	HasMore       bool                             `json:"has_more"`
+	MonthlyTotals []domain.MonthlyTransactionTotal `json:"monthly_totals,omitempty"`
 }
 
 // Account DTOs

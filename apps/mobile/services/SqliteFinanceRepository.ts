@@ -24,8 +24,11 @@ import { parseBankSms } from '@/domain/parsers/smsParser';
 import {
   IFinanceRepository,
   SettleContactPayload,
+  TransactionFeedFilter,
+  TransactionFeedPage,
   TransactionFilter,
 } from './contracts/IFinanceRepository';
+import { paginateTransactionsLocally } from '@/domain/engine/feedUtils';
 import { NotificationService } from './NotificationService';
 
 const nowMs = Date.now();
@@ -809,6 +812,11 @@ export class SqliteFinanceRepository implements IFinanceRepository {
 
     const rows: any[] = await this.db.getAllAsync(query, params);
     return (rows || []).map(this.mapTransactionRow);
+  }
+
+  async getTransactionsPage(filter?: TransactionFeedFilter): Promise<TransactionFeedPage> {
+    const all = await this.getTransactions();
+    return paginateTransactionsLocally(all, filter);
   }
 
   async getTransactionById(id: string): Promise<Transaction | null> {

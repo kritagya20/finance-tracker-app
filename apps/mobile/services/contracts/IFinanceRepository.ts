@@ -18,6 +18,32 @@ export interface TransactionFilter {
   source?: string;
 }
 
+export interface MonthlyTransactionTotal {
+  year: number;
+  month: number; // 1..12
+  totalIncome: IntegerMoney;
+  totalExpense: IntegerMoney;
+  transactionCount: number;
+}
+
+export interface TransactionFeedFilter extends TransactionFilter {
+  cursor?: string | null;
+  accountId?: string;
+  startDate?: string;
+  endDate?: string;
+  amountBuckets?: string[];
+  investmentOnly?: boolean;
+  includeTotals?: boolean;
+  tzOffsetMinutes?: number;
+}
+
+export interface TransactionFeedPage {
+  transactions: Transaction[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  monthlyTotals: MonthlyTransactionTotal[];
+}
+
 export interface SettleContactPayload {
   contactId: string;
   amountPaise: IntegerMoney;
@@ -30,6 +56,7 @@ export interface SettleContactPayload {
 export interface IFinanceRepository {
   getSummary(): Promise<FinanceSummary>;
   getTransactions(filter?: TransactionFilter): Promise<Transaction[]>;
+  getTransactionsPage(filter?: TransactionFeedFilter): Promise<TransactionFeedPage>;
   getTransactionById(id: string): Promise<Transaction | null>;
   addTransaction(
     tx: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>

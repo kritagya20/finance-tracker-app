@@ -183,84 +183,92 @@ func (r *PostgresTransactionRepository) GetByID(ctx context.Context, userID, id 
 	return &tx, nil
 }
 
-func (r *PostgresTransactionRepository) List(ctx context.Context, userID uuid.UUID, filter domain.TransactionFilter) ([]domain.Transaction, int64, error) {
-	conditions := []string{"user_id = $1"}
+func buildTransactionWhereClause(userID uuid.UUID, filter domain.TransactionFilter) (string, []any, int) {
+	conditions := []string{"t.user_id = $1"}
 	args := []any{userID}
 	argIdx := 2
 
 	if filter.Type != nil {
-		conditions = append(conditions, fmt.Sprintf("type = $%d", argIdx))
+		conditions = append(conditions, fmt.Sprintf("t.type = $%d", argIdx))
 		args = append(args, string(*filter.Type))
 		argIdx++
 	}
 	if filter.CategoryID != nil {
-		conditions = append(conditions, fmt.Sprintf("category_id = $%d", argIdx))
+		conditions = append(conditions, fmt.Sprintf("t.category_id = $%d", argIdx))
 		args = append(args, *filter.CategoryID)
 		argIdx++
 	}
 	if filter.AccountID != nil {
-		conditions = append(conditions, fmt.Sprintf("(account_id = $%d OR destination_account_id = $%d)", argIdx, argIdx))
+		conditions = append(conditions, fmt.Sprintf("(t.account_id = $%d OR t.destination_account_id = $%d)", argIdx, argIdx))
 		args = append(args, *filter.AccountID)
 		argIdx++
 	}
 	if filter.Source != nil {
-		conditions = append(conditions, fmt.Sprintf("source = $%d", argIdx))
+		conditions = append(conditions, fmt.Sprintf("t.source = $%d", argIdx))
 		args = append(args, string(*filter.Source))
 		argIdx++
 	}
 	if filter.StartDate != nil {
-		conditions = append(conditions, fmt.Sprintf("date >= $%d", argIdx))
+		conditions = append(conditions, fmt.Sprintf("t.date >= $%d", argIdx))
 		args = append(args, filter.StartDate.UTC())
 		argIdx++
 	}
 	if filter.EndDate != nil {
-		conditions = append(conditions, fmt.Sprintf("date <= $%d", argIdx))
+		conditions = append(conditions, fmt.Sprintf("t.date <= $%d", argIdx))
 		args = append(args, filter.EndDate.UTC())
 		argIdx++
 	}
 	if filter.SearchQuery != nil && strings.TrimSpace(*filter.SearchQuery) != "" {
-		conditions = append(conditions, fmt.Sprintf("(merchant_name ILIKE $%d OR COALESCE(notes, '') ILIKE $%d)", argIdx, argIdx))
+		conditions = append(conditions, fmt.Sprintf(
+			"(t.merchant_name ILIKE $%d OR COALESCE(t.notes, '') ILIKE $%d OR EXISTS (SELECT 1 FROM categories c WHERE c.id = t.category_id AND c.name ILIKE $%d))",
+			argIdx, argIdx, argIdx,
+		))
 		args = append(args, "%"+strings.TrimSpace(*filter.SearchQuery)+"%")
 		argIdx++
 	}
-
-	whereClause := strings.Join(conditions, " AND ")
-
-	var total int64
-	if err := r.db.QueryRow(ctx, "SELECT COUNT(*) FROM transactions WHERE "+whereClause, args...).Scan(&total); err != nil {
-		return nil, 0, fmt.Errorf("count transactions: %w", err)
+	if len(filter.AmountBuckets) > 0 {
+		bucketClauses := make([]string, 0, len(filter.AmountBuckets))
+		for _, b := range filter.AmountBuckets {
+			parts := make([]string, 0, 2)
+			if b.Min != nil {
+				op := ">="
+				if b.MinExclusive {
+					op = ">"
+				}
+				parts = append(parts, fmt.Sprintf("t.amount %s $%d", op, argIdx))
+				args = append(args, int64(*b.Min))
+				argIdx++
+			}
+			if b.Max != nil {
+				parts = append(parts, fmt.Sprintf("t.amount <= $%d", argIdx))
+				args = append(args, int64(*b.Max))
+				argIdx++
+			}
+			if len(parts) > 0 {
+				bucketClauses = append(bucketClauses, "("+strings.Join(parts, " AND ")+")")
+			}
+		}
+		if len(bucketClauses) > 0 {
+			conditions = append(conditions, "("+strings.Join(bucketClauses, " OR ")+")")
+		}
+	}
+	if filter.InvestmentOnly {
+		conditions = append(conditions,
+			`(EXISTS (SELECT 1 FROM categories c WHERE c.id = t.category_id AND c.classification = 'SAVINGS_INVESTMENT')
+			  OR t.merchant_name ILIKE '%invest%'
+			  OR t.merchant_name ILIKE '%sip%'
+			  OR t.merchant_name ILIKE '%zerodha%'
+			  OR t.merchant_name ILIKE '%groww%'
+			  OR COALESCE(t.notes, '') ILIKE '%mutual fund%'
+			  OR COALESCE(t.notes, '') ILIKE '%stock%')`,
+		)
 	}
 
-	limit := filter.Limit
-	if limit <= 0 {
-		limit = 50
-	}
-	offset := filter.Offset
-	if offset < 0 {
-		offset = 0
-	}
+	return strings.Join(conditions, " AND "), args, argIdx
+}
 
-	listQuery := fmt.Sprintf(`
-		SELECT id, user_id, account_id, destination_account_id, category_id,
-		       type, amount, currency, merchant_name, date, source, notes,
-		       is_split, raw_sms_text, sms_reference_id,
-		       personal_share_amount, paid_by_contact_id,
-		       is_settlement, settlement_contact_id,
-		       is_refund, linked_transaction_id, refunded_amount,
-		       created_at, updated_at
-		FROM transactions
-		WHERE %s
-		ORDER BY date DESC, created_at DESC
-		LIMIT $%d OFFSET $%d
-	`, whereClause, argIdx, argIdx+1)
-	args = append(args, limit, offset)
-
-	rows, err := r.db.Query(ctx, listQuery, args...)
-	if err != nil {
-		return nil, 0, fmt.Errorf("list transactions: %w", err)
-	}
+func (r *PostgresTransactionRepository) scanAndHydrateTransactions(ctx context.Context, rows pgx.Rows) ([]domain.Transaction, error) {
 	defer rows.Close()
-
 	var result []domain.Transaction
 	for rows.Next() {
 		var tx domain.Transaction
@@ -274,16 +282,15 @@ func (r *PostgresTransactionRepository) List(ctx context.Context, userID uuid.UU
 			&tx.IsRefund, &tx.LinkedTransactionID, &tx.RefundedAmount,
 			&tx.CreatedAt, &tx.UpdatedAt,
 		); err != nil {
-			return nil, 0, fmt.Errorf("scan transaction row: %w", err)
+			return nil, fmt.Errorf("scan transaction row: %w", err)
 		}
 		tx.Type = domain.TransactionType(txType)
 		tx.Source = domain.TransactionSource(txSource)
 		result = append(result, tx)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, 0, err
+		return nil, err
 	}
-
 	if len(result) > 0 {
 		ids := make([]uuid.UUID, len(result))
 		txMap := make(map[uuid.UUID]*domain.Transaction, len(result))
@@ -292,11 +299,203 @@ func (r *PostgresTransactionRepository) List(ctx context.Context, userID uuid.UU
 			txMap[result[i].ID] = &result[i]
 		}
 		if err := r.hydrateDetails(ctx, ids, txMap); err != nil {
-			return nil, 0, err
+			return nil, err
 		}
+	}
+	return result, nil
+}
+
+func (r *PostgresTransactionRepository) List(ctx context.Context, userID uuid.UUID, filter domain.TransactionFilter) ([]domain.Transaction, int64, error) {
+	whereClause, args, argIdx := buildTransactionWhereClause(userID, filter)
+
+	var total int64
+	if err := r.db.QueryRow(ctx, "SELECT COUNT(*) FROM transactions t WHERE "+whereClause, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count transactions: %w", err)
+	}
+
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	offset := filter.Offset
+	if offset < 0 {
+		offset = 0
+	}
+
+	listQuery := fmt.Sprintf(`
+		SELECT t.id, t.user_id, t.account_id, t.destination_account_id, t.category_id,
+		       t.type, t.amount, t.currency, t.merchant_name, t.date, t.source, t.notes,
+		       t.is_split, t.raw_sms_text, t.sms_reference_id,
+		       t.personal_share_amount, t.paid_by_contact_id,
+		       t.is_settlement, t.settlement_contact_id,
+		       t.is_refund, t.linked_transaction_id, t.refunded_amount,
+		       t.created_at, t.updated_at
+		FROM transactions t
+		WHERE %s
+		ORDER BY t.date DESC, t.created_at DESC, t.id DESC
+		LIMIT $%d OFFSET $%d
+	`, whereClause, argIdx, argIdx+1)
+	args = append(args, limit, offset)
+
+	rows, err := r.db.Query(ctx, listQuery, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list transactions: %w", err)
+	}
+	result, err := r.scanAndHydrateTransactions(ctx, rows)
+	if err != nil {
+		return nil, 0, err
 	}
 
 	return result, total, nil
+}
+
+func (r *PostgresTransactionRepository) ListFeed(ctx context.Context, userID uuid.UUID, filter domain.TransactionFilter) (*domain.TransactionFeedResult, error) {
+	baseWhere, baseArgs, argIdx := buildTransactionWhereClause(userID, filter)
+
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 30
+	}
+	if limit > 200 {
+		limit = 200
+	}
+
+	feedWhere := baseWhere
+	feedArgs := make([]any, len(baseArgs))
+	copy(feedArgs, baseArgs)
+
+	if filter.Cursor != nil {
+		feedWhere += fmt.Sprintf(" AND (t.date, t.created_at, t.id) < ($%d, $%d, $%d)", argIdx, argIdx+1, argIdx+2)
+		feedArgs = append(feedArgs, filter.Cursor.Date.UTC(), filter.Cursor.CreatedAt.UTC(), filter.Cursor.ID)
+		argIdx += 3
+	}
+
+	// Fetch limit + 1 to detect has_more without running COUNT(*).
+	feedQuery := fmt.Sprintf(`
+		SELECT t.id, t.user_id, t.account_id, t.destination_account_id, t.category_id,
+		       t.type, t.amount, t.currency, t.merchant_name, t.date, t.source, t.notes,
+		       t.is_split, t.raw_sms_text, t.sms_reference_id,
+		       t.personal_share_amount, t.paid_by_contact_id,
+		       t.is_settlement, t.settlement_contact_id,
+		       t.is_refund, t.linked_transaction_id, t.refunded_amount,
+		       t.created_at, t.updated_at
+		FROM transactions t
+		WHERE %s
+		ORDER BY t.date DESC, t.created_at DESC, t.id DESC
+		LIMIT $%d
+	`, feedWhere, argIdx)
+	feedArgs = append(feedArgs, limit+1)
+
+	rows, err := r.db.Query(ctx, feedQuery, feedArgs...)
+	if err != nil {
+		return nil, fmt.Errorf("list transaction feed: %w", err)
+	}
+
+	var fetched []domain.Transaction
+	for rows.Next() {
+		var tx domain.Transaction
+		var txType, txSource string
+		if err := rows.Scan(
+			&tx.ID, &tx.UserID, &tx.AccountID, &tx.DestinationAccountID, &tx.CategoryID,
+			&txType, &tx.Amount, &tx.Currency, &tx.MerchantName, &tx.Date, &txSource, &tx.Notes,
+			&tx.IsSplit, &tx.RawSmsText, &tx.SmsReferenceID,
+			&tx.PersonalShareAmount, &tx.PaidByContactID,
+			&tx.IsSettlement, &tx.SettlementContactID,
+			&tx.IsRefund, &tx.LinkedTransactionID, &tx.RefundedAmount,
+			&tx.CreatedAt, &tx.UpdatedAt,
+		); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("scan feed transaction row: %w", err)
+		}
+		tx.Type = domain.TransactionType(txType)
+		tx.Source = domain.TransactionSource(txSource)
+		fetched = append(fetched, tx)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+
+	hasMore := len(fetched) > limit
+	if hasMore {
+		fetched = fetched[:limit]
+	}
+
+	if len(fetched) > 0 {
+		ids := make([]uuid.UUID, len(fetched))
+		txMap := make(map[uuid.UUID]*domain.Transaction, len(fetched))
+		for i := range fetched {
+			ids[i] = fetched[i].ID
+			txMap[fetched[i].ID] = &fetched[i]
+		}
+		if err := r.hydrateDetails(ctx, ids, txMap); err != nil {
+			return nil, err
+		}
+	}
+
+	var nextCursor *string
+	if hasMore && len(fetched) > 0 {
+		last := fetched[len(fetched)-1]
+		tok := domain.EncodeTransactionCursor(domain.TransactionCursor{
+			Date:      last.Date,
+			CreatedAt: last.CreatedAt,
+			ID:        last.ID,
+		})
+		nextCursor = &tok
+	}
+
+	out := &domain.TransactionFeedResult{
+		Transactions: fetched,
+		NextCursor:   nextCursor,
+		HasMore:      hasMore,
+	}
+
+	// Compute accurate per-month header totals cleanly on the first page (no cursor) or on explicit request.
+	if filter.IncludeMonthlyTotals && filter.Cursor == nil {
+		tzMins := filter.TZOffsetMinutes
+		if tzMins < -720 || tzMins > 840 {
+			tzMins = 330
+		}
+		totalsArgs := make([]any, len(baseArgs)+1)
+		copy(totalsArgs, baseArgs)
+		totalsArgs[len(baseArgs)] = tzMins
+		tzParamIdx := len(baseArgs) + 1
+
+		totalsQuery := fmt.Sprintf(`
+			SELECT
+				EXTRACT(YEAR FROM (t.date + make_interval(mins => $%d)))::int AS yr,
+				EXTRACT(MONTH FROM (t.date + make_interval(mins => $%d)))::int AS mo,
+				COALESCE(SUM(CASE WHEN t.type = 'INCOME' AND NOT t.is_settlement AND NOT t.is_refund AND t.amount > 0 THEN t.amount ELSE 0 END), 0)::bigint AS total_income,
+				COALESCE(SUM(CASE WHEN t.type = 'EXPENSE' AND NOT t.is_settlement AND NOT t.is_refund THEN GREATEST(0, COALESCE(t.personal_share_amount, t.amount) - GREATEST(0, t.refunded_amount)) ELSE 0 END), 0)::bigint AS total_expense,
+				COUNT(*)::int AS tx_count
+			FROM transactions t
+			WHERE %s
+			GROUP BY yr, mo
+			ORDER BY yr DESC, mo DESC
+		`, tzParamIdx, tzParamIdx, baseWhere)
+
+		tRows, err := r.db.Query(ctx, totalsQuery, totalsArgs...)
+		if err != nil {
+			return nil, fmt.Errorf("aggregate monthly totals: %w", err)
+		}
+		defer tRows.Close()
+
+		totals := make([]domain.MonthlyTransactionTotal, 0)
+		for tRows.Next() {
+			var mt domain.MonthlyTransactionTotal
+			if err := tRows.Scan(&mt.Year, &mt.Month, &mt.TotalIncome, &mt.TotalExpense, &mt.TransactionCount); err != nil {
+				return nil, fmt.Errorf("scan monthly total: %w", err)
+			}
+			totals = append(totals, mt)
+		}
+		if err := tRows.Err(); err != nil {
+			return nil, err
+		}
+		out.MonthlyTotals = totals
+	}
+
+	return out, nil
 }
 
 func (r *PostgresTransactionRepository) hydrateDetails(ctx context.Context, ids []uuid.UUID, txMap map[uuid.UUID]*domain.Transaction) error {

@@ -281,6 +281,32 @@ func TestPostgresLedgerIntegration(t *testing.T) {
 	assert.Equal(t, domain.IntegerMoney(80000), loadedOrig.RefundedAmount)
 	require.NotEmpty(t, loadedOrig.EditHistory)
 	assert.Contains(t, loadedOrig.EditHistory[len(loadedOrig.EditHistory)-1].Summary, "Refund")
+
+	// 7. Keyset Cursor Pagination & Monthly Totals in Postgres
+	feedPage1, err := txUC.ListTransactionFeed(ctx, userA.ID, domain.TransactionFilter{
+		Limit:                2,
+		IncludeMonthlyTotals: true,
+		TZOffsetMinutes:      330,
+	})
+	require.NoError(t, err)
+	assert.Len(t, feedPage1.Transactions, 2)
+	assert.True(t, feedPage1.HasMore)
+	require.NotNil(t, feedPage1.NextCursor)
+	require.NotEmpty(t, feedPage1.MonthlyTotals)
+
+	cur, err := domain.DecodeTransactionCursor(*feedPage1.NextCursor)
+	require.NoError(t, err)
+	feedPage2, err := txUC.ListTransactionFeed(ctx, userA.ID, domain.TransactionFilter{
+		Limit:  2,
+		Cursor: cur,
+	})
+	require.NoError(t, err)
+	assert.NotEmpty(t, feedPage2.Transactions)
+	for _, p2 := range feedPage2.Transactions {
+		for _, p1 := range feedPage1.Transactions {
+			assert.NotEqual(t, p1.ID, p2.ID, "Postgres keyset cursor should never overlap rows")
+		}
+	}
 }
 
 func randomDigits(n int) string {

@@ -7,22 +7,60 @@ import (
 	"github.com/google/uuid"
 )
 
+// TransactionCursor encodes the strict total-order keyset boundary
+// (date DESC, created_at DESC, id DESC).
+type TransactionCursor struct {
+	Date      time.Time
+	CreatedAt time.Time
+	ID        uuid.UUID
+}
+
+// AmountRangeBucket represents an inclusive minor-unit (paise) amount filter window.
+type AmountRangeBucket struct {
+	Min *IntegerMoney // exclusive lower bound (> Min) when MinExclusive is true, else inclusive
+	Max *IntegerMoney // inclusive upper bound (<= Max)
+	MinExclusive bool
+}
+
+// MonthlyTransactionTotal holds accurate per-month aggregates across the full matching query.
+type MonthlyTransactionTotal struct {
+	Year             int          `json:"year"`
+	Month            int          `json:"month"`
+	TotalIncome      IntegerMoney `json:"total_income"`
+	TotalExpense     IntegerMoney `json:"total_expense"`
+	TransactionCount int          `json:"transaction_count"`
+}
+
+// TransactionFeedResult holds a cursor-paginated feed batch alongside optional monthly totals.
+type TransactionFeedResult struct {
+	Transactions  []Transaction             `json:"transactions"`
+	NextCursor    *string                   `json:"next_cursor,omitempty"`
+	HasMore       bool                      `json:"has_more"`
+	MonthlyTotals []MonthlyTransactionTotal `json:"monthly_totals,omitempty"`
+}
+
 type TransactionFilter struct {
-	Type        *TransactionType
-	CategoryID  *uuid.UUID
-	AccountID   *uuid.UUID
-	Source      *TransactionSource
-	StartDate   *time.Time
-	EndDate     *time.Time
-	SearchQuery *string
-	Limit       int
-	Offset      int
+	Type                 *TransactionType
+	CategoryID           *uuid.UUID
+	AccountID            *uuid.UUID
+	Source               *TransactionSource
+	StartDate            *time.Time
+	EndDate              *time.Time
+	SearchQuery          *string
+	AmountBuckets        []AmountRangeBucket
+	InvestmentOnly       bool
+	Cursor               *TransactionCursor
+	IncludeMonthlyTotals bool
+	TZOffsetMinutes      int
+	Limit                int
+	Offset               int
 }
 
 type TransactionRepository interface {
 	Create(ctx context.Context, tx *Transaction) error
 	GetByID(ctx context.Context, userID, id uuid.UUID) (*Transaction, error)
 	List(ctx context.Context, userID uuid.UUID, filter TransactionFilter) ([]Transaction, int64, error)
+	ListFeed(ctx context.Context, userID uuid.UUID, filter TransactionFilter) (*TransactionFeedResult, error)
 	Update(ctx context.Context, tx *Transaction, editLog *TransactionEditLog) error
 	Delete(ctx context.Context, userID, id uuid.UUID) error
 	ExistsBySmsRef(ctx context.Context, userID uuid.UUID, smsRef string) (bool, error)

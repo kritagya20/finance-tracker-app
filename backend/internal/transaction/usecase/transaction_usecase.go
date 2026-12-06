@@ -516,6 +516,10 @@ func (uc *TransactionUseCase) ListTransactions(ctx context.Context, userID uuid.
 	return uc.txRepo.List(ctx, userID, filter)
 }
 
+func (uc *TransactionUseCase) ListTransactionFeed(ctx context.Context, userID uuid.UUID, filter domain.TransactionFilter) (*domain.TransactionFeedResult, error) {
+	return uc.txRepo.ListFeed(ctx, userID, filter)
+}
+
 type BatchImportResult struct {
 	ImportedCount     int                  `json:"imported_count"`
 	SkippedDuplicates int                  `json:"skipped_duplicates"`

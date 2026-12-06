@@ -1,7 +1,10 @@
 import { ApiClient, apiClient as defaultApiClient } from '@/lib/apiClient';
 import {
   IFinanceRepository,
+  MonthlyTransactionTotal,
   SettleContactPayload,
+  TransactionFeedFilter,
+  TransactionFeedPage,
   TransactionFilter,
 } from '@/services/contracts/IFinanceRepository';
 import {
@@ -253,6 +256,57 @@ export class ApiFinanceRepository implements IFinanceRepository {
     const qs = params.toString();
     const res = await this.client.request<{ transactions: any[] }>(`/api/v1/transactions?${qs}`);
     return Array.isArray(res?.transactions) ? res.transactions.map(mapTransactionFromApi) : [];
+  }
+
+  async getTransactionsPage(filter?: TransactionFeedFilter): Promise<TransactionFeedPage> {
+    const params = new URLSearchParams();
+    params.set('mode', 'cursor');
+    params.set('limit', String(filter?.limit ?? 25));
+    if (filter?.cursor) params.set('cursor', filter.cursor);
+    if (filter?.type) params.set('type', filter.type);
+    if (filter?.categoryId) params.set('category_id', filter.categoryId);
+    if (filter?.accountId) params.set('account_id', filter.accountId);
+    if (filter?.source) params.set('source', filter.source);
+    if (filter?.query) params.set('q', filter.query);
+    if (filter?.startDate) params.set('start_date', filter.startDate);
+    if (filter?.endDate) params.set('end_date', filter.endDate);
+    if (filter?.amountBuckets && filter.amountBuckets.length > 0) {
+      params.set('amount_buckets', filter.amountBuckets.join(','));
+    }
+    if (filter?.investmentOnly) params.set('payment_type', 'INVESTMENT');
+    if (filter?.includeTotals) params.set('include_totals', 'true');
+    const tzOffset =
+      filter?.tzOffsetMinutes !== undefined
+        ? filter.tzOffsetMinutes
+        : -new Date().getTimezoneOffset();
+    params.set('tz_offset', String(tzOffset));
+
+    const res = await this.client.request<{
+      transactions?: any[];
+      next_cursor?: string | null;
+      has_more?: boolean;
+      monthly_totals?: any[];
+    }>(`/api/v1/transactions?${params.toString()}`);
+
+    const transactions = Array.isArray(res?.transactions)
+      ? res.transactions.map(mapTransactionFromApi)
+      : [];
+    const monthlyTotals: MonthlyTransactionTotal[] = Array.isArray(res?.monthly_totals)
+      ? res.monthly_totals.map((m) => ({
+          year: Number(m.year ?? 2026),
+          month: Number(m.month ?? 1),
+          totalIncome: Number(m.total_income ?? 0),
+          totalExpense: Number(m.total_expense ?? 0),
+          transactionCount: Number(m.transaction_count ?? 0),
+        }))
+      : [];
+
+    return {
+      transactions,
+      nextCursor: res?.next_cursor ?? null,
+      hasMore: Boolean(res?.has_more),
+      monthlyTotals,
+    };
   }
 
   async getTransactionById(id: string): Promise<Transaction | null> {
