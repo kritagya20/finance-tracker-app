@@ -8,7 +8,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider, useTheme } from '../context/ThemeContext';
 import { PrivacyProvider } from '../context/PrivacyContext';
-import { ToastProvider } from '../context/ToastContext';
+import { ToastProvider, ToastViewport } from '../context/ToastContext';
 import { ReferenceDataProvider } from '../context/ReferenceDataContext';
 import { apiClient } from '../lib/apiClient';
 import '../global.css';
@@ -83,6 +83,7 @@ function RootLayoutNav() {
           <Stack.Screen name="ingest" />
           <Stack.Screen name="notifications" options={{ presentation: 'card', animation: 'slide_from_right' }} />
         </Stack>
+        <ToastViewport />
       </View>
     </View>
   );

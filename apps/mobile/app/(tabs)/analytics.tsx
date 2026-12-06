@@ -1021,7 +1021,6 @@ export default function AnalyticsScreen() {
             await loadData();
             setEditReturnTx(null);
             setEditingTx(null);
-            toast.success('Transaction updated', 'Analytics');
           } catch (err) {
             toast.fromError(err, 'Unable to update transaction');
           }

@@ -7,8 +7,10 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSegments } from 'expo-router';
+import * as Haptics from 'expo-haptics';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from '@/components/icons';
 import { useTheme } from './ThemeContext';
 import {
@@ -37,7 +39,15 @@ interface ToastContextValue {
   dismiss: () => void;
 }
 
+interface ToastRenderState {
+  activeToast: ActiveToast | null;
+  translateY: Animated.Value;
+  scale: Animated.Value;
+  opacity: Animated.Value;
+}
+
 const ToastContext = createContext<ToastContextValue | undefined>(undefined);
+const ToastRenderContext = createContext<ToastRenderState | null>(null);
 
 const NOOP_TOAST: ToastContextValue = {
   show: () => {},
@@ -49,14 +59,18 @@ const NOOP_TOAST: ToastContextValue = {
   dismiss: () => {},
 };
 
+const USE_NATIVE_DRIVER = Platform.OS !== 'web';
+
 export function ToastProvider({ children }: { children: React.ReactNode }) {
-  const { colors, isDark } = useTheme();
-  const insets = useSafeAreaInsets();
   const [activeToast, setActiveToast] = useState<ActiveToast | null>(null);
 
   const counterRef = useRef(0);
+  const activeIdRef = useRef<number | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const translateY = useRef(new Animated.Value(-24)).current;
+  const animRef = useRef<Animated.CompositeAnimation | null>(null);
+
+  const translateY = useRef(new Animated.Value(16)).current;
+  const scale = useRef(new Animated.Value(0.96)).current;
   const opacity = useRef(new Animated.Value(0)).current;
 
   const clearTimer = useCallback(() => {
@@ -66,32 +80,66 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const stopAnimation = useCallback(() => {
+    if (animRef.current) {
+      animRef.current.stop();
+      animRef.current = null;
+    }
+  }, []);
+
   const dismiss = useCallback(() => {
     clearTimer();
-    Animated.parallel([
+    const dismissingId = activeIdRef.current;
+    if (dismissingId === null) return;
+
+    stopAnimation();
+    const exitAnim = Animated.parallel([
       Animated.timing(translateY, {
-        toValue: -20,
-        duration: 180,
-        useNativeDriver: Platform.OS !== 'web',
+        toValue: 12,
+        duration: 150,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: USE_NATIVE_DRIVER,
+      }),
+      Animated.timing(scale, {
+        toValue: 0.96,
+        duration: 150,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.timing(opacity, {
         toValue: 0,
-        duration: 160,
-        useNativeDriver: Platform.OS !== 'web',
+        duration: 140,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: USE_NATIVE_DRIVER,
       }),
-    ]).start(({ finished }) => {
-      if (finished) {
-        setActiveToast(null);
+    ]);
+
+    animRef.current = exitAnim;
+    exitAnim.start(({ finished }) => {
+      if (finished && activeIdRef.current === dismissingId) {
+        activeIdRef.current = null;
+        setActiveToast((curr) => (curr?.id === dismissingId ? null : curr));
       }
     });
-  }, [clearTimer, opacity, translateY]);
+  }, [clearTimer, opacity, scale, stopAnimation, translateY]);
 
   const show = useCallback(
     (payload: ToastPayload) => {
       clearTimer();
+      stopAnimation();
+
       counterRef.current += 1;
       const id = counterRef.current;
+      activeIdRef.current = id;
       const durationMs = payload.durationMs ?? DEFAULT_TOAST_DURATIONS[payload.variant];
+
+      if (payload.variant === 'error') {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+      } else if (payload.variant === 'warning') {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+      } else if (payload.variant === 'success') {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      }
 
       const normalized: ActiveToast = {
         id,
@@ -102,32 +150,47 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       };
 
       setActiveToast(normalized);
-      translateY.setValue(-20);
+      translateY.setValue(16);
+      scale.setValue(0.96);
       opacity.setValue(0);
 
-      Animated.parallel([
-        Animated.timing(translateY, {
+      const enterAnim = Animated.parallel([
+        Animated.spring(translateY, {
           toValue: 0,
-          duration: 220,
-          useNativeDriver: Platform.OS !== 'web',
+          tension: 260,
+          friction: 22,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }),
+        Animated.spring(scale, {
+          toValue: 1,
+          tension: 260,
+          friction: 22,
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
         Animated.timing(opacity, {
           toValue: 1,
-          duration: 200,
-          useNativeDriver: Platform.OS !== 'web',
+          duration: 150,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
-      ]).start();
+      ]);
+
+      animRef.current = enterAnim;
+      enterAnim.start();
 
       timerRef.current = setTimeout(() => {
         dismiss();
       }, durationMs);
     },
-    [clearTimer, dismiss, opacity, translateY]
+    [clearTimer, dismiss, opacity, scale, stopAnimation, translateY]
   );
 
   useEffect(() => {
-    return () => clearTimer();
-  }, [clearTimer]);
+    return () => {
+      clearTimer();
+      stopAnimation();
+    };
+  }, [clearTimer, stopAnimation]);
 
   const success = useCallback(
     (message: string, title = DEFAULT_TOAST_TITLES.success) =>
@@ -165,104 +228,189 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     [show, success, error, warning, info, fromError, dismiss]
   );
 
+  const renderState = useMemo<ToastRenderState>(
+    () => ({ activeToast, translateY, scale, opacity }),
+    [activeToast, opacity, scale, translateY]
+  );
+
+  return (
+    <ToastContext.Provider value={value}>
+      <ToastRenderContext.Provider value={renderState}>
+        {children}
+      </ToastRenderContext.Provider>
+    </ToastContext.Provider>
+  );
+}
+
+/**
+ * Renders the active bottom toast inside the app shell (aligned to the 500px mobile frame on web
+ * and automatically offset above the bottom tab bar only on screens where the tab bar is visible).
+ */
+export function ToastViewport() {
+  const { isDark } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const segments = useSegments() as unknown as string[];
+  const toast = useContext(ToastContext) ?? NOOP_TOAST;
+  const renderState = useContext(ToastRenderContext);
+
+  const activeToast = renderState?.activeToast ?? null;
+  const maxToastWidth = Math.min(420, Math.max(240, windowWidth - 32));
+
+  const isProfileSubScreen =
+    Array.isArray(segments) &&
+    segments.length > 2 &&
+    segments[1] === 'profile';
+  const hasTabBar = Array.isArray(segments) && segments[0] === '(tabs)' && !isProfileSubScreen;
+
+  // Match TabsLayout tabBarHeight = 58 + Math.max(insets.bottom, 10)
+  const bottomOffset = hasTabBar
+    ? 58 + Math.max(insets.bottom, 10) + 14
+    : Math.max(insets.bottom, 16) + 12;
+
   const variantPalette = useMemo(() => {
     if (!activeToast) return null;
     switch (activeToast.variant) {
       case 'success':
         return {
-          accent: colors.income,
-          tintBg: colors.incomeBg,
-          border: colors.incomeBorder,
+          accent: isDark ? '#34d399' : '#059669',
+          badgeBg: isDark ? 'rgba(52, 211, 153, 0.16)' : 'rgba(5, 150, 105, 0.12)',
+          borderColor: isDark ? 'rgba(52, 211, 153, 0.45)' : '#34d399',
           Icon: CheckCircle2,
         };
       case 'error':
         return {
-          accent: colors.expense,
-          tintBg: colors.expenseBg,
-          border: colors.expenseBorder,
+          accent: isDark ? '#fb7185' : '#e11d48',
+          badgeBg: isDark ? 'rgba(251, 113, 133, 0.16)' : 'rgba(225, 29, 72, 0.11)',
+          borderColor: isDark ? 'rgba(251, 113, 133, 0.45)' : '#fb7185',
           Icon: AlertCircle,
         };
       case 'warning':
         return {
-          accent: '#f59e0b',
-          tintBg: isDark ? 'rgba(245, 158, 11, 0.16)' : 'rgba(245, 158, 11, 0.12)',
-          border: isDark ? 'rgba(245, 158, 11, 0.4)' : 'rgba(217, 119, 6, 0.35)',
+          accent: isDark ? '#fbbf24' : '#d97706',
+          badgeBg: isDark ? 'rgba(251, 191, 36, 0.16)' : 'rgba(217, 119, 6, 0.12)',
+          borderColor: isDark ? 'rgba(251, 191, 36, 0.45)' : '#fbbf24',
           Icon: AlertTriangle,
         };
       case 'info':
       default:
         return {
-          accent: colors.primaryLight,
-          tintBg: colors.primaryBg,
-          border: colors.primaryBorder,
+          accent: isDark ? '#a78bfa' : '#7c3aed',
+          badgeBg: isDark ? 'rgba(167, 139, 250, 0.16)' : 'rgba(124, 58, 237, 0.11)',
+          borderColor: isDark ? 'rgba(167, 139, 250, 0.45)' : '#a78bfa',
           Icon: Info,
         };
     }
-  }, [activeToast, colors, isDark]);
+  }, [activeToast, isDark]);
 
-  const topOffset = Math.max(insets.top, 8) + 8;
+  if (!activeToast || !variantPalette || !renderState) {
+    return null;
+  }
+
+  const surfaceBg = isDark ? '#162033' : '#ffffff';
+  const textColor = isDark ? '#f8fafc' : '#0f172a';
+  const closeColor = isDark ? '#94a3b8' : '#64748b';
+  const closeBg = isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.05)';
 
   return (
-    <ToastContext.Provider value={value}>
-      {children}
-      {activeToast && variantPalette && (
+    <View
+      pointerEvents="box-none"
+      style={[styles.overlay, { bottom: bottomOffset }]}
+    >
+      <Animated.View
+        style={[
+          styles.animWrap,
+          {
+            transform: [
+              { translateY: renderState.translateY },
+              { scale: renderState.scale },
+            ],
+            opacity: renderState.opacity,
+          },
+        ]}
+      >
         <View
-          pointerEvents="box-none"
-          style={[styles.overlay, { top: topOffset }]}
+          style={[
+            styles.toastCard,
+            {
+              maxWidth: maxToastWidth,
+              backgroundColor: surfaceBg,
+              borderColor: variantPalette.borderColor,
+              ...(Platform.OS === 'web'
+                ? ({
+                    boxShadow: isDark
+                      ? '0 16px 36px -6px rgba(0, 0, 0, 0.72), 0 4px 12px -2px rgba(0, 0, 0, 0.45)'
+                      : '0 14px 32px -6px rgba(15, 23, 42, 0.16), 0 4px 12px -2px rgba(15, 23, 42, 0.08)',
+                  } as any)
+                : {
+                    shadowColor: isDark ? '#000000' : '#0f172a',
+                    shadowOffset: { width: 0, height: isDark ? 10 : 8 },
+                    shadowOpacity: isDark ? 0.45 : 0.14,
+                    shadowRadius: 18,
+                    elevation: 14,
+                  }),
+            },
+          ]}
         >
-          <Animated.View
-            style={[
-              styles.card,
-              {
-                backgroundColor: colors.bgElevated,
-                borderColor: variantPalette.border,
-                transform: [{ translateY }],
-                opacity,
-                shadowColor: '#000',
-              },
+          <Pressable
+            onPress={toast.dismiss}
+            accessibilityRole="alert"
+            accessibilityLabel={activeToast.message}
+            style={({ pressed }) => [
+              styles.toastPressable,
+              Platform.OS === 'web'
+                ? ({
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    WebkitUserSelect: 'none',
+                  } as any)
+                : null,
+              pressed ? styles.toastPressed : null,
             ]}
           >
             <View
               style={[
-                styles.accentBar,
-                { backgroundColor: variantPalette.accent },
-              ]}
-            />
-            <View
-              style={[
                 styles.iconBadge,
-                { backgroundColor: variantPalette.tintBg },
+                { backgroundColor: variantPalette.badgeBg },
               ]}
             >
-              <variantPalette.Icon size={17} color={variantPalette.accent} />
+              <variantPalette.Icon
+                size={15}
+                color={variantPalette.accent}
+                strokeWidth={2.2}
+              />
             </View>
-            <View style={styles.textWrap}>
-              <Text
-                numberOfLines={1}
-                style={[styles.title, { color: colors.textPrimary }]}
-              >
-                {activeToast.title}
-              </Text>
-              <Text
-                numberOfLines={3}
-                style={[styles.message, { color: colors.textSecondary }]}
-              >
-                {activeToast.message}
-              </Text>
-            </View>
+
+            <Text
+              selectable={false}
+              numberOfLines={2}
+              style={[
+                styles.message,
+                { color: textColor },
+                Platform.OS === 'web'
+                  ? ({ userSelect: 'none', WebkitUserSelect: 'none' } as any)
+                  : null,
+              ]}
+            >
+              {activeToast.message}
+            </Text>
+
             <Pressable
-              onPress={dismiss}
-              hitSlop={10}
+              onPress={(e) => {
+                e?.stopPropagation?.();
+                toast.dismiss();
+              }}
+              hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel="Dismiss notification"
-              style={styles.closeBtn}
+              style={[styles.closeBtn, { backgroundColor: closeBg }]}
             >
-              <X size={15} color={colors.textMuted} />
+              <X size={13} color={closeColor} strokeWidth={2.2} />
             </Pressable>
-          </Animated.View>
+          </Pressable>
         </View>
-      )}
-    </ToastContext.Provider>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -277,58 +425,54 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 9999,
-    elevation: 20,
+    elevation: 24,
+    paddingHorizontal: 16,
     alignItems: 'center',
-    paddingHorizontal: 14,
   },
-  card: {
+  animWrap: {
     width: '100%',
-    maxWidth: 468,
-    borderRadius: 14,
-    borderWidth: 1,
-    paddingVertical: 11,
-    paddingRight: 10,
-    paddingLeft: 14,
+    alignItems: 'center',
+  },
+  toastCard: {
+    alignSelf: 'center',
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderStyle: 'solid',
+  },
+  toastPressable: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    overflow: 'hidden',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.22,
-    shadowRadius: 16,
+    minHeight: 46,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderRadius: 14,
   },
-  accentBar: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 3.5,
+  toastPressed: {
+    opacity: 0.82,
   },
   iconBadge: {
-    width: 30,
-    height: 30,
+    width: 28,
+    height: 28,
     borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  textWrap: {
-    flex: 1,
-    gap: 2,
-  },
-  title: {
-    fontSize: 13,
-    fontWeight: '600',
-    letterSpacing: 0.1,
+    flexShrink: 0,
   },
   message: {
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: 'Inter-Medium',
+    fontWeight: '500',
+    flexShrink: 1,
+    paddingRight: 2,
   },
   closeBtn: {
-    width: 26,
-    height: 26,
+    width: 24,
+    height: 24,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
 });

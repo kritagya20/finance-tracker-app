@@ -75,7 +75,7 @@ export default function RecurringSeriesScreen() {
       setCategories(cats || []);
       setAccounts(accs || []);
     } catch {
-      toast.error('Unable to load recurring series', 'Recurring Series');
+      // keep quiet empty/cached state on mount load failure
     } finally {
       setLoading(false);
     }

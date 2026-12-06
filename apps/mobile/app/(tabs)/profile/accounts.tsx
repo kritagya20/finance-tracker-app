@@ -126,7 +126,6 @@ export default function AccountsScreen() {
       await repo.addAccount(newAcc as any);
       await loadAccounts();
       setIsAddDrawerOpen(false);
-      toast.success('Account added', 'Accounts');
     } catch (err) {
       toast.fromError(err, 'Unable to add account');
     }
@@ -150,7 +149,6 @@ export default function AccountsScreen() {
       await repo.reconcileAccountBalance(accountId, amountPaise, notes);
       await loadAccounts();
       setAccountToReconcile(null);
-      toast.success('Balance calibrated', 'Accounts');
     } catch (err) {
       toast.fromError(err, 'Unable to calibrate balance');
     }

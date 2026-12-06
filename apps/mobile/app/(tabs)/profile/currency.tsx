@@ -87,7 +87,6 @@ export default function CurrencyScreen() {
         currency: code,
         currencySymbol: sym,
       });
-      toast.success(`Currency set to ${code} (${sym})`, 'Currency');
     } catch (err) {
       toast.fromError(err, 'Unable to save currency preference');
     }
@@ -102,10 +101,6 @@ export default function CurrencyScreen() {
       await FinanceService.getRepo().updateProfile({
         numberingSystem: sys,
       });
-      toast.success(
-        `Format set to ${sys === 'indian' ? 'Indian (Lakhs & Crores)' : 'International (Millions & Billions)'}`,
-        'Numbering format'
-      );
     } catch (err) {
       toast.fromError(err, 'Unable to save numbering format');
     }

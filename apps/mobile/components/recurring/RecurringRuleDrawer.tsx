@@ -80,9 +80,13 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [titleError, setTitleError] = useState('');
+  const [dayError, setDayError] = useState('');
 
   useEffect(() => {
     if (!visible) return;
+    setTitleError('');
+    setDayError('');
     if (editingSeries) {
       setTitle(editingSeries.title);
       setSeriesKind(editingSeries.seriesKind);
@@ -146,9 +150,10 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
   const handleSubmit = async () => {
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
-      toast.error('Please enter a series title', 'Validation');
+      setTitleError('Enter a series name');
       return;
     }
+    setTitleError('');
 
     const parsedRef = parseFloat(referenceAmountStr.trim());
     const refPaise =
@@ -158,11 +163,12 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
     if (seriesKind === 'SCHEDULED_BILL' && dayOfMonthStr.trim()) {
       const parsedDay = parseInt(dayOfMonthStr.trim(), 10);
       if (!Number.isFinite(parsedDay) || parsedDay < 1 || parsedDay > 31) {
-        toast.error('Billing day must be between 1 and 31', 'Validation');
+        setDayError('Day must be 1–31');
         return;
       }
       dayOfMonth = parsedDay;
     }
+    setDayError('');
 
     setIsSaving(true);
     try {
@@ -180,7 +186,6 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
           dayOfMonth,
         };
         await onSave(updates, editingSeries.id);
-        toast.success(`Updated "${trimmedTitle}"`, 'Recurring Series');
       } else {
         const payload: CreateRecurringSeriesPayload = {
           title: trimmedTitle,
@@ -196,7 +201,6 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
           autoBackfill: autoBackfill && parsedKeywords.length > 0,
         };
         await onSave(payload);
-        toast.success(`Created "${trimmedTitle}"`, 'Recurring Series');
       }
       onClose();
     } catch (err: any) {
@@ -330,13 +334,16 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
           </Text>
           <TextInput
             value={title}
-            onChangeText={setTitle}
+            onChangeText={(txt) => {
+              setTitle(txt);
+              if (titleError) setTitleError('');
+            }}
             placeholder="e.g. Daily Travel, Health Insurance"
             placeholderTextColor={colors.textMuted}
             style={[
               {
                 backgroundColor: colors.bgInput,
-                borderColor: colors.borderSubtle,
+                borderColor: titleError ? colors.expense : colors.borderSubtle,
                 color: colors.textPrimary,
                 fontFamily: 'Inter-Medium',
               },
@@ -344,6 +351,11 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
             ]}
             className="h-11 px-3.5 rounded-xl border text-sm"
           />
+          {titleError ? (
+            <Text style={{ color: colors.expense, fontFamily: 'Inter-Medium' }} className="text-[11px] mt-1">
+              {titleError}
+            </Text>
+          ) : null}
         </View>
 
         {/* Flow Type + Baseline Amount Row */}
@@ -485,7 +497,10 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
 
               <TextInput
                 value={dayOfMonthStr}
-                onChangeText={setDayOfMonthStr}
+                onChangeText={(v) => {
+                  setDayOfMonthStr(v);
+                  if (dayError) setDayError('');
+                }}
                 keyboardType="number-pad"
                 placeholder="Day"
                 placeholderTextColor={colors.textMuted}
@@ -493,7 +508,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
                 style={[
                   {
                     backgroundColor: colors.bgInput,
-                    borderColor: colors.borderSubtle,
+                    borderColor: dayError ? colors.expense : colors.borderSubtle,
                     color: colors.textPrimary,
                     fontFamily: 'JetBrainsMono-Bold',
                     width: 60,
@@ -504,6 +519,11 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
                 className="h-9 rounded-xl border text-xs"
               />
             </View>
+            {dayError ? (
+              <Text style={{ color: colors.expense, fontFamily: 'Inter-Medium' }} className="text-[11px]">
+                {dayError}
+              </Text>
+            ) : null}
           </View>
         ) : null}
 

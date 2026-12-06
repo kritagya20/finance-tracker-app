@@ -71,7 +71,7 @@ export default function UploadStatementScreen() {
         setSelectedAccountId((prev) => prev || activeAccs[0].id);
       }
     } catch {
-      toast.error('Unable to load accounts for import', 'Import');
+      // keep quiet inline state on mount
     } finally {
       setIsLoading(false);
     }

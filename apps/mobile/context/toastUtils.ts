@@ -22,10 +22,10 @@ export const DEFAULT_TOAST_TITLES: Record<ToastVariant, string> = {
 };
 
 export const DEFAULT_TOAST_DURATIONS: Record<ToastVariant, number> = {
-  success: 3000,
-  info: 3200,
-  warning: 4200,
-  error: 4600,
+  success: 2000,
+  info: 2200,
+  warning: 3200,
+  error: 3600,
 };
 
 /**

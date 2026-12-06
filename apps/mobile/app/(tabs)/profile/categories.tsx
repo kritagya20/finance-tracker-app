@@ -99,7 +99,6 @@ export default function CategoriesScreen() {
       await repo.addCategory(newCat as any);
       await loadData();
       setIsAddDrawerOpen(false);
-      toast.success('Category created', 'Categories');
     } catch (err) {
       toast.fromError(err, 'Unable to add category');
     }
@@ -341,7 +340,6 @@ export default function CategoriesScreen() {
             await loadData();
             setIsEditDrawerOpen(false);
             setEditingCategory(null);
-            toast.success('Category updated', 'Categories');
           } catch (err) {
             toast.fromError(err, 'Unable to update category');
           }

@@ -342,10 +342,6 @@ export default function ActivityScreen() {
     Haptics.selectionAsync().catch(() => {});
     const next = !groupRecurring;
     setGroupRecurring(next);
-    toast.info(
-      next ? 'Grouping recurring series monthly' : 'Showing all individual entries',
-      'View Mode'
-    );
     try {
       await repo.updateProfile({ activityGroupRecurring: next });
     } catch {
@@ -1097,7 +1093,6 @@ export default function ActivityScreen() {
             await loadData();
             setEditReturnTx(null);
             setEditingTransaction(null);
-            toast.success('Transaction updated', 'Activity');
           } catch (err) {
             toast.fromError(err, 'Unable to update transaction');
           }
@@ -1113,7 +1108,6 @@ export default function ActivityScreen() {
             await repo.addTransaction(newTx as any);
             await loadData();
             setIsAddOpen(false);
-            toast.success('Transaction added', 'Activity');
           } catch (err) {
             toast.fromError(err, 'Unable to add transaction');
           }

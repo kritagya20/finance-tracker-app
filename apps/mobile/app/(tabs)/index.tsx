@@ -208,7 +208,6 @@ export default function HomeScreen() {
       setIsEditOpen(false);
       setEditingTx(null);
       setEditReturnTx(null);
-      toast.success('Transaction updated', 'Home');
     } catch (err) {
       toast.fromError(err, 'Unable to update transaction');
     }
@@ -218,7 +217,6 @@ export default function HomeScreen() {
     try {
       await repo.reconcileAccountBalance(accountId, amountPaise, notes);
       await loadData();
-      toast.success('Balance calibrated', 'Accounts');
     } catch (err) {
       toast.fromError(err, 'Unable to calibrate balance');
     }
