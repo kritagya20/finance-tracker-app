@@ -58,6 +58,9 @@ async function main() {
   const debounceRes = require(path.join(projectRoot, 'lib/debounce.test.ts')).runDebounceTests();
   if (debounceRes.failed > 0) process.exit(1);
 
+  const copyRes = require(path.join(projectRoot, 'constants/copy.test.ts')).runCopyTests();
+  if (copyRes.failed > 0) process.exit(1);
+
   const toastRes = require(path.join(projectRoot, 'context/toastUtils.test.ts')).runToastUtilsTests();
   if (toastRes.failed > 0) process.exit(1);
 
