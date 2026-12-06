@@ -27,21 +27,33 @@ import {
   ShieldCheck,
   Info,
   Users,
+  Repeat,
 } from '../../components/icons';
-import { Transaction, Category, Account, SplitContact } from '@/domain/models/types';
+import {
+  Transaction,
+  Category,
+  Account,
+  SplitContact,
+  RecurringSeriesDetail,
+  RecurringSeriesRollup,
+  RecurringSeriesWithStats,
+} from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import {
   getEffectiveExpenseAmount,
   getEffectiveIncomeAmount,
 } from '@/domain/engine/splitUtils';
 import {
-  buildMonthlySectionsFromFeed,
   datePresetToIsoRange,
   mergeTransactionPages,
 } from '@/domain/engine/feedUtils';
+import { buildGroupedFeedSections } from '@/domain/engine/recurringUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { useReferenceData } from '../../context/ReferenceDataContext';
 import { TransactionItem } from '../../components/common/TransactionItem';
+import { RecurringRollupCard } from '../../components/recurring/RecurringRollupCard';
+import { RecurringSeriesDrawer } from '../../components/recurring/RecurringSeriesDrawer';
+import { RecurringRuleDrawer } from '../../components/recurring/RecurringRuleDrawer';
 import { SplitsLedgerDrawer } from '../../components/splits/SplitsLedgerDrawer';
 import {
   GPayDateFilterSheet,
@@ -79,6 +91,8 @@ export default function ActivityScreen() {
   const { getOptions } = useReferenceData();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [monthlyTotals, setMonthlyTotals] = useState<MonthlyTransactionTotal[]>([]);
+  const [seriesRollups, setSeriesRollups] = useState<RecurringSeriesRollup[]>([]);
+  const [groupRecurring, setGroupRecurring] = useState(true);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
@@ -101,6 +115,12 @@ export default function ActivityScreen() {
   const [splitsContactId, setSplitsContactId] = useState<string | null>(null);
   const [detailReturnContactId, setDetailReturnContactId] = useState<string | null>(null);
   const [editReturnTx, setEditReturnTx] = useState<Transaction | null>(null);
+  const [isSeriesDrawerOpen, setIsSeriesDrawerOpen] = useState(false);
+  const [seriesDrawerLoading, setSeriesDrawerLoading] = useState(false);
+  const [activeSeriesDetail, setActiveSeriesDetail] = useState<RecurringSeriesDetail | null>(null);
+  const [detailReturnSeriesId, setDetailReturnSeriesId] = useState<string | null>(null);
+  const [isRuleDrawerOpen, setIsRuleDrawerOpen] = useState(false);
+  const [editingRuleSeries, setEditingRuleSeries] = useState<RecurringSeriesWithStats | null>(null);
 
   // GPay Filters State pushed down to server cursor query
   const [searchQuery, setSearchQuery] = useState('');
@@ -123,6 +143,7 @@ export default function ActivityScreen() {
   const repo = useMemo(() => FinanceService.getRepo(), []);
   const feedRequestSeqRef = useRef(0);
   const isFetchingMoreRef = useRef(false);
+  const hasHydratedGroupPrefRef = useRef(false);
 
   // Debounce search text cleanly (280ms) before firing server keyset query
   useEffect(() => {
@@ -153,6 +174,7 @@ export default function ActivityScreen() {
         source: sourceFilter !== 'ALL' ? sourceFilter : undefined,
         type: mappedType,
         investmentOnly,
+        groupRecurring,
         startDate: range.startDate,
         endDate: range.endDate,
         amountBuckets: amountBuckets.length > 0 ? amountBuckets : undefined,
@@ -166,15 +188,17 @@ export default function ActivityScreen() {
       amountBuckets,
       paymentTypeFilter,
       sourceFilter,
+      groupRecurring,
     ]
   );
 
   const loadMetaData = useCallback(async () => {
-    const [sumRes, catRes, accRes, contactRes] = await Promise.allSettled([
+    const [sumRes, catRes, accRes, contactRes, profRes] = await Promise.allSettled([
       repo.getSummary(),
       repo.getCategories(),
       repo.getAccounts(),
       repo.getSplitContacts(),
+      !hasHydratedGroupPrefRef.current ? repo.getProfile() : Promise.resolve(null),
     ]);
     if (sumRes.status === 'fulfilled' && sumRes.value) {
       const owed = sumRes.value.totalOwedToYou ?? 0;
@@ -184,6 +208,12 @@ export default function ActivityScreen() {
     if (catRes.status === 'fulfilled' && catRes.value) setCategories(catRes.value);
     if (accRes.status === 'fulfilled' && accRes.value) setAccounts(accRes.value);
     if (contactRes.status === 'fulfilled' && contactRes.value) setSplitContacts(contactRes.value);
+    if (profRes.status === 'fulfilled' && profRes.value && !hasHydratedGroupPrefRef.current) {
+      hasHydratedGroupPrefRef.current = true;
+      if (profRes.value.activityGroupRecurring !== undefined) {
+        setGroupRecurring(Boolean(profRes.value.activityGroupRecurring));
+      }
+    }
   }, [repo]);
 
   const fetchFirstFeedPage = useCallback(async () => {
@@ -195,6 +225,7 @@ export default function ActivityScreen() {
       if (seq !== feedRequestSeqRef.current) return;
       setTransactions(mergeTransactionPages([], page.transactions));
       setMonthlyTotals(page.monthlyTotals);
+      setSeriesRollups(page.seriesRollups || []);
       setNextCursor(page.nextCursor);
       setHasMore(page.hasMore);
     } finally {
@@ -282,11 +313,45 @@ export default function ActivityScreen() {
 
   const filtered = transactions;
 
-  // Group paginated transactions cleanly into Month & Year sections using authoritative server totals
+  // Group paginated transactions + monthly recurring series rollups cleanly into Month & Year sections
   const monthlySections = useMemo(
-    () => buildMonthlySectionsFromFeed(transactions, monthlyTotals, paymentTypeFilter),
-    [transactions, monthlyTotals, paymentTypeFilter]
+    () =>
+      buildGroupedFeedSections(
+        transactions,
+        monthlyTotals,
+        groupRecurring ? seriesRollups : [],
+        paymentTypeFilter
+      ),
+    [transactions, monthlyTotals, seriesRollups, groupRecurring, paymentTypeFilter]
   );
+
+  const openSeriesDetailDrawer = useCallback(
+    async (seriesId: string) => {
+      setIsSeriesDrawerOpen(true);
+      setSeriesDrawerLoading(true);
+      try {
+        const detail = await repo.getRecurringSeriesDetail(seriesId);
+        setActiveSeriesDetail(detail);
+      } catch {
+        toast.fromError(null, 'Unable to load recurring series');
+        setIsSeriesDrawerOpen(false);
+      } finally {
+        setSeriesDrawerLoading(false);
+      }
+    },
+    [repo, toast]
+  );
+
+  const handleToggleGroupRecurring = async () => {
+    Haptics.selectionAsync().catch(() => {});
+    const next = !groupRecurring;
+    setGroupRecurring(next);
+    try {
+      await repo.updateProfile({ activityGroupRecurring: next });
+    } catch {
+      // keep responsive local toggle
+    }
+  };
 
   // Selected Chip Label Helpers
   const selectedAccount = useMemo(() => {
@@ -514,6 +579,37 @@ export default function ActivityScreen() {
                   : openSplitsBalance < 0
                   ? `Splits · −${hideBalances ? '••' : formatCurrency(Math.abs(openSplitsBalance), 'INR', 'auto')}`
                   : 'Splits'}
+              </Text>
+            </TouchableOpacity>
+
+            {/* Grouped Recurring Series Feed Toggle Chip */}
+            <TouchableOpacity
+              onPress={handleToggleGroupRecurring}
+              activeOpacity={0.8}
+              style={[
+                styles.chipButton,
+                groupRecurring
+                  ? { backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }
+                  : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={`Toggle grouped recurring series: currently ${groupRecurring ? 'Grouped' : 'All Entries'}`}
+            >
+              <Repeat
+                size={13}
+                color={groupRecurring ? colors.primaryLight : colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.chipText,
+                  {
+                    color: groupRecurring ? colors.primaryLight : colors.textPrimary,
+                    marginLeft: 5,
+                  },
+                ]}
+                numberOfLines={1}
+              >
+                {groupRecurring ? 'Grouped' : 'All Entries'}
               </Text>
             </TouchableOpacity>
 
@@ -773,20 +869,29 @@ export default function ActivityScreen() {
               </View>
             </View>
           )}
-          renderItem={({ item }) => (
-            <TransactionItem
-              transaction={item}
-              category={categories.find((c) => c.id === item.categoryId)}
-              variant="activity"
-              hideBalances={hideBalances}
-              onClick={(tx) => setInspectingTransaction(tx)}
-              onEdit={(tx) => setEditingTransaction(tx)}
-              onDelete={(id) => {
-                const target = transactions.find((t) => t.id === id);
-                if (target) setDeletingTransaction(target);
-              }}
-            />
-          )}
+          renderItem={({ item }) =>
+            item.kind === 'rollup' ? (
+              <RecurringRollupCard
+                rollup={item.rollup}
+                category={categories.find((c) => c.id === item.rollup.categoryId)}
+                hideBalances={hideBalances}
+                onPress={(ru) => openSeriesDetailDrawer(ru.seriesId)}
+              />
+            ) : (
+              <TransactionItem
+                transaction={item.transaction}
+                category={categories.find((c) => c.id === item.transaction.categoryId)}
+                variant="activity"
+                hideBalances={hideBalances}
+                onClick={(tx) => setInspectingTransaction(tx)}
+                onEdit={(tx) => setEditingTransaction(tx)}
+                onDelete={(id) => {
+                  const target = transactions.find((t) => t.id === id);
+                  if (target) setDeletingTransaction(target);
+                }}
+              />
+            )
+          }
           ListEmptyComponent={
             isInitialLoading ? (
               <View className="py-12 items-center justify-center gap-y-2">
@@ -912,16 +1017,23 @@ export default function ActivityScreen() {
         transaction={inspectingTransaction}
         categories={categories}
         accounts={accounts}
-        showBack={detailReturnContactId !== null}
+        showBack={detailReturnContactId !== null || detailReturnSeriesId !== null}
         onBack={() => {
           const cid = detailReturnContactId;
+          const sid = detailReturnSeriesId;
           setInspectingTransaction(null);
           setDetailReturnContactId(null);
-          setSplitsContactId(cid);
-          setIsSplitsOpen(true);
+          setDetailReturnSeriesId(null);
+          if (sid) {
+            openSeriesDetailDrawer(sid);
+          } else {
+            setSplitsContactId(cid);
+            setIsSplitsOpen(true);
+          }
         }}
         onClose={() => {
           setDetailReturnContactId(null);
+          setDetailReturnSeriesId(null);
           setInspectingTransaction(null);
         }}
         onEdit={(tx) => {
@@ -930,12 +1042,75 @@ export default function ActivityScreen() {
           setInspectingTransaction(null);
         }}
         onDelete={(id) => {
-          const target = transactions.find((t) => t.id === id);
+          const target = transactions.find((t) => t.id === id) || inspectingTransaction;
           if (target) {
             setDeletingTransaction(target);
           }
         }}
         onTransactionUpdated={loadData}
+      />
+
+      {/* Recurring Series Cumulative Drawer & Rule Editor */}
+      <RecurringSeriesDrawer
+        visible={isSeriesDrawerOpen}
+        detail={activeSeriesDetail}
+        loading={seriesDrawerLoading}
+        categories={categories}
+        accounts={accounts}
+        hideBalances={hideBalances}
+        onClose={() => {
+          setIsSeriesDrawerOpen(false);
+          setActiveSeriesDetail(null);
+        }}
+        onBackfill={async (seriesId) => {
+          const res = await repo.backfillRecurringSeries(seriesId);
+          setActiveSeriesDetail(res.detail);
+          toast.success(
+            `Linked ${res.linkedCount} matching ${res.linkedCount === 1 ? 'entry' : 'entries'}`,
+            'Recurring Series'
+          );
+          await loadData();
+        }}
+        onDeleteSeries={async (seriesId) => {
+          await repo.deleteRecurringSeries(seriesId, true);
+          setActiveSeriesDetail(null);
+          await loadData();
+        }}
+        onEditRule={(s) => {
+          setIsSeriesDrawerOpen(false);
+          setEditingRuleSeries(s);
+          setIsRuleDrawerOpen(true);
+        }}
+        onSelectTransaction={(tx) => {
+          setDetailReturnSeriesId(activeSeriesDetail?.series.id || null);
+          setIsSeriesDrawerOpen(false);
+          setInspectingTransaction(tx);
+        }}
+      />
+
+      <RecurringRuleDrawer
+        visible={isRuleDrawerOpen}
+        editingSeries={editingRuleSeries}
+        categories={categories}
+        accounts={accounts}
+        onClose={() => {
+          setIsRuleDrawerOpen(false);
+          setEditingRuleSeries(null);
+        }}
+        onSave={async (payload, id) => {
+          if (id) {
+            const updated = await repo.updateRecurringSeries(id, payload as any);
+            setActiveSeriesDetail(updated);
+          } else {
+            await repo.createRecurringSeries(payload as any);
+          }
+          await loadData();
+        }}
+        onDelete={async (id) => {
+          await repo.deleteRecurringSeries(id, true);
+          setActiveSeriesDetail(null);
+          await loadData();
+        }}
       />
 
       {/* Shared Splits & Settle Up Ledger */}

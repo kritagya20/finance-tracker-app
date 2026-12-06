@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Landmark, Wallet, CreditCard, Users, X } from '../icons';
-import { Transaction, TransactionType, Account, Category, SplitContact } from '@/domain/models/types';
+import { Transaction, TransactionType, Account, Category, SplitContact, RecurringSeriesWithStats } from '@/domain/models/types';
 import { parseKeypadToPaise, formatCurrency, getActiveCurrencyCode } from '@/domain/engine/moneyUtils';
 import { buildMultiPeerSplitPayload, SELF_PARTICIPANT_ID } from '@/domain/engine/splitUtils';
 import { FinanceService } from '@/services/FinanceService';
@@ -50,6 +50,8 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [splitContacts, setSplitContacts] = useState<SplitContact[]>([]);
+  const [recurringSeriesList, setRecurringSeriesList] = useState<RecurringSeriesWithStats[]>([]);
+  const [recurringSeriesId, setRecurringSeriesId] = useState<string | undefined>(undefined);
   const [splitConfig, setSplitConfig] = useState<SplitConfiguration | null>(null);
   const [isSplitDrawerOpen, setIsSplitDrawerOpen] = useState(false);
   const splitContactsRef = React.useRef<SplitContact[]>(splitContacts);
@@ -73,12 +75,14 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
       const loadOptions = async () => {
         try {
           const repo = FinanceService.getRepo();
-          const [accs, cats, contacts] = await Promise.all([
+          const [accs, cats, contacts, recSeries] = await Promise.all([
             repo.getAccounts(),
             repo.getCategories(),
             repo.getSplitContacts(),
+            repo.getRecurringSeries().catch(() => []),
           ]);
           if (isMounted) {
+            if (recSeries) setRecurringSeriesList(recSeries);
             if (accs && accs.length > 0) {
               setAccounts(accs);
               if (!accs.some((a) => a.id === fromAccountId)) {
@@ -251,6 +255,7 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
       source: smsRefId ? 'AUTO_SMS' : 'MANUAL',
       smsReferenceId: smsRefId,
       isRefund: isRefundFlag,
+      recurringSeriesId: type !== 'TRANSFER' ? recurringSeriesId : undefined,
       notes: notes.trim().slice(0, 256) || undefined,
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -288,6 +293,7 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
     setSmsStatusMsg(null);
     setSmsRefId(undefined);
     setIsRefundFlag(false);
+    setRecurringSeriesId(undefined);
     if (type === 'EXPENSE') {
       setCategoryId(expenseCategories[0]?.id || categories[0]?.id || '');
     } else if (type === 'INCOME') {
@@ -745,6 +751,63 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
                     </View>
                   ) : null
                 )}
+
+                {/* Recurring Series Linker */}
+                {type !== 'TRANSFER' && recurringSeriesList.length > 0 ? (
+                  <View className="mb-3">
+                    <Text style={{ color: colors.textSecondary, fontFamily: 'Inter-SemiBold' }} className="text-xs mb-1.5">
+                      Recurring Series
+                    </Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                      <View className="flex-row gap-x-2">
+                        <Pressable
+                          onPress={() => setRecurringSeriesId(undefined)}
+                          style={{
+                            backgroundColor: !recurringSeriesId ? colors.primaryBg : colors.bgApp,
+                            borderColor: !recurringSeriesId ? colors.primary : colors.border,
+                          }}
+                          className="px-3 py-1.5 rounded-xl border"
+                        >
+                          <Text
+                            style={{
+                              color: !recurringSeriesId ? colors.primaryLight : colors.textSecondary,
+                              fontFamily: 'Inter-SemiBold',
+                            }}
+                            className="text-xs"
+                          >
+                            Auto-match
+                          </Text>
+                        </Pressable>
+                        {recurringSeriesList
+                          .filter((s) => s.type === type && s.status !== 'ARCHIVED')
+                          .map((s) => {
+                            const selected = recurringSeriesId === s.id;
+                            return (
+                              <Pressable
+                                key={s.id}
+                                onPress={() => setRecurringSeriesId(selected ? undefined : s.id)}
+                                style={{
+                                  backgroundColor: selected ? colors.primaryBg : colors.bgApp,
+                                  borderColor: selected ? colors.primary : colors.border,
+                                }}
+                                className="px-3 py-1.5 rounded-xl border"
+                              >
+                                <Text
+                                  style={{
+                                    color: selected ? colors.primaryLight : colors.textSecondary,
+                                    fontFamily: 'Inter-SemiBold',
+                                  }}
+                                  className="text-xs"
+                                >
+                                  {s.title}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                      </View>
+                    </ScrollView>
+                  </View>
+                ) : null}
 
                 {/* Notes Field */}
                 <View className="mb-2">

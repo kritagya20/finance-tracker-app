@@ -32,6 +32,7 @@ type CreateTransactionRequest struct {
 	SettlementContactID  *uuid.UUID                   `json:"settlement_contact_id,omitempty"`
 	IsRefund             bool                         `json:"is_refund"`
 	LinkedTransactionID  *uuid.UUID                   `json:"linked_transaction_id,omitempty"`
+	RecurringSeriesID    *uuid.UUID                   `json:"recurring_series_id,omitempty"`
 }
 
 type UpdateTransactionRequest struct {
@@ -48,13 +49,16 @@ type UpdateTransactionRequest struct {
 	PersonalShareAmount  *domain.IntegerMoney         `json:"personal_share_amount,omitempty"`
 	PaidByContactID      *uuid.UUID                   `json:"paid_by_contact_id,omitempty"`
 	PeerSplits           []domain.PeerSplitAllocation `json:"peer_splits,omitempty"`
+	RecurringSeriesID    *uuid.UUID                   `json:"recurring_series_id,omitempty"`
+	ClearRecurringSeries bool                         `json:"clear_recurring_series,omitempty"`
 }
 
 type TransactionUseCase struct {
-	txRepo       domain.TransactionRepository
-	accountRepo  domain.AccountRepository
-	categoryRepo domain.CategoryRepository
-	uow          domain.UnitOfWork
+	txRepo        domain.TransactionRepository
+	accountRepo   domain.AccountRepository
+	categoryRepo  domain.CategoryRepository
+	recurringRepo domain.RecurringRepository
+	uow           domain.UnitOfWork
 }
 
 func NewTransactionUseCase(
@@ -72,6 +76,17 @@ func NewTransactionUseCase(
 // SetUnitOfWork attaches an ACID UnitOfWork (pgx.Tx in Postgres mode).
 func (uc *TransactionUseCase) SetUnitOfWork(uow domain.UnitOfWork) {
 	uc.uow = uow
+}
+
+func (uc *TransactionUseCase) SetRecurringRepository(repo domain.RecurringRepository) {
+	uc.recurringRepo = repo
+}
+
+func (uc *TransactionUseCase) resolveRecurringRepo(scope domain.TxScope) domain.RecurringRepository {
+	if scope.RecurringRepo != nil {
+		return scope.RecurringRepo
+	}
+	return uc.recurringRepo
 }
 
 func (uc *TransactionUseCase) withScope(ctx context.Context, fn func(scope domain.TxScope) error) error {
@@ -183,8 +198,26 @@ func (uc *TransactionUseCase) CreateTransaction(ctx context.Context, userID uuid
 			SettlementContactID:  req.SettlementContactID,
 			IsRefund:             req.IsRefund,
 			LinkedTransactionID:  req.LinkedTransactionID,
+			RecurringSeriesID:    req.RecurringSeriesID,
 			CreatedAt:            now,
 			UpdatedAt:            now,
+		}
+
+		if recRepo := uc.resolveRecurringRepo(scope); recRepo != nil {
+			if tx.RecurringSeriesID != nil {
+				if _, sErr := recRepo.GetSeriesByID(ctx, userID, *tx.RecurringSeriesID); sErr != nil {
+					return sErr
+				}
+			} else if !tx.IsSettlement && !tx.IsRefund {
+				noteStr := ""
+				if tx.Notes != nil {
+					noteStr = *tx.Notes
+				}
+				catID := tx.CategoryID
+				if matchedID, mErr := recRepo.FindAutoMatchSeriesID(ctx, userID, tx.Type, tx.MerchantName, noteStr, &catID); mErr == nil && matchedID != nil {
+					tx.RecurringSeriesID = matchedID
+				}
+			}
 		}
 
 		if err := scope.TransactionRepo.Create(ctx, tx); err != nil {
@@ -545,6 +578,38 @@ func (uc *TransactionUseCase) UpdateTransaction(ctx context.Context, userID, id 
 			}
 		}
 
+		recRepo := uc.resolveRecurringRepo(scope)
+		if req.ClearRecurringSeries && existing.RecurringSeriesID != nil {
+			oldIDStr := existing.RecurringSeriesID.String()
+			oldTitle := oldIDStr
+			if recRepo != nil {
+				if oldS, gErr := recRepo.GetSeriesByID(ctx, userID, *existing.RecurringSeriesID); gErr == nil {
+					oldTitle = oldS.Title
+				}
+			}
+			existing.RecurringSeriesID = nil
+			appendEditLog("recurring_series_id", oldIDStr, "", fmt.Sprintf("Removed from %s series", oldTitle))
+		} else if req.RecurringSeriesID != nil {
+			if recRepo != nil {
+				targetS, sErr := recRepo.GetSeriesByID(ctx, userID, *req.RecurringSeriesID)
+				if sErr != nil {
+					return sErr
+				}
+				if existing.RecurringSeriesID == nil || *existing.RecurringSeriesID != targetS.ID {
+					oldVal := ""
+					if existing.RecurringSeriesID != nil {
+						oldVal = existing.RecurringSeriesID.String()
+					}
+					idCopy := targetS.ID
+					existing.RecurringSeriesID = &idCopy
+					appendEditLog("recurring_series_id", oldVal, targetS.ID.String(), fmt.Sprintf("Linked to %s series", targetS.Title))
+				}
+			} else if existing.RecurringSeriesID == nil || *existing.RecurringSeriesID != *req.RecurringSeriesID {
+				idCopy := *req.RecurringSeriesID
+				existing.RecurringSeriesID = &idCopy
+			}
+		}
+
 		paidByChanged := (oldSnapshot.PaidByContactID == nil) != (existing.PaidByContactID == nil) ||
 			(oldSnapshot.PaidByContactID != nil && existing.PaidByContactID != nil && *oldSnapshot.PaidByContactID != *existing.PaidByContactID)
 
@@ -736,6 +801,20 @@ func (uc *TransactionUseCase) BatchCreateTransactions(ctx context.Context, userI
 				curr = "INR"
 			}
 
+			recSeriesID := req.RecurringSeriesID
+			if recSeriesID == nil && !req.IsRefund && !req.IsSettlement {
+				if recRepo := uc.resolveRecurringRepo(scope); recRepo != nil {
+					noteStr := ""
+					if req.Notes != nil {
+						noteStr = *req.Notes
+					}
+					catID := req.CategoryID
+					if matchedID, mErr := recRepo.FindAutoMatchSeriesID(ctx, userID, req.Type, cleanMerchant, noteStr, &catID); mErr == nil && matchedID != nil {
+						recSeriesID = matchedID
+					}
+				}
+			}
+
 			tx := &domain.Transaction{
 				ID:                   uuid.New(),
 				UserID:               userID,
@@ -751,6 +830,7 @@ func (uc *TransactionUseCase) BatchCreateTransactions(ctx context.Context, userI
 				Notes:                req.Notes,
 				SmsReferenceID:       req.SmsReferenceID,
 				IsRefund:             req.IsRefund,
+				RecurringSeriesID:    recSeriesID,
 				CreatedAt:            now,
 				UpdatedAt:            now,
 			}

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Landmark, Wallet, CreditCard, Users, X, ArrowLeft } from '../icons';
-import { Transaction, TransactionType, Account, Category, SplitContact } from '@/domain/models/types';
+import { Transaction, TransactionType, Account, Category, SplitContact, RecurringSeriesWithStats } from '@/domain/models/types';
 import { formatCurrency, parseKeypadToPaise } from '@/domain/engine/moneyUtils';
 import {
   buildMultiPeerSplitPayload,
@@ -26,7 +26,7 @@ interface EditTransactionDrawerProps {
   onClose: () => void;
   showBack?: boolean;
   onBack?: () => void;
-  onSave: (updated: Transaction) => void;
+  onSave: (updated: Transaction & { clearRecurringSeries?: boolean }) => void;
 }
 
 export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
@@ -52,6 +52,8 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [splitContacts, setSplitContacts] = useState<SplitContact[]>([]);
+  const [recurringSeriesList, setRecurringSeriesList] = useState<RecurringSeriesWithStats[]>([]);
+  const [recurringSeriesId, setRecurringSeriesId] = useState<string | undefined>(undefined);
   const [splitConfig, setSplitConfig] = useState<SplitConfiguration | null>(null);
   const [isSplitDrawerOpen, setIsSplitDrawerOpen] = useState(false);
   const [sheetHeight, setSheetHeight] = useState<number | undefined>(undefined);
@@ -68,15 +70,17 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
       const loadOptions = async () => {
         try {
           const repo = FinanceService.getRepo();
-          const [accs, cats, contacts] = await Promise.all([
+          const [accs, cats, contacts, recSeries] = await Promise.all([
             repo.getAccounts(),
             repo.getCategories(),
             repo.getSplitContacts(),
+            repo.getRecurringSeries().catch(() => []),
           ]);
           if (isMounted) {
             if (accs && accs.length > 0) setAccounts(accs);
             if (cats && cats.length > 0) setCategories(cats);
             if (contacts) setSplitContacts(contacts);
+            if (recSeries) setRecurringSeriesList(recSeries);
           }
         } catch {
           // Keep defaults
@@ -98,6 +102,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
       setFromAccountId(transaction.accountId || '');
       setToAccountId(transaction.destinationAccountId || '');
       setNotes(transaction.notes || '');
+      setRecurringSeriesId(transaction.recurringSeriesId);
       setMerchantError('');
       setAmountError('');
       setAccountError('');
@@ -276,7 +281,8 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
       };
     }
 
-    const updatedTx: Transaction = {
+    const clearRecurringSeries = Boolean(transaction.recurringSeriesId && !recurringSeriesId);
+    const updatedTx: Transaction & { clearRecurringSeries?: boolean } = {
       ...transaction,
       merchantName: merchantName.trim(),
       amount: amountPaise,
@@ -284,6 +290,8 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
       categoryId: type === 'TRANSFER' ? resolveTransferCategoryId() : categoryId,
       accountId: fromAccountId,
       destinationAccountId: type === 'TRANSFER' ? toAccountId : undefined,
+      recurringSeriesId: type !== 'TRANSFER' ? recurringSeriesId : undefined,
+      clearRecurringSeries: type === 'TRANSFER' ? Boolean(transaction.recurringSeriesId) : clearRecurringSeries,
       notes: notes.trim().slice(0, 256),
       updatedAt: Date.now(),
       ...splitUpdates,
@@ -710,6 +718,63 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                     className="px-4 py-3 rounded-xl border font-sans text-sm outline-none"
                   />
                 </View>
+
+                {/* Recurring Series Linker */}
+                {type !== 'TRANSFER' && recurringSeriesList.length > 0 ? (
+                  <View className="mt-2 mb-2">
+                    <Text style={{ color: colors.textSecondary, fontFamily: 'Inter-SemiBold' }} className="text-xs mb-1.5">
+                      Recurring Series
+                    </Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                      <View className="flex-row gap-x-2">
+                        <Pressable
+                          onPress={() => setRecurringSeriesId(undefined)}
+                          style={{
+                            backgroundColor: !recurringSeriesId ? colors.primaryBg : colors.bgApp,
+                            borderColor: !recurringSeriesId ? colors.primary : colors.border,
+                          }}
+                          className="px-3 py-1.5 rounded-xl border"
+                        >
+                          <Text
+                            style={{
+                              color: !recurringSeriesId ? colors.primaryLight : colors.textSecondary,
+                              fontFamily: 'Inter-SemiBold',
+                            }}
+                            className="text-xs"
+                          >
+                            None
+                          </Text>
+                        </Pressable>
+                        {recurringSeriesList
+                          .filter((s) => s.type === type && s.status !== 'ARCHIVED')
+                          .map((s) => {
+                            const selected = recurringSeriesId === s.id;
+                            return (
+                              <Pressable
+                                key={s.id}
+                                onPress={() => setRecurringSeriesId(selected ? undefined : s.id)}
+                                style={{
+                                  backgroundColor: selected ? colors.primaryBg : colors.bgApp,
+                                  borderColor: selected ? colors.primary : colors.border,
+                                }}
+                                className="px-3 py-1.5 rounded-xl border"
+                              >
+                                <Text
+                                  style={{
+                                    color: selected ? colors.primaryLight : colors.textSecondary,
+                                    fontFamily: 'Inter-SemiBold',
+                                  }}
+                                  className="text-xs"
+                                >
+                                  {s.title}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                      </View>
+                    </ScrollView>
+                  </View>
+                ) : null}
               </ScrollView>
 
               {/* Primary CTA Button */}

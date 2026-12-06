@@ -24,9 +24,10 @@ type MemoryStore struct {
 	profiles      map[uuid.UUID]*domain.UserFinancialProfile
 	notifications map[uuid.UUID]*domain.Notification
 	editLogs      map[uuid.UUID][]domain.TransactionEditLog
-	splitContacts map[uuid.UUID]*domain.SplitContact
-	allocations   map[uuid.UUID]*domain.PeerSplitAllocation
-	bugReports    []domain.BugReport
+	splitContacts   map[uuid.UUID]*domain.SplitContact
+	allocations     map[uuid.UUID]*domain.PeerSplitAllocation
+	recurringSeries map[uuid.UUID]*domain.RecurringSeries
+	bugReports      []domain.BugReport
 }
 
 // Fixed system category UUIDs for seamless foreign-key integrity
@@ -51,8 +52,9 @@ func NewMemoryStore() *MemoryStore {
 		profiles:      make(map[uuid.UUID]*domain.UserFinancialProfile),
 		notifications: make(map[uuid.UUID]*domain.Notification),
 		editLogs:      make(map[uuid.UUID][]domain.TransactionEditLog),
-		splitContacts: make(map[uuid.UUID]*domain.SplitContact),
-		allocations:   make(map[uuid.UUID]*domain.PeerSplitAllocation),
+		splitContacts:   make(map[uuid.UUID]*domain.SplitContact),
+		allocations:     make(map[uuid.UUID]*domain.PeerSplitAllocation),
+		recurringSeries: make(map[uuid.UUID]*domain.RecurringSeries),
 	}
 	store.seedDefaults()
 	return store
@@ -90,6 +92,7 @@ type MemoryRepositories struct {
 	SplitContactRepo domain.SplitContactRepository
 	BugReportRepo    domain.BugReportRepository
 	ReferenceRepo    domain.ReferenceRepository
+	RecurringRepo    domain.RecurringRepository
 	UnitOfWork       domain.UnitOfWork
 }
 
@@ -102,6 +105,7 @@ func NewMemoryRepositories() *MemoryRepositories {
 	profRepo := NewMemoryProfileRepository(store)
 	splitRepo := NewMemorySplitContactRepository(store)
 	bugRepo := NewMemoryBugReportRepository(store)
+	recRepo := NewMemoryRecurringRepository(store)
 	return &MemoryRepositories{
 		Store:            store,
 		TransactionRepo:  txRepo,
@@ -114,6 +118,7 @@ func NewMemoryRepositories() *MemoryRepositories {
 		SplitContactRepo: splitRepo,
 		BugReportRepo:    bugRepo,
 		ReferenceRepo:    NewMemoryReferenceRepository(),
+		RecurringRepo:    recRepo,
 		UnitOfWork: &MemoryUnitOfWork{
 			store: store,
 			scope: domain.TxScope{
@@ -123,6 +128,7 @@ func NewMemoryRepositories() *MemoryRepositories {
 				BudgetRepo:       budRepo,
 				ProfileRepo:      profRepo,
 				SplitContactRepo: splitRepo,
+				RecurringRepo:    recRepo,
 			},
 		},
 	}
@@ -218,6 +224,9 @@ func (r *MemoryTransactionRepository) filterAndSortLocked(userID uuid.UUID, filt
 			continue
 		}
 		if filter.AccountID != nil && tx.AccountID != *filter.AccountID && (tx.DestinationAccountID == nil || *tx.DestinationAccountID != *filter.AccountID) {
+			continue
+		}
+		if filter.RecurringSeriesID != nil && (tx.RecurringSeriesID == nil || *tx.RecurringSeriesID != *filter.RecurringSeriesID) {
 			continue
 		}
 		if filter.Source != nil && tx.Source != *filter.Source {
@@ -336,13 +345,14 @@ func (r *MemoryTransactionRepository) ListFeed(ctx context.Context, userID uuid.
 
 	matching := r.filterAndSortLocked(userID, filter)
 
+	tzMins := filter.TZOffsetMinutes
+	if tzMins < -720 || tzMins > 840 {
+		tzMins = 330
+	}
+	loc := time.FixedZone("CLIENT", tzMins*60)
+
 	var totals []domain.MonthlyTransactionTotal
 	if filter.IncludeMonthlyTotals && filter.Cursor == nil {
-		tzMins := filter.TZOffsetMinutes
-		if tzMins < -720 || tzMins > 840 {
-			tzMins = 330
-		}
-		loc := time.FixedZone("CLIENT", tzMins*60)
 		type monthKey struct{ y, m int }
 		aggMap := make(map[monthKey]*domain.MonthlyTransactionTotal)
 		orderKeys := make([]monthKey, 0)
@@ -371,6 +381,66 @@ func (r *MemoryTransactionRepository) ListFeed(ctx context.Context, userID uuid.
 		}
 	}
 
+	var seriesRollups []domain.RecurringSeriesRollup
+	if filter.GroupRecurring && filter.Cursor == nil {
+		type rollupKey struct {
+			seriesID uuid.UUID
+			y, m     int
+		}
+		rollupMap := make(map[rollupKey]*domain.RecurringSeriesRollup)
+		rollupOrder := make([]rollupKey, 0)
+		for _, tx := range matching {
+			if tx.RecurringSeriesID == nil || tx.IsSettlement || tx.IsRefund {
+				continue
+			}
+			s, ok := r.store.recurringSeries[*tx.RecurringSeriesID]
+			if !ok || s.UserID != userID || !s.GroupInFeed || s.Status == domain.RecurringStatusArchived {
+				continue
+			}
+			localT := tx.Date.In(loc)
+			k := rollupKey{seriesID: s.ID, y: localT.Year(), m: int(localT.Month())}
+			ru, exists := rollupMap[k]
+			if !exists {
+				catID := s.DefaultCategoryID
+				if catID == nil {
+					cid := tx.CategoryID
+					catID = &cid
+				}
+				ru = &domain.RecurringSeriesRollup{
+					SeriesID:        s.ID,
+					Title:           s.Title,
+					SeriesKind:      s.SeriesKind,
+					Type:            s.Type,
+					CategoryID:      catID,
+					ReferenceAmount: s.ReferenceAmount,
+					Year:            k.y,
+					Month:           k.m,
+					LatestDate:      tx.Date,
+				}
+				rollupMap[k] = ru
+				rollupOrder = append(rollupOrder, k)
+			}
+			ru.TotalAmount += memoryEffectiveTxAmount(&tx)
+			ru.EntryCount++
+			if tx.Date.After(ru.LatestDate) {
+				ru.LatestDate = tx.Date
+			}
+		}
+		for _, k := range rollupOrder {
+			ru := rollupMap[k]
+			if ru.EntryCount > 0 {
+				ru.AverageAmount = domain.IntegerMoney(int64(ru.TotalAmount) / ru.EntryCount)
+			}
+			seriesRollups = append(seriesRollups, *ru)
+		}
+		sort.Slice(seriesRollups, func(i, j int) bool {
+			if !seriesRollups[i].LatestDate.Equal(seriesRollups[j].LatestDate) {
+				return seriesRollups[i].LatestDate.After(seriesRollups[j].LatestDate)
+			}
+			return seriesRollups[i].Title < seriesRollups[j].Title
+		})
+	}
+
 	limit := filter.Limit
 	if limit <= 0 {
 		limit = 30
@@ -381,6 +451,11 @@ func (r *MemoryTransactionRepository) ListFeed(ctx context.Context, userID uuid.
 
 	paged := make([]domain.Transaction, 0, limit+1)
 	for _, tx := range matching {
+		if filter.GroupRecurring && tx.RecurringSeriesID != nil && !tx.IsSettlement && !tx.IsRefund {
+			if s, ok := r.store.recurringSeries[*tx.RecurringSeriesID]; ok && s.UserID == userID && s.GroupInFeed && s.Status != domain.RecurringStatusArchived {
+				continue
+			}
+		}
 		if filter.Cursor != nil && !isBeforeTransactionCursor(tx, *filter.Cursor) {
 			continue
 		}
@@ -411,6 +486,7 @@ func (r *MemoryTransactionRepository) ListFeed(ctx context.Context, userID uuid.
 		NextCursor:    nextCursor,
 		HasMore:       hasMore,
 		MonthlyTotals: totals,
+		SeriesRollups: seriesRollups,
 	}, nil
 }
 
@@ -1093,10 +1169,11 @@ func (r *MemoryProfileRepository) GetByUserID(ctx context.Context, userID uuid.U
 			DecimalMode:          "auto",
 			TargetNeedsPercent:   50,
 			TargetWantsPercent:   30,
-			AutoDetectSms:        true,
-			AutoBackupEnabled:    true,
-			CreatedAt:            now,
-			UpdatedAt:            now,
+			AutoDetectSms:          true,
+			AutoBackupEnabled:      true,
+			ActivityGroupRecurring: true,
+			CreatedAt:              now,
+			UpdatedAt:              now,
 		}, nil
 	}
 	pCopy := *prof
@@ -1417,4 +1494,290 @@ func (r *MemoryReferenceRepository) GetBootstrap(ctx context.Context) (*domain.R
 		},
 		SupportContent: []domain.RefSupportContent{},
 	}, nil
+}
+
+// =====================================================================
+// RecurringRepository Implementation (In-Memory)
+// =====================================================================
+
+type MemoryRecurringRepository struct {
+	store *MemoryStore
+}
+
+func NewMemoryRecurringRepository(store *MemoryStore) *MemoryRecurringRepository {
+	return &MemoryRecurringRepository{store: store}
+}
+
+func memoryEffectiveTxAmount(tx *domain.Transaction) domain.IntegerMoney {
+	switch tx.Type {
+	case domain.TypeIncome:
+		return tx.Amount
+	case domain.TypeExpense:
+		return domain.EffectiveExpenseAmount(*tx)
+	default:
+		return tx.Amount
+	}
+}
+
+func (r *MemoryRecurringRepository) CreateSeries(ctx context.Context, series *domain.RecurringSeries) error {
+	r.store.mu.Lock()
+	defer r.store.mu.Unlock()
+
+	if series.ID == uuid.Nil {
+		series.ID = uuid.New()
+	}
+	now := time.Now().UTC()
+	series.CreatedAt = now
+	series.UpdatedAt = now
+	series.MatchKeywords = normalizeKeywords(series.MatchKeywords)
+	if series.Status == "" {
+		series.Status = domain.RecurringStatusActive
+	}
+	if series.Type == "" {
+		series.Type = domain.TypeExpense
+	}
+	sCopy := *series
+	r.store.recurringSeries[series.ID] = &sCopy
+	return nil
+}
+
+func (r *MemoryRecurringRepository) GetSeriesByID(ctx context.Context, userID, id uuid.UUID) (*domain.RecurringSeries, error) {
+	r.store.mu.RLock()
+	defer r.store.mu.RUnlock()
+
+	s, ok := r.store.recurringSeries[id]
+	if !ok || s.UserID != userID {
+		return nil, domain.ErrRecurringSeriesNotFound
+	}
+	sCopy := *s
+	return &sCopy, nil
+}
+
+func (r *MemoryRecurringRepository) computeStatsLocked(userID uuid.UUID, s *domain.RecurringSeries, tzOffsetMinutes int) domain.RecurringSeriesWithStats {
+	tzMins := tzOffsetMinutes
+	if tzMins < -720 || tzMins > 840 {
+		tzMins = 330
+	}
+	loc := time.FixedZone("CLIENT", tzMins*60)
+	nowLocal := time.Now().In(loc)
+	thisY, thisM := nowLocal.Year(), int(nowLocal.Month())
+	prevLocal := time.Date(thisY, time.Month(thisM), 1, 0, 0, 0, 0, loc).AddDate(0, -1, 0)
+	prevY, prevM := prevLocal.Year(), int(prevLocal.Month())
+
+	out := domain.RecurringSeriesWithStats{RecurringSeries: *s}
+	for _, tx := range r.store.transactions {
+		if tx.UserID != userID || tx.RecurringSeriesID == nil || *tx.RecurringSeriesID != s.ID {
+			continue
+		}
+		if tx.IsSettlement || tx.IsRefund {
+			continue
+		}
+		amt := memoryEffectiveTxAmount(tx)
+		out.AllTimeAmount += amt
+		out.AllTimeCount++
+		localD := tx.Date.In(loc)
+		if localD.Year() == thisY && int(localD.Month()) == thisM {
+			out.ThisMonthAmount += amt
+			out.ThisMonthCount++
+		} else if localD.Year() == prevY && int(localD.Month()) == prevM {
+			out.PrevMonthAmount += amt
+			out.PrevMonthCount++
+		}
+		if out.LastEntryDate == nil || tx.Date.After(*out.LastEntryDate) {
+			d := tx.Date
+			out.LastEntryDate = &d
+		}
+	}
+	if out.AllTimeCount > 0 {
+		out.AverageAmount = domain.IntegerMoney(int64(out.AllTimeAmount) / out.AllTimeCount)
+	}
+	return out
+}
+
+func (r *MemoryRecurringRepository) ListSeriesWithStats(ctx context.Context, userID uuid.UUID, tzOffsetMinutes int, includeArchived bool) ([]domain.RecurringSeriesWithStats, error) {
+	r.store.mu.RLock()
+	defer r.store.mu.RUnlock()
+
+	results := make([]domain.RecurringSeriesWithStats, 0)
+	for _, s := range r.store.recurringSeries {
+		if s.UserID != userID {
+			continue
+		}
+		if !includeArchived && s.Status == domain.RecurringStatusArchived {
+			continue
+		}
+		results = append(results, r.computeStatsLocked(userID, s, tzOffsetMinutes))
+	}
+	sort.Slice(results, func(i, j int) bool {
+		ti := results[i].CreatedAt
+		if results[i].LastEntryDate != nil {
+			ti = *results[i].LastEntryDate
+		}
+		tj := results[j].CreatedAt
+		if results[j].LastEntryDate != nil {
+			tj = *results[j].LastEntryDate
+		}
+		if !ti.Equal(tj) {
+			return ti.After(tj)
+		}
+		return results[i].Title < results[j].Title
+	})
+	return results, nil
+}
+
+func (r *MemoryRecurringRepository) GetSeriesWithStats(ctx context.Context, userID, id uuid.UUID, tzOffsetMinutes int) (*domain.RecurringSeriesWithStats, error) {
+	r.store.mu.RLock()
+	defer r.store.mu.RUnlock()
+
+	s, ok := r.store.recurringSeries[id]
+	if !ok || s.UserID != userID {
+		return nil, domain.ErrRecurringSeriesNotFound
+	}
+	stats := r.computeStatsLocked(userID, s, tzOffsetMinutes)
+	return &stats, nil
+}
+
+func (r *MemoryRecurringRepository) ListSeriesTransactions(ctx context.Context, userID, seriesID uuid.UUID, limit int) ([]domain.Transaction, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	txRepo := NewMemoryTransactionRepository(r.store)
+	items, _, err := txRepo.List(ctx, userID, domain.TransactionFilter{
+		RecurringSeriesID: &seriesID,
+		Limit:             limit,
+	})
+	return items, err
+}
+
+func (r *MemoryRecurringRepository) UpdateSeries(ctx context.Context, series *domain.RecurringSeries) error {
+	r.store.mu.Lock()
+	defer r.store.mu.Unlock()
+
+	existing, ok := r.store.recurringSeries[series.ID]
+	if !ok || existing.UserID != series.UserID {
+		return domain.ErrRecurringSeriesNotFound
+	}
+	series.CreatedAt = existing.CreatedAt
+	series.UpdatedAt = time.Now().UTC()
+	series.MatchKeywords = normalizeKeywords(series.MatchKeywords)
+	sCopy := *series
+	r.store.recurringSeries[series.ID] = &sCopy
+	return nil
+}
+
+func (r *MemoryRecurringRepository) ArchiveOrDeleteSeries(ctx context.Context, userID, id uuid.UUID, hardDelete bool) error {
+	r.store.mu.Lock()
+	defer r.store.mu.Unlock()
+
+	s, ok := r.store.recurringSeries[id]
+	if !ok || s.UserID != userID {
+		return domain.ErrRecurringSeriesNotFound
+	}
+	if hardDelete {
+		for _, tx := range r.store.transactions {
+			if tx.UserID == userID && tx.RecurringSeriesID != nil && *tx.RecurringSeriesID == id {
+				tx.RecurringSeriesID = nil
+			}
+		}
+		delete(r.store.recurringSeries, id)
+		return nil
+	}
+	s.Status = domain.RecurringStatusArchived
+	s.GroupInFeed = false
+	s.UpdatedAt = time.Now().UTC()
+	return nil
+}
+
+func txMatchesSeriesKeywords(tx *domain.Transaction, keywords []string) bool {
+	if len(keywords) == 0 {
+		return false
+	}
+	hay := strings.ToLower(tx.MerchantName)
+	if tx.Notes != nil {
+		hay += " " + strings.ToLower(*tx.Notes)
+	}
+	for _, kw := range keywords {
+		lower := strings.ToLower(strings.TrimSpace(kw))
+		if lower != "" && strings.Contains(hay, lower) {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *MemoryRecurringRepository) CountUnlinkedKeywordMatches(ctx context.Context, userID uuid.UUID, series *domain.RecurringSeries) (int64, domain.IntegerMoney, error) {
+	r.store.mu.RLock()
+	defer r.store.mu.RUnlock()
+
+	var count int64
+	var total domain.IntegerMoney
+	for _, tx := range r.store.transactions {
+		if tx.UserID != userID || tx.RecurringSeriesID != nil || tx.Type != series.Type || tx.IsSettlement || tx.IsRefund {
+			continue
+		}
+		if txMatchesSeriesKeywords(tx, series.MatchKeywords) {
+			count++
+			total += memoryEffectiveTxAmount(tx)
+		}
+	}
+	return count, total, nil
+}
+
+func (r *MemoryRecurringRepository) LinkMatchingTransactions(ctx context.Context, userID uuid.UUID, series *domain.RecurringSeries) (int64, error) {
+	r.store.mu.Lock()
+	defer r.store.mu.Unlock()
+
+	var updated int64
+	now := time.Now().UTC()
+	sid := series.ID
+	for _, tx := range r.store.transactions {
+		if tx.UserID != userID || tx.RecurringSeriesID != nil || tx.Type != series.Type || tx.IsSettlement || tx.IsRefund {
+			continue
+		}
+		if txMatchesSeriesKeywords(tx, series.MatchKeywords) {
+			idCopy := sid
+			tx.RecurringSeriesID = &idCopy
+			tx.UpdatedAt = now
+			updated++
+		}
+	}
+	return updated, nil
+}
+
+func (r *MemoryRecurringRepository) FindAutoMatchSeriesID(
+	ctx context.Context,
+	userID uuid.UUID,
+	txType domain.TransactionType,
+	merchant, note string,
+	categoryID *uuid.UUID,
+) (*uuid.UUID, error) {
+	r.store.mu.RLock()
+	defer r.store.mu.RUnlock()
+
+	haystack := strings.ToLower(strings.TrimSpace(merchant + " " + note))
+	if haystack == "" {
+		return nil, nil
+	}
+	var bestID *uuid.UUID
+	bestScore := 0
+	for _, s := range r.store.recurringSeries {
+		if s.UserID != userID || s.Status != domain.RecurringStatusActive || s.Type != txType {
+			continue
+		}
+		for _, kw := range s.MatchKeywords {
+			trimmed := strings.ToLower(strings.TrimSpace(kw))
+			if trimmed != "" && strings.Contains(haystack, trimmed) {
+				score := len(trimmed) * 10
+				if categoryID != nil && s.DefaultCategoryID != nil && *categoryID == *s.DefaultCategoryID {
+					score += 5
+				}
+				if score > bestScore {
+					idCopy := s.ID
+					bestID = &idCopy
+					bestScore = score
+				}
+			}
+		}
+	}
+	return bestID, nil
 }

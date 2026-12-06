@@ -29,6 +29,7 @@ type TransactionHandler struct {
 	splitUC        *usecase.SplitUseCase
 	complianceUC   *usecase.ComplianceUseCase
 	reportExportUC *usecase.ReportExportUseCase
+	recurringUC    *usecase.RecurringUseCase
 	rateLimiter    authDomain.RateLimiter
 }
 
@@ -62,6 +63,10 @@ func (h *TransactionHandler) SetReportExportUseCase(reportExportUC *usecase.Repo
 	h.reportExportUC = reportExportUC
 }
 
+func (h *TransactionHandler) SetRecurringUseCase(recurringUC *usecase.RecurringUseCase) {
+	h.recurringUC = recurringUC
+}
+
 func (h *TransactionHandler) SetRateLimiter(limiter authDomain.RateLimiter) {
 	h.rateLimiter = limiter
 }
@@ -82,6 +87,8 @@ func (h *TransactionHandler) respondDomainError(w http.ResponseWriter, err error
 		response.Error(w, http.StatusNotFound, "BUDGET_NOT_FOUND", err.Error(), nil)
 	case errors.Is(err, domain.ErrSplitContactNotFound):
 		response.Error(w, http.StatusNotFound, "SPLIT_CONTACT_NOT_FOUND", err.Error(), nil)
+	case errors.Is(err, domain.ErrRecurringSeriesNotFound):
+		response.Error(w, http.StatusNotFound, "RECURRING_SERIES_NOT_FOUND", err.Error(), nil)
 	case errors.Is(err, domain.ErrDuplicateSms):
 		response.Error(w, http.StatusConflict, "DUPLICATE_SMS", err.Error(), nil)
 	case errors.Is(err, domain.ErrAccountInUse):
@@ -104,7 +111,8 @@ func (h *TransactionHandler) respondDomainError(w http.ResponseWriter, err error
 		errors.Is(err, domain.ErrInvalidSettlement),
 		errors.Is(err, domain.ErrInvalidBudgetLimit),
 		errors.Is(err, domain.ErrInsufficientBalance),
-		errors.Is(err, domain.ErrInvalidBugReport):
+		errors.Is(err, domain.ErrInvalidBugReport),
+		errors.Is(err, domain.ErrInvalidRecurringSeries):
 		response.Error(w, http.StatusUnprocessableEntity, "VALIDATION_FAILED", err.Error(), nil)
 	case errors.Is(err, domain.ErrNoDataToExport):
 		response.Error(w, http.StatusUnprocessableEntity, "NO_DATA_TO_EXPORT", err.Error(), nil)
@@ -166,6 +174,7 @@ func (h *TransactionHandler) HandleCreateTransaction(w http.ResponseWriter, r *h
 		IsRefund:             req.IsRefund,
 		LinkedTransactionID:  req.LinkedTransactionID,
 		SmsReferenceID:       req.SmsReferenceID,
+		RecurringSeriesID:    req.RecurringSeriesID,
 	})
 	if err != nil {
 		h.respondDomainError(w, err)
@@ -211,6 +220,7 @@ func (h *TransactionHandler) HandleBatchCreateTransactions(w http.ResponseWriter
 			Notes:                item.Notes,
 			IsRefund:             item.IsRefund,
 			SmsReferenceID:       item.SmsReferenceID,
+			RecurringSeriesID:    item.RecurringSeriesID,
 		})
 	}
 
@@ -311,6 +321,11 @@ func (h *TransactionHandler) HandleListTransactions(w http.ResponseWriter, r *ht
 			filter.AccountID = &accID
 		}
 	}
+	if seriesStr := q.Get("recurring_series_id"); seriesStr != "" {
+		if seriesID, err := uuid.Parse(seriesStr); err == nil {
+			filter.RecurringSeriesID = &seriesID
+		}
+	}
 	if srcStr := q.Get("source"); srcStr != "" {
 		s := domain.TransactionSource(srcStr)
 		filter.Source = &s
@@ -346,8 +361,9 @@ func (h *TransactionHandler) HandleListTransactions(w http.ResponseWriter, r *ht
 	}
 
 	includeTotals := q.Get("include_totals") == "true" || q.Get("include_totals") == "1"
+	groupRecurring := q.Get("group_recurring") == "true" || q.Get("group_recurring") == "1"
 	cursorRaw := strings.TrimSpace(q.Get("cursor"))
-	useCursorMode := cursorRaw != "" || includeTotals || q.Get("mode") == "cursor"
+	useCursorMode := cursorRaw != "" || includeTotals || groupRecurring || q.Get("mode") == "cursor"
 
 	if cursorRaw != "" {
 		cur, err := domain.DecodeTransactionCursor(cursorRaw)
@@ -358,6 +374,7 @@ func (h *TransactionHandler) HandleListTransactions(w http.ResponseWriter, r *ht
 		filter.Cursor = cur
 	}
 	filter.IncludeMonthlyTotals = includeTotals
+	filter.GroupRecurring = groupRecurring
 
 	if useCursorMode {
 		feed, err := h.txUC.ListTransactionFeed(r.Context(), userID, filter)
@@ -377,6 +394,7 @@ func (h *TransactionHandler) HandleListTransactions(w http.ResponseWriter, r *ht
 			NextCursor:    feed.NextCursor,
 			HasMore:       feed.HasMore,
 			MonthlyTotals: feed.MonthlyTotals,
+			SeriesRollups: feed.SeriesRollups,
 		}
 		response.JSON(w, http.StatusOK, "Transactions retrieved successfully", res, nil)
 		return
@@ -436,6 +454,8 @@ func (h *TransactionHandler) HandleUpdateTransaction(w http.ResponseWriter, r *h
 		PersonalShareAmount:  req.PersonalShareAmount,
 		PaidByContactID:      req.PaidByContactID,
 		PeerSplits:           req.PeerSplits,
+		RecurringSeriesID:    req.RecurringSeriesID,
+		ClearRecurringSeries: req.ClearRecurringSeries,
 	})
 	if err != nil {
 		h.respondDomainError(w, err)
@@ -999,9 +1019,10 @@ func (h *TransactionHandler) HandleUpdateProfile(w http.ResponseWriter, r *http.
 		NumberingSystem:      req.NumberingSystem,
 		DecimalMode:          req.DecimalMode,
 		TargetNeedsPercent:   req.TargetNeedsPercent,
-		TargetWantsPercent:   req.TargetWantsPercent,
-		AutoDetectSms:        req.AutoDetectSms,
-		AutoBackupEnabled:    req.AutoBackupEnabled,
+		TargetWantsPercent:     req.TargetWantsPercent,
+		AutoDetectSms:          req.AutoDetectSms,
+		AutoBackupEnabled:      req.AutoBackupEnabled,
+		ActivityGroupRecurring: req.ActivityGroupRecurring,
 	})
 	if err != nil {
 		h.respondDomainError(w, err)
@@ -1538,4 +1559,197 @@ func (h *TransactionHandler) HandleExportReport(w http.ResponseWriter, r *http.R
 	w.Header().Set("Content-Length", strconv.Itoa(len(result.Bytes)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(result.Bytes)
+}
+
+// =====================================================================
+// Recurring Series & Cumulative Groups Handlers
+// =====================================================================
+
+func parseRecurringTZOffset(r *http.Request) int {
+	tzMins := 330
+	if tzStr := r.URL.Query().Get("tz_offset"); tzStr != "" {
+		if tz, err := strconv.Atoi(tzStr); err == nil && tz >= -720 && tz <= 840 {
+			tzMins = tz
+		}
+	}
+	return tzMins
+}
+
+func (h *TransactionHandler) HandleListRecurringSeries(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
+		return
+	}
+	if h.recurringUC == nil {
+		response.JSON(w, http.StatusOK, "Recurring series retrieved successfully", []domain.RecurringSeriesWithStats{}, nil)
+		return
+	}
+	includeArchived := r.URL.Query().Get("include_archived") == "true" || r.URL.Query().Get("include_archived") == "1"
+	items, err := h.recurringUC.ListSeries(r.Context(), userID, parseRecurringTZOffset(r), includeArchived)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	if items == nil {
+		items = []domain.RecurringSeriesWithStats{}
+	}
+	response.JSON(w, http.StatusOK, "Recurring series retrieved successfully", items, nil)
+}
+
+func (h *TransactionHandler) HandleCreateRecurringSeries(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
+		return
+	}
+	if h.recurringUC == nil {
+		response.Error(w, http.StatusServiceUnavailable, "RECURRING_UNAVAILABLE", "Recurring series feature is unavailable", nil)
+		return
+	}
+	var dto CreateRecurringSeriesRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&dto); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request format", nil)
+		return
+	}
+	detail, err := h.recurringUC.CreateSeries(r.Context(), userID, usecase.CreateRecurringSeriesRequest{
+		Title:             dto.Title,
+		SeriesKind:        dto.SeriesKind,
+		Type:              dto.Type,
+		DefaultCategoryID: dto.DefaultCategoryID,
+		DefaultAccountID:  dto.DefaultAccountID,
+		ReferenceAmount:   dto.ReferenceAmount,
+		MatchKeywords:     dto.MatchKeywords,
+		GroupInFeed:       dto.GroupInFeed,
+		Frequency:         dto.Frequency,
+		DayOfMonth:        dto.DayOfMonth,
+		NextDueDate:       dto.NextDueDate,
+		RemindWhenDue:     dto.RemindWhenDue,
+		AutoBackfill:      dto.AutoBackfill,
+		TZOffsetMinutes:   parseRecurringTZOffset(r),
+	})
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusCreated, "Recurring series created successfully", detail, nil)
+}
+
+func (h *TransactionHandler) HandleGetRecurringSeries(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
+		return
+	}
+	if h.recurringUC == nil {
+		response.Error(w, http.StatusServiceUnavailable, "RECURRING_UNAVAILABLE", "Recurring series feature is unavailable", nil)
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid series reference", nil)
+		return
+	}
+	detail, err := h.recurringUC.GetSeriesDetail(r.Context(), userID, id, parseRecurringTZOffset(r))
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Recurring series retrieved successfully", detail, nil)
+}
+
+func (h *TransactionHandler) HandleUpdateRecurringSeries(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
+		return
+	}
+	if h.recurringUC == nil {
+		response.Error(w, http.StatusServiceUnavailable, "RECURRING_UNAVAILABLE", "Recurring series feature is unavailable", nil)
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid series reference", nil)
+		return
+	}
+	var dto UpdateRecurringSeriesRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&dto); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request format", nil)
+		return
+	}
+	req := usecase.UpdateRecurringSeriesRequest{
+		Title:             dto.Title,
+		SeriesKind:        dto.SeriesKind,
+		Type:              dto.Type,
+		DefaultCategoryID: dto.DefaultCategoryID,
+		ClearCategory:     dto.ClearCategory,
+		DefaultAccountID:  dto.DefaultAccountID,
+		ClearAccount:      dto.ClearAccount,
+		ReferenceAmount:   dto.ReferenceAmount,
+		ClearRefAmount:    dto.ClearRefAmount,
+		GroupInFeed:       dto.GroupInFeed,
+		Frequency:         dto.Frequency,
+		DayOfMonth:        dto.DayOfMonth,
+		NextDueDate:       dto.NextDueDate,
+		RemindWhenDue:     dto.RemindWhenDue,
+		Status:            dto.Status,
+		TZOffsetMinutes:   parseRecurringTZOffset(r),
+	}
+	if dto.MatchKeywords != nil {
+		req.MatchKeywords = *dto.MatchKeywords
+		req.HasMatchKeywords = true
+	}
+	detail, err := h.recurringUC.UpdateSeries(r.Context(), userID, id, req)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Recurring series updated successfully", detail, nil)
+}
+
+func (h *TransactionHandler) HandleDeleteRecurringSeries(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
+		return
+	}
+	if h.recurringUC == nil {
+		response.Error(w, http.StatusServiceUnavailable, "RECURRING_UNAVAILABLE", "Recurring series feature is unavailable", nil)
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid series reference", nil)
+		return
+	}
+	hardDelete := r.URL.Query().Get("hard") == "true" || r.URL.Query().Get("hard") == "1"
+	if err := h.recurringUC.DeleteSeries(r.Context(), userID, id, hardDelete); err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Recurring series deleted successfully", nil, nil)
+}
+
+func (h *TransactionHandler) HandleBackfillRecurringSeries(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
+		return
+	}
+	if h.recurringUC == nil {
+		response.Error(w, http.StatusServiceUnavailable, "RECURRING_UNAVAILABLE", "Recurring series feature is unavailable", nil)
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid series reference", nil)
+		return
+	}
+	res, err := h.recurringUC.BackfillSeries(r.Context(), userID, id, parseRecurringTZOffset(r))
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Matching past transactions linked", res, nil)
 }

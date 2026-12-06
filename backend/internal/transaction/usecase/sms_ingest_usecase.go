@@ -20,9 +20,10 @@ type IngestSmsRequest struct {
 }
 
 type SmsIngestUseCase struct {
-	txRepo       domain.TransactionRepository
-	accountRepo  domain.AccountRepository
-	categoryRepo domain.CategoryRepository
+	txRepo        domain.TransactionRepository
+	accountRepo   domain.AccountRepository
+	categoryRepo  domain.CategoryRepository
+	recurringRepo domain.RecurringRepository
 }
 
 func NewSmsIngestUseCase(
@@ -35,6 +36,10 @@ func NewSmsIngestUseCase(
 		accountRepo:  accountRepo,
 		categoryRepo: categoryRepo,
 	}
+}
+
+func (uc *SmsIngestUseCase) SetRecurringRepository(repo domain.RecurringRepository) {
+	uc.recurringRepo = repo
 }
 
 var (
@@ -182,6 +187,13 @@ func (uc *SmsIngestUseCase) IngestSMS(ctx context.Context, userID uuid.UUID, req
 
 	rawText := req.Body
 	now := time.Now().UTC()
+	var recSeriesID *uuid.UUID
+	if uc.recurringRepo != nil && !isRefund {
+		catCopy := categoryID
+		if matchedID, mErr := uc.recurringRepo.FindAutoMatchSeriesID(ctx, userID, txType, merchantName, rawText, &catCopy); mErr == nil && matchedID != nil {
+			recSeriesID = matchedID
+		}
+	}
 	tx := &domain.Transaction{
 		ID:                   uuid.New(),
 		UserID:               userID,
@@ -197,6 +209,7 @@ func (uc *SmsIngestUseCase) IngestSMS(ctx context.Context, userID uuid.UUID, req
 		Notes:                ptr(fmt.Sprintf("Auto-parsed from SMS sender %s", req.Sender)),
 		RawSmsText:           &rawText,
 		SmsReferenceID:       smsRef,
+		RecurringSeriesID:    recSeriesID,
 		CreatedAt:            now,
 		UpdatedAt:            now,
 	}

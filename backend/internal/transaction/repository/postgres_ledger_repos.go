@@ -422,6 +422,7 @@ func (r *PostgresProfileRepository) GetByUserID(ctx context.Context, userID uuid
 		        p.employment_type, p.savings_target_percent, p.budget_start_day, p.onboarding_completed,
 		        p.theme_preference, p.privacy_hide_balances, p.numbering_system, p.decimal_mode,
 		        p.target_needs_percent, p.target_wants_percent, p.auto_detect_sms, p.auto_backup_enabled,
+		        p.activity_group_recurring,
 		        p.last_backup_at, p.last_backup_checksum, p.last_backup_size_bytes,
 		        p.created_at, p.updated_at
 		 FROM user_financial_profiles p
@@ -434,6 +435,7 @@ func (r *PostgresProfileRepository) GetByUserID(ctx context.Context, userID uuid
 		&p.EmploymentType, &p.SavingsTargetPercent, &p.BudgetStartDay, &p.OnboardingCompleted,
 		&p.ThemePreference, &p.PrivacyHideBalances, &p.NumberingSystem, &p.DecimalMode,
 		&p.TargetNeedsPercent, &p.TargetWantsPercent, &p.AutoDetectSms, &p.AutoBackupEnabled,
+		&p.ActivityGroupRecurring,
 		&p.LastBackupAt, &p.LastBackupChecksum, &p.LastBackupSizeBytes,
 		&p.CreatedAt, &p.UpdatedAt,
 	)
@@ -464,10 +466,11 @@ func (r *PostgresProfileRepository) GetByUserID(ctx context.Context, userID uuid
 				DecimalMode:          "auto",
 				TargetNeedsPercent:   50,
 				TargetWantsPercent:   30,
-				AutoDetectSms:        true,
-				AutoBackupEnabled:    true,
-				CreatedAt:            now,
-				UpdatedAt:            now,
+				AutoDetectSms:          true,
+				AutoBackupEnabled:      true,
+				ActivityGroupRecurring: true,
+				CreatedAt:              now,
+				UpdatedAt:              now,
 			}, nil
 		}
 		return nil, fmt.Errorf("get user financial profile: %w", err)
@@ -516,15 +519,15 @@ func (r *PostgresProfileRepository) Upsert(ctx context.Context, p *domain.UserFi
 			employment_type, savings_target_percent, budget_start_day, onboarding_completed,
 			theme_preference, privacy_hide_balances, numbering_system, decimal_mode,
 			target_needs_percent, target_wants_percent, auto_detect_sms, auto_backup_enabled,
-			last_backup_at, last_backup_checksum, last_backup_size_bytes,
+			activity_group_recurring, last_backup_at, last_backup_checksum, last_backup_size_bytes,
 			created_at, updated_at
 		) VALUES (
 			$1, $2, $3, $4, $5,
 			$6, $7, $8, $9,
 			$10, $11, $12, $13,
 			$14, $15, $16, $17,
-			$18, $19, $20,
-			$21, $22
+			$18, $19, $20, $21,
+			$22, $23
 		)
 		ON CONFLICT (user_id) DO UPDATE SET
 			currency = EXCLUDED.currency,
@@ -543,6 +546,7 @@ func (r *PostgresProfileRepository) Upsert(ctx context.Context, p *domain.UserFi
 			target_wants_percent = EXCLUDED.target_wants_percent,
 			auto_detect_sms = EXCLUDED.auto_detect_sms,
 			auto_backup_enabled = EXCLUDED.auto_backup_enabled,
+			activity_group_recurring = EXCLUDED.activity_group_recurring,
 			last_backup_at = COALESCE(EXCLUDED.last_backup_at, user_financial_profiles.last_backup_at),
 			last_backup_checksum = COALESCE(EXCLUDED.last_backup_checksum, user_financial_profiles.last_backup_checksum),
 			last_backup_size_bytes = COALESCE(EXCLUDED.last_backup_size_bytes, user_financial_profiles.last_backup_size_bytes),
@@ -552,7 +556,7 @@ func (r *PostgresProfileRepository) Upsert(ctx context.Context, p *domain.UserFi
 		p.EmploymentType, p.SavingsTargetPercent, p.BudgetStartDay, p.OnboardingCompleted,
 		p.ThemePreference, p.PrivacyHideBalances, p.NumberingSystem, p.DecimalMode,
 		p.TargetNeedsPercent, p.TargetWantsPercent, p.AutoDetectSms, p.AutoBackupEnabled,
-		p.LastBackupAt, p.LastBackupChecksum, p.LastBackupSizeBytes,
+		p.ActivityGroupRecurring, p.LastBackupAt, p.LastBackupChecksum, p.LastBackupSizeBytes,
 		p.CreatedAt, p.UpdatedAt,
 	).Scan(&p.CreatedAt, &p.UpdatedAt)
 	if err != nil {

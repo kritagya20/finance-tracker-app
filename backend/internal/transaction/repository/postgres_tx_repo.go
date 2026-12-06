@@ -41,7 +41,7 @@ func (r *PostgresTransactionRepository) Create(ctx context.Context, tx *domain.T
 			is_split, raw_sms_text, sms_reference_id,
 			personal_share_amount, paid_by_contact_id,
 			is_settlement, settlement_contact_id,
-			is_refund, linked_transaction_id, refunded_amount,
+			is_refund, linked_transaction_id, refunded_amount, recurring_series_id,
 			created_at, updated_at
 		) VALUES (
 			$1, $2, $3, $4, $5,
@@ -49,8 +49,8 @@ func (r *PostgresTransactionRepository) Create(ctx context.Context, tx *domain.T
 			$13, $14, $15,
 			$16, $17,
 			$18, $19,
-			$20, $21, $22,
-			$23, $24
+			$20, $21, $22, $23,
+			$24, $25
 		)
 	`
 
@@ -62,7 +62,7 @@ func (r *PostgresTransactionRepository) Create(ctx context.Context, tx *domain.T
 		tx.IsSplit, tx.RawSmsText, tx.SmsReferenceID,
 		tx.PersonalShareAmount, tx.PaidByContactID,
 		tx.IsSettlement, tx.SettlementContactID,
-		tx.IsRefund, tx.LinkedTransactionID, int64(tx.RefundedAmount),
+		tx.IsRefund, tx.LinkedTransactionID, int64(tx.RefundedAmount), tx.RecurringSeriesID,
 		tx.CreatedAt, tx.UpdatedAt,
 	)
 	if err != nil {
@@ -152,7 +152,7 @@ func (r *PostgresTransactionRepository) GetByID(ctx context.Context, userID, id 
 		       is_split, raw_sms_text, sms_reference_id,
 		       personal_share_amount, paid_by_contact_id,
 		       is_settlement, settlement_contact_id,
-		       is_refund, linked_transaction_id, refunded_amount,
+		       is_refund, linked_transaction_id, refunded_amount, recurring_series_id,
 		       created_at, updated_at
 		FROM transactions
 		WHERE id = $1 AND user_id = $2
@@ -165,7 +165,7 @@ func (r *PostgresTransactionRepository) GetByID(ctx context.Context, userID, id 
 		&tx.IsSplit, &tx.RawSmsText, &tx.SmsReferenceID,
 		&tx.PersonalShareAmount, &tx.PaidByContactID,
 		&tx.IsSettlement, &tx.SettlementContactID,
-		&tx.IsRefund, &tx.LinkedTransactionID, &tx.RefundedAmount,
+		&tx.IsRefund, &tx.LinkedTransactionID, &tx.RefundedAmount, &tx.RecurringSeriesID,
 		&tx.CreatedAt, &tx.UpdatedAt,
 	)
 	if err != nil {
@@ -201,6 +201,11 @@ func buildTransactionWhereClause(userID uuid.UUID, filter domain.TransactionFilt
 	if filter.AccountID != nil {
 		conditions = append(conditions, fmt.Sprintf("(t.account_id = $%d OR t.destination_account_id = $%d)", argIdx, argIdx))
 		args = append(args, *filter.AccountID)
+		argIdx++
+	}
+	if filter.RecurringSeriesID != nil {
+		conditions = append(conditions, fmt.Sprintf("t.recurring_series_id = $%d", argIdx))
+		args = append(args, *filter.RecurringSeriesID)
 		argIdx++
 	}
 	if filter.Source != nil {
@@ -279,7 +284,7 @@ func (r *PostgresTransactionRepository) scanAndHydrateTransactions(ctx context.C
 			&tx.IsSplit, &tx.RawSmsText, &tx.SmsReferenceID,
 			&tx.PersonalShareAmount, &tx.PaidByContactID,
 			&tx.IsSettlement, &tx.SettlementContactID,
-			&tx.IsRefund, &tx.LinkedTransactionID, &tx.RefundedAmount,
+			&tx.IsRefund, &tx.LinkedTransactionID, &tx.RefundedAmount, &tx.RecurringSeriesID,
 			&tx.CreatedAt, &tx.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan transaction row: %w", err)
@@ -328,7 +333,7 @@ func (r *PostgresTransactionRepository) List(ctx context.Context, userID uuid.UU
 		       t.is_split, t.raw_sms_text, t.sms_reference_id,
 		       t.personal_share_amount, t.paid_by_contact_id,
 		       t.is_settlement, t.settlement_contact_id,
-		       t.is_refund, t.linked_transaction_id, t.refunded_amount,
+		       t.is_refund, t.linked_transaction_id, t.refunded_amount, t.recurring_series_id,
 		       t.created_at, t.updated_at
 		FROM transactions t
 		WHERE %s
@@ -364,6 +369,21 @@ func (r *PostgresTransactionRepository) ListFeed(ctx context.Context, userID uui
 	feedArgs := make([]any, len(baseArgs))
 	copy(feedArgs, baseArgs)
 
+	if filter.GroupRecurring {
+		feedWhere += ` AND NOT (
+			t.recurring_series_id IS NOT NULL
+			AND NOT t.is_settlement
+			AND NOT t.is_refund
+			AND EXISTS (
+				SELECT 1 FROM recurring_series rs
+				WHERE rs.id = t.recurring_series_id
+				  AND rs.user_id = t.user_id
+				  AND rs.group_in_feed = TRUE
+				  AND rs.status <> 'ARCHIVED'
+			)
+		)`
+	}
+
 	if filter.Cursor != nil {
 		feedWhere += fmt.Sprintf(" AND (t.date, t.created_at, t.id) < ($%d, $%d, $%d)", argIdx, argIdx+1, argIdx+2)
 		feedArgs = append(feedArgs, filter.Cursor.Date.UTC(), filter.Cursor.CreatedAt.UTC(), filter.Cursor.ID)
@@ -377,7 +397,7 @@ func (r *PostgresTransactionRepository) ListFeed(ctx context.Context, userID uui
 		       t.is_split, t.raw_sms_text, t.sms_reference_id,
 		       t.personal_share_amount, t.paid_by_contact_id,
 		       t.is_settlement, t.settlement_contact_id,
-		       t.is_refund, t.linked_transaction_id, t.refunded_amount,
+		       t.is_refund, t.linked_transaction_id, t.refunded_amount, t.recurring_series_id,
 		       t.created_at, t.updated_at
 		FROM transactions t
 		WHERE %s
@@ -401,7 +421,7 @@ func (r *PostgresTransactionRepository) ListFeed(ctx context.Context, userID uui
 			&tx.IsSplit, &tx.RawSmsText, &tx.SmsReferenceID,
 			&tx.PersonalShareAmount, &tx.PaidByContactID,
 			&tx.IsSettlement, &tx.SettlementContactID,
-			&tx.IsRefund, &tx.LinkedTransactionID, &tx.RefundedAmount,
+			&tx.IsRefund, &tx.LinkedTransactionID, &tx.RefundedAmount, &tx.RecurringSeriesID,
 			&tx.CreatedAt, &tx.UpdatedAt,
 		); err != nil {
 			rows.Close()
@@ -451,12 +471,13 @@ func (r *PostgresTransactionRepository) ListFeed(ctx context.Context, userID uui
 		HasMore:      hasMore,
 	}
 
+	tzMins := filter.TZOffsetMinutes
+	if tzMins < -720 || tzMins > 840 {
+		tzMins = 330
+	}
+
 	// Compute accurate per-month header totals cleanly on the first page (no cursor) or on explicit request.
 	if filter.IncludeMonthlyTotals && filter.Cursor == nil {
-		tzMins := filter.TZOffsetMinutes
-		if tzMins < -720 || tzMins > 840 {
-			tzMins = 330
-		}
 		totalsArgs := make([]any, len(baseArgs)+1)
 		copy(totalsArgs, baseArgs)
 		totalsArgs[len(baseArgs)] = tzMins
@@ -493,6 +514,79 @@ func (r *PostgresTransactionRepository) ListFeed(ctx context.Context, userID uui
 			return nil, err
 		}
 		out.MonthlyTotals = totals
+	}
+
+	// Compute monthly rollups for grouped recurring series on the first page so the feed renders compact summary cards.
+	if filter.GroupRecurring && filter.Cursor == nil {
+		rollupArgs := make([]any, len(baseArgs)+1)
+		copy(rollupArgs, baseArgs)
+		rollupArgs[len(baseArgs)] = tzMins
+		tzParamIdx := len(baseArgs) + 1
+
+		rollupQuery := fmt.Sprintf(`
+			SELECT
+				rs.id,
+				rs.title,
+				rs.series_kind,
+				rs.type,
+				COALESCE(rs.default_category_id, (ARRAY_AGG(t.category_id ORDER BY t.date DESC))[1]) AS category_id,
+				rs.reference_amount,
+				EXTRACT(YEAR FROM (t.date + make_interval(mins => $%d)))::int AS yr,
+				EXTRACT(MONTH FROM (t.date + make_interval(mins => $%d)))::int AS mo,
+				COALESCE(SUM(CASE
+					WHEN t.type = 'INCOME' THEN t.amount
+					WHEN t.type = 'EXPENSE' THEN GREATEST(0, COALESCE(t.personal_share_amount, t.amount) - GREATEST(0, t.refunded_amount))
+					ELSE t.amount
+				END), 0)::bigint AS total_amount,
+				COUNT(*)::bigint AS entry_count,
+				MAX(t.date) AS latest_date
+			FROM transactions t
+			JOIN recurring_series rs
+			  ON rs.id = t.recurring_series_id
+			 AND rs.user_id = t.user_id
+			WHERE %s
+			  AND rs.group_in_feed = TRUE
+			  AND rs.status <> 'ARCHIVED'
+			  AND NOT t.is_settlement
+			  AND NOT t.is_refund
+			GROUP BY rs.id, rs.title, rs.series_kind, rs.type, rs.default_category_id, rs.reference_amount, yr, mo
+			ORDER BY latest_date DESC, rs.title ASC
+		`, tzParamIdx, tzParamIdx, baseWhere)
+
+		rRows, err := r.db.Query(ctx, rollupQuery, rollupArgs...)
+		if err != nil {
+			return nil, fmt.Errorf("aggregate recurring series rollups: %w", err)
+		}
+		defer rRows.Close()
+
+		rollups := make([]domain.RecurringSeriesRollup, 0)
+		for rRows.Next() {
+			var ru domain.RecurringSeriesRollup
+			var kindStr, typeStr string
+			var refAmt *int64
+			var totalAmt int64
+			if err := rRows.Scan(
+				&ru.SeriesID, &ru.Title, &kindStr, &typeStr, &ru.CategoryID, &refAmt,
+				&ru.Year, &ru.Month, &totalAmt, &ru.EntryCount, &ru.LatestDate,
+			); err != nil {
+				return nil, fmt.Errorf("scan recurring rollup: %w", err)
+			}
+			ru.SeriesKind = domain.RecurringSeriesKind(kindStr)
+			ru.Type = domain.TransactionType(typeStr)
+			if refAmt != nil {
+				v := domain.IntegerMoney(*refAmt)
+				ru.ReferenceAmount = &v
+			}
+			ru.TotalAmount = domain.IntegerMoney(totalAmt)
+			if ru.EntryCount > 0 {
+				ru.AverageAmount = domain.IntegerMoney(totalAmt / ru.EntryCount)
+			}
+			rollups = append(rollups, ru)
+		}
+		if err := rRows.Err(); err != nil {
+			return nil, err
+		}
+		out.SeriesRollups = rollups
 	}
 
 	return out, nil
@@ -595,12 +689,13 @@ func (r *PostgresTransactionRepository) Update(ctx context.Context, tx *domain.T
 			is_refund = $14,
 			linked_transaction_id = $15,
 			refunded_amount = $16,
-			updated_at = $17
+			recurring_series_id = $17,
+			updated_at = $18
 		 WHERE id = $1 AND user_id = $2`,
 		tx.ID, tx.UserID, tx.AccountID, tx.DestinationAccountID, tx.CategoryID,
 		string(tx.Type), int64(tx.Amount), tx.MerchantName, tx.Date.UTC(), tx.Notes,
 		tx.IsSplit, tx.PersonalShareAmount, tx.PaidByContactID,
-		tx.IsRefund, tx.LinkedTransactionID, int64(tx.RefundedAmount),
+		tx.IsRefund, tx.LinkedTransactionID, int64(tx.RefundedAmount), tx.RecurringSeriesID,
 		tx.UpdatedAt,
 	)
 	if err != nil {

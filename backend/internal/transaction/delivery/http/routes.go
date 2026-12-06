@@ -117,5 +117,15 @@ func RegisterTransactionRoutes(
 			repRouter.Post("/preview", handler.HandlePreviewReport)
 			repRouter.With(exportRateLimit).Post("/export", handler.HandleExportReport)
 		})
+
+		// 12. Recurring Series & Cumulative Groups
+		protected.Route("/api/v1/recurring", func(recRouter chi.Router) {
+			recRouter.Get("/", handler.HandleListRecurringSeries)
+			recRouter.Post("/", handler.HandleCreateRecurringSeries)
+			recRouter.Get("/{id}", handler.HandleGetRecurringSeries)
+			recRouter.Put("/{id}", handler.HandleUpdateRecurringSeries)
+			recRouter.Delete("/{id}", handler.HandleDeleteRecurringSeries)
+			recRouter.Post("/{id}/backfill", handler.HandleBackfillRecurringSeries)
+		})
 	})
 }

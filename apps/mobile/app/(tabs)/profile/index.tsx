@@ -32,6 +32,7 @@ import {
   Download,
   KeyRound,
   Cloud,
+  Repeat,
 } from '../../../components/icons';
 import { ChangeMpinDrawer } from '../../../components/profile/ChangeMpinDrawer';
 import { ReportBugDrawer } from '../../../components/profile/ReportBugDrawer';
@@ -460,6 +461,30 @@ export default function ProfileMainScreen() {
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                       Manage & Add Categories
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={16} color={colors.textMuted} />
+              </Pressable>
+
+              {/* Recurring & Series */}
+              <Pressable
+                onPress={() => router.push('/(tabs)/profile/recurring')}
+                accessibilityRole="button"
+                accessibilityLabel="Recurring and Series"
+                style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
+                className="flex-row items-center justify-between p-4"
+              >
+                <View className="flex-row items-center gap-x-3">
+                  <View className="size-9 rounded-xl bg-violet-500/15 border border-violet-500/30 items-center justify-center">
+                    <Repeat size={18} color="#a78bfa" />
+                  </View>
+                  <View>
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
+                      Recurring Series
+                    </Text>
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+                      Grouped Expenses & Bills
                     </Text>
                   </View>
                 </View>

@@ -4,6 +4,8 @@ import {
   Category,
   FinanceSummary,
   PeerSplitStatus,
+  RecurringSeriesDetail,
+  RecurringSeriesWithStats,
   SplitContact,
   Transaction,
   UserProfile,
@@ -22,11 +24,13 @@ import {
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { parseBankSms } from '@/domain/parsers/smsParser';
 import {
+  CreateRecurringSeriesPayload,
   IFinanceRepository,
   SettleContactPayload,
   TransactionFeedFilter,
   TransactionFeedPage,
   TransactionFilter,
+  UpdateRecurringSeriesPayload,
 } from './contracts/IFinanceRepository';
 import { paginateTransactionsLocally } from '@/domain/engine/feedUtils';
 import { NotificationService } from './NotificationService';
@@ -1738,5 +1742,67 @@ export class SqliteFinanceRepository implements IFinanceRepository {
       settlementTransaction: settlementTx,
       updatedCount: plan.updatedTransactions.length,
     };
+  }
+
+  async getRecurringSeries(): Promise<RecurringSeriesWithStats[]> {
+    return [];
+  }
+
+  async createRecurringSeries(payload: CreateRecurringSeriesPayload): Promise<RecurringSeriesDetail> {
+    const now = new Date().toISOString();
+    return {
+      series: {
+        id: `rec_${Date.now()}`,
+        userId: 'local',
+        title: payload.title,
+        seriesKind: payload.seriesKind,
+        type: payload.type || 'EXPENSE',
+        defaultCategoryId: payload.defaultCategoryId,
+        defaultAccountId: payload.defaultAccountId,
+        referenceAmount: payload.referenceAmount,
+        matchKeywords: payload.matchKeywords || [],
+        groupInFeed: payload.groupInFeed ?? payload.seriesKind === 'TRACKED_GROUP',
+        frequency: payload.frequency,
+        dayOfMonth: payload.dayOfMonth,
+        nextDueDate: payload.nextDueDate,
+        remindWhenDue: Boolean(payload.remindWhenDue),
+        status: 'ACTIVE',
+        createdAt: now,
+        updatedAt: now,
+        thisMonthAmount: 0,
+        thisMonthCount: 0,
+        prevMonthAmount: 0,
+        prevMonthCount: 0,
+        allTimeAmount: 0,
+        allTimeCount: 0,
+        averageAmount: 0,
+      },
+      transactions: [],
+      unlinkedMatchCount: 0,
+      unlinkedMatchTotal: 0,
+    };
+  }
+
+  async getRecurringSeriesDetail(): Promise<RecurringSeriesDetail> {
+    throw new Error('Recurring series requires server connection');
+  }
+
+  async updateRecurringSeries(
+    _id: string,
+    payload: UpdateRecurringSeriesPayload
+  ): Promise<RecurringSeriesDetail> {
+    return this.createRecurringSeries({
+      title: payload.title || 'Series',
+      seriesKind: payload.seriesKind || 'TRACKED_GROUP',
+      matchKeywords: payload.matchKeywords || [],
+    });
+  }
+
+  async deleteRecurringSeries(): Promise<boolean> {
+    return true;
+  }
+
+  async backfillRecurringSeries(): Promise<{ linkedCount: number; detail: RecurringSeriesDetail }> {
+    throw new Error('Recurring backfill requires server connection');
   }
 }

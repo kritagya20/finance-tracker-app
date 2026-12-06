@@ -48,6 +48,9 @@ async function main() {
   const feedRes = require(path.join(projectRoot, 'domain/engine/feedUtils.test.ts')).runFeedUtilsTests();
   if (feedRes.failed > 0) process.exit(1);
 
+  const recRes = require(path.join(projectRoot, 'domain/engine/recurringUtils.test.ts')).runRecurringUtilsTests();
+  if (recRes.failed > 0) process.exit(1);
+
   require(path.join(projectRoot, 'services/reportExportService.test.ts'));
   require(path.join(projectRoot, 'services/smsService.test.ts'));
   require(path.join(projectRoot, 'lib/apiClient.test.ts'));

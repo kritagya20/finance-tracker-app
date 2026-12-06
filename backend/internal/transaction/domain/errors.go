@@ -32,4 +32,6 @@ var (
 	ErrInvalidDateRange            = errors.New("Date range must span between 1 day and 5 years")
 	ErrInvalidExportFormat         = errors.New("Export format must be Excel (.xlsx) or PDF (.pdf)")
 	ErrInvalidCursor               = errors.New("Unable to load the next page; please refresh and try again")
+	ErrRecurringSeriesNotFound     = errors.New("Recurring series not found")
+	ErrInvalidRecurringSeries      = errors.New("Series title and valid configuration are required")
 )

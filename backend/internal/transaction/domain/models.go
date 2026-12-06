@@ -160,6 +160,7 @@ type Transaction struct {
 	IsRefund             bool                  `json:"is_refund"`
 	LinkedTransactionID  *uuid.UUID            `json:"linked_transaction_id,omitempty"`
 	RefundedAmount       IntegerMoney          `json:"refunded_amount"`
+	RecurringSeriesID    *uuid.UUID            `json:"recurring_series_id,omitempty"`
 	CreatedAt            time.Time             `json:"created_at"`
 	UpdatedAt            time.Time             `json:"updated_at"`
 	EditHistory          []TransactionEditLog  `json:"edit_history,omitempty"`
@@ -295,13 +296,14 @@ type UserFinancialProfile struct {
 	DecimalMode          string       `json:"decimal_mode"`
 	TargetNeedsPercent   int          `json:"target_needs_percent"`
 	TargetWantsPercent   int          `json:"target_wants_percent"`
-	AutoDetectSms        bool         `json:"auto_detect_sms"`
-	AutoBackupEnabled    bool         `json:"auto_backup_enabled"`
-	LastBackupAt         *time.Time   `json:"last_backup_at,omitempty"`
-	LastBackupChecksum   *string      `json:"last_backup_checksum,omitempty"`
-	LastBackupSizeBytes  *int64       `json:"last_backup_size_bytes,omitempty"`
-	CreatedAt            time.Time    `json:"created_at"`
-	UpdatedAt            time.Time    `json:"updated_at"`
+	AutoDetectSms          bool         `json:"auto_detect_sms"`
+	AutoBackupEnabled      bool         `json:"auto_backup_enabled"`
+	ActivityGroupRecurring bool         `json:"activity_group_recurring"`
+	LastBackupAt           *time.Time   `json:"last_backup_at,omitempty"`
+	LastBackupChecksum     *string      `json:"last_backup_checksum,omitempty"`
+	LastBackupSizeBytes    *int64       `json:"last_backup_size_bytes,omitempty"`
+	CreatedAt              time.Time    `json:"created_at"`
+	UpdatedAt              time.Time    `json:"updated_at"`
 }
 
 type RefCurrency struct {
@@ -395,4 +397,86 @@ type ProfileImportResult struct {
 	ImportedContacts     int `json:"imported_contacts"`
 	ImportedTransactions int `json:"imported_transactions"`
 	SkippedDuplicates    int `json:"skipped_duplicates"`
+}
+
+type RecurringSeriesKind string
+
+const (
+	SeriesKindTrackedGroup  RecurringSeriesKind = "TRACKED_GROUP"
+	SeriesKindScheduledBill RecurringSeriesKind = "SCHEDULED_BILL"
+)
+
+type RecurringFrequency string
+
+const (
+	FreqWeekly    RecurringFrequency = "WEEKLY"
+	FreqMonthly   RecurringFrequency = "MONTHLY"
+	FreqQuarterly RecurringFrequency = "QUARTERLY"
+	FreqYearly    RecurringFrequency = "YEARLY"
+)
+
+type RecurringStatus string
+
+const (
+	RecurringStatusActive   RecurringStatus = "ACTIVE"
+	RecurringStatusPaused   RecurringStatus = "PAUSED"
+	RecurringStatusArchived RecurringStatus = "ARCHIVED"
+)
+
+// RecurringSeries links repetitive or scheduled transactions under one cumulative ledger view.
+type RecurringSeries struct {
+	ID                uuid.UUID           `json:"id"`
+	UserID            uuid.UUID           `json:"user_id"`
+	Title             string              `json:"title"`
+	SeriesKind        RecurringSeriesKind `json:"series_kind"`
+	Type              TransactionType     `json:"type"`
+	DefaultCategoryID *uuid.UUID          `json:"default_category_id,omitempty"`
+	DefaultAccountID  *uuid.UUID          `json:"default_account_id,omitempty"`
+	ReferenceAmount   *IntegerMoney       `json:"reference_amount,omitempty"`
+	MatchKeywords     []string            `json:"match_keywords"`
+	GroupInFeed       bool                `json:"group_in_feed"`
+	Frequency         *RecurringFrequency `json:"frequency,omitempty"`
+	DayOfMonth        *int                `json:"day_of_month,omitempty"`
+	NextDueDate       *time.Time          `json:"next_due_date,omitempty"`
+	RemindWhenDue     bool                `json:"remind_when_due"`
+	Status            RecurringStatus     `json:"status"`
+	CreatedAt         time.Time           `json:"created_at"`
+	UpdatedAt         time.Time           `json:"updated_at"`
+}
+
+// RecurringSeriesRollup summarizes one month of transactions belonging to a grouped recurring series.
+type RecurringSeriesRollup struct {
+	SeriesID        uuid.UUID           `json:"series_id"`
+	Title           string              `json:"title"`
+	SeriesKind      RecurringSeriesKind `json:"series_kind"`
+	Type            TransactionType     `json:"type"`
+	CategoryID      *uuid.UUID          `json:"category_id,omitempty"`
+	ReferenceAmount *IntegerMoney       `json:"reference_amount,omitempty"`
+	Year            int                 `json:"year"`
+	Month           int                 `json:"month"`
+	TotalAmount     IntegerMoney        `json:"total_amount"`
+	EntryCount      int64               `json:"entry_count"`
+	AverageAmount   IntegerMoney        `json:"average_amount"`
+	LatestDate      time.Time           `json:"latest_date"`
+}
+
+// RecurringSeriesWithStats augments RecurringSeries with month-over-month and cumulative totals.
+type RecurringSeriesWithStats struct {
+	RecurringSeries
+	ThisMonthAmount IntegerMoney `json:"this_month_amount"`
+	ThisMonthCount  int64        `json:"this_month_count"`
+	PrevMonthAmount IntegerMoney `json:"prev_month_amount"`
+	PrevMonthCount  int64        `json:"prev_month_count"`
+	AllTimeAmount   IntegerMoney `json:"all_time_amount"`
+	AllTimeCount    int64        `json:"all_time_count"`
+	AverageAmount   IntegerMoney `json:"average_amount"`
+	LastEntryDate   *time.Time   `json:"last_entry_date,omitempty"`
+}
+
+// RecurringSeriesDetail powers the drill-down drawer for a single series.
+type RecurringSeriesDetail struct {
+	Series             RecurringSeriesWithStats `json:"series"`
+	Transactions       []Transaction            `json:"transactions"`
+	UnlinkedMatchCount int64                    `json:"unlinked_match_count"`
+	UnlinkedMatchTotal IntegerMoney             `json:"unlinked_match_total"`
 }

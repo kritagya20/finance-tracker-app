@@ -30,6 +30,7 @@ type PostgresRepositories struct {
 	SplitContactRepo domain.SplitContactRepository
 	BugReportRepo    domain.BugReportRepository
 	ReferenceRepo    domain.ReferenceRepository
+	RecurringRepo    domain.RecurringRepository
 	UnitOfWork       domain.UnitOfWork
 }
 
@@ -47,6 +48,7 @@ func NewPostgresRepositories(pool *pgxpool.Pool) *PostgresRepositories {
 		SplitContactRepo: NewPostgresSplitContactRepository(pool),
 		BugReportRepo:    NewPostgresBugReportRepository(pool),
 		ReferenceRepo:    NewPostgresReferenceRepository(pool),
+		RecurringRepo:    NewPostgresRecurringRepository(pool),
 		UnitOfWork:       &PostgresUnitOfWork{pool: pool},
 	}
 }
@@ -72,6 +74,7 @@ func (u *PostgresUnitOfWork) WithinTransaction(ctx context.Context, fn func(scop
 		BudgetRepo:       NewPostgresBudgetRepository(tx),
 		ProfileRepo:      NewPostgresProfileRepository(tx),
 		SplitContactRepo: NewPostgresSplitContactRepository(tx),
+		RecurringRepo:    NewPostgresRecurringRepository(tx),
 	}
 
 	if err := fn(scope); err != nil {

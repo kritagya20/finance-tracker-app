@@ -77,6 +77,8 @@ export interface Transaction {
   isRefund?: boolean;
   linkedTransactionId?: string;
   refundedAmount?: IntegerMoney;
+  // Recurring Series linking (cumulative & grouped view without mutating individual entries)
+  recurringSeriesId?: string;
 }
 
 export interface Account {
@@ -200,6 +202,7 @@ export interface UserProfile {
   targetWantsPercent?: number;
   autoDetectSms?: boolean;
   autoBackupEnabled?: boolean;
+  activityGroupRecurring?: boolean;
   lastBackupAt?: string;
   lastBackupChecksum?: string;
   lastBackupSizeBytes?: number;
@@ -278,5 +281,62 @@ export interface FinancialInsights {
     savingsPercent: number;
   };
   keyInsights: FinancialInsightItem[];
+}
+
+export type RecurringSeriesKind = 'TRACKED_GROUP' | 'SCHEDULED_BILL';
+export type RecurringFrequency = 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'YEARLY';
+export type RecurringStatus = 'ACTIVE' | 'PAUSED' | 'ARCHIVED';
+
+export interface RecurringSeries {
+  id: string;
+  userId: string;
+  title: string;
+  seriesKind: RecurringSeriesKind;
+  type: TransactionType;
+  defaultCategoryId?: string;
+  defaultAccountId?: string;
+  referenceAmount?: IntegerMoney;
+  matchKeywords: string[];
+  groupInFeed: boolean;
+  frequency?: RecurringFrequency;
+  dayOfMonth?: number;
+  nextDueDate?: string;
+  remindWhenDue: boolean;
+  status: RecurringStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RecurringSeriesRollup {
+  seriesId: string;
+  title: string;
+  seriesKind: RecurringSeriesKind;
+  type: TransactionType;
+  categoryId?: string;
+  referenceAmount?: IntegerMoney;
+  year: number;
+  month: number; // 1..12
+  totalAmount: IntegerMoney;
+  entryCount: number;
+  averageAmount: IntegerMoney;
+  latestDate: string;
+}
+
+export interface RecurringSeriesWithStats extends RecurringSeries {
+  thisMonthAmount: IntegerMoney;
+  thisMonthCount: number;
+  prevMonthAmount: IntegerMoney;
+  prevMonthCount: number;
+  allTimeAmount: IntegerMoney;
+  allTimeCount: number;
+  averageAmount: IntegerMoney;
+  lastEntryDate?: string;
+}
+
+export interface RecurringSeriesDetail {
+  series: RecurringSeriesWithStats;
+  transactions: Transaction[];
+  unlinkedMatchCount: number;
+  unlinkedMatchTotal: IntegerMoney;
 }
 

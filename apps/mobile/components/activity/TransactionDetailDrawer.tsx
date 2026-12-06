@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, Modal, Pressable, ScrollView, StyleSheet, Platform, ActivityIndicator } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { X, Pencil, Trash2, Tag, Building2, Calendar, FileText, Users, CheckCircle2, ArrowLeft } from '../icons';
-import { Transaction, Category, Account, SplitContact } from '@/domain/models/types';
+import { X, Pencil, Trash2, Tag, Building2, Calendar, FileText, Users, CheckCircle2, ArrowLeft, Repeat } from '../icons';
+import { Transaction, Category, Account, SplitContact, RecurringSeriesWithStats } from '@/domain/models/types';
 import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import {
@@ -44,6 +44,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
   const { colors, isDark } = useTheme();
   const { hideBalances } = usePrivacy();
   const [contacts, setContacts] = useState<SplitContact[]>([]);
+  const [recurringSeriesList, setRecurringSeriesList] = useState<RecurringSeriesWithStats[]>([]);
   const [allTransactions, setAllTransactions] = useState<Transaction[]>([]);
   const [isApplyingSplit, setIsApplyingSplit] = useState(false);
   const [localTx, setLocalTx] = useState<Transaction | null>(transaction);
@@ -60,11 +61,13 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
         repo.getSplitContacts(),
         repo.getTransactions(),
         repo.getTransactionById(transaction.id).catch(() => null),
+        transaction.recurringSeriesId ? repo.getRecurringSeries().catch(() => []) : Promise.resolve([]),
       ])
-        .then(([c, txs, freshTx]) => {
+        .then(([c, txs, freshTx, recList]) => {
           if (mounted) {
             setContacts(c);
             setAllTransactions(txs);
+            setRecurringSeriesList(recList || []);
             if (freshTx) {
               setLocalTx(freshTx);
             }
@@ -84,6 +87,14 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
     const ledgers = computeContactLedgers(allTransactions, contacts);
     return findSuggestedSettlementMatch(activeTx, ledgers);
   }, [activeTx, allTransactions, contacts]);
+
+  const linkedSeriesTitle = useMemo(() => {
+    if (!activeTx?.recurringSeriesId) return null;
+    return (
+      recurringSeriesList.find((s) => s.id === activeTx.recurringSeriesId)?.title ||
+      'Linked Series'
+    );
+  }, [activeTx?.recurringSeriesId, recurringSeriesList]);
 
   if (!activeTx) return null;
 
@@ -402,7 +413,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                     </>
                   )}
 
-                  <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }, !activeTx.notes && { borderBottomWidth: 0 }]}>
+                  <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }, !activeTx.notes && !activeTx.recurringSeriesId && { borderBottomWidth: 0 }]}>
                     <View style={styles.metadataLabelGroup}>
                       <Calendar size={16} color={colors.textSecondary} />
                       <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Timestamp</Text>
@@ -412,6 +423,18 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                       {formatDateTimeDDMMYYYY(activeTx.date)}
                     </Text>
                   </View>
+
+                  {activeTx.recurringSeriesId ? (
+                    <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }, !activeTx.notes && { borderBottomWidth: 0 }]}>
+                      <View style={styles.metadataLabelGroup}>
+                        <Repeat size={16} color={colors.textSecondary} />
+                        <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Series</Text>
+                      </View>
+                      <Text style={[styles.metadataValueText, { color: colors.primaryLight }]} numberOfLines={1}>
+                        {linkedSeriesTitle}
+                      </Text>
+                    </View>
+                  ) : null}
 
                   {activeTx.notes ? (
                     <View

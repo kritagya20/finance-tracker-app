@@ -22,10 +22,11 @@ type UpdateProfileRequest struct {
 	PrivacyHideBalances  *bool                `json:"privacy_hide_balances,omitempty"`
 	NumberingSystem      *string              `json:"numbering_system,omitempty"`
 	DecimalMode          *string              `json:"decimal_mode,omitempty"`
-	TargetNeedsPercent   *int                 `json:"target_needs_percent,omitempty"`
-	TargetWantsPercent   *int                 `json:"target_wants_percent,omitempty"`
-	AutoDetectSms        *bool                `json:"auto_detect_sms,omitempty"`
-	AutoBackupEnabled    *bool                `json:"auto_backup_enabled,omitempty"`
+	TargetNeedsPercent     *int                 `json:"target_needs_percent,omitempty"`
+	TargetWantsPercent     *int                 `json:"target_wants_percent,omitempty"`
+	AutoDetectSms          *bool                `json:"auto_detect_sms,omitempty"`
+	AutoBackupEnabled      *bool                `json:"auto_backup_enabled,omitempty"`
+	ActivityGroupRecurring *bool                `json:"activity_group_recurring,omitempty"`
 }
 
 type CreateNotificationRequest struct {
@@ -206,6 +207,9 @@ func (uc *AnalyticsUseCase) UpsertProfile(ctx context.Context, userID uuid.UUID,
 	}
 	if req.AutoBackupEnabled != nil {
 		profile.AutoBackupEnabled = *req.AutoBackupEnabled
+	}
+	if req.ActivityGroupRecurring != nil {
+		profile.ActivityGroupRecurring = *req.ActivityGroupRecurring
 	}
 	profile.UpdatedAt = time.Now().UTC()
 

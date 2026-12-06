@@ -1,11 +1,13 @@
 import { ApiClient, apiClient as defaultApiClient } from '@/lib/apiClient';
 import {
+  CreateRecurringSeriesPayload,
   IFinanceRepository,
   MonthlyTransactionTotal,
   SettleContactPayload,
   TransactionFeedFilter,
   TransactionFeedPage,
   TransactionFilter,
+  UpdateRecurringSeriesPayload,
 } from '@/services/contracts/IFinanceRepository';
 import {
   Account,
@@ -14,6 +16,9 @@ import {
   CategoryType,
   FinanceSummary,
   PeerSplitAllocation,
+  RecurringSeriesDetail,
+  RecurringSeriesRollup,
+  RecurringSeriesWithStats,
   SplitContact,
   Transaction,
   TransactionEditLog,
@@ -154,6 +159,63 @@ export function mapTransactionFromApi(raw: any): Transaction {
     isRefund: Boolean(raw.is_refund),
     linkedTransactionId: raw.linked_transaction_id ?? undefined,
     refundedAmount: raw.refunded_amount != null ? Number(raw.refunded_amount) : 0,
+    recurringSeriesId: raw.recurring_series_id ?? undefined,
+  };
+}
+
+export function mapRecurringSeriesFromApi(raw: any): RecurringSeriesWithStats {
+  return {
+    id: raw.id,
+    userId: raw.user_id || '',
+    title: raw.title || '',
+    seriesKind: raw.series_kind || 'TRACKED_GROUP',
+    type: raw.type || 'EXPENSE',
+    defaultCategoryId: raw.default_category_id ?? undefined,
+    defaultAccountId: raw.default_account_id ?? undefined,
+    referenceAmount: raw.reference_amount != null ? Number(raw.reference_amount) : undefined,
+    matchKeywords: Array.isArray(raw.match_keywords) ? raw.match_keywords : [],
+    groupInFeed: raw.group_in_feed !== undefined ? Boolean(raw.group_in_feed) : true,
+    frequency: raw.frequency ?? undefined,
+    dayOfMonth: raw.day_of_month != null ? Number(raw.day_of_month) : undefined,
+    nextDueDate: raw.next_due_date ?? undefined,
+    remindWhenDue: Boolean(raw.remind_when_due),
+    status: raw.status || 'ACTIVE',
+    createdAt: raw.created_at || '',
+    updatedAt: raw.updated_at || '',
+    thisMonthAmount: Number(raw.this_month_amount ?? 0),
+    thisMonthCount: Number(raw.this_month_count ?? 0),
+    prevMonthAmount: Number(raw.prev_month_amount ?? 0),
+    prevMonthCount: Number(raw.prev_month_count ?? 0),
+    allTimeAmount: Number(raw.all_time_amount ?? 0),
+    allTimeCount: Number(raw.all_time_count ?? 0),
+    averageAmount: Number(raw.average_amount ?? 0),
+    lastEntryDate: raw.last_entry_date ?? undefined,
+  };
+}
+
+export function mapRecurringRollupFromApi(raw: any): RecurringSeriesRollup {
+  return {
+    seriesId: raw.series_id,
+    title: raw.title || '',
+    seriesKind: raw.series_kind || 'TRACKED_GROUP',
+    type: raw.type || 'EXPENSE',
+    categoryId: raw.category_id ?? undefined,
+    referenceAmount: raw.reference_amount != null ? Number(raw.reference_amount) : undefined,
+    year: Number(raw.year ?? 2026),
+    month: Number(raw.month ?? 1),
+    totalAmount: Number(raw.total_amount ?? 0),
+    entryCount: Number(raw.entry_count ?? 0),
+    averageAmount: Number(raw.average_amount ?? 0),
+    latestDate: raw.latest_date || new Date().toISOString(),
+  };
+}
+
+export function mapRecurringDetailFromApi(raw: any): RecurringSeriesDetail {
+  return {
+    series: mapRecurringSeriesFromApi(raw?.series || {}),
+    transactions: Array.isArray(raw?.transactions) ? raw.transactions.map(mapTransactionFromApi) : [],
+    unlinkedMatchCount: Number(raw?.unlinked_match_count ?? 0),
+    unlinkedMatchTotal: Number(raw?.unlinked_match_total ?? 0),
   };
 }
 
@@ -211,6 +273,8 @@ export function mapProfileFromApi(raw: any): UserProfile {
     targetWantsPercent: Number(raw.target_wants_percent ?? 30),
     autoDetectSms: raw.auto_detect_sms !== undefined ? Boolean(raw.auto_detect_sms) : true,
     autoBackupEnabled: Boolean(raw.auto_backup_enabled),
+    activityGroupRecurring:
+      raw.activity_group_recurring !== undefined ? Boolean(raw.activity_group_recurring) : true,
     lastBackupAt: raw.last_backup_at ?? undefined,
     lastBackupChecksum: raw.last_backup_checksum ?? undefined,
     lastBackupSizeBytes:
@@ -285,6 +349,7 @@ export class ApiFinanceRepository implements IFinanceRepository {
     if (filter?.type) params.set('type', filter.type);
     if (filter?.categoryId) params.set('category_id', filter.categoryId);
     if (filter?.accountId) params.set('account_id', filter.accountId);
+    if (filter?.recurringSeriesId) params.set('recurring_series_id', filter.recurringSeriesId);
     if (filter?.source) params.set('source', filter.source);
     if (filter?.query) params.set('q', filter.query);
     if (filter?.startDate) params.set('start_date', filter.startDate);
@@ -293,6 +358,7 @@ export class ApiFinanceRepository implements IFinanceRepository {
       params.set('amount_buckets', filter.amountBuckets.join(','));
     }
     if (filter?.investmentOnly) params.set('payment_type', 'INVESTMENT');
+    if (filter?.groupRecurring) params.set('group_recurring', 'true');
     if (filter?.includeTotals) params.set('include_totals', 'true');
     const tzOffset =
       filter?.tzOffsetMinutes !== undefined
@@ -305,6 +371,7 @@ export class ApiFinanceRepository implements IFinanceRepository {
       next_cursor?: string | null;
       has_more?: boolean;
       monthly_totals?: any[];
+      series_rollups?: any[];
     }>(`/api/v1/transactions?${params.toString()}`);
 
     const transactions = Array.isArray(res?.transactions)
@@ -319,12 +386,16 @@ export class ApiFinanceRepository implements IFinanceRepository {
           transactionCount: Number(m.transaction_count ?? 0),
         }))
       : [];
+    const seriesRollups: RecurringSeriesRollup[] = Array.isArray(res?.series_rollups)
+      ? res.series_rollups.map(mapRecurringRollupFromApi)
+      : [];
 
     return {
       transactions,
       nextCursor: res?.next_cursor ?? null,
       hasMore: Boolean(res?.has_more),
       monthlyTotals,
+      seriesRollups,
     };
   }
 
@@ -367,12 +438,16 @@ export class ApiFinanceRepository implements IFinanceRepository {
         is_refund: Boolean(tx.isRefund),
         linked_transaction_id: tx.linkedTransactionId,
         sms_reference_id: tx.smsReferenceId,
+        recurring_series_id: tx.recurringSeriesId,
       },
     });
     return mapTransactionFromApi(raw);
   }
 
-  async updateTransaction(id: string, updates: Partial<Transaction>): Promise<Transaction> {
+  async updateTransaction(
+    id: string,
+    updates: Partial<Transaction> & { clearRecurringSeries?: boolean }
+  ): Promise<Transaction> {
     const raw = await this.client.request<any>(`/api/v1/transactions/${id}`, {
       method: 'PUT',
       body: {
@@ -394,6 +469,8 @@ export class ApiFinanceRepository implements IFinanceRepository {
         personal_share_amount: updates.personalShareAmount,
         paid_by_contact_id: updates.paidByContactId,
         peer_splits: serializePeerSplits(updates),
+        recurring_series_id: updates.recurringSeriesId,
+        clear_recurring_series: updates.clearRecurringSeries,
       },
     });
     return mapTransactionFromApi(raw);
@@ -590,6 +667,8 @@ export class ApiFinanceRepository implements IFinanceRepository {
     if (updates.autoDetectSms !== undefined) body.auto_detect_sms = updates.autoDetectSms;
     if (updates.autoBackupEnabled !== undefined)
       body.auto_backup_enabled = updates.autoBackupEnabled;
+    if (updates.activityGroupRecurring !== undefined)
+      body.activity_group_recurring = updates.activityGroupRecurring;
 
     const raw = await this.client.request<any>('/api/v1/profile', {
       method: 'PUT',
@@ -712,6 +791,93 @@ export class ApiFinanceRepository implements IFinanceRepository {
       imported_count: Number(raw?.imported_count ?? 0),
       skipped_duplicates: Number(raw?.skipped_duplicates ?? 0),
       transactions: Array.isArray(raw?.transactions) ? raw.transactions.map(mapTransactionFromApi) : [],
+    };
+  }
+
+  async getRecurringSeries(includeArchived = false): Promise<RecurringSeriesWithStats[]> {
+    const tzOffset = -new Date().getTimezoneOffset();
+    const params = new URLSearchParams({ tz_offset: String(tzOffset) });
+    if (includeArchived) params.set('include_archived', 'true');
+    const raw = await this.client.request<any[]>(`/api/v1/recurring?${params.toString()}`);
+    return Array.isArray(raw) ? raw.map(mapRecurringSeriesFromApi) : [];
+  }
+
+  async createRecurringSeries(payload: CreateRecurringSeriesPayload): Promise<RecurringSeriesDetail> {
+    const tzOffset = -new Date().getTimezoneOffset();
+    const raw = await this.client.request<any>(`/api/v1/recurring?tz_offset=${tzOffset}`, {
+      method: 'POST',
+      body: {
+        title: payload.title,
+        series_kind: payload.seriesKind,
+        type: payload.type || 'EXPENSE',
+        default_category_id: payload.defaultCategoryId,
+        default_account_id: payload.defaultAccountId,
+        reference_amount: payload.referenceAmount,
+        match_keywords: payload.matchKeywords,
+        group_in_feed: payload.groupInFeed,
+        frequency: payload.frequency,
+        day_of_month: payload.dayOfMonth,
+        next_due_date: payload.nextDueDate,
+        remind_when_due: payload.remindWhenDue,
+        auto_backfill: Boolean(payload.autoBackfill),
+      },
+    });
+    return mapRecurringDetailFromApi(raw);
+  }
+
+  async getRecurringSeriesDetail(id: string): Promise<RecurringSeriesDetail> {
+    const tzOffset = -new Date().getTimezoneOffset();
+    const raw = await this.client.request<any>(`/api/v1/recurring/${id}?tz_offset=${tzOffset}`);
+    return mapRecurringDetailFromApi(raw);
+  }
+
+  async updateRecurringSeries(
+    id: string,
+    payload: UpdateRecurringSeriesPayload
+  ): Promise<RecurringSeriesDetail> {
+    const tzOffset = -new Date().getTimezoneOffset();
+    const body: Record<string, any> = {};
+    if (payload.title !== undefined) body.title = payload.title;
+    if (payload.seriesKind !== undefined) body.series_kind = payload.seriesKind;
+    if (payload.type !== undefined) body.type = payload.type;
+    if (payload.defaultCategoryId === null) body.clear_default_category = true;
+    else if (payload.defaultCategoryId !== undefined) body.default_category_id = payload.defaultCategoryId;
+    if (payload.defaultAccountId === null) body.clear_default_account = true;
+    else if (payload.defaultAccountId !== undefined) body.default_account_id = payload.defaultAccountId;
+    if (payload.referenceAmount === null) body.clear_reference_amount = true;
+    else if (payload.referenceAmount !== undefined) body.reference_amount = payload.referenceAmount;
+    if (payload.matchKeywords !== undefined) body.match_keywords = payload.matchKeywords;
+    if (payload.groupInFeed !== undefined) body.group_in_feed = payload.groupInFeed;
+    if (payload.frequency !== undefined) body.frequency = payload.frequency;
+    if (payload.dayOfMonth !== undefined) body.day_of_month = payload.dayOfMonth;
+    if (payload.nextDueDate !== undefined) body.next_due_date = payload.nextDueDate;
+    if (payload.remindWhenDue !== undefined) body.remind_when_due = payload.remindWhenDue;
+    if (payload.status !== undefined) body.status = payload.status;
+
+    const raw = await this.client.request<any>(`/api/v1/recurring/${id}?tz_offset=${tzOffset}`, {
+      method: 'PUT',
+      body,
+    });
+    return mapRecurringDetailFromApi(raw);
+  }
+
+  async deleteRecurringSeries(id: string, hardDelete = true): Promise<boolean> {
+    await this.client.request(`/api/v1/recurring/${id}?hard=${hardDelete ? 'true' : 'false'}`, {
+      method: 'DELETE',
+    });
+    return true;
+  }
+
+  async backfillRecurringSeries(
+    id: string
+  ): Promise<{ linkedCount: number; detail: RecurringSeriesDetail }> {
+    const tzOffset = -new Date().getTimezoneOffset();
+    const raw = await this.client.request<any>(`/api/v1/recurring/${id}/backfill?tz_offset=${tzOffset}`, {
+      method: 'POST',
+    });
+    return {
+      linkedCount: Number(raw?.linked_count ?? 0),
+      detail: mapRecurringDetailFromApi(raw?.detail),
     };
   }
 }

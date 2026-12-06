@@ -37,18 +37,21 @@ type TransactionFeedResult struct {
 	NextCursor    *string                   `json:"next_cursor,omitempty"`
 	HasMore       bool                      `json:"has_more"`
 	MonthlyTotals []MonthlyTransactionTotal `json:"monthly_totals,omitempty"`
+	SeriesRollups []RecurringSeriesRollup   `json:"series_rollups,omitempty"`
 }
 
 type TransactionFilter struct {
 	Type                 *TransactionType
 	CategoryID           *uuid.UUID
 	AccountID            *uuid.UUID
+	RecurringSeriesID    *uuid.UUID
 	Source               *TransactionSource
 	StartDate            *time.Time
 	EndDate              *time.Time
 	SearchQuery          *string
 	AmountBuckets        []AmountRangeBucket
 	InvestmentOnly       bool
+	GroupRecurring       bool
 	Cursor               *TransactionCursor
 	IncludeMonthlyTotals bool
 	TZOffsetMinutes      int
@@ -135,6 +138,19 @@ type ReferenceRepository interface {
 	GetBootstrap(ctx context.Context) (*ReferenceBootstrap, error)
 }
 
+type RecurringRepository interface {
+	CreateSeries(ctx context.Context, series *RecurringSeries) error
+	GetSeriesByID(ctx context.Context, userID, id uuid.UUID) (*RecurringSeries, error)
+	ListSeriesWithStats(ctx context.Context, userID uuid.UUID, tzOffsetMinutes int, includeArchived bool) ([]RecurringSeriesWithStats, error)
+	GetSeriesWithStats(ctx context.Context, userID, id uuid.UUID, tzOffsetMinutes int) (*RecurringSeriesWithStats, error)
+	ListSeriesTransactions(ctx context.Context, userID, seriesID uuid.UUID, limit int) ([]Transaction, error)
+	UpdateSeries(ctx context.Context, series *RecurringSeries) error
+	ArchiveOrDeleteSeries(ctx context.Context, userID, id uuid.UUID, hardDelete bool) error
+	CountUnlinkedKeywordMatches(ctx context.Context, userID uuid.UUID, series *RecurringSeries) (int64, IntegerMoney, error)
+	LinkMatchingTransactions(ctx context.Context, userID uuid.UUID, series *RecurringSeries) (int64, error)
+	FindAutoMatchSeriesID(ctx context.Context, userID uuid.UUID, txType TransactionType, merchant, note string, categoryID *uuid.UUID) (*uuid.UUID, error)
+}
+
 // TxScope bundles repositories operating inside an atomic database transaction (or mutex scope).
 type TxScope struct {
 	TransactionRepo  TransactionRepository
@@ -143,6 +159,7 @@ type TxScope struct {
 	BudgetRepo       BudgetRepository
 	ProfileRepo      ProfileRepository
 	SplitContactRepo SplitContactRepository
+	RecurringRepo    RecurringRepository
 }
 
 // UnitOfWork executes mutating ledger operations atomically (via pgx.Tx in Postgres).

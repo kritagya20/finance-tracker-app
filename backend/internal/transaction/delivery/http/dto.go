@@ -29,6 +29,7 @@ type CreateTransactionRequestDTO struct {
 	IsRefund             bool                         `json:"is_refund"`
 	LinkedTransactionID  *uuid.UUID                   `json:"linked_transaction_id,omitempty"`
 	SmsReferenceID       *string                      `json:"sms_reference_id,omitempty"`
+	RecurringSeriesID    *uuid.UUID                   `json:"recurring_series_id,omitempty"`
 }
 
 type BatchCreateTransactionsRequestDTO struct {
@@ -49,6 +50,8 @@ type UpdateTransactionRequestDTO struct {
 	PersonalShareAmount  *domain.IntegerMoney         `json:"personal_share_amount,omitempty"`
 	PaidByContactID      *uuid.UUID                   `json:"paid_by_contact_id,omitempty"`
 	PeerSplits           []domain.PeerSplitAllocation `json:"peer_splits,omitempty"`
+	RecurringSeriesID    *uuid.UUID                   `json:"recurring_series_id,omitempty"`
+	ClearRecurringSeries bool                         `json:"clear_recurring_series,omitempty"`
 }
 
 type TransactionListResponseDTO struct {
@@ -59,6 +62,7 @@ type TransactionListResponseDTO struct {
 	NextCursor    *string                          `json:"next_cursor,omitempty"`
 	HasMore       bool                             `json:"has_more"`
 	MonthlyTotals []domain.MonthlyTransactionTotal `json:"monthly_totals,omitempty"`
+	SeriesRollups []domain.RecurringSeriesRollup   `json:"series_rollups,omitempty"`
 }
 
 // Account DTOs
@@ -139,9 +143,10 @@ type UpdateProfileRequestDTO struct {
 	NumberingSystem      *string              `json:"numbering_system,omitempty"`
 	DecimalMode          *string              `json:"decimal_mode,omitempty"`
 	TargetNeedsPercent   *int                 `json:"target_needs_percent,omitempty"`
-	TargetWantsPercent   *int                 `json:"target_wants_percent,omitempty"`
-	AutoDetectSms        *bool                `json:"auto_detect_sms,omitempty"`
-	AutoBackupEnabled    *bool                `json:"auto_backup_enabled,omitempty"`
+	TargetWantsPercent     *int                 `json:"target_wants_percent,omitempty"`
+	AutoDetectSms          *bool                `json:"auto_detect_sms,omitempty"`
+	AutoBackupEnabled      *bool                `json:"auto_backup_enabled,omitempty"`
+	ActivityGroupRecurring *bool                `json:"activity_group_recurring,omitempty"`
 }
 
 type CreateNotificationRequestDTO struct {
@@ -204,4 +209,40 @@ type ReportPreviewResponseDTO struct {
 	CanExportPDF  bool `json:"can_export_pdf"`
 	MaxXLSXRows   int  `json:"max_xlsx_rows"`
 	MaxPDFRows    int  `json:"max_pdf_rows"`
+}
+
+// Recurring Series DTOs
+type CreateRecurringSeriesRequestDTO struct {
+	Title             string                     `json:"title"`
+	SeriesKind        domain.RecurringSeriesKind `json:"series_kind"`
+	Type              domain.TransactionType     `json:"type"`
+	DefaultCategoryID *uuid.UUID                 `json:"default_category_id,omitempty"`
+	DefaultAccountID  *uuid.UUID                 `json:"default_account_id,omitempty"`
+	ReferenceAmount   *domain.IntegerMoney       `json:"reference_amount,omitempty"`
+	MatchKeywords     []string                   `json:"match_keywords"`
+	GroupInFeed       *bool                      `json:"group_in_feed,omitempty"`
+	Frequency         *domain.RecurringFrequency `json:"frequency,omitempty"`
+	DayOfMonth        *int                       `json:"day_of_month,omitempty"`
+	NextDueDate       *time.Time                 `json:"next_due_date,omitempty"`
+	RemindWhenDue     *bool                      `json:"remind_when_due,omitempty"`
+	AutoBackfill      bool                       `json:"auto_backfill,omitempty"`
+}
+
+type UpdateRecurringSeriesRequestDTO struct {
+	Title                *string                     `json:"title,omitempty"`
+	SeriesKind           *domain.RecurringSeriesKind `json:"series_kind,omitempty"`
+	Type                 *domain.TransactionType     `json:"type,omitempty"`
+	DefaultCategoryID    *uuid.UUID                  `json:"default_category_id,omitempty"`
+	ClearCategory        bool                        `json:"clear_default_category,omitempty"`
+	DefaultAccountID     *uuid.UUID                  `json:"default_account_id,omitempty"`
+	ClearAccount         bool                        `json:"clear_default_account,omitempty"`
+	ReferenceAmount      *domain.IntegerMoney        `json:"reference_amount,omitempty"`
+	ClearRefAmount       bool                        `json:"clear_reference_amount,omitempty"`
+	MatchKeywords        *[]string                   `json:"match_keywords,omitempty"`
+	GroupInFeed          *bool                       `json:"group_in_feed,omitempty"`
+	Frequency            *domain.RecurringFrequency  `json:"frequency,omitempty"`
+	DayOfMonth           *int                        `json:"day_of_month,omitempty"`
+	NextDueDate          *time.Time                  `json:"next_due_date,omitempty"`
+	RemindWhenDue        *bool                       `json:"remind_when_due,omitempty"`
+	Status               *domain.RecurringStatus     `json:"status,omitempty"`
 }

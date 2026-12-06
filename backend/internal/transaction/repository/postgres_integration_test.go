@@ -318,6 +318,82 @@ func TestPostgresLedgerIntegration(t *testing.T) {
 			assert.NotEqual(t, p1.ID, p2.ID, "Postgres keyset cursor should never overlap rows")
 		}
 	}
+
+	// 8. Recurring Series: Profile Pref, Keyword Backfill, Auto-Match & Feed Grouping in Postgres
+	txUC.SetRecurringRepository(repos.RecurringRepo)
+	recUC := txUsecase.NewRecurringUseCase(repos.RecurringRepo, repos.UnitOfWork)
+
+	groupPrefFalse := false
+	profUpdated, err := analyticsUC.UpsertProfile(ctx, userA.ID, txUsecase.UpdateProfileRequest{
+		ActivityGroupRecurring: &groupPrefFalse,
+	})
+	require.NoError(t, err)
+	assert.False(t, profUpdated.ActivityGroupRecurring)
+
+	// Record unlinked cab rides first
+	ride1, err := txUC.CreateTransaction(ctx, userA.ID, txUsecase.CreateTransactionRequest{
+		AccountID:    bankAcc.ID,
+		CategoryID:   txRepo.CatFuelID,
+		Type:         domain.TypeExpense,
+		Amount:       15000,
+		MerchantName: "Uber Ride Morning",
+		Date:         time.Now().UTC().Add(-2 * time.Hour),
+	})
+	require.NoError(t, err)
+	require.Nil(t, ride1.RecurringSeriesID)
+
+	refAmt := domain.IntegerMoney(15000)
+	catFuel := txRepo.CatFuelID
+	recDetail, err := recUC.CreateSeries(ctx, userA.ID, txUsecase.CreateRecurringSeriesRequest{
+		Title:             "Cab Commute",
+		SeriesKind:        domain.SeriesKindTrackedGroup,
+		Type:              domain.TypeExpense,
+		DefaultCategoryID: &catFuel,
+		ReferenceAmount:   &refAmt,
+		MatchKeywords:     []string{"uber", "rapido"},
+		TZOffsetMinutes:   330,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), recDetail.UnlinkedMatchCount)
+
+	bfRes, err := recUC.BackfillSeries(ctx, userA.ID, recDetail.Series.ID, 330)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), bfRes.LinkedCount)
+
+	// New transaction auto-links via SQL-backed FindAutoMatchSeriesID
+	ride2, err := txUC.CreateTransaction(ctx, userA.ID, txUsecase.CreateTransactionRequest{
+		AccountID:    bankAcc.ID,
+		CategoryID:   txRepo.CatFuelID,
+		Type:         domain.TypeExpense,
+		Amount:       16500,
+		MerchantName: "Rapido Auto Evening",
+		Date:         time.Now().UTC().Add(-1 * time.Hour),
+	})
+	require.NoError(t, err)
+	require.NotNil(t, ride2.RecurringSeriesID)
+	assert.Equal(t, recDetail.Series.ID, *ride2.RecurringSeriesID)
+
+	groupedPGFeed, err := txUC.ListTransactionFeed(ctx, userA.ID, domain.TransactionFilter{
+		GroupRecurring:       true,
+		IncludeMonthlyTotals: true,
+		TZOffsetMinutes:      330,
+		Limit:                50,
+	})
+	require.NoError(t, err)
+	ungroupedPGFeed, err := txUC.ListTransactionFeed(ctx, userA.ID, domain.TransactionFilter{
+		GroupRecurring:       false,
+		IncludeMonthlyTotals: true,
+		TZOffsetMinutes:      330,
+		Limit:                50,
+	})
+	require.NoError(t, err)
+
+	require.Len(t, groupedPGFeed.SeriesRollups, 1)
+	assert.Equal(t, recDetail.Series.ID, groupedPGFeed.SeriesRollups[0].SeriesID)
+	assert.Equal(t, int64(2), groupedPGFeed.SeriesRollups[0].EntryCount)
+	assert.Equal(t, domain.IntegerMoney(31500), groupedPGFeed.SeriesRollups[0].TotalAmount)
+	assert.Equal(t, domain.IntegerMoney(15750), groupedPGFeed.SeriesRollups[0].AverageAmount)
+	assert.Equal(t, ungroupedPGFeed.MonthlyTotals, groupedPGFeed.MonthlyTotals)
 }
 
 func randomDigits(n int) string {

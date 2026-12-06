@@ -4,6 +4,12 @@ import {
   Category,
   FinanceSummary,
   IntegerMoney,
+  RecurringFrequency,
+  RecurringSeriesDetail,
+  RecurringSeriesKind,
+  RecurringSeriesRollup,
+  RecurringSeriesWithStats,
+  RecurringStatus,
   SplitContact,
   Transaction,
   TransactionType,
@@ -29,10 +35,12 @@ export interface MonthlyTransactionTotal {
 export interface TransactionFeedFilter extends TransactionFilter {
   cursor?: string | null;
   accountId?: string;
+  recurringSeriesId?: string;
   startDate?: string;
   endDate?: string;
   amountBuckets?: string[];
   investmentOnly?: boolean;
+  groupRecurring?: boolean;
   includeTotals?: boolean;
   tzOffsetMinutes?: number;
 }
@@ -42,6 +50,7 @@ export interface TransactionFeedPage {
   nextCursor: string | null;
   hasMore: boolean;
   monthlyTotals: MonthlyTransactionTotal[];
+  seriesRollups?: RecurringSeriesRollup[];
 }
 
 export interface SettleContactPayload {
@@ -51,6 +60,38 @@ export interface SettleContactPayload {
   /** Optional existing incoming/outgoing SMS or manual transaction ID to link instead of creating a new one */
   existingTransactionId?: string;
   notes?: string;
+}
+
+export interface CreateRecurringSeriesPayload {
+  title: string;
+  seriesKind: RecurringSeriesKind;
+  type?: TransactionType;
+  defaultCategoryId?: string;
+  defaultAccountId?: string;
+  referenceAmount?: IntegerMoney;
+  matchKeywords: string[];
+  groupInFeed?: boolean;
+  frequency?: RecurringFrequency;
+  dayOfMonth?: number;
+  nextDueDate?: string;
+  remindWhenDue?: boolean;
+  autoBackfill?: boolean;
+}
+
+export interface UpdateRecurringSeriesPayload {
+  title?: string;
+  seriesKind?: RecurringSeriesKind;
+  type?: TransactionType;
+  defaultCategoryId?: string | null;
+  defaultAccountId?: string | null;
+  referenceAmount?: IntegerMoney | null;
+  matchKeywords?: string[];
+  groupInFeed?: boolean;
+  frequency?: RecurringFrequency;
+  dayOfMonth?: number;
+  nextDueDate?: string;
+  remindWhenDue?: boolean;
+  status?: RecurringStatus;
 }
 
 export interface IFinanceRepository {
@@ -63,7 +104,7 @@ export interface IFinanceRepository {
   ): Promise<Transaction>;
   updateTransaction(
     id: string,
-    updates: Partial<Transaction>
+    updates: Partial<Transaction> & { clearRecurringSeries?: boolean }
   ): Promise<Transaction>;
   deleteTransaction(id: string): Promise<boolean>;
   getAccounts(): Promise<Account[]>;
@@ -86,6 +127,19 @@ export interface IFinanceRepository {
   settleContactBalance(payload: SettleContactPayload): Promise<{
     settlementTransaction: Transaction | null;
     updatedCount: number;
+  }>;
+  // Recurring Series & Cumulative Groups
+  getRecurringSeries(includeArchived?: boolean): Promise<RecurringSeriesWithStats[]>;
+  createRecurringSeries(payload: CreateRecurringSeriesPayload): Promise<RecurringSeriesDetail>;
+  getRecurringSeriesDetail(id: string): Promise<RecurringSeriesDetail>;
+  updateRecurringSeries(
+    id: string,
+    payload: UpdateRecurringSeriesPayload
+  ): Promise<RecurringSeriesDetail>;
+  deleteRecurringSeries(id: string, hardDelete?: boolean): Promise<boolean>;
+  backfillRecurringSeries(id: string): Promise<{
+    linkedCount: number;
+    detail: RecurringSeriesDetail;
   }>;
 }
 

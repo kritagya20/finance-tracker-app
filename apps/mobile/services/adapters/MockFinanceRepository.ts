@@ -3,16 +3,20 @@ import {
   Budget,
   Category,
   FinanceSummary,
+  RecurringSeriesDetail,
+  RecurringSeriesWithStats,
   SplitContact,
   Transaction,
   UserProfile,
 } from '@/domain/models/types';
 import {
+  CreateRecurringSeriesPayload,
   IFinanceRepository,
   SettleContactPayload,
   TransactionFeedFilter,
   TransactionFeedPage,
   TransactionFilter,
+  UpdateRecurringSeriesPayload,
 } from '../contracts/IFinanceRepository';
 import { paginateTransactionsLocally } from '@/domain/engine/feedUtils';
 import { DEFAULT_CATEGORIES } from '@/domain/engine/categories';
@@ -492,5 +496,93 @@ export class MockFinanceRepository implements IFinanceRepository {
       settlementTransaction: settlementTx,
       updatedCount: plan.updatedTransactions.length,
     };
+  }
+
+  private recurringSeries: RecurringSeriesWithStats[] = [];
+
+  async getRecurringSeries(includeArchived = false): Promise<RecurringSeriesWithStats[]> {
+    return includeArchived
+      ? [...this.recurringSeries]
+      : this.recurringSeries.filter((s) => s.status !== 'ARCHIVED');
+  }
+
+  async createRecurringSeries(payload: CreateRecurringSeriesPayload): Promise<RecurringSeriesDetail> {
+    const now = new Date().toISOString();
+    const series: RecurringSeriesWithStats = {
+      id: `rec_${Date.now()}`,
+      userId: 'usr_mock_1',
+      title: payload.title,
+      seriesKind: payload.seriesKind,
+      type: payload.type || 'EXPENSE',
+      defaultCategoryId: payload.defaultCategoryId,
+      defaultAccountId: payload.defaultAccountId,
+      referenceAmount: payload.referenceAmount,
+      matchKeywords: payload.matchKeywords || [],
+      groupInFeed: payload.groupInFeed ?? payload.seriesKind === 'TRACKED_GROUP',
+      frequency: payload.frequency,
+      dayOfMonth: payload.dayOfMonth,
+      nextDueDate: payload.nextDueDate,
+      remindWhenDue: Boolean(payload.remindWhenDue),
+      status: 'ACTIVE',
+      createdAt: now,
+      updatedAt: now,
+      thisMonthAmount: 0,
+      thisMonthCount: 0,
+      prevMonthAmount: 0,
+      prevMonthCount: 0,
+      allTimeAmount: 0,
+      allTimeCount: 0,
+      averageAmount: 0,
+    };
+    this.recurringSeries.unshift(series);
+    return { series, transactions: [], unlinkedMatchCount: 0, unlinkedMatchTotal: 0 };
+  }
+
+  async getRecurringSeriesDetail(id: string): Promise<RecurringSeriesDetail> {
+    const series = this.recurringSeries.find((s) => s.id === id);
+    if (!series) throw new Error('Recurring series not found');
+    const txs = this.transactions.filter((t) => t.recurringSeriesId === id);
+    return { series, transactions: txs, unlinkedMatchCount: 0, unlinkedMatchTotal: 0 };
+  }
+
+  async updateRecurringSeries(
+    id: string,
+    payload: UpdateRecurringSeriesPayload
+  ): Promise<RecurringSeriesDetail> {
+    const idx = this.recurringSeries.findIndex((s) => s.id === id);
+    if (idx < 0) throw new Error('Recurring series not found');
+    const existing = this.recurringSeries[idx];
+    this.recurringSeries[idx] = {
+      ...existing,
+      title: payload.title ?? existing.title,
+      seriesKind: payload.seriesKind ?? existing.seriesKind,
+      type: payload.type ?? existing.type,
+      defaultCategoryId:
+        payload.defaultCategoryId === null ? undefined : (payload.defaultCategoryId ?? existing.defaultCategoryId),
+      defaultAccountId:
+        payload.defaultAccountId === null ? undefined : (payload.defaultAccountId ?? existing.defaultAccountId),
+      referenceAmount:
+        payload.referenceAmount === null ? undefined : (payload.referenceAmount ?? existing.referenceAmount),
+      matchKeywords: payload.matchKeywords ?? existing.matchKeywords,
+      groupInFeed: payload.groupInFeed ?? existing.groupInFeed,
+      frequency: payload.frequency ?? existing.frequency,
+      dayOfMonth: payload.dayOfMonth ?? existing.dayOfMonth,
+      nextDueDate: payload.nextDueDate ?? existing.nextDueDate,
+      remindWhenDue: payload.remindWhenDue ?? existing.remindWhenDue,
+      status: payload.status ?? existing.status,
+      updatedAt: new Date().toISOString(),
+    };
+    return this.getRecurringSeriesDetail(id);
+  }
+
+  async deleteRecurringSeries(id: string): Promise<boolean> {
+    this.recurringSeries = this.recurringSeries.filter((s) => s.id !== id);
+    return true;
+  }
+
+  async backfillRecurringSeries(
+    id: string
+  ): Promise<{ linkedCount: number; detail: RecurringSeriesDetail }> {
+    return { linkedCount: 0, detail: await this.getRecurringSeriesDetail(id) };
   }
 }

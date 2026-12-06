@@ -103,12 +103,11 @@ export function getAvatarColor(name: string): string {
 
 export function formatGPayDate(dateStr: string): string {
   const d = new Date(dateStr);
-  const day = d.getDate();
   const months = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December',
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
   ];
-  return `${day} ${months[d.getMonth()]}`;
+  return `${d.getDate()} ${months[d.getMonth()]}`;
 }
 
 export const TransactionItem: React.FC<TransactionItemProps> = ({

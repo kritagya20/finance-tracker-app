@@ -219,6 +219,7 @@ func main() {
 		splitRepIF txDomain.SplitContactRepository
 		bugRepIF   txDomain.BugReportRepository
 		refRepIF   txDomain.ReferenceRepository
+		recRepIF   txDomain.RecurringRepository
 		uowIF      txDomain.UnitOfWork
 	)
 	if pgPool != nil {
@@ -233,6 +234,7 @@ func main() {
 		splitRepIF = pgRepos.SplitContactRepo
 		bugRepIF = pgRepos.BugReportRepo
 		refRepIF = pgRepos.ReferenceRepo
+		recRepIF = pgRepos.RecurringRepo
 		uowIF = pgRepos.UnitOfWork
 		log.Println("✅ Ledger Storage: Backed by PostgreSQL Database (ACID + Splits)")
 	} else {
@@ -247,26 +249,31 @@ func main() {
 		splitRepIF = memRepos.SplitContactRepo
 		bugRepIF = memRepos.BugReportRepo
 		refRepIF = memRepos.ReferenceRepo
+		recRepIF = memRepos.RecurringRepo
 		uowIF = memRepos.UnitOfWork
 		log.Println("🚀 Ledger Storage: Using High-Speed In-Memory Store")
 	}
 
 	txUC := txUsecase.NewTransactionUseCase(txRepoIF, accRepoIF, catRepoIF)
 	txUC.SetUnitOfWork(uowIF)
+	txUC.SetRecurringRepository(recRepIF)
 	accountUC := txUsecase.NewAccountUseCase(accRepoIF)
 	categoryUC := txUsecase.NewCategoryUseCase(catRepoIF)
 	budgetUC := txUsecase.NewBudgetUseCase(budRepoIF, catRepoIF)
 	analyticsUC := txUsecase.NewAnalyticsUseCase(anaRepoIF, profRepoIF, notRepoIF)
 	analyticsUC.SetReferenceRepository(refRepIF)
 	smsUC := txUsecase.NewSmsIngestUseCase(txRepoIF, accRepoIF, catRepoIF)
+	smsUC.SetRecurringRepository(recRepIF)
 	splitUC := txUsecase.NewSplitUseCase(splitRepIF, txRepoIF, accRepoIF, uowIF)
 	complianceUC := txUsecase.NewComplianceUseCase(txRepoIF, accRepoIF, catRepoIF, budRepoIF, profRepoIF, splitRepIF, bugRepIF, uowIF)
 	reportExportUC := txUsecase.NewReportExportUseCase(txRepoIF, accRepoIF, catRepoIF, splitRepIF, userRepo)
+	recurringUC := txUsecase.NewRecurringUseCase(recRepIF, uowIF)
 
 	txHandler := txHttp.NewTransactionHandler(txUC, accountUC, categoryUC, budgetUC, analyticsUC, smsUC)
 	txHandler.SetSplitUseCase(splitUC)
 	txHandler.SetComplianceUseCase(complianceUC)
 	txHandler.SetReportExportUseCase(reportExportUC)
+	txHandler.SetRecurringUseCase(recurringUC)
 	txHandler.SetRateLimiter(limiter)
 	txHttp.RegisterTransactionRoutes(r, txHandler, tokenService, sessionCache)
 
