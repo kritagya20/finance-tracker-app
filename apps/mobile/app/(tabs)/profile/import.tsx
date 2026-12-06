@@ -569,6 +569,8 @@ export default function UploadStatementScreen() {
                   numberOfLines={4}
                   placeholder="Date, Narration, Debit, Credit..."
                   placeholderTextColor={colors.textMuted}
+                  autoComplete="off"
+                  className="outline-none"
                   style={[
                     {
                       minHeight: 92,

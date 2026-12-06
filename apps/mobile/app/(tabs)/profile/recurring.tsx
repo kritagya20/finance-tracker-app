@@ -175,11 +175,12 @@ export default function RecurringSeriesScreen() {
               onChangeText={setSearchQuery}
               placeholder="Search series..."
               placeholderTextColor={colors.textMuted}
+              autoComplete="off"
               style={[
                 { color: colors.textPrimary, fontFamily: 'Inter-Regular', flex: 1 },
                 Platform.select({ web: { outlineStyle: 'none' } as any }),
               ]}
-              className="text-xs"
+              className="text-xs outline-none input-bg-subtle"
               clearButtonMode="while-editing"
             />
           </View>

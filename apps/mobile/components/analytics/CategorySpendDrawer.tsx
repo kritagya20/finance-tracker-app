@@ -199,6 +199,8 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
                 placeholderTextColor={colors.textMuted}
                 value={searchQuery}
                 onChangeText={setSearchQuery}
+                autoComplete="off"
+                className="outline-none input-bg-subtle"
               />
             </View>
 

@@ -319,6 +319,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
                     if (error) setError('');
                   }}
                   keyboardType="numeric"
+                  autoComplete="off"
                   placeholder="0.00"
                   placeholderTextColor={colors.textMuted}
                   style={[
@@ -328,7 +329,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
                     },
                     Platform.select({ web: { outlineStyle: 'none' } as any }),
                   ]}
-                  className="h-full text-lg font-mono font-bold outline-none"
+                  className="h-full text-lg font-mono font-bold outline-none input-bg-app"
                 />
               </View>
 
@@ -355,6 +356,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
                 value={notes}
                 onChangeText={(t) => setNotes(t.slice(0, 256))}
                 maxLength={256}
+                autoComplete="off"
                 placeholder="e.g. Starting baseline, salary credit..."
                 placeholderTextColor={colors.textMuted}
                 style={[
@@ -365,7 +367,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
                   },
                   Platform.select({ web: { outlineStyle: 'none' } as any }),
                 ]}
-                className="h-12 w-full rounded-2xl border px-4 text-xs font-sans outline-none"
+                className="h-12 w-full rounded-2xl border px-4 text-xs font-sans outline-none input-bg-app"
               />
             </View>
 

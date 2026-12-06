@@ -144,7 +144,9 @@ export default function CategoriesScreen() {
               onChangeText={setSearchQuery}
               placeholder="Search categories..."
               placeholderTextColor={colors.textMuted}
+              autoComplete="off"
               style={[styles.searchInput, { color: colors.textPrimary }]}
+              className="outline-none input-bg-subtle"
               clearButtonMode="while-editing"
             />
           </View>

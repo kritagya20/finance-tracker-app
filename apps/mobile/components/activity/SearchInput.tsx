@@ -24,6 +24,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
         style={Platform.select({ web: { outlineStyle: 'none' } as any })}
         className="flex-1 ml-2.5 text-slate-100 font-sans text-sm p-0 outline-none"
         autoCapitalize="none"
+        autoComplete="off"
         autoCorrect={false}
       />
       {value.length > 0 && (

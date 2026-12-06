@@ -129,6 +129,8 @@ export default function ForgotPasswordScreen() {
                 onChangeText={setIdentifier}
                 placeholder="Enter registered mobile or email"
                 placeholderTextColor={colors.textMuted}
+                autoCapitalize="none"
+                autoComplete="username"
                 style={[
                   {
                     height: 48,

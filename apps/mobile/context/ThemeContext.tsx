@@ -82,6 +82,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
       const root = document.documentElement;
+      root.style.colorScheme = effectiveTheme;
       if (effectiveTheme === 'dark') {
         root.classList.add('dark');
         root.classList.remove('light');

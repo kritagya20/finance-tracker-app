@@ -179,6 +179,7 @@ export default function SignupScreen() {
                   onChangeText={setFullName}
                   placeholder="e.g. Alex Morgan"
                   placeholderTextColor={colors.textMuted}
+                  autoComplete="name"
                   style={[
                     {
                       height: 48,
@@ -235,6 +236,7 @@ export default function SignupScreen() {
                   keyboardType="phone-pad"
                   placeholder="10-digit mobile number"
                   placeholderTextColor={colors.textMuted}
+                  autoComplete="tel"
                   style={[
                     {
                       height: 48,
@@ -263,6 +265,7 @@ export default function SignupScreen() {
                   onChangeText={setEmail}
                   keyboardType="email-address"
                   autoCapitalize="none"
+                  autoComplete="email"
                   placeholder="alex.morgan@example.com"
                   placeholderTextColor={colors.textMuted}
                   style={[

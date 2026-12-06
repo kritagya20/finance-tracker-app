@@ -422,6 +422,7 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
               onChangeText={setNewContactName}
               placeholder="Enter person or flatmate name..."
               placeholderTextColor={colors.textMuted}
+              autoComplete="off"
               returnKeyType="done"
               onSubmitEditing={handleSaveNewContact}
               autoFocus
@@ -551,6 +552,7 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
               <TextInput
                 value={renameText}
                 onChangeText={setRenameText}
+                autoComplete="off"
                 returnKeyType="done"
                 onSubmitEditing={handleSaveRename}
                 autoFocus
@@ -679,6 +681,7 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
                   onChangeText={(t) => setSettleAmountStr(t.replace(/[^0-9.]/g, ''))}
                   selectTextOnFocus
                   keyboardType="decimal-pad"
+                  autoComplete="off"
                   style={[
                     { color: colors.textPrimary, flex: 1 },
                     Platform.select({ web: { outlineStyle: 'none' } as any }),

@@ -190,8 +190,9 @@ export default function AccountsScreen() {
               onChangeText={setSearchQuery}
               placeholder="Search payment options..."
               placeholderTextColor={colors.textMuted}
+              autoComplete="off"
               style={[{ color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
-              className="flex-1 font-sans text-xs outline-none"
+              className="flex-1 font-sans text-xs outline-none input-bg-subtle"
             />
           </View>
 

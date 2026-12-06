@@ -468,6 +468,8 @@ export default function BackupScreen() {
               numberOfLines={6}
               placeholder='{"schema_version": 1, "accounts": [...], "transactions": [...]}'
               placeholderTextColor={colors.textMuted}
+              autoComplete="off"
+              className="outline-none input-bg-app"
               style={{
                 minHeight: 120,
                 maxHeight: 220,

@@ -820,6 +820,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
               onChangeText={setNewPersonName}
               placeholder="Enter friend or flatmate name..."
               placeholderTextColor={colors.textMuted}
+              autoComplete="off"
               returnKeyType="done"
               onSubmitEditing={handleSaveNewPerson}
               autoFocus
@@ -834,7 +835,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                 },
                 Platform.select({ web: { outlineStyle: 'none' } as any }),
               ]}
-              className="flex-1 px-4 rounded-xl border"
+              className="flex-1 px-4 rounded-xl border outline-none input-bg-app"
             />
             <Pressable
               onPress={handleSaveNewPerson}
@@ -992,6 +993,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                       onChangeText={(t) => handleExactAmountChange(person.id, t)}
                       selectTextOnFocus
                       keyboardType="decimal-pad"
+                      autoComplete="off"
                       placeholder="0"
                       placeholderTextColor={colors.textMuted}
                       style={[
@@ -1072,6 +1074,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                       onChangeText={(t) => handlePercentChange(person.id, t)}
                       selectTextOnFocus
                       keyboardType="decimal-pad"
+                      autoComplete="off"
                       placeholder="0"
                       placeholderTextColor={colors.textMuted}
                       style={[

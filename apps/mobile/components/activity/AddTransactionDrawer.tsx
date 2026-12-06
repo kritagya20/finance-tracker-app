@@ -426,9 +426,11 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
                     value={smsDraftText}
                     onChangeText={setSmsDraftText}
                     multiline
+                    autoComplete="off"
                     placeholder="Paste bank SMS alert to auto-fill..."
                     placeholderTextColor={colors.textMuted}
                     style={{ color: colors.textPrimary, fontSize: 12, minHeight: 54 }}
+                    className="outline-none input-bg-app"
                   />
                   <Pressable
                     onPress={() => {
@@ -523,11 +525,12 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
                           : 'e.g. Swiggy, Amazon, Groceries'
                     }
                     placeholderTextColor={colors.textMuted}
+                    autoComplete="off"
                     style={[
                       { backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary },
                       Platform.select({ web: { outlineStyle: 'none' } as any }),
                     ]}
-                    className="px-4 py-3 rounded-xl border font-sans text-sm outline-none"
+                    className="px-4 py-3 rounded-xl border font-sans text-sm outline-none input-bg-app"
                   />
                   {merchantError.length > 0 && (
                     <Text className="text-rose-400 text-xs font-sans mt-1">
@@ -553,11 +556,12 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
                       placeholder="0.00"
                       placeholderTextColor={colors.textMuted}
                       keyboardType="decimal-pad"
+                      autoComplete="off"
                       style={[
                         { color: colors.textPrimary },
                         Platform.select({ web: { outlineStyle: 'none' } as any }),
                       ]}
-                      className="flex-1 px-4 py-3 font-mono text-base font-bold outline-none"
+                      className="flex-1 px-4 py-3 font-mono text-base font-bold outline-none input-bg-app"
                     />
                     {type === 'EXPENSE' && (
                       <Pressable
@@ -828,6 +832,7 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
                     multiline
                     numberOfLines={2}
                     textAlignVertical="top"
+                    autoComplete="off"
                     style={[
                       {
                         backgroundColor: colors.bgApp,
@@ -838,7 +843,7 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
                       },
                       Platform.select({ web: { outlineStyle: 'none' } as any }),
                     ]}
-                    className="px-4 py-3 rounded-xl border font-sans text-sm outline-none"
+                    className="px-4 py-3 rounded-xl border font-sans text-sm outline-none input-bg-app"
                   />
                 </View>
               </ScrollView>

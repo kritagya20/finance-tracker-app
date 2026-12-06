@@ -68,6 +68,7 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
             onBlur={() => onBlurField?.('merchantName')}
             placeholder="e.g. Supermarket, Coffee Shop"
             placeholderTextColor="#64748b"
+            autoComplete="off"
             style={Platform.select({ web: { outlineStyle: 'none' } as any })}
             className="flex-1 text-white text-sm font-sans font-medium outline-none"
           />
@@ -154,6 +155,7 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
             maxLength={256}
             placeholder="Add notes or tags"
             placeholderTextColor="#64748b"
+            autoComplete="off"
             style={Platform.select({ web: { outlineStyle: 'none' } as any })}
             className="flex-1 text-white text-sm font-sans font-medium outline-none"
           />

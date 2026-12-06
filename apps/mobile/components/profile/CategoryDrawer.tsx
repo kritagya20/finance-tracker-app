@@ -288,8 +288,9 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
                 placeholder="Enter monthly limit"
                 placeholderTextColor={colors.textMuted}
                 keyboardType="decimal-pad"
+                autoComplete="off"
                 style={[{ backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
-                className="px-4 py-3 rounded-xl border font-mono text-sm outline-none"
+                className="px-4 py-3 rounded-xl border font-mono text-sm outline-none input-bg-app"
               />
 
               {/* Quick Preset Badges */}

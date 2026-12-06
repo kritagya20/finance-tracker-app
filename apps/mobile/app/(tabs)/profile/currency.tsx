@@ -176,7 +176,9 @@ export default function CurrencyScreen() {
                 onChangeText={setSearchQuery}
                 placeholder="Search currencies by name or ISO code..."
                 placeholderTextColor={colors.textMuted}
+                autoComplete="off"
                 style={[styles.searchInput, { color: colors.textPrimary }]}
+                className="outline-none"
                 clearButtonMode="while-editing"
               />
               {searchQuery.trim().length > 0 && (

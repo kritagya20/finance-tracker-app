@@ -299,6 +299,7 @@ export default function ProfileSetupScreen() {
               value={monthlyIncome}
               onChangeText={setMonthlyIncome}
               keyboardType="number-pad"
+              autoComplete="off"
               placeholder="Enter monthly net income"
               placeholderTextColor={colors.textMuted}
               style={[
@@ -423,6 +424,7 @@ export default function ProfileSetupScreen() {
                     onChangeText={(txt) => handleAllocationChange('needs', txt)}
                     onBlur={() => handleBlur('needs')}
                     keyboardType="number-pad"
+                    autoComplete="off"
                     maxLength={3}
                     style={{
                       fontSize: 16,
@@ -465,6 +467,7 @@ export default function ProfileSetupScreen() {
                     onChangeText={(txt) => handleAllocationChange('wants', txt)}
                     onBlur={() => handleBlur('wants')}
                     keyboardType="number-pad"
+                    autoComplete="off"
                     maxLength={3}
                     style={{
                       fontSize: 16,
@@ -507,6 +510,7 @@ export default function ProfileSetupScreen() {
                     onChangeText={(txt) => handleAllocationChange('savings', txt)}
                     onBlur={() => handleBlur('savings')}
                     keyboardType="number-pad"
+                    autoComplete="off"
                     maxLength={3}
                     style={{
                       fontSize: 16,

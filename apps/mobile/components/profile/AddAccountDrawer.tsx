@@ -123,8 +123,9 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
                 onChangeText={setName}
                 placeholder="e.g. HDFC Salary Account"
                 placeholderTextColor={colors.textMuted}
+                autoComplete="off"
                 style={[{ backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
-                className="h-12 w-full rounded-2xl border px-4 text-sm font-medium outline-none"
+                className="h-12 w-full rounded-2xl border px-4 text-sm font-medium outline-none input-bg-app"
               />
               {error ? <Text className="text-rose-500 text-xs mt-1">{error}</Text> : null}
             </View>
@@ -143,10 +144,11 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
                 value={balanceInput}
                 onChangeText={setBalanceInput}
                 keyboardType="numeric"
+                autoComplete="off"
                 placeholder="0.00"
                 placeholderTextColor={colors.textMuted}
                 style={[{ backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
-                className="h-12 w-full rounded-2xl border px-4 text-sm font-mono font-medium outline-none"
+                className="h-12 w-full rounded-2xl border px-4 text-sm font-mono font-medium outline-none input-bg-app"
               />
               <Text style={{ color: colors.textMuted }} className="text-[11px] font-sans">
                 Leave empty to track spending only without initial balance.
@@ -163,8 +165,9 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
                 onChangeText={setInstitution}
                 placeholder="e.g. HDFC Bank"
                 placeholderTextColor={colors.textMuted}
+                autoComplete="off"
                 style={[{ backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
-                className="h-12 w-full rounded-2xl border px-4 text-sm font-medium outline-none"
+                className="h-12 w-full rounded-2xl border px-4 text-sm font-medium outline-none input-bg-app"
               />
             </View>
 
@@ -178,10 +181,11 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
                 onChangeText={setMask}
                 maxLength={4}
                 keyboardType="numeric"
+                autoComplete="off"
                 placeholder="e.g. 4321"
                 placeholderTextColor={colors.textMuted}
                 style={[{ backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
-                className="h-12 w-full rounded-2xl border px-4 text-sm font-mono font-medium outline-none"
+                className="h-12 w-full rounded-2xl border px-4 text-sm font-mono font-medium outline-none input-bg-app"
               />
             </View>
 

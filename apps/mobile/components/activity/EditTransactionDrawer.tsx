@@ -457,11 +457,12 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                           : 'e.g. Swiggy, Amazon, Groceries'
                     }
                     placeholderTextColor={colors.textMuted}
+                    autoComplete="off"
                     style={[
                       { backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary },
                       Platform.select({ web: { outlineStyle: 'none' } as any }),
                     ]}
-                    className="px-4 py-3 rounded-xl border font-sans text-sm outline-none"
+                    className="px-4 py-3 rounded-xl border font-sans text-sm outline-none input-bg-app"
                   />
                   {merchantError.length > 0 && (
                     <Text className="text-rose-400 text-xs font-sans mt-1">
@@ -487,11 +488,12 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                       placeholder="0.00"
                       placeholderTextColor={colors.textMuted}
                       keyboardType="decimal-pad"
+                      autoComplete="off"
                       style={[
                         { color: colors.textPrimary },
                         Platform.select({ web: { outlineStyle: 'none' } as any }),
                       ]}
-                      className="flex-1 px-4 py-3 font-mono text-base font-bold outline-none"
+                      className="flex-1 px-4 py-3 font-mono text-base font-bold outline-none input-bg-app"
                     />
                     {type === 'EXPENSE' && !transaction.isSettlement && (
                       <Pressable
@@ -705,6 +707,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                     multiline
                     numberOfLines={2}
                     textAlignVertical="top"
+                    autoComplete="off"
                     style={[
                       {
                         backgroundColor: colors.bgApp,
@@ -715,7 +718,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                       },
                       Platform.select({ web: { outlineStyle: 'none' } as any }),
                     ]}
-                    className="px-4 py-3 rounded-xl border font-sans text-sm outline-none"
+                    className="px-4 py-3 rounded-xl border font-sans text-sm outline-none input-bg-app"
                   />
                 </View>
 

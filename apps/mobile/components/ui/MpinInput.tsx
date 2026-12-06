@@ -108,10 +108,12 @@ export const MpinInput = React.forwardRef<MpinInputRef, MpinInputProps>(({
         }}
         editable={!disabled}
         keyboardType="number-pad"
+        autoComplete="off"
         maxLength={length}
         autoFocus={autoFocus && !disabled}
         caretHidden
         style={styles.hiddenInput}
+        className="input-bg-transparent"
       />
 
       {/* Visual Dot/Digit Cells Container */}

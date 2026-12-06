@@ -286,8 +286,10 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                 }}
                 multiline
                 numberOfLines={5}
+                autoComplete="off"
                 placeholder="Paste bank CSV content here (or select file on Web)..."
                 placeholderTextColor={colors.textMuted}
+                className="outline-none input-bg-app"
                 style={{
                   minHeight: 96,
                   maxHeight: 150,

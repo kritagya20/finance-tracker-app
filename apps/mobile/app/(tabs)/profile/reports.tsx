@@ -499,7 +499,9 @@ export default function DownloadReportScreen() {
                           }}
                           placeholder="DD-MM-YYYY"
                           placeholderTextColor={colors.textMuted}
+                          autoComplete="off"
                           style={[styles.dateInput, { color: colors.textPrimary }]}
+                          className="outline-none input-bg-app"
                           maxLength={10}
                           keyboardType="numbers-and-punctuation"
                         />
@@ -533,7 +535,9 @@ export default function DownloadReportScreen() {
                           }}
                           placeholder="DD-MM-YYYY"
                           placeholderTextColor={colors.textMuted}
+                          autoComplete="off"
                           style={[styles.dateInput, { color: colors.textPrimary }]}
+                          className="outline-none input-bg-app"
                           maxLength={10}
                           keyboardType="numbers-and-punctuation"
                         />

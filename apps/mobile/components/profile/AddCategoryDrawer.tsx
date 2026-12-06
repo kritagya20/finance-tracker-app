@@ -160,7 +160,9 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
                   }}
                   placeholder="e.g. Subscriptions, Pet Care"
                   placeholderTextColor={colors.textMuted || '#64748b'}
+                  autoComplete="off"
                   style={[styles.textInput, { color: colors.textPrimary }]}
+                  className="outline-none input-bg-app"
                 />
               </View>
               {error ? <Text style={styles.errorText}>{error}</Text> : null}

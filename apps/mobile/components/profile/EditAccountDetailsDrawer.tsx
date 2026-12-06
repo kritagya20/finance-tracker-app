@@ -124,8 +124,9 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
                   onBlur={() => setNameTouched(true)}
                   placeholder="Your full name"
                   placeholderTextColor={colors.textMuted}
+                  autoComplete="name"
                   style={[{ color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
-                  className="flex-1 ml-2.5 font-sans text-sm outline-none"
+                  className="flex-1 ml-2.5 font-sans text-sm outline-none input-bg-app"
                 />
               </View>
               {showNameError && (

@@ -453,9 +453,11 @@ export default function ActivityScreen() {
               placeholderTextColor={colors.textMuted}
               value={searchQuery}
               onChangeText={setSearchQuery}
+              autoComplete="off"
               returnKeyType="search"
               onSubmitEditing={() => flushSearchQuery(searchQuery.trim())}
               clearButtonMode="while-editing"
+              className="outline-none"
             />
             {isSearchPending || (isFeedUpdating && normalizedSearchQuery.length > 0) ? (
               <ActivityIndicator

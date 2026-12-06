@@ -124,6 +124,7 @@ export const CategorySplitEditor: React.FC<CategorySplitEditorProps> = ({
                 value={(item.amount / 100).toString()}
                 onChangeText={(text) => handleUpdateAmount(index, text)}
                 keyboardType="numeric"
+                autoComplete="off"
                 style={Platform.select({ web: { outlineStyle: 'none' } as any })}
                 className="flex-1 text-white font-mono text-xs font-bold outline-none"
               />

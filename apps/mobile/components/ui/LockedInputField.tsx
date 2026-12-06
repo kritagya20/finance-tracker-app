@@ -88,6 +88,7 @@ export const LockedInputField: React.FC<LockedInputFieldProps> = ({
           onChangeText={onChangeText}
           placeholder={placeholder}
           placeholderTextColor={placeholderTextColor || colors.textMuted}
+          autoComplete="off"
           style={[
             styles.textInput,
             {
@@ -97,7 +98,7 @@ export const LockedInputField: React.FC<LockedInputFieldProps> = ({
             Platform.select({ web: { outlineStyle: 'none' } as any }),
             inputStyle,
           ]}
-          className="outline-none"
+          className="outline-none input-bg-app"
           accessibilityLabel={accessibilityLabel || label || (isLocked ? 'Locked input' : 'Input field')}
           testID={testID}
         />

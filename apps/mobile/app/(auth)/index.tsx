@@ -251,6 +251,7 @@ export default function LoginScreen() {
                 placeholder="Email or 10-digit Mobile"
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
+                autoComplete="username"
                 style={[
                   {
                     height: 48,
@@ -267,7 +268,7 @@ export default function LoginScreen() {
                   },
                   Platform.select({ web: { outlineStyle: 'none' } as any }),
                 ]}
-                className="outline-none"
+                className="outline-none input-bg-app"
               />
             </View>
           )}

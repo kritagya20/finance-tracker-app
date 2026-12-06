@@ -340,6 +340,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
             }}
             placeholder="e.g. Daily Travel, Health Insurance"
             placeholderTextColor={colors.textMuted}
+            autoComplete="off"
             style={[
               {
                 backgroundColor: colors.bgInput,
@@ -419,6 +420,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
               value={referenceAmountStr}
               onChangeText={setReferenceAmountStr}
               keyboardType="decimal-pad"
+              autoComplete="off"
               placeholder="150"
               placeholderTextColor={colors.textMuted}
               style={[
@@ -449,6 +451,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
             placeholder="uber, rapido, metro"
             placeholderTextColor={colors.textMuted}
             autoCapitalize="none"
+            autoComplete="off"
             style={[
               {
                 backgroundColor: colors.bgInput,
@@ -502,6 +505,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
                   if (dayError) setDayError('');
                 }}
                 keyboardType="number-pad"
+                autoComplete="off"
                 placeholder="Day"
                 placeholderTextColor={colors.textMuted}
                 maxLength={2}

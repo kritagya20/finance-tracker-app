@@ -182,12 +182,13 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
               onBlur={() => setFeatureTouched(true)}
               placeholder="e.g. Activity Filters, MPIN Input, Vault"
               placeholderTextColor={colors.textMuted}
+              autoComplete="off"
               maxLength={50}
               style={[
                 { backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary },
                 Platform.select({ web: { outlineStyle: 'none' } as any }),
               ]}
-              className="px-3.5 py-2.5 rounded-xl border font-sans text-xs outline-none"
+              className="px-3.5 py-2.5 rounded-xl border font-sans text-xs outline-none input-bg-app"
             />
             {showFeatureError && (
               <Text className="text-rose-400 text-[11px] font-sans mt-1">
@@ -216,6 +217,7 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
               multiline
               numberOfLines={4}
               maxLength={500}
+              autoComplete="off"
               placeholder="Describe what went wrong and steps to reproduce..."
               placeholderTextColor={colors.textMuted}
               style={[
@@ -227,7 +229,7 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
                 },
                 Platform.select({ web: { outlineStyle: 'none' } as any }),
               ]}
-              className="w-full border rounded-xl p-3.5 text-xs font-sans min-h-[110px] outline-none"
+              className="w-full border rounded-xl p-3.5 text-xs font-sans min-h-[110px] outline-none input-bg-app"
             />
             {showRemarksError && (
               <Text className="text-rose-400 text-[11px] font-sans mt-1">
