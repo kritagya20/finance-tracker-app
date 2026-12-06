@@ -15,7 +15,7 @@ interface TopHeaderProps {
 }
 
 export const TopHeader: React.FC<TopHeaderProps> = ({
-  userName = 'Alex',
+  userName = '',
   hideBalances,
   onToggleHideBalances,
   onProfileClick,
@@ -25,11 +25,12 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   const router = useRouter();
   const { colors } = useTheme();
 
-  const formattedUserName = userName
-    ? userName.replace(/\b\w/g, (char) => char.toUpperCase())
+  const formattedUserName = userName.trim()
+    ? userName.trim().replace(/\b\w/g, (char) => char.toUpperCase())
     : 'User';
 
-  const initial = formattedUserName.charAt(0).toUpperCase();
+  const displayFirstName = formattedUserName.split(/\s+/)[0] || 'User';
+  const initial = displayFirstName.charAt(0).toUpperCase();
 
   const handleProfilePress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
@@ -68,8 +69,13 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
         </View>
         <View style={styles.greetingCol}>
           <Text style={[styles.greetingText, { color: colors.textSecondary }]}>Namaste,</Text>
-          <Text style={[styles.userNameText, { color: colors.textPrimary }]} numberOfLines={1}>
-            {formattedUserName}
+          <Text
+            style={[styles.userNameText, { color: colors.textPrimary }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+          >
+            {displayFirstName}
           </Text>
         </View>
       </Pressable>
@@ -114,7 +120,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 
 const styles = StyleSheet.create({
   header: {
-    height: 56,
+    minHeight: 64,
+    paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -123,14 +130,14 @@ const styles = StyleSheet.create({
   profileBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
     flex: 1,
     marginRight: 12,
   },
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: '#7c3aed',
     alignItems: 'center',
     justifyContent: 'center',
@@ -151,25 +158,26 @@ const styles = StyleSheet.create({
   },
   avatarText: {
     color: '#ffffff',
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: '700',
     fontFamily: 'JetBrainsMono-Bold',
   },
   greetingCol: {
+    flex: 1,
     justifyContent: 'center',
   },
   greetingText: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '500',
     color: '#94a3b8',
-    lineHeight: 14,
+    lineHeight: 16,
   },
   userNameText: {
-    fontSize: 22,
+    fontSize: 28,
     fontWeight: '700',
     color: '#f8fafc',
-    letterSpacing: -0.4,
-    lineHeight: 26,
+    letterSpacing: -0.5,
+    lineHeight: 33,
   },
   actionsRow: {
     flexDirection: 'row',

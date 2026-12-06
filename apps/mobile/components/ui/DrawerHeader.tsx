@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text } from 'react-native';
+import { View, Text, Pressable } from 'react-native';
+import { ChevronLeft } from '../icons';
 import { useTheme } from '../../context/ThemeContext';
 
 interface DrawerHeaderProps {
@@ -14,6 +15,8 @@ interface DrawerHeaderProps {
 export const DrawerHeader: React.FC<DrawerHeaderProps> = ({
   title,
   subtitle,
+  showBack,
+  onBack,
   action,
 }) => {
   const { colors } = useTheme();
@@ -21,17 +24,31 @@ export const DrawerHeader: React.FC<DrawerHeaderProps> = ({
   return (
     <View
       style={{ borderBottomColor: colors.borderDivider, backgroundColor: colors.bgCard }}
-      className="px-5 py-3.5 border-b flex-row items-center justify-between"
+      className="px-5 py-3.5 border-b flex-row items-center justify-between gap-x-2"
     >
-      <View className="flex-1 min-w-0">
-        <Text style={{ color: colors.textPrimary }} className="text-base font-bold font-sans tracking-tight truncate">
-          {title}
-        </Text>
-        {subtitle ? (
-          <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-            {subtitle}
-          </Text>
+      <View className="flex-row items-center flex-1 min-w-0 gap-x-2">
+        {showBack && onBack ? (
+          <Pressable
+            onPress={onBack}
+            style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
+            className="size-8 rounded-full border items-center justify-center active:opacity-75"
+            accessibilityRole="button"
+            accessibilityLabel="Back to shared splits list"
+          >
+            <ChevronLeft size={16} color={colors.textPrimary} />
+          </Pressable>
         ) : null}
+
+        <View className="flex-1 min-w-0">
+          <Text style={{ color: colors.textPrimary }} className="text-base font-bold font-sans tracking-tight truncate">
+            {title}
+          </Text>
+          {subtitle ? (
+            <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5" numberOfLines={1}>
+              {subtitle}
+            </Text>
+          ) : null}
+        </View>
       </View>
 
       <View className="flex-row items-center gap-x-2">

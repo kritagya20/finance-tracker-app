@@ -63,14 +63,15 @@ interface CarouselSlide {
 export default function ProfileMainScreen() {
   const router = useRouter();
   const screenWidth = Dimensions.get('window').width;
-  const containerWidth = Math.min(screenWidth, 500) - 32; // 16px padding on each side
+  const initialCarouselWidth = Math.min(screenWidth, 500) - 32; // 16px padding on each side
+  const [carouselWidth, setCarouselWidth] = useState(initialCarouselWidth);
 
   // User Profile State
   const [profile, setProfile] = useState<UserProfile>({
     id: 'user-default',
-    name: 'Alex',
-    email: 'alex@example.com',
-    mobile: '+91 98765 43210',
+    name: '',
+    email: '',
+    mobile: '',
     currency: 'INR',
     currencySymbol: '₹',
     monthlyIncome: 8500000,
@@ -104,6 +105,15 @@ export default function ProfileMainScreen() {
             curr = (await SecureStore.getItemAsync('app_currency_code')) || getActiveCurrencyCode();
             num = (await SecureStore.getItemAsync('app_numbering_system')) || getActiveNumberingSystem();
           }
+          const savedUser = await AuthService.getSavedUser().catch(() => null);
+          if (isMounted && savedUser) {
+            setProfile((prev) => ({
+              ...prev,
+              name: prev.name || savedUser.displayName || '',
+              email: prev.email || savedUser.email || '',
+              mobile: prev.mobile || savedUser.mobile || '',
+            }));
+          }
           const remoteProfile = await FinanceService.getRepo().getProfile().catch(() => null);
           if (isMounted && remoteProfile) {
             setProfile((prev) => ({
@@ -127,12 +137,14 @@ export default function ProfileMainScreen() {
     }, [])
   );
 
-  // Carousel State & Continuous Auto-Scroll
+  // Carousel State & Auto-Scroll (stops permanently on any manual swipe or dot click)
   const carouselScrollRef = useRef<ScrollView>(null);
   const [activeSlide, setActiveSlide] = useState(0);
+  const activeSlideRef = useRef(0);
+  activeSlideRef.current = activeSlide;
   const [isAutoScrollActive, setIsAutoScrollActive] = useState(true);
   const isProgrammaticScrollRef = useRef(false);
-  const pauseTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const suppressCardPressUntilRef = useRef(0);
 
   // Modal / Drawer States
   const [isEditAccountOpen, setIsEditAccountOpen] = useState(false);
@@ -174,90 +186,122 @@ export default function ProfileMainScreen() {
       action: () => router.push('/(tabs)/profile/security'),
     },
     {
-      id: 'backup',
+      id: 'reports',
       icon: (
-        <View className="size-9 items-center justify-center rounded-xl bg-indigo-500/15 border border-indigo-500/30">
-          <Cloud size={17} color="#6366f1" />
+        <View className="size-9 items-center justify-center rounded-xl bg-violet-500/15 border border-violet-500/30">
+          <Download size={17} color="#a78bfa" />
         </View>
       ),
-      title: 'Backup Data',
-      subtitle: 'Zero-Knowledge Encrypted Backup',
-      trailing: (
-        <View
-          className={`size-2.5 rounded-full ${isVaultBackedUp ? 'bg-emerald-400' : 'bg-amber-400'
-            }`}
-        />
-      ),
-      action: () => router.push('/(tabs)/profile/backup'),
+      title: 'Download Report',
+      subtitle: 'Export Excel & PDF Statements',
+      action: () => router.push('/(tabs)/profile/reports'),
     },
-  ], [isVaultBackedUp, router]);
+  ], [router]);
 
-  // Pause auto-scroll temporarily on user interaction, then resume after 5 seconds
-  const pauseAutoScrollTemporarily = useCallback(() => {
+  const stopAutoScroll = useCallback(() => {
     setIsAutoScrollActive(false);
-    if (pauseTimerRef.current) clearTimeout(pauseTimerRef.current);
-    pauseTimerRef.current = setTimeout(() => {
-      setIsAutoScrollActive(true);
-    }, 5000);
   }, []);
 
   const scrollToSlide = useCallback(
     (idx: number) => {
-      if (!carouselScrollRef.current) return;
-      isProgrammaticScrollRef.current = true;
-      carouselScrollRef.current.scrollTo({
-        x: idx * containerWidth,
-        animated: true,
-      });
-      setActiveSlide(idx);
-      setTimeout(() => {
-        isProgrammaticScrollRef.current = false;
-      }, 500);
+      const clamped = Math.max(0, Math.min(slides.length - 1, idx));
+      if (carouselScrollRef.current && carouselWidth > 0) {
+        isProgrammaticScrollRef.current = true;
+        carouselScrollRef.current.scrollTo({
+          x: clamped * carouselWidth,
+          animated: true,
+        });
+        setTimeout(() => {
+          isProgrammaticScrollRef.current = false;
+        }, 450);
+      }
+      setActiveSlide(clamped);
     },
-    [containerWidth]
+    [carouselWidth, slides.length]
   );
 
-  // Auto-scroll continuously every 4.5 seconds
+  // Auto-scroll until the user manually interacts with the carousel
   useEffect(() => {
-    if (!isAutoScrollActive) return;
+    if (!isAutoScrollActive || carouselWidth <= 0) return;
 
     const timer = setInterval(() => {
-      setActiveSlide((prev) => {
-        const next = (prev + 1) % slides.length;
-        if (carouselScrollRef.current) {
-          isProgrammaticScrollRef.current = true;
-          carouselScrollRef.current.scrollTo({
-            x: next * containerWidth,
-            animated: true,
-          });
-          setTimeout(() => {
-            isProgrammaticScrollRef.current = false;
-          }, 500);
-        }
-        return next;
-      });
+      const next = (activeSlideRef.current + 1) % slides.length;
+      if (carouselScrollRef.current) {
+        isProgrammaticScrollRef.current = true;
+        carouselScrollRef.current.scrollTo({
+          x: next * carouselWidth,
+          animated: true,
+        });
+        setTimeout(() => {
+          isProgrammaticScrollRef.current = false;
+        }, 450);
+      }
+      setActiveSlide(next);
     }, 4500);
 
     return () => clearInterval(timer);
-  }, [isAutoScrollActive, containerWidth, slides.length]);
+  }, [isAutoScrollActive, carouselWidth, slides.length]);
 
   const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const x = e.nativeEvent.contentOffset.x;
-    if (containerWidth > 0) {
-      const newIndex = Math.round(x / containerWidth);
+    if (carouselWidth > 0) {
+      const newIndex = Math.round(x / carouselWidth);
       if (newIndex >= 0 && newIndex < slides.length && newIndex !== activeSlide) {
         setActiveSlide(newIndex);
       }
     }
     if (!isProgrammaticScrollRef.current) {
-      pauseAutoScrollTemporarily();
+      stopAutoScroll();
     }
   };
 
   const handleDotClick = (idx: number) => {
-    pauseAutoScrollTemporarily();
+    Haptics.selectionAsync().catch(() => {});
+    stopAutoScroll();
     scrollToSlide(idx);
   };
+
+  const handleWebMouseDown = useCallback(
+    (e: any) => {
+      if (Platform.OS !== 'web' || typeof window === 'undefined' || carouselWidth <= 0) return;
+      stopAutoScroll();
+      const startX = e.clientX;
+      const startIndex = activeSlideRef.current;
+      const startOffset = startIndex * carouselWidth;
+      const maxOffset = (slides.length - 1) * carouselWidth;
+      let didDrag = false;
+
+      const onMouseMove = (moveEv: MouseEvent) => {
+        const dx = moveEv.clientX - startX;
+        if (Math.abs(dx) > 6) didDrag = true;
+        if (didDrag) {
+          isProgrammaticScrollRef.current = true;
+          const nextOffset = Math.max(0, Math.min(maxOffset, startOffset - dx));
+          carouselScrollRef.current?.scrollTo({ x: nextOffset, animated: false });
+        }
+      };
+
+      const onMouseUp = (upEv: MouseEvent) => {
+        window.removeEventListener('mousemove', onMouseMove);
+        window.removeEventListener('mouseup', onMouseUp);
+        isProgrammaticScrollRef.current = false;
+        if (!didDrag) return;
+        suppressCardPressUntilRef.current = Date.now() + 200;
+        const dx = upEv.clientX - startX;
+        if (dx < -35) {
+          scrollToSlide(startIndex + 1);
+        } else if (dx > 35) {
+          scrollToSlide(startIndex - 1);
+        } else {
+          scrollToSlide(startIndex);
+        }
+      };
+
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+    },
+    [carouselWidth, slides.length, scrollToSlide, stopAutoScroll]
+  );
 
   const handleLogout = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
@@ -265,7 +309,7 @@ export default function ProfileMainScreen() {
     router.replace('/(auth)');
   };
 
-  const userInitial = profile.name ? profile.name.charAt(0).toUpperCase() : 'A';
+  const userInitial = profile.name ? profile.name.charAt(0).toUpperCase() : 'U';
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgApp }}>
@@ -320,28 +364,39 @@ export default function ProfileMainScreen() {
             </Pressable>
           </View>
 
-          {/* 2. Highlight Carousel with Continuous Auto-Scroll & Swipe Support */}
-          <View className="mb-2">
+          {/* 2. Highlight Carousel with Auto-Scroll (stops on manual swipe/dot tap) */}
+          <View
+            className="mb-2"
+            onLayout={(e) => {
+              const w = Math.round(e.nativeEvent.layout.width);
+              if (w > 0 && w !== carouselWidth) setCarouselWidth(w);
+            }}
+            {...(Platform.OS === 'web'
+              ? ({ onMouseDown: handleWebMouseDown, style: { userSelect: 'none' } } as any)
+              : {})}
+          >
             <ScrollView
               ref={carouselScrollRef}
               horizontal
               pagingEnabled
-              snapToInterval={containerWidth}
+              snapToInterval={carouselWidth}
               decelerationRate="fast"
               showsHorizontalScrollIndicator={false}
               onScroll={handleScroll}
-              onScrollBeginDrag={pauseAutoScrollTemporarily}
+              onScrollBeginDrag={stopAutoScroll}
+              onTouchStart={stopAutoScroll}
               scrollEventThrottle={16}
-              style={{ width: containerWidth }}
+              style={{ width: carouselWidth }}
             >
               {slides.map((slide) => (
                 <View
                   key={slide.id}
-                  style={{ width: containerWidth }}
+                  style={{ width: carouselWidth }}
                   className="px-0.5"
                 >
                   <Pressable
                     onPress={() => {
+                      if (Date.now() < suppressCardPressUntilRef.current) return;
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
                       slide.action();
                     }}
@@ -371,20 +426,29 @@ export default function ProfileMainScreen() {
               ))}
             </ScrollView>
 
-            {/* Pagination Dots */}
-            <View className="flex-row justify-center items-center gap-x-1.5 pt-2.5">
-              {slides.map((slide, idx) => (
-                <Pressable
-                  key={slide.id}
-                  onPress={() => handleDotClick(idx)}
-                  hitSlop={6}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Go to slide ${idx + 1}: ${slide.title}`}
-                  className={`h-1.5 rounded-full ${activeSlide === idx ? 'w-5 bg-violet-500' : 'w-1.5'
-                    }`}
-                  style={activeSlide !== idx ? { backgroundColor: colors.borderSubtle } : undefined}
-                />
-              ))}
+            {/* Clickable Pagination Dots */}
+            <View className="flex-row justify-center items-center gap-x-1 pt-1.5">
+              {slides.map((slide, idx) => {
+                const isActive = activeSlide === idx;
+                return (
+                  <Pressable
+                    key={slide.id}
+                    onPress={() => handleDotClick(idx)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Go to slide ${idx + 1}: ${slide.title}`}
+                    style={[
+                      { paddingHorizontal: 5, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
+                      Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
+                    ]}
+                  >
+                    <View
+                      className={`h-2 rounded-full ${isActive ? 'w-6 bg-violet-500' : 'w-2'}`}
+                      style={!isActive ? { backgroundColor: colors.borderSubtle } : undefined}
+                    />
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
 

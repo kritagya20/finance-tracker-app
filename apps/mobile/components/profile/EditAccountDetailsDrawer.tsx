@@ -30,9 +30,9 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
   onSave,
 }) => {
   const { colors } = useTheme();
-  const [name, setName] = useState(profile?.name || 'Alex');
-  const email = profile?.email || 'alex@example.com';
-  const phone = profile?.mobile || profile?.phone || '+91 98765 43210';
+  const [name, setName] = useState(profile?.name || '');
+  const email = profile?.email || '';
+  const phone = profile?.mobile || profile?.phone || '';
 
   const [nameTouched, setNameTouched] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -40,7 +40,7 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
 
   useEffect(() => {
     if (isOpen && profile) {
-      setName(profile.name || 'Alex');
+      setName(profile.name || '');
       setNameTouched(false);
       setGeneralError(null);
       setIsSubmitting(false);

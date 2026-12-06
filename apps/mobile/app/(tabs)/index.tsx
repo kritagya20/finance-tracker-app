@@ -13,6 +13,7 @@ import { SplitsLedgerDrawer } from '../../components/splits/SplitsLedgerDrawer';
 import { ReconcileAccountModal } from '../../components/profile/ReconcileAccountModal';
 import { Users, ArrowRight } from '../../components/icons';
 import { FinanceService } from '@/services/FinanceService';
+import { AuthService } from '@/services/AuthService';
 import { NotificationService } from '../../services/NotificationService';
 import { Transaction, Category, Account, SplitContact } from '@/domain/models/types';
 import { computeContactLedgers, computeTotalCreditCardDues } from '@/domain/engine/splitUtils';
@@ -40,6 +41,7 @@ export default function HomeScreen() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [splitContacts, setSplitContacts] = useState<SplitContact[]>([]);
+  const [userName, setUserName] = useState<string>('');
   const [unreadCount, setUnreadCount] = useState(2);
   const [summary, setSummary] = useState({
     totalBalance: 14285000,
@@ -70,13 +72,25 @@ export default function HomeScreen() {
 
   const loadData = useCallback(async () => {
     try {
-      const [sumData, txs, cats, accs, contacts] = await Promise.all([
+      AuthService.getSavedUser()
+        .then((saved) => {
+          if (saved?.displayName) {
+            setUserName((prev) => prev || saved.displayName);
+          }
+        })
+        .catch(() => {});
+
+      const [sumData, txs, cats, accs, contacts, profile] = await Promise.all([
         repo.getSummary(),
         repo.getTransactions(),
         repo.getCategories(),
         repo.getAccounts(),
         repo.getSplitContacts(),
+        repo.getProfile().catch(() => null),
       ]);
+      if (profile?.name) {
+        setUserName(profile.name);
+      }
 
       if (sumData) {
         setSummary({
@@ -201,7 +215,7 @@ export default function HomeScreen() {
       <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={colors.bgApp} />
       <View style={[styles.appContainer, { backgroundColor: colors.bgApp }]}>
         <TopHeader
-          userName="Alex"
+          userName={userName}
           hideBalances={hideBalances}
           onToggleHideBalances={toggleHideBalances}
           onProfileClick={() => router.push('/(tabs)/profile')}
@@ -226,7 +240,7 @@ export default function HomeScreen() {
             hideBalances={hideBalances}
             onCalibratePress={() => setIsReconcileOpen(true)}
             onSplitsPress={() => {
-              setSplitsContactId(primarySplitLedger?.contact.id || null);
+              setSplitsContactId(null);
               setIsSplitsOpen(true);
             }}
           />
@@ -238,7 +252,7 @@ export default function HomeScreen() {
           {primarySplitLedger && (
             <Pressable
               onPress={() => {
-                setSplitsContactId(primarySplitLedger.contact.id);
+                setSplitsContactId(null);
                 setIsSplitsOpen(true);
               }}
               style={{
