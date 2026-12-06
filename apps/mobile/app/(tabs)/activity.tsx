@@ -78,6 +78,8 @@ import {
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { useToast } from '../../context/ToastContext';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { STANDARD_SEARCH_DEBOUNCE_MS } from '@/lib/debounce';
 
 const ACTIVITY_PAGE_SIZE = 25;
 
@@ -93,6 +95,7 @@ export default function ActivityScreen() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [isFeedUpdating, setIsFeedUpdating] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -120,7 +123,12 @@ export default function ActivityScreen() {
 
   // GPay Filters State pushed down to server cursor query
   const [searchQuery, setSearchQuery] = useState('');
-  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const normalizedSearchQuery = searchQuery.trim();
+  const {
+    debouncedValue: debouncedQuery,
+    isPending: isSearchPending,
+    flush: flushSearchQuery,
+  } = useDebouncedValue(normalizedSearchQuery, STANDARD_SEARCH_DEBOUNCE_MS);
   const [accountFilter, setAccountFilter] = useState<string>('ALL'); // 'ALL' or accountId
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL'); // 'ALL' or categoryId
   const [dateFilter, setDateFilter] = useState<DateFilterOption>('ALL');
@@ -140,14 +148,6 @@ export default function ActivityScreen() {
   const feedRequestSeqRef = useRef(0);
   const isFetchingMoreRef = useRef(false);
   const hasHydratedGroupPrefRef = useRef(false);
-
-  // Debounce search text cleanly (280ms) before firing server keyset query
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedQuery(searchQuery.trim());
-    }, 280);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
 
   const buildFeedFilter = useCallback(
     (cursor?: string | null, includeTotals = false): TransactionFeedFilter => {
@@ -216,6 +216,7 @@ export default function ActivityScreen() {
     const seq = ++feedRequestSeqRef.current;
     isFetchingMoreRef.current = false;
     setIsLoadingMore(false);
+    setIsFeedUpdating(true);
     try {
       const page = await repo.getTransactionsPage(buildFeedFilter(null, true));
       if (seq !== feedRequestSeqRef.current) return;
@@ -228,6 +229,7 @@ export default function ActivityScreen() {
       if (seq === feedRequestSeqRef.current) {
         setIsInitialLoading(false);
         setIsRefreshing(false);
+        setIsFeedUpdating(false);
       }
     }
   }, [repo, buildFeedFilter]);
@@ -298,7 +300,7 @@ export default function ActivityScreen() {
   const handleResetFilters = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
     setSearchQuery('');
-    setDebouncedQuery('');
+    flushSearchQuery('');
     setAccountFilter('ALL');
     setCategoryFilter('ALL');
     setDateFilter('ALL');
@@ -451,14 +453,28 @@ export default function ActivityScreen() {
               placeholderTextColor={colors.textMuted}
               value={searchQuery}
               onChangeText={setSearchQuery}
+              returnKeyType="search"
+              onSubmitEditing={() => flushSearchQuery(searchQuery.trim())}
               clearButtonMode="while-editing"
             />
+            {isSearchPending || (isFeedUpdating && normalizedSearchQuery.length > 0) ? (
+              <ActivityIndicator
+                size="small"
+                color={colors.primaryLight || colors.primary}
+                accessibilityLabel="Searching transactions"
+              />
+            ) : null}
             {searchQuery.trim().length > 0 ? (
               <Pressable
-                onPress={() => setSearchQuery('')}
+                onPress={() => {
+                  setSearchQuery('');
+                  flushSearchQuery('');
+                }}
                 style={{ backgroundColor: colors.bgCardSubtle }}
                 className="size-7 rounded-full items-center justify-center active:scale-90"
                 hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
               >
                 <X size={14} color={colors.textSecondary} />
               </Pressable>
