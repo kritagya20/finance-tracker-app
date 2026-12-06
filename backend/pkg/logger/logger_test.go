@@ -79,7 +79,7 @@ func TestCorrelationMiddleware_EnvelopeLoggingAndPanicRecovery(t *testing.T) {
 		response.JSON(w, http.StatusOK, "All good", map[string]string{"ping": "pong"}, nil)
 	})
 	r.Get("/fail", func(w http.ResponseWriter, req *http.Request) {
-		response.Error(w, http.StatusUnprocessableEntity, "VALIDATION_FAILED", "Bad payload", nil)
+		response.Error(w, http.StatusUnprocessableEntity, response.CodeValidationFailed, "Bad payload", nil)
 	})
 	r.Get("/boom", func(w http.ResponseWriter, req *http.Request) {
 		panic("simulated database nil pointer")
@@ -128,7 +128,7 @@ func TestCorrelationMiddleware_EnvelopeLoggingAndPanicRecovery(t *testing.T) {
 	}
 	var boomEnv response.ResponseEnvelope
 	_ = json.Unmarshal(recBoom.Body.Bytes(), &boomEnv)
-	if boomEnv.RequestID != "panic-trace-99999" || boomEnv.Error == nil || boomEnv.Error.Code != "INTERNAL_SERVER_ERROR" {
+	if boomEnv.RequestID != "panic-trace-99999" || boomEnv.Error == nil || boomEnv.Error.Code != response.CodeInternalServerError {
 		t.Fatalf("unexpected panic envelope: %+v", boomEnv)
 	}
 

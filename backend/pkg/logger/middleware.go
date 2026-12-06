@@ -114,7 +114,7 @@ func RecovererMiddleware(log *slog.Logger) func(http.Handler) http.Handler {
 						slog.Any("panic", rec),
 						slog.String("stack", string(debug.Stack())),
 					)
-					response.Error(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on the server", nil)
+					response.InternalServerError(w)
 				}
 			}()
 			next.ServeHTTP(w, r)

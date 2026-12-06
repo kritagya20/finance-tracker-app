@@ -211,8 +211,8 @@ func main() {
 			"timestamp":    time.Now().UTC().Format(time.RFC3339),
 		}
 		if !ready {
-			payload["status"] = "NOT_READY"
-			response.Error(w, http.StatusServiceUnavailable, "NOT_READY", "Required dependencies are not ready", payload)
+			payload["status"] = response.CodeNotReady
+			response.Error(w, http.StatusServiceUnavailable, response.CodeNotReady, response.MsgServiceNotReady, payload)
 			return
 		}
 		response.JSON(w, http.StatusOK, "Service is ready", payload, nil)
