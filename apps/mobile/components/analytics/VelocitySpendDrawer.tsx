@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, Modal, Pressable, ScrollView, StyleSheet } from 'react-native';
-import { TrendingUp } from '../icons';
+import { Calendar, ChevronRight, TrendingUp, X } from '../icons';
 import { Category, Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { getEffectiveExpenseAmount } from '@/domain/engine/splitUtils';
@@ -23,7 +23,31 @@ export interface VelocitySpendDrawerProps {
   dayPoint: VelocityDayPoint | null;
   transactions: Transaction[];
   categories?: Category[];
+  periodStart?: Date;
   onSelectTransaction?: (tx: Transaction) => void;
+}
+
+function parseLocalDate(isoOrDateStr: string): Date | null {
+  const ymd = toLocalYMD(isoOrDateStr);
+  if (!ymd) return null;
+  const [y, m, d] = ymd.split('-').map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(y, m - 1, d);
+}
+
+function formatDayMonthShort(date: Date): string {
+  return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+}
+
+function formatReadableHeaderDate(isoOrDateStr: string): string {
+  const parsed = parseLocalDate(isoOrDateStr);
+  if (!parsed) return formatDateDDMMYYYY(isoOrDateStr);
+  return parsed.toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
 }
 
 export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
@@ -32,10 +56,12 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
   dayPoint,
   transactions,
   categories,
+  periodStart,
   onSelectTransaction,
 }) => {
   const { colors } = useTheme();
   const { hideBalances } = usePrivacy();
+
   const categoryNameMap = React.useMemo(() => {
     const map = new Map<string, string>();
     categories?.forEach((c) => map.set(c.id, c.name));
@@ -54,9 +80,16 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
     );
   }, [visible, dayPoint, transactions]);
 
-  const formattedDate = dayPoint
-    ? formatDateDDMMYYYY(dayPoint.isoDate || dayPoint.dateStr)
-    : '';
+  const rawDate = dayPoint ? dayPoint.isoDate || dayPoint.dateStr : '';
+  const parsedDayDate = rawDate ? parseLocalDate(rawDate) : null;
+  const headerDateLabel = rawDate ? formatReadableHeaderDate(rawDate) : '';
+  const shortDayLabel = parsedDayDate ? formatDayMonthShort(parsedDayDate) : rawDate;
+  const rangeLabel =
+    periodStart && parsedDayDate
+      ? `${formatDayMonthShort(periodStart)} – ${shortDayLabel}`
+      : `Through ${shortDayLabel}`;
+
+  const priorDaysSpend = dayPoint ? Math.max(0, dayPoint.cumulative - dayPoint.daily) : 0;
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
@@ -67,47 +100,188 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
           <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto my-2.5" />
 
           {/* Header */}
-          <View style={{ borderBottomColor: colors.borderDivider }} className="px-5 py-3.5 border-b">
-            <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-              Velocity & Daily Burn
-            </Text>
-            <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-              {formattedDate}
-            </Text>
+          <View
+            style={{ borderBottomColor: colors.borderDivider }}
+            className="px-5 pb-3.5 pt-1 border-b flex-row items-center justify-between"
+          >
+            <View className="flex-1 mr-3">
+              <View className="flex-row items-center gap-x-2">
+                <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
+                  Daily Burn
+                </Text>
+                {dayPoint ? (
+                  <View
+                    style={{
+                      backgroundColor: colors.primaryBg,
+                      borderColor: colors.primaryBorder,
+                    }}
+                    className="px-2 py-0.5 rounded-full border"
+                  >
+                    <Text
+                      style={{ color: colors.primaryLight }}
+                      className="text-[10px] font-mono font-bold"
+                    >
+                      Day {dayPoint.day}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+                {headerDateLabel}
+              </Text>
+            </View>
+
+            <Pressable
+              onPress={onClose}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Close Daily Burn drawer"
+              style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
+              className="size-8 rounded-full border items-center justify-center active:scale-95"
+            >
+              <X size={15} color={colors.textSecondary} />
+            </Pressable>
           </View>
 
-          {/* Stat Cards */}
+          {/* Summary Cards + Stacked Period Contribution Bar */}
           {dayPoint && (
-            <View style={{ borderBottomColor: colors.borderDivider }} className="p-4 flex-row gap-x-3 border-b">
-              <View style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }} className="flex-1 p-3.5 rounded-2xl border">
-                <Text style={{ color: colors.textSecondary }} className="text-xs font-sans font-medium uppercase tracking-wider">
-                  Daily Spend
-                </Text>
-                <Text className="text-rose-400 font-mono text-xl font-bold mt-0.5">
-                  {hideBalances ? '••••••' : formatCurrency(dayPoint.daily)}
-                </Text>
+            <View style={{ borderBottomColor: colors.borderDivider }} className="p-4 gap-y-3 border-b">
+              <View className="flex-row gap-x-3">
+                {/* Spent This Day */}
+                <View
+                  style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
+                  className="flex-1 p-3.5 rounded-2xl border"
+                >
+                  <View className="flex-row items-center gap-x-1.5">
+                    <Calendar size={12} color="#fb7185" />
+                    <Text
+                      style={{ color: colors.textSecondary }}
+                      className="text-[11px] font-sans font-semibold uppercase tracking-wider"
+                      numberOfLines={1}
+                    >
+                      On {shortDayLabel}
+                    </Text>
+                  </View>
+                  <Text className="text-rose-400 font-mono text-xl font-bold mt-1">
+                    {hideBalances ? '••••••' : formatCurrency(dayPoint.daily)}
+                  </Text>
+                  <Text style={{ color: colors.textMuted }} className="text-[11px] font-sans mt-1" numberOfLines={1}>
+                    {dayTxList.length} {dayTxList.length === 1 ? 'expense' : 'expenses'}
+                  </Text>
+                </View>
+
+                {/* Running Period Total */}
+                <View
+                  style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
+                  className="flex-1 p-3.5 rounded-2xl border"
+                >
+                  <View className="flex-row items-center gap-x-1.5">
+                    <TrendingUp size={12} color={colors.primaryLight} />
+                    <Text
+                      style={{ color: colors.textSecondary }}
+                      className="text-[11px] font-sans font-semibold uppercase tracking-wider"
+                      numberOfLines={1}
+                    >
+                      Running Total
+                    </Text>
+                  </View>
+                  <Text style={{ color: colors.primaryLight }} className="font-mono text-xl font-bold mt-1">
+                    {hideBalances ? '••••••' : formatCurrency(dayPoint.cumulative)}
+                  </Text>
+                  <Text style={{ color: colors.textMuted }} className="text-[11px] font-sans mt-1" numberOfLines={1}>
+                    {rangeLabel}
+                  </Text>
+                </View>
               </View>
-              <View style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }} className="flex-1 p-3.5 rounded-2xl border">
-                <Text style={{ color: colors.textSecondary }} className="text-xs font-sans font-medium uppercase tracking-wider">
-                  Cumulative Spend
-                </Text>
-                <Text style={{ color: colors.primaryLight }} className="font-mono text-xl font-bold mt-0.5">
-                  {hideBalances ? '••••••' : formatCurrency(dayPoint.cumulative)}
-                </Text>
-              </View>
+
+              {/* Visual Stacked Breakdown Bar (Prior Days vs Selected Day) */}
+              {!hideBalances && dayPoint.cumulative > 0 ? (
+                <View
+                  style={{ backgroundColor: colors.bgApp, borderColor: colors.border }}
+                  className="px-3.5 py-2.5 rounded-xl border gap-y-2"
+                >
+                  <View
+                    style={{ backgroundColor: colors.bgCardSubtle }}
+                    className="h-2 w-full rounded-full overflow-hidden flex-row"
+                  >
+                    {priorDaysSpend > 0 ? (
+                      <View
+                        style={{
+                          flex: priorDaysSpend,
+                          minWidth: 4,
+                          backgroundColor: colors.primary,
+                        }}
+                        className="h-full"
+                      />
+                    ) : null}
+                    {dayPoint.daily > 0 ? (
+                      <View
+                        style={{
+                          flex: dayPoint.daily,
+                          minWidth: 4,
+                          backgroundColor: '#fb7185',
+                        }}
+                        className="h-full"
+                      />
+                    ) : null}
+                  </View>
+
+                  <View className="flex-row items-center justify-between gap-x-2">
+                    <View className="flex-row items-center gap-x-1.5 flex-1">
+                      <View
+                        style={{ backgroundColor: colors.primary }}
+                        className="size-2 rounded-full"
+                      />
+                      <Text
+                        style={{ color: colors.textSecondary }}
+                        className="text-[11px] font-sans"
+                        numberOfLines={1}
+                      >
+                        Prior days{' '}
+                        <Text style={{ color: colors.textPrimary }} className="font-mono font-semibold">
+                          {formatCurrency(priorDaysSpend)}
+                        </Text>
+                      </Text>
+                    </View>
+
+                    <View className="flex-row items-center gap-x-1.5">
+                      <View style={{ backgroundColor: '#fb7185' }} className="size-2 rounded-full" />
+                      <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans" numberOfLines={1}>
+                        {shortDayLabel}{' '}
+                        <Text className="text-rose-400 font-mono font-semibold">
+                          {formatCurrency(dayPoint.daily)}
+                        </Text>
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              ) : null}
             </View>
           )}
 
-          {/* Feed */}
-          <ScrollView
-            className="flex-1"
-            contentContainerStyle={{ padding: 16, gap: 10 }}
-          >
+          {/* Transactions Feed */}
+          <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, gap: 10 }}>
+            {dayPoint ? (
+              <View className="flex-row items-center justify-between px-1 pb-0.5">
+                <Text
+                  style={{ color: colors.textMuted }}
+                  className="text-[10px] font-sans font-bold uppercase tracking-widest"
+                >
+                  Expenses on {shortDayLabel}
+                </Text>
+                {dayTxList.length > 0 ? (
+                  <Text style={{ color: colors.textMuted }} className="text-[11px] font-mono">
+                    {dayTxList.length} {dayTxList.length === 1 ? 'item' : 'items'}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
+
             {dayTxList.length === 0 ? (
               <View className="items-center justify-center py-12">
                 <TrendingUp size={32} color={colors.textMuted} />
                 <Text style={{ color: colors.textSecondary }} className="text-sm font-medium font-sans mt-3">
-                  No expense records on this velocity point
+                  No expenses recorded on {shortDayLabel || 'this day'}
                 </Text>
               </View>
             ) : (
@@ -116,19 +290,22 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
                   key={tx.id}
                   onPress={() => onSelectTransaction?.(tx)}
                   style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
-                  className="p-3.5 rounded-2xl border flex-row items-center justify-between active:opacity-75"
+                  className="px-4 py-3.5 rounded-2xl border flex-row items-center justify-between active:opacity-75"
                 >
                   <View className="flex-1 mr-3">
-                    <Text style={{ color: colors.textPrimary }} className="font-semibold text-sm font-sans">
+                    <Text style={{ color: colors.textPrimary }} className="font-semibold text-sm font-sans" numberOfLines={1}>
                       {tx.merchantName}
                     </Text>
-                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      {categoryNameMap.get(tx.categoryId) || 'Category'} • {formatDateDDMMYYYY(tx.date)}
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5" numberOfLines={1}>
+                      {categoryNameMap.get(tx.categoryId) || 'Uncategorized'}
                     </Text>
                   </View>
-                  <Text style={{ color: colors.textPrimary }} className="font-mono text-sm font-bold">
-                    {hideBalances ? '••••••' : formatCurrency(getEffectiveExpenseAmount(tx))}
-                  </Text>
+                  <View className="flex-row items-center gap-x-2">
+                    <Text style={{ color: colors.textPrimary }} className="font-mono text-sm font-bold">
+                      {hideBalances ? '••••••' : formatCurrency(getEffectiveExpenseAmount(tx))}
+                    </Text>
+                    {onSelectTransaction ? <ChevronRight size={14} color={colors.textMuted} /> : null}
+                  </View>
                 </Pressable>
               ))
             )}

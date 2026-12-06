@@ -3,7 +3,7 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import Svg, { Path, Line, Circle, Defs, LinearGradient, Stop, Text as SvgText, G } from 'react-native-svg';
 import { Activity, Calendar, ChevronRight } from '../icons';
 import { Category, Transaction } from '@/domain/models/types';
-import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
+import { formatAdaptiveCardCurrency, formatCurrency } from '@/domain/engine/moneyUtils';
 import { getEffectiveExpenseAmount } from '@/domain/engine/splitUtils';
 import { formatDateDDMMYYYY, toLocalYMD } from '@/domain/engine/dateUtils';
 import { VelocitySpendDrawer } from './VelocitySpendDrawer';
@@ -438,7 +438,7 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
               Spending Velocity
             </Text>
             <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-              {timePrefix} (Cumulative trajectory & pace)
+              {timePrefix} (Running total spend from day 1)
             </Text>
           </View>
         </View>
@@ -547,7 +547,16 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
             <View style={[styles.calendarIconCircle, { backgroundColor: colors.primaryBg }]}>
               <Calendar size={14} color={colors.primaryLight || colors.primary} />
             </View>
-            <Text style={[styles.bannerDateText, { color: colors.textPrimary }]}>{selectedPoint.dateStr}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.bannerDateText, { color: colors.textPrimary }]} numberOfLines={1}>
+                {selectedPoint.dateStr}
+              </Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 11, fontFamily: 'Inter-Regular', marginTop: 1 }} numberOfLines={1}>
+                {hideBalances
+                  ? 'Tap to view daily & running spend'
+                  : `Day: ${formatCurrency(selectedPoint.daily)} • Total: ${formatCurrency(selectedPoint.cumulative)}`}
+              </Text>
+            </View>
           </View>
 
           <View style={styles.bannerRight}>
@@ -565,6 +574,7 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
           dayPoint={selectedPoint}
           transactions={transactions}
           categories={categories}
+          periodStart={periodStart}
           onSelectTransaction={onSelectTransaction}
         />
       )}
