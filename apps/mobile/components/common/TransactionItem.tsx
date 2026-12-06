@@ -104,10 +104,7 @@ export function getAvatarColor(name: string): string {
 
 export function formatGPayDate(dateStr: string): string {
   const d = new Date(dateStr);
-  const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
+  const months = COPY.common.dates.monthsShort;
   return `${d.getDate()} ${months[d.getMonth()]}`;
 }
 

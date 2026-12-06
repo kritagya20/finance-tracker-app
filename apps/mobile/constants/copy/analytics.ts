@@ -6,6 +6,12 @@ export const analyticsCopy = {
       quarterly: 'Quarterly',
       yearly: 'Yearly',
     },
+    domainTabs: {
+      spending: 'Spending',
+      income: 'Income',
+      trends: 'Trends',
+      habits: 'Habits',
+    },
     title: (modeWord: string) => `${modeWord} Analytics`,
     timeframeA11y: (modeWord: string, periodLabel: string) =>
       `Select timeframe: currently ${modeWord} (${periodLabel})`,

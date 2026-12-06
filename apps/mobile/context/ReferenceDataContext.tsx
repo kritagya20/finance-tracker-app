@@ -10,6 +10,7 @@ import { AppMetaContent, ReferenceService } from '@/services/ReferenceService';
 import { hydrateCurrencyCatalog } from '@/domain/engine/moneyUtils';
 import { hydrateSmsParserCatalog } from '@/domain/parsers/smsParser';
 import { hydrateCsvBankSignatures } from '@/domain/parsers/csvStatementParser';
+import { COPY } from '@/constants/copy';
 
 interface ReferenceDataContextType {
   isLoading: boolean;
@@ -53,7 +54,7 @@ export const ReferenceDataProvider: React.FC<{ children: React.ReactNode }> = ({
       applyHydration(data);
       setBootstrap(data);
     } catch (err: any) {
-      setError(err?.message || 'Unable to load reference catalogs from server');
+      setError(err?.message || COPY.errors.toast.referenceCatalogLoadFailed);
     } finally {
       setIsLoading(false);
     }

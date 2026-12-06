@@ -865,7 +865,7 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
                           className="text-sm font-bold font-mono"
                         >
                           {hideBalances
-                            ? '••••'
+                            ? COPY.common.privacy.maskedShort
                             : `${isYouOwe ? '−' : '+'}${formatCurrency(rem, tx.currency, 'auto')}`}
                         </Text>
                         {onSelectTransaction && (

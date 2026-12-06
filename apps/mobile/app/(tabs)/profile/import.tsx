@@ -182,7 +182,7 @@ export default function UploadStatementScreen() {
           const baseMsg = err?.message || COPY.profile.importScreen.errors.parseFallback;
           const refNote =
             err?.requestId && (err?.status === 0 || (err?.status ?? 0) >= 500)
-              ? ` (Ref: ${String(err.requestId).slice(0, 12)})`
+              ? COPY.profile.importScreen.refNoteSuffix(String(err.requestId).slice(0, 12))
               : '';
           setParseError(`${baseMsg}${refNote}`);
         }
@@ -819,7 +819,13 @@ export default function UploadStatementScreen() {
                             ? ` • ${row.sheetName}`
                             : ''}
                           {row.isDuplicate
-                            ? `${COPY.profile.importScreen.duplicateSuffix}${row.duplicateReason === 'REF_ID' ? ' (Ref ID)' : row.duplicateReason === 'EXACT_MATCH' ? ' (Exact)' : ''}`
+                            ? `${COPY.profile.importScreen.duplicateSuffix}${
+                                row.duplicateReason === 'REF_ID'
+                                  ? COPY.profile.importScreen.duplicateRefIdSuffix
+                                  : row.duplicateReason === 'EXACT_MATCH'
+                                  ? COPY.profile.importScreen.duplicateExactSuffix
+                                  : ''
+                              }`
                             : ''}
                         </Text>
                       </View>

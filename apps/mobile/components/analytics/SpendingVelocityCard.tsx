@@ -99,7 +99,7 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   const timePrefix = useMemo(() => {
-    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const monthNames = COPY.common.dates.monthsShort;
     if (periodLabel) {
       const parts = periodLabel.split(' ');
       if (parts.length === 2 && parts[1].length === 4) {

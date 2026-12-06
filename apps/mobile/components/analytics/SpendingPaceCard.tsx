@@ -55,7 +55,7 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
   // e.g. "Total Budget for Nov26", "Total Budget for Oct26", "Total Budget for Sep-Dec 26", "Total Budget for 2026"
   const budgetHeading = useMemo(() => {
     if (periodStart && periodEnd && timeframe) {
-      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const monthNames = COPY.common.dates.monthsShort;
       const fullYear = periodStart.getFullYear();
       const yy = String(fullYear).slice(-2);
 

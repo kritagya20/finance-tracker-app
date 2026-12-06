@@ -31,11 +31,8 @@ const getPeriodTitle = (item: MonthlyCashFlowPoint): string => {
     const [sD, sM, sY] = start.split('-');
     const [eD, eM, eY] = end.split('-');
     if (sM && eM && sY) {
-      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      const fullMonthNames = [
-        'January', 'February', 'March', 'April', 'May', 'June',
-        'July', 'August', 'September', 'October', 'November', 'December',
-      ];
+      const monthNames = COPY.common.dates.monthsShort;
+      const fullMonthNames = COPY.common.dates.monthsFull;
       const sMIdx = parseInt(sM, 10) - 1;
       const eMIdx = parseInt(eM, 10) - 1;
 
@@ -58,7 +55,7 @@ const getPeriodTitle = (item: MonthlyCashFlowPoint): string => {
     // Single date (e.g. 29-11-2026)
     const [d, m, y] = item.fullLabel.split('-');
     if (m && y) {
-      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const monthNames = COPY.common.dates.monthsShort;
       const mIdx = parseInt(m, 10) - 1;
       const mName = monthNames[mIdx] || m;
       const prefix = item.label ? `${item.label} • ` : '';

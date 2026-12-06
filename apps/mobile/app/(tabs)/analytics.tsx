@@ -169,7 +169,7 @@ function getPeriodDetails(
   // MONTH
   const start = new Date(d.getFullYear(), d.getMonth(), 1, 0, 0, 0, 0);
   const end = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthNames = COPY.common.dates.monthsShort;
   const label = `${monthNames[d.getMonth()]} ${d.getFullYear()}`;
 
   const prevStart = new Date(d.getFullYear(), d.getMonth() - 1, 1, 0, 0, 0, 0);
@@ -613,7 +613,7 @@ export default function AnalyticsScreen() {
       }
     } else if (timeframe === 'YEAR') {
       const yearNum = period.start.getFullYear();
-      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const monthNames = COPY.common.dates.monthsShort;
       for (let m = 0; m < 12; m++) {
         const mStart = new Date(yearNum, m, 1, 0, 0, 0);
         const mEnd = new Date(yearNum, m + 1, 0, 23, 59, 59);
@@ -637,7 +637,7 @@ export default function AnalyticsScreen() {
     } else if (timeframe === 'QUARTER') {
       const yearNum = period.start.getFullYear();
       const startMonth = period.start.getMonth();
-      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const monthNames = COPY.common.dates.monthsShort;
       for (let i = 0; i < 3; i++) {
         const m = startMonth + i;
         const mStart = new Date(yearNum, m, 1, 0, 0, 0, 0);
@@ -677,10 +677,10 @@ export default function AnalyticsScreen() {
   }, [periodTransactions]);
 
   const domainTabs: Array<{ id: DomainTab; label: string; icon: any }> = [
-    { id: 'spending', label: 'Spending', icon: PieChart },
-    { id: 'income', label: 'Income', icon: TrendingUp },
-    { id: 'trends', label: 'Trends', icon: Activity },
-    { id: 'habits', label: 'Habits', icon: Calendar },
+    { id: 'spending', label: COPY.analytics.screen.domainTabs.spending, icon: PieChart },
+    { id: 'income', label: COPY.analytics.screen.domainTabs.income, icon: TrendingUp },
+    { id: 'trends', label: COPY.analytics.screen.domainTabs.trends, icon: Activity },
+    { id: 'habits', label: COPY.analytics.screen.domainTabs.habits, icon: Calendar },
   ];
 
   return (

@@ -134,21 +134,23 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
 
   const getCategoryName = () => {
     const matched = categories.find((c) => c.id === activeTx.categoryId);
-    return matched?.name || 'Uncategorized';
+    return matched?.name || COPY.activity.transactionDetail.uncategorizedFallback;
   };
 
   const getAccountName = () => {
     if (activeTx.paidByContactId) {
-      return `Paid by ${activeTx.peerSplit?.contactName || 'Contact'}`;
+      return COPY.activity.transactionDetail.paidByContact(
+        activeTx.peerSplit?.contactName || COPY.activity.transactionDetail.contactFallback
+      );
     }
     const matched = accounts.find((a) => a.id === activeTx.accountId);
-    return matched?.name || 'Account';
+    return matched?.name || COPY.activity.transactionDetail.accountFallback;
   };
 
   const getDestinationAccountName = () => {
     if (!activeTx.destinationAccountId) return null;
     const matched = accounts.find((a) => a.id === activeTx.destinationAccountId);
-    return matched?.name || 'Target Account';
+    return matched?.name || COPY.activity.transactionDetail.targetAccountFallback;
   };
 
   return (
@@ -312,7 +314,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                             className="text-xs font-mono font-bold"
                           >
                             {hideBalances
-                              ? '••••'
+                              ? COPY.common.privacy.maskedShort
                               : split.status === 'SETTLED'
                                 ? formatRupees(split.owedAmount)
                                 : formatRupees(getRemainingSplitAmount(activeTx, split.contactId))}

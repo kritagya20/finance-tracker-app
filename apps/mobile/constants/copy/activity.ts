@@ -19,6 +19,14 @@ export const activityCopy = {
       sourceDefault: 'Source',
       filterByA11y: (dimension: string, current: string) =>
         `Filter by ${dimension}: currently ${current}`,
+      dimensions: {
+        account: 'account',
+        category: 'category',
+        paymentType: 'payment type',
+        amount: 'amount',
+        date: 'date',
+        source: 'source',
+      },
     },
     resetFiltersA11y: 'Reset all filters',
     loadingInitial: 'Loading transactions...',
@@ -46,6 +54,13 @@ export const activityCopy = {
       deletedSuccess: 'Transaction deleted',
       deletedScope: 'Activity',
       deleteFailed: 'Unable to delete transaction',
+      updateFailed: 'Unable to update transaction',
+      addFailed: 'Unable to add transaction',
+    },
+    deleteModal: {
+      title: 'Delete Transaction',
+      description: (merchantName?: string) =>
+        `Are you sure you want to delete "${merchantName}"? This action cannot be undone.`,
     },
   },
   filterSheets: {
@@ -108,8 +123,11 @@ export const activityCopy = {
       toAccountPlaceholder: 'Select Destination Bank',
       paymentAccountLabel: 'Payment Account',
       paymentAccountPlaceholder: 'Select Account',
+      accountBalancePrefix: (amt: string) => `Balance: ${amt}`,
       recurringSeriesLabel: 'Recurring Series',
+      recurringNone: 'None',
       recurringAutoMatch: 'Auto-match',
+      contactFallback: 'Contact',
       notesLabel: 'Notes',
       notesPlaceholder: 'Add additional remarks or tags...',
     },
@@ -126,6 +144,11 @@ export const activityCopy = {
     backA11y: 'Back to previous drawer',
     title: 'Transaction Details',
     linkedSeriesFallback: 'Linked Series',
+    uncategorizedFallback: 'Uncategorized',
+    contactFallback: 'Contact',
+    accountFallback: 'Account',
+    targetAccountFallback: 'Target Account',
+    paidByContact: (name: string) => `Paid by ${name}`,
     typeLabels: {
       settlement: 'Settlement',
       refund: 'Refund',

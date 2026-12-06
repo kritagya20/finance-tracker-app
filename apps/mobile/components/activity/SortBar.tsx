@@ -22,7 +22,7 @@ export const SortBar: React.FC<SortBarProps> = ({
   activeType,
   onSelectType,
   categories = [],
-  selectedCategory = 'All',
+  selectedCategory = COPY.activity.sortBar.all,
   onSelectCategory,
   sortOrder,
   onToggleSort,

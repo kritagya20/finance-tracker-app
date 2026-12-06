@@ -107,7 +107,7 @@ export default function TabsLayout() {
                     handleOpenAdd();
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel="Add transaction"
+                  accessibilityLabel={COPY.common.tabs.addTransactionA11y}
                   style={[props.style, styles.centerButtonPressable]}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >

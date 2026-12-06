@@ -128,7 +128,7 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
     const secondQuartile = spends.length > 0 ? spends[Math.floor(spends.length * 0.6)] : 0;
 
     // Day of week with highest spending (Weekly Trigger Day)
-    const dayNamesPlural = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+    const dayNamesPlural = COPY.common.dates.weekdaysPlural;
     let maxDayOfWeekIdx = -1;
     let maxDayOfWeekTotal = 0;
     for (let i = 0; i < 7; i++) {
@@ -171,12 +171,9 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
     };
   }, [year, month, daysInMonth, isCurrentMonth, currentDay, dailySpending]);
 
-  const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  const WEEKDAYS = COPY.common.dates.weekdayLettersMonFirst;
 
-  const monthNames = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
+  const monthNames = COPY.common.dates.monthsShort;
   const shortYear = String(year).slice(-2);
   const shortDateLabel = `${monthNames[month]}-${shortYear}`;
 

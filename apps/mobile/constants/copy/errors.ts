@@ -34,6 +34,7 @@ export const errorCopy = {
     serverErrorTitle: 'Server error',
     serverErrorFallback: 'Something went wrong on the server',
     actionFailedTitle: 'Action failed',
+    referenceCatalogLoadFailed: 'Unable to load reference catalogs from server',
   },
 } as const;
 

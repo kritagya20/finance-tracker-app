@@ -144,7 +144,9 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
         label: `${acc.name}${acc.maskNumber ? ` (••${acc.maskNumber})` : ''}`,
         value: acc.id,
         icon,
-        subtitle: `Balance: ${formatCurrency(acc.currentBalance)}`,
+        subtitle: COPY.activity.transactionForm.fields.accountBalancePrefix(
+          formatCurrency(acc.currentBalance)
+        ),
       };
     });
   }, [accounts]);
@@ -627,7 +629,7 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
                       <Text style={{ color: colors.textPrimary }} className="text-[11px] font-sans flex-1 mr-2" numberOfLines={1}>
                         {currentSplitPayload.paidByContactId
                           ? COPY.activity.transactionForm.fields.splitPaidBySummary(
-                              currentSplitPayload.peerSplits[0]?.contactName || 'Contact',
+                              currentSplitPayload.peerSplits[0]?.contactName || COPY.activity.transactionForm.fields.contactFallback,
                               formatCurrency(currentSplitPayload.personalShareAmount, undefined, 'auto')
                             )
                           : COPY.activity.transactionForm.fields.splitSelfPaidSummary(

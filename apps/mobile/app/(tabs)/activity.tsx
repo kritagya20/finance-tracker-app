@@ -574,7 +574,10 @@ export default function ActivityScreen() {
                 accountFilter !== 'ALL' ? styles.activeChip : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
               ]}
               accessibilityRole="button"
-              accessibilityLabel={`Filter by account: currently ${accountChipLabel}`}
+              accessibilityLabel={COPY.activity.screen.chips.filterByA11y(
+                COPY.activity.screen.chips.dimensions.account,
+                accountChipLabel
+              )}
             >
               <Text
                 style={[
@@ -606,7 +609,10 @@ export default function ActivityScreen() {
                 categoryFilter !== 'ALL' ? styles.activeChip : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
               ]}
               accessibilityRole="button"
-              accessibilityLabel={`Filter by category: currently ${categoryChipLabel}`}
+              accessibilityLabel={COPY.activity.screen.chips.filterByA11y(
+                COPY.activity.screen.chips.dimensions.category,
+                categoryChipLabel
+              )}
             >
               <Text
                 style={[
@@ -638,7 +644,10 @@ export default function ActivityScreen() {
                 paymentTypeFilter !== 'ALL' ? styles.activeChip : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
               ]}
               accessibilityRole="button"
-              accessibilityLabel={`Filter by payment type: currently ${paymentTypeChipLabel}`}
+              accessibilityLabel={COPY.activity.screen.chips.filterByA11y(
+                COPY.activity.screen.chips.dimensions.paymentType,
+                paymentTypeChipLabel
+              )}
             >
               <Text
                 style={[
@@ -670,7 +679,10 @@ export default function ActivityScreen() {
                 amountBuckets.length > 0 ? styles.activeChip : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
               ]}
               accessibilityRole="button"
-              accessibilityLabel={`Filter by amount: currently ${amountChipLabel}`}
+              accessibilityLabel={COPY.activity.screen.chips.filterByA11y(
+                COPY.activity.screen.chips.dimensions.amount,
+                amountChipLabel
+              )}
             >
               <Text
                 style={[
@@ -702,7 +714,10 @@ export default function ActivityScreen() {
                 dateFilter !== 'ALL' ? styles.activeChip : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
               ]}
               accessibilityRole="button"
-              accessibilityLabel={`Filter by date: currently ${dateChipLabel}`}
+              accessibilityLabel={COPY.activity.screen.chips.filterByA11y(
+                COPY.activity.screen.chips.dimensions.date,
+                dateChipLabel
+              )}
             >
               <Text
                 style={[
@@ -734,7 +749,10 @@ export default function ActivityScreen() {
                 sourceFilter !== 'ALL' ? styles.activeChip : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
               ]}
               accessibilityRole="button"
-              accessibilityLabel={`Filter by source: currently ${sourceChipLabel}`}
+              accessibilityLabel={COPY.activity.screen.chips.filterByA11y(
+                COPY.activity.screen.chips.dimensions.source,
+                sourceChipLabel
+              )}
             >
               <Text
                 style={[
@@ -810,7 +828,7 @@ export default function ActivityScreen() {
                   ]}
                 >
                   {hideBalances
-                    ? '••••••'
+                    ? COPY.common.privacy.maskedAmount
                     : section.isSurplus
                       ? `+ ${formatCurrency(section.displayAmount, undefined, 'auto')}`
                       : formatCurrency(section.displayAmount, undefined, 'auto')}
@@ -1015,8 +1033,8 @@ export default function ActivityScreen() {
           const res = await repo.backfillRecurringSeries(seriesId);
           setActiveSeriesDetail(res.detail);
           toast.success(
-            `Linked ${res.linkedCount} matching ${res.linkedCount === 1 ? 'entry' : 'entries'}`,
-            'Recurring Series'
+            COPY.recurring.screen.toasts.linkedEntries(res.linkedCount),
+            COPY.recurring.screen.scopeTitle
           );
           await loadData();
         }}
@@ -1113,7 +1131,7 @@ export default function ActivityScreen() {
             setEditReturnTx(null);
             setEditingTransaction(null);
           } catch (err) {
-            toast.fromError(err, 'Unable to update transaction');
+            toast.fromError(err, COPY.activity.screen.toasts.updateFailed);
           }
         }}
       />
@@ -1128,7 +1146,7 @@ export default function ActivityScreen() {
             await loadData();
             setIsAddOpen(false);
           } catch (err) {
-            toast.fromError(err, 'Unable to add transaction');
+            toast.fromError(err, COPY.activity.screen.toasts.addFailed);
           }
         }}
       />
@@ -1136,8 +1154,8 @@ export default function ActivityScreen() {
       {/* Confirm Delete Modal */}
       <ConfirmDeleteModal
         visible={!!deletingTransaction}
-        title="Delete Transaction"
-        description={`Are you sure you want to delete "${deletingTransaction?.merchantName}"? This action cannot be undone.`}
+        title={COPY.activity.screen.deleteModal.title}
+        description={COPY.activity.screen.deleteModal.description(deletingTransaction?.merchantName)}
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeletingTransaction(null)}
       />

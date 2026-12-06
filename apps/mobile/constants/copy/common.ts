@@ -4,6 +4,7 @@ export const commonCopy = {
     home: 'Home',
     activity: 'Activity',
     add: 'Add',
+    addTransactionA11y: 'Add transaction',
     analytics: 'Analytics',
     profile: 'Profile',
   },
@@ -62,5 +63,14 @@ export const commonCopy = {
   },
   dates: {
     placeholderDDMMYYYY: 'DD-MM-YYYY',
+    monthsShort: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const,
+    monthsFull: [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December',
+    ] as const,
+    weekdaysPlural: [
+      'Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays',
+    ] as const,
+    weekdayLettersMonFirst: ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as const,
   },
 } as const;
