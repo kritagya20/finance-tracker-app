@@ -18,12 +18,14 @@ import { computeContactLedgers, computeTotalCreditCardDues } from '@/domain/engi
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
+import { useToast } from '../../context/ToastContext';
 import { Pressable, Text } from 'react-native';
 
 export default function HomeScreen() {
   const router = useRouter();
   const { colors, isDark, applyServerTheme } = useTheme();
   const { hideBalances, togglePrivacyMode: toggleHideBalances, applyServerPrivacy } = usePrivacy();
+  const toast = useToast();
   const [refreshing, setRefreshing] = useState(false);
 
   // Modal / Drawer states
@@ -169,31 +171,34 @@ export default function HomeScreen() {
     try {
       await repo.deleteTransaction(id);
       await loadData();
-    } catch {
-      setTransactions((prev) => prev.filter((t) => t.id !== id));
+      setIsDetailOpen(false);
+      setSelectedTx(null);
+      toast.success('Transaction deleted', 'Home');
+    } catch (err) {
+      toast.fromError(err, 'Unable to delete transaction');
     }
-    setIsDetailOpen(false);
-    setSelectedTx(null);
   };
 
   const handleSaveEdit = async (updated: Transaction) => {
     try {
       await repo.updateTransaction(updated.id, updated);
       await loadData();
-    } catch {
-      setTransactions((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+      setIsEditOpen(false);
+      setEditingTx(null);
+      setEditReturnTx(null);
+      toast.success('Transaction updated', 'Home');
+    } catch (err) {
+      toast.fromError(err, 'Unable to update transaction');
     }
-    setIsEditOpen(false);
-    setEditingTx(null);
-    setEditReturnTx(null);
   };
 
   const handleReconcile = async (accountId: string, amountPaise: number, notes?: string) => {
     try {
       await repo.reconcileAccountBalance(accountId, amountPaise, notes);
       await loadData();
-    } catch {
-      // fallback
+      toast.success('Balance calibrated', 'Accounts');
+    } catch (err) {
+      toast.fromError(err, 'Unable to calibrate balance');
     }
   };
 
@@ -201,8 +206,9 @@ export default function HomeScreen() {
     try {
       await repo.updateAccount(accountId, { isBalanceCalibrated: false });
       await loadData();
-    } catch {
-      // fallback
+      toast.info('Account set to tracking only', 'Accounts');
+    } catch (err) {
+      toast.fromError(err, 'Unable to update account mode');
     }
   };
 
@@ -397,10 +403,11 @@ export default function HomeScreen() {
           try {
             await repo.addTransaction(newTx as any);
             await loadData();
-          } catch {
-            // fallback
+            setIsAddOpen(false);
+            toast.success('Transaction recorded', 'Home');
+          } catch (err) {
+            toast.fromError(err, 'Unable to add transaction');
           }
-          setIsAddOpen(false);
         }}
       />
 

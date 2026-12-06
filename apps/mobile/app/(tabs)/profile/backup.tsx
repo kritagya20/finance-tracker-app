@@ -32,6 +32,7 @@ import { Account } from '@/domain/models/types';
 import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { useTheme } from '../../../context/ThemeContext';
+import { useToast } from '../../../context/ToastContext';
 
 interface BackupState {
   isBackedUp: boolean;
@@ -44,6 +45,7 @@ interface BackupState {
 export default function BackupScreen() {
   const router = useRouter();
   const { colors, isDark } = useTheme();
+  const toast = useToast();
 
   const [backupState, setBackupState] = useState<BackupState>({
     isBackedUp: false,
@@ -54,7 +56,6 @@ export default function BackupScreen() {
   });
 
   const [isBackingUp, setIsBackingUp] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isRestoreOpen, setIsRestoreOpen] = useState(false);
   const [restoreJsonText, setRestoreJsonText] = useState('');
   const [isRestoring, setIsRestoring] = useState(false);
@@ -86,11 +87,6 @@ export default function BackupScreen() {
     loadBackupState();
   }, [loadBackupState]);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
-  };
-
   const formattedBackupTime = useMemo(() => {
     if (!backupState.lastBackupAt) return 'Never';
     return formatDateTimeDDMMYYYY(backupState.lastBackupAt);
@@ -107,9 +103,9 @@ export default function BackupScreen() {
       }
       await loadBackupState();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      showToast('Server snapshot verified & recorded');
-    } catch {
-      showToast('Failed to sync backup snapshot with server');
+      toast.success('Server snapshot verified and recorded', 'Backup');
+    } catch (err) {
+      toast.fromError(err, 'Unable to sync backup snapshot');
     } finally {
       setIsBackingUp(false);
     }
@@ -147,7 +143,7 @@ export default function BackupScreen() {
         a.download = `finance_tracker_backup_${Date.now()}.json`;
         a.click();
         URL.revokeObjectURL(url);
-        showToast('JSON backup exported successfully');
+        toast.success('Backup JSON exported', 'Export');
         return;
       }
 
@@ -156,10 +152,10 @@ export default function BackupScreen() {
 
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(fileUri);
-        showToast('JSON backup exported successfully');
+        toast.success('Backup JSON exported', 'Export');
       }
-    } catch {
-      showToast('Export failed. Please try again.');
+    } catch (err) {
+      toast.fromError(err, 'Unable to export backup');
     }
   };
 
@@ -169,13 +165,13 @@ export default function BackupScreen() {
     try {
       parsed = JSON.parse(rawText);
     } catch {
-      showToast('Invalid JSON format. Please check your backup file.');
+      toast.warning('Invalid JSON format; check your backup file', 'Invalid input');
       return;
     }
 
     const repo = FinanceService.getRepo();
     if (!(repo instanceof ApiFinanceRepository)) {
-      showToast('Live server repository required for JSON restore.');
+      toast.warning('Live server repository required for backup restore', 'Unavailable');
       return;
     }
 
@@ -184,11 +180,12 @@ export default function BackupScreen() {
       const res = await repo.importBackup(parsed);
       setIsRestoreOpen(false);
       setRestoreJsonText('');
-      showToast(
-        `Restored ${res.imported_accounts} accounts, ${res.imported_transactions} transactions (${res.skipped_duplicates} skipped)`
+      toast.success(
+        `Restored ${res.imported_accounts} accounts and ${res.imported_transactions} transactions (${res.skipped_duplicates} skipped)`,
+        'Restore complete'
       );
     } catch (err: any) {
-      showToast(err?.message || 'Restore failed. Please check the backup payload.');
+      toast.fromError(err, 'Unable to restore backup file');
     } finally {
       setIsRestoring(false);
     }
@@ -212,7 +209,7 @@ export default function BackupScreen() {
   };
 
   const handleInvalidateBackup = () => {
-    showToast('Server snapshots are managed live in PostgreSQL.');
+    toast.info('Server snapshots are managed live in PostgreSQL', 'Cloud sync');
   };
 
   return (
@@ -390,8 +387,8 @@ export default function BackupScreen() {
                   setBackupState((prev) => ({ ...prev, autoBackupEnabled: val }));
                   try {
                     await FinanceService.getRepo().updateProfile({ autoBackupEnabled: val });
-                  } catch {
-                    showToast('Failed to update auto-backup preference');
+                  } catch (err) {
+                    toast.fromError(err, 'Unable to update auto-backup preference');
                   }
                 }}
                 accessibilityLabel="Automated Backup Sync"
@@ -603,23 +600,7 @@ export default function BackupScreen() {
         </View>
       </Modal>
 
-      {/* Floating Toast Notification */}
-      {toastMessage && (
-        <View
-          style={{
-            backgroundColor: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.98)',
-            borderColor: colors.primaryBorder,
-          }}
-          className="absolute bottom-6 left-6 right-6 self-center max-w-sm rounded-2xl border px-4 py-3 shadow-2xl items-center"
-        >
-          <Text
-            style={{ color: colors.textPrimary }}
-            className="text-xs font-sans font-medium text-center"
-          >
-            {toastMessage}
-          </Text>
-        </View>
-      )}
+      {/* Restore Modal */}
     </SafeAreaView>
   );
 }

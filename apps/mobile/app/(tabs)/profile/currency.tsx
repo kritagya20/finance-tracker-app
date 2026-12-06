@@ -14,6 +14,7 @@ import * as Haptics from 'expo-haptics';
 import { Check, Search, X } from '../../../components/icons';
 import { useTheme } from '../../../context/ThemeContext';
 import { useReferenceData } from '../../../context/ReferenceDataContext';
+import { useToast } from '../../../context/ToastContext';
 import { FinanceService } from '@/services/FinanceService';
 import {
   setActiveCurrencyCode,
@@ -28,6 +29,7 @@ export default function CurrencyScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const { currencies, getOptions } = useReferenceData();
+  const toast = useToast();
   const numberingOptions = getOptions('numbering_system');
 
   const [selectedCurrency, setSelectedCurrency] = useState(() => getActiveCurrencyCode());
@@ -35,7 +37,6 @@ export default function CurrencyScreen() {
     () => (getActiveNumberingSystem() as NumberingSystem) || 'indian'
   );
   const [searchQuery, setSearchQuery] = useState('');
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -62,11 +63,6 @@ export default function CurrencyScreen() {
     };
   }, []);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 2500);
-  };
-
   const filteredCurrencies = useMemo(() => {
     if (!searchQuery.trim()) return currencies;
     const q = searchQuery.toLowerCase().trim();
@@ -79,7 +75,7 @@ export default function CurrencyScreen() {
     Haptics.selectionAsync().catch(() => {});
     const target = currencies.find((c) => c.code === code);
     if (target && !target.is_enabled) {
-      showToast(`${target.name} (${target.code}): ${target.status_tag || 'Coming in v2.0'}`);
+      toast.info(`${target.name} (${target.code}): ${target.status_tag || 'Coming in v2.0'}`, 'Currency locked');
       return;
     }
     const sym = target?.symbol || '₹';
@@ -91,9 +87,9 @@ export default function CurrencyScreen() {
         currency: code,
         currencySymbol: sym,
       });
-      showToast(`Currency saved (${code} ${sym})`);
-    } catch {
-      showToast('Failed to save currency preference to server');
+      toast.success(`Currency set to ${code} (${sym})`, 'Currency');
+    } catch (err) {
+      toast.fromError(err, 'Unable to save currency preference');
     }
   };
 
@@ -106,9 +102,12 @@ export default function CurrencyScreen() {
       await FinanceService.getRepo().updateProfile({
         numberingSystem: sys,
       });
-      showToast(`Numbering set to ${sys === 'indian' ? 'Indian (Lakhs & Crores)' : 'International (Millions & Billions)'}`);
-    } catch {
-      showToast('Failed to save numbering format to server');
+      toast.success(
+        `Format set to ${sys === 'indian' ? 'Indian (Lakhs & Crores)' : 'International (Millions & Billions)'}`,
+        'Numbering format'
+      );
+    } catch (err) {
+      toast.fromError(err, 'Unable to save numbering format');
     }
   };
 
@@ -258,15 +257,6 @@ export default function CurrencyScreen() {
           </View>
         </ScrollView>
       </View>
-
-      {/* Floating Toast Notification */}
-      {toastMessage && (
-        <View style={[styles.toastContainer, { backgroundColor: colors.bgElevated, borderColor: colors.primaryBorder }]}>
-          <Text style={[styles.toastText, { color: colors.textPrimary }]}>
-            {toastMessage}
-          </Text>
-        </View>
-      )}
     </SafeAreaView>
   );
 }
@@ -463,38 +453,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: 'JetBrainsMono-Regular',
     marginTop: 2,
-  },
-  toastContainer: {
-    position: 'absolute',
-    bottom: 24,
-    left: 20,
-    right: 20,
-    alignSelf: 'center',
-    maxWidth: 400,
-    borderRadius: 18,
-    borderWidth: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    alignItems: 'center',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.25,
-        shadowRadius: 10,
-      },
-      android: {
-        elevation: 8,
-      },
-      web: {
-        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.2)',
-      },
-    }),
-  },
-  toastText: {
-    fontSize: 12,
-    fontFamily: 'Inter-Medium',
-    fontWeight: '500',
-    textAlign: 'center',
   },
 });

@@ -20,6 +20,7 @@ import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../../context/ThemeContext';
 import { usePrivacy } from '../../../context/PrivacyContext';
 import { useReferenceData } from '../../../context/ReferenceDataContext';
+import { useToast } from '../../../context/ToastContext';
 
 type InstrumentFilter = 'ALL' | 'BANK' | 'CARD' | 'WALLET';
 
@@ -28,6 +29,7 @@ export default function AccountsScreen() {
   const { colors, isDark } = useTheme();
   const { hideBalances } = usePrivacy();
   const { getOptions } = useReferenceData();
+  const toast = useToast();
   const filterTabs = useMemo(
     () => getOptions('account_filter_tab').map((o) => ({ id: o.value as InstrumentFilter, label: o.label })),
     [getOptions]
@@ -120,29 +122,49 @@ export default function AccountsScreen() {
   };
 
   const handleAddAccount = async (newAcc: Partial<Account>) => {
-    await repo.addAccount(newAcc as any);
-    await loadAccounts();
-    setIsAddDrawerOpen(false);
+    try {
+      await repo.addAccount(newAcc as any);
+      await loadAccounts();
+      setIsAddDrawerOpen(false);
+      toast.success('Account added', 'Accounts');
+    } catch (err) {
+      toast.fromError(err, 'Unable to add account');
+    }
   };
 
   const handleDeleteAccount = async (accountId: string) => {
     const acc = accounts.find((a) => a.id === accountId);
     if (!acc || isDefaultAccount(acc)) return;
-    await repo.deleteAccount(accountId);
-    await loadAccounts();
-    setAccountToReconcile(null);
+    try {
+      await repo.deleteAccount(accountId);
+      await loadAccounts();
+      setAccountToReconcile(null);
+      toast.success('Account deleted', 'Accounts');
+    } catch (err) {
+      toast.fromError(err, 'Unable to delete account');
+    }
   };
 
   const handleReconcile = async (accountId: string, amountPaise: number, notes?: string) => {
-    await repo.reconcileAccountBalance(accountId, amountPaise, notes);
-    await loadAccounts();
-    setAccountToReconcile(null);
+    try {
+      await repo.reconcileAccountBalance(accountId, amountPaise, notes);
+      await loadAccounts();
+      setAccountToReconcile(null);
+      toast.success('Balance calibrated', 'Accounts');
+    } catch (err) {
+      toast.fromError(err, 'Unable to calibrate balance');
+    }
   };
 
   const handleSetTrackingOnly = async (accountId: string) => {
-    await repo.updateAccount(accountId, { isBalanceCalibrated: false });
-    await loadAccounts();
-    setAccountToReconcile(null);
+    try {
+      await repo.updateAccount(accountId, { isBalanceCalibrated: false });
+      await loadAccounts();
+      setAccountToReconcile(null);
+      toast.info('Account set to tracking only', 'Accounts');
+    } catch (err) {
+      toast.fromError(err, 'Unable to update account mode');
+    }
   };
 
   return (

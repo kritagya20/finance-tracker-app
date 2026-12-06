@@ -5,8 +5,10 @@ import { StatusBar } from 'expo-status-bar';
 import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { JetBrainsMono_400Regular, JetBrainsMono_500Medium, JetBrainsMono_700Bold } from '@expo-google-fonts/jetbrains-mono';
 import * as SplashScreen from 'expo-splash-screen';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider, useTheme } from '../context/ThemeContext';
 import { PrivacyProvider } from '../context/PrivacyContext';
+import { ToastProvider } from '../context/ToastContext';
 import { ReferenceDataProvider } from '../context/ReferenceDataContext';
 import { apiClient } from '../lib/apiClient';
 import '../global.css';
@@ -123,13 +125,17 @@ export default function RootLayout() {
   }
 
   return (
-    <ReferenceDataProvider>
-      <ThemeProvider>
-        <PrivacyProvider>
-          <RootLayoutNav />
-        </PrivacyProvider>
-      </ThemeProvider>
-    </ReferenceDataProvider>
+    <SafeAreaProvider>
+      <ReferenceDataProvider>
+        <ThemeProvider>
+          <PrivacyProvider>
+            <ToastProvider>
+              <RootLayoutNav />
+            </ToastProvider>
+          </PrivacyProvider>
+        </ThemeProvider>
+      </ReferenceDataProvider>
+    </SafeAreaProvider>
   );
 }
 

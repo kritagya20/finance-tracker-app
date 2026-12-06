@@ -119,7 +119,7 @@ func (h *TransactionHandler) respondDomainError(w http.ResponseWriter, err error
 	case errors.Is(err, domain.ErrInvalidSmsPayload):
 		response.Error(w, http.StatusBadRequest, "INVALID_SMS_PAYLOAD", err.Error(), nil)
 	default:
-		response.Error(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "An unexpected error occurred", nil)
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on the server", nil)
 	}
 }
 
@@ -130,13 +130,13 @@ func (h *TransactionHandler) respondDomainError(w http.ResponseWriter, err error
 func (h *TransactionHandler) HandleCreateTransaction(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	var req CreateTransactionRequestDTO
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request format", nil)
 		return
 	}
 
@@ -178,13 +178,13 @@ func (h *TransactionHandler) HandleCreateTransaction(w http.ResponseWriter, r *h
 func (h *TransactionHandler) HandleBatchCreateTransactions(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	var req BatchCreateTransactionsRequestDTO
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request format", nil)
 		return
 	}
 
@@ -225,14 +225,14 @@ func (h *TransactionHandler) HandleBatchCreateTransactions(w http.ResponseWriter
 func (h *TransactionHandler) HandleGetTransaction(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid transaction ID format", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid transaction reference", nil)
 		return
 	}
 
@@ -276,7 +276,7 @@ func parseAmountBucketsParam(raw string) []domain.AmountRangeBucket {
 func (h *TransactionHandler) HandleListTransactions(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
@@ -405,20 +405,20 @@ func (h *TransactionHandler) HandleListTransactions(w http.ResponseWriter, r *ht
 func (h *TransactionHandler) HandleUpdateTransaction(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid transaction ID format", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid transaction reference", nil)
 		return
 	}
 
 	var req UpdateTransactionRequestDTO
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request format", nil)
 		return
 	}
 
@@ -448,14 +448,14 @@ func (h *TransactionHandler) HandleUpdateTransaction(w http.ResponseWriter, r *h
 func (h *TransactionHandler) HandleDeleteTransaction(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid transaction ID format", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid transaction reference", nil)
 		return
 	}
 
@@ -474,13 +474,13 @@ func (h *TransactionHandler) HandleDeleteTransaction(w http.ResponseWriter, r *h
 func (h *TransactionHandler) HandleCreateAccount(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	var req CreateAccountRequestDTO
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request format", nil)
 		return
 	}
 
@@ -507,14 +507,14 @@ func (h *TransactionHandler) HandleCreateAccount(w http.ResponseWriter, r *http.
 func (h *TransactionHandler) HandleGetAccount(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid account ID format", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid account reference", nil)
 		return
 	}
 
@@ -530,7 +530,7 @@ func (h *TransactionHandler) HandleGetAccount(w http.ResponseWriter, r *http.Req
 func (h *TransactionHandler) HandleListAccounts(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
@@ -546,20 +546,20 @@ func (h *TransactionHandler) HandleListAccounts(w http.ResponseWriter, r *http.R
 func (h *TransactionHandler) HandleUpdateAccount(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid account ID format", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid account reference", nil)
 		return
 	}
 
 	var req UpdateAccountRequestDTO
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request format", nil)
 		return
 	}
 
@@ -586,14 +586,14 @@ func (h *TransactionHandler) HandleUpdateAccount(w http.ResponseWriter, r *http.
 func (h *TransactionHandler) HandleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid account ID format", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid account reference", nil)
 		return
 	}
 
@@ -612,13 +612,13 @@ func (h *TransactionHandler) HandleDeleteAccount(w http.ResponseWriter, r *http.
 func (h *TransactionHandler) HandleCreateCategory(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	var req CreateCategoryRequestDTO
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request format", nil)
 		return
 	}
 
@@ -643,7 +643,7 @@ func (h *TransactionHandler) HandleGetCategory(w http.ResponseWriter, r *http.Re
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid category ID format", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid category reference", nil)
 		return
 	}
 
@@ -659,7 +659,7 @@ func (h *TransactionHandler) HandleGetCategory(w http.ResponseWriter, r *http.Re
 func (h *TransactionHandler) HandleListCategories(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
@@ -675,20 +675,20 @@ func (h *TransactionHandler) HandleListCategories(w http.ResponseWriter, r *http
 func (h *TransactionHandler) HandleUpdateCategory(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid category ID format", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid category reference", nil)
 		return
 	}
 
 	var req UpdateCategoryRequestDTO
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request format", nil)
 		return
 	}
 
@@ -711,14 +711,14 @@ func (h *TransactionHandler) HandleUpdateCategory(w http.ResponseWriter, r *http
 func (h *TransactionHandler) HandleDeleteCategory(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid category ID format", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid category reference", nil)
 		return
 	}
 
@@ -737,13 +737,13 @@ func (h *TransactionHandler) HandleDeleteCategory(w http.ResponseWriter, r *http
 func (h *TransactionHandler) HandleUpsertBudget(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	var req UpsertBudgetRequestDTO
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request format", nil)
 		return
 	}
 
@@ -764,7 +764,7 @@ func (h *TransactionHandler) HandleUpsertBudget(w http.ResponseWriter, r *http.R
 func (h *TransactionHandler) HandleListBudgets(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
@@ -780,14 +780,14 @@ func (h *TransactionHandler) HandleListBudgets(w http.ResponseWriter, r *http.Re
 func (h *TransactionHandler) HandleDeleteBudget(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid budget ID format", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid budget reference", nil)
 		return
 	}
 
@@ -818,7 +818,7 @@ func (h *TransactionHandler) parseDateRange(r *http.Request) (time.Time, time.Ti
 func (h *TransactionHandler) HandleGetSummary(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
@@ -834,7 +834,7 @@ func (h *TransactionHandler) HandleGetSummary(w http.ResponseWriter, r *http.Req
 func (h *TransactionHandler) HandleGetCashFlow(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
@@ -851,7 +851,7 @@ func (h *TransactionHandler) HandleGetCashFlow(w http.ResponseWriter, r *http.Re
 func (h *TransactionHandler) HandleGetCategorySpend(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
@@ -868,7 +868,7 @@ func (h *TransactionHandler) HandleGetCategorySpend(w http.ResponseWriter, r *ht
 func (h *TransactionHandler) HandleGetTopMerchants(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
@@ -892,7 +892,7 @@ func (h *TransactionHandler) HandleGetTopMerchants(w http.ResponseWriter, r *htt
 func (h *TransactionHandler) HandleGetDailySpend(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
@@ -909,7 +909,7 @@ func (h *TransactionHandler) HandleGetDailySpend(w http.ResponseWriter, r *http.
 func (h *TransactionHandler) HandleGetNeedsWants(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
@@ -926,7 +926,7 @@ func (h *TransactionHandler) HandleGetNeedsWants(w http.ResponseWriter, r *http.
 func (h *TransactionHandler) HandleGetVelocity(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
@@ -958,7 +958,7 @@ func (h *TransactionHandler) HandleGetReferenceBootstrap(w http.ResponseWriter, 
 func (h *TransactionHandler) HandleGetProfile(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
@@ -974,13 +974,13 @@ func (h *TransactionHandler) HandleGetProfile(w http.ResponseWriter, r *http.Req
 func (h *TransactionHandler) HandleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	var req UpdateProfileRequestDTO
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request format", nil)
 		return
 	}
 
@@ -1018,7 +1018,7 @@ func (h *TransactionHandler) HandleUpdateProfile(w http.ResponseWriter, r *http.
 func (h *TransactionHandler) HandleListNotifications(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
@@ -1042,13 +1042,13 @@ func (h *TransactionHandler) HandleListNotifications(w http.ResponseWriter, r *h
 func (h *TransactionHandler) HandleCreateNotification(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	var req CreateNotificationRequestDTO
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request format", nil)
 		return
 	}
 	if strings.TrimSpace(req.Title) == "" || strings.TrimSpace(req.Message) == "" {
@@ -1073,14 +1073,14 @@ func (h *TransactionHandler) HandleCreateNotification(w http.ResponseWriter, r *
 func (h *TransactionHandler) HandleMarkNotificationRead(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid notification ID format", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid notification reference", nil)
 		return
 	}
 
@@ -1095,7 +1095,7 @@ func (h *TransactionHandler) HandleMarkNotificationRead(w http.ResponseWriter, r
 func (h *TransactionHandler) HandleMarkAllNotificationsRead(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
@@ -1110,14 +1110,14 @@ func (h *TransactionHandler) HandleMarkAllNotificationsRead(w http.ResponseWrite
 func (h *TransactionHandler) HandleDeleteNotification(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid notification ID format", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid notification reference", nil)
 		return
 	}
 
@@ -1132,7 +1132,7 @@ func (h *TransactionHandler) HandleDeleteNotification(w http.ResponseWriter, r *
 func (h *TransactionHandler) HandleClearAllNotifications(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
@@ -1151,13 +1151,13 @@ func (h *TransactionHandler) HandleClearAllNotifications(w http.ResponseWriter, 
 func (h *TransactionHandler) HandleIngestSMS(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	var req IngestSmsRequestDTO
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request format", nil)
 		return
 	}
 
@@ -1186,17 +1186,17 @@ func (h *TransactionHandler) HandleIngestSMS(w http.ResponseWriter, r *http.Requ
 func (h *TransactionHandler) HandleCreateSplitContact(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 	if h.splitUC == nil {
-		response.Error(w, http.StatusServiceUnavailable, "SPLITS_UNAVAILABLE", "Split service is not configured", nil)
+		response.Error(w, http.StatusServiceUnavailable, "SPLITS_UNAVAILABLE", "Split tracking is currently unavailable", nil)
 		return
 	}
 
 	var req CreateSplitContactRequestDTO
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request format", nil)
 		return
 	}
 
@@ -1215,11 +1215,11 @@ func (h *TransactionHandler) HandleCreateSplitContact(w http.ResponseWriter, r *
 func (h *TransactionHandler) HandleListSplitContacts(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 	if h.splitUC == nil {
-		response.Error(w, http.StatusServiceUnavailable, "SPLITS_UNAVAILABLE", "Split service is not configured", nil)
+		response.Error(w, http.StatusServiceUnavailable, "SPLITS_UNAVAILABLE", "Split tracking is currently unavailable", nil)
 		return
 	}
 
@@ -1234,23 +1234,23 @@ func (h *TransactionHandler) HandleListSplitContacts(w http.ResponseWriter, r *h
 func (h *TransactionHandler) HandleUpdateSplitContact(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 	if h.splitUC == nil {
-		response.Error(w, http.StatusServiceUnavailable, "SPLITS_UNAVAILABLE", "Split service is not configured", nil)
+		response.Error(w, http.StatusServiceUnavailable, "SPLITS_UNAVAILABLE", "Split tracking is currently unavailable", nil)
 		return
 	}
 
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid contact ID format", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid contact reference", nil)
 		return
 	}
 
 	var req UpdateSplitContactRequestDTO
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request format", nil)
 		return
 	}
 
@@ -1269,17 +1269,17 @@ func (h *TransactionHandler) HandleUpdateSplitContact(w http.ResponseWriter, r *
 func (h *TransactionHandler) HandleDeleteSplitContact(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 	if h.splitUC == nil {
-		response.Error(w, http.StatusServiceUnavailable, "SPLITS_UNAVAILABLE", "Split service is not configured", nil)
+		response.Error(w, http.StatusServiceUnavailable, "SPLITS_UNAVAILABLE", "Split tracking is currently unavailable", nil)
 		return
 	}
 
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid contact ID format", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_UUID", "Invalid contact reference", nil)
 		return
 	}
 
@@ -1293,11 +1293,11 @@ func (h *TransactionHandler) HandleDeleteSplitContact(w http.ResponseWriter, r *
 func (h *TransactionHandler) HandleGetContactLedgers(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 	if h.splitUC == nil {
-		response.Error(w, http.StatusServiceUnavailable, "SPLITS_UNAVAILABLE", "Split service is not configured", nil)
+		response.Error(w, http.StatusServiceUnavailable, "SPLITS_UNAVAILABLE", "Split tracking is currently unavailable", nil)
 		return
 	}
 
@@ -1312,17 +1312,17 @@ func (h *TransactionHandler) HandleGetContactLedgers(w http.ResponseWriter, r *h
 func (h *TransactionHandler) HandleSettleContact(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 	if h.splitUC == nil {
-		response.Error(w, http.StatusServiceUnavailable, "SPLITS_UNAVAILABLE", "Split service is not configured", nil)
+		response.Error(w, http.StatusServiceUnavailable, "SPLITS_UNAVAILABLE", "Split tracking is currently unavailable", nil)
 		return
 	}
 
 	var req SettleContactRequestDTO
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request format", nil)
 		return
 	}
 
@@ -1348,17 +1348,17 @@ func (h *TransactionHandler) HandleSettleContact(w http.ResponseWriter, r *http.
 func (h *TransactionHandler) HandleSubmitBugReport(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 	if h.complianceUC == nil {
-		response.Error(w, http.StatusServiceUnavailable, "SUPPORT_UNAVAILABLE", "Support service is not configured", nil)
+		response.Error(w, http.StatusServiceUnavailable, "SUPPORT_UNAVAILABLE", "Support service is currently unavailable", nil)
 		return
 	}
 
 	var req SubmitBugReportRequestDTO
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request format", nil)
 		return
 	}
 
@@ -1380,11 +1380,11 @@ func (h *TransactionHandler) HandleSubmitBugReport(w http.ResponseWriter, r *htt
 func (h *TransactionHandler) HandleListBugReports(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 	if h.complianceUC == nil {
-		response.Error(w, http.StatusServiceUnavailable, "SUPPORT_UNAVAILABLE", "Support service is not configured", nil)
+		response.Error(w, http.StatusServiceUnavailable, "SUPPORT_UNAVAILABLE", "Support service is currently unavailable", nil)
 		return
 	}
 
@@ -1399,11 +1399,11 @@ func (h *TransactionHandler) HandleListBugReports(w http.ResponseWriter, r *http
 func (h *TransactionHandler) HandleExportBackup(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 	if h.complianceUC == nil {
-		response.Error(w, http.StatusServiceUnavailable, "EXPORT_UNAVAILABLE", "Export service is not configured", nil)
+		response.Error(w, http.StatusServiceUnavailable, "EXPORT_UNAVAILABLE", "Backup export is currently unavailable", nil)
 		return
 	}
 
@@ -1418,17 +1418,17 @@ func (h *TransactionHandler) HandleExportBackup(w http.ResponseWriter, r *http.R
 func (h *TransactionHandler) HandleImportBackup(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 	if h.complianceUC == nil {
-		response.Error(w, http.StatusServiceUnavailable, "IMPORT_UNAVAILABLE", "Import service is not configured", nil)
+		response.Error(w, http.StatusServiceUnavailable, "IMPORT_UNAVAILABLE", "Backup import is currently unavailable", nil)
 		return
 	}
 
 	var bundle domain.ProfileExportBundle
 	if err := json.NewDecoder(r.Body).Decode(&bundle); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed backup bundle payload", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid backup file format", nil)
 		return
 	}
 
@@ -1469,17 +1469,17 @@ func parseExportDTOToUseCaseRequest(dto ReportExportRequestDTO) usecase.ReportEx
 func (h *TransactionHandler) HandlePreviewReport(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 	if h.reportExportUC == nil {
-		response.Error(w, http.StatusServiceUnavailable, "EXPORT_UNAVAILABLE", "Statement export service is not configured", nil)
+		response.Error(w, http.StatusServiceUnavailable, "EXPORT_UNAVAILABLE", "Statement export is currently unavailable", nil)
 		return
 	}
 
 	var dto ReportExportRequestDTO
 	if err := json.NewDecoder(r.Body).Decode(&dto); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request format", nil)
 		return
 	}
 
@@ -1494,11 +1494,11 @@ func (h *TransactionHandler) HandlePreviewReport(w http.ResponseWriter, r *http.
 func (h *TransactionHandler) HandleExportReport(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authenticated user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 	if h.reportExportUC == nil {
-		response.Error(w, http.StatusServiceUnavailable, "EXPORT_UNAVAILABLE", "Statement export service is not configured", nil)
+		response.Error(w, http.StatusServiceUnavailable, "EXPORT_UNAVAILABLE", "Statement export is currently unavailable", nil)
 		return
 	}
 
@@ -1508,7 +1508,7 @@ func (h *TransactionHandler) HandleExportReport(w http.ResponseWriter, r *http.R
 
 	var dto ReportExportRequestDTO
 	if err := json.NewDecoder(r.Body).Decode(&dto); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed request body", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request format", nil)
 		return
 	}
 

@@ -52,6 +52,9 @@ async function main() {
   require(path.join(projectRoot, 'services/smsService.test.ts'));
   require(path.join(projectRoot, 'lib/apiClient.test.ts'));
 
+  const toastRes = require(path.join(projectRoot, 'context/toastUtils.test.ts')).runToastUtilsTests();
+  if (toastRes.failed > 0) process.exit(1);
+
   const bal = await require(path.join(projectRoot, 'services/balanceReconciliation.test.ts')).runBalanceReconciliationTests();
   if (bal.failed > 0) {
     process.exit(1);

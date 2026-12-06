@@ -41,6 +41,7 @@ import { EditAccountDetailsDrawer } from '../../../components/profile/EditAccoun
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { useTheme } from '../../../context/ThemeContext';
 import { usePrivacy } from '../../../context/PrivacyContext';
+import { useToast } from '../../../context/ToastContext';
 import { useReferenceData } from '../../../context/ReferenceDataContext';
 import { FinanceService } from '@/services/FinanceService';
 import { AuthService } from '@/services/AuthService';
@@ -85,6 +86,7 @@ export default function ProfileMainScreen() {
 
   const { isDark: isDarkMode, toggleTheme, colors, applyServerTheme } = useTheme();
   const { hideBalances, setPrivacyMode, applyServerPrivacy } = usePrivacy();
+  const toast = useToast();
   const { getOptions, getAppMeta } = useReferenceData();
   const appMeta = getAppMeta();
 
@@ -134,15 +136,7 @@ export default function ProfileMainScreen() {
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [isSupportOpen, setIsSupportOpen] = useState(false);
 
-  // Toast State
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
-  };
-
-  // Highlight slides fetched from backend ref_dropdown_options (profile_highlight_slide)
+  // Security & Auth Modals State
   const slides: CarouselSlide[] = useMemo(() => {
     const rawSlides = getOptions('profile_highlight_slide');
     const needs = String(profile.targetNeedsPercent ?? 50);
@@ -598,8 +592,8 @@ export default function ProfileMainScreen() {
                     setProfile((prev) => ({ ...prev, autoDetectSms: val }));
                     try {
                       await repo.updateProfile({ autoDetectSms: val });
-                    } catch {
-                      showToast('Failed to update SMS setting on backend');
+                    } catch (err) {
+                      toast.fromError(err, 'Unable to update SMS detection setting');
                     }
                   }}
                   accessibilityLabel="Toggle SMS and Bank Detection"
@@ -852,15 +846,6 @@ export default function ProfileMainScreen() {
         </ScrollView>
       </View>
 
-      {/* Floating Toast Notification */}
-      {toastMessage && (
-        <View style={{ backgroundColor: colors.bgElevated, borderColor: colors.primaryBorder }} className="absolute bottom-6 left-6 right-6 self-center max-w-sm rounded-2xl border px-4 py-3 shadow-2xl items-center">
-          <Text style={{ color: colors.textPrimary }} className="text-xs font-sans font-medium text-center">
-            {toastMessage}
-          </Text>
-        </View>
-      )}
-
       {/* Drawers & Modals */}
       <EditAccountDetailsDrawer
         isOpen={isEditAccountOpen}
@@ -870,9 +855,9 @@ export default function ProfileMainScreen() {
           try {
             const updated = await repo.updateProfile({ name: updates.name });
             setProfile((prev) => ({ ...prev, ...updated, name: updated.name || updates.name || prev.name }));
-            showToast('Account details updated on server');
-          } catch {
-            showToast('Failed to save account details');
+            toast.success('Account details updated', 'Profile');
+          } catch (err) {
+            toast.fromError(err, 'Unable to save account details');
           }
         }}
       />

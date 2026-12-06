@@ -68,12 +68,14 @@ import {
 } from '@/services/contracts/IFinanceRepository';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
+import { useToast } from '../../context/ToastContext';
 
 const ACTIVITY_PAGE_SIZE = 25;
 
 export default function ActivityScreen() {
   const { colors, isDark } = useTheme();
   const { hideBalances } = usePrivacy();
+  const toast = useToast();
   const { getOptions } = useReferenceData();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [monthlyTotals, setMonthlyTotals] = useState<MonthlyTransactionTotal[]>([]);
@@ -393,12 +395,14 @@ export default function ActivityScreen() {
     try {
       await repo.deleteTransaction(deletingTransaction.id);
       await loadData();
-    } catch {
-      setTransactions((prev) => prev.filter((t) => t.id !== deletingTransaction.id));
-    }
-    setDeletingTransaction(null);
-    if (inspectingTransaction?.id === deletingTransaction.id) {
-      setInspectingTransaction(null);
+      if (inspectingTransaction?.id === deletingTransaction.id) {
+        setInspectingTransaction(null);
+      }
+      setDeletingTransaction(null);
+      toast.success('Transaction deleted', 'Activity');
+    } catch (err) {
+      setDeletingTransaction(null);
+      toast.fromError(err, 'Unable to delete transaction');
     }
   };
 
@@ -997,11 +1001,12 @@ export default function ActivityScreen() {
           try {
             await repo.updateTransaction(updated.id, updated);
             await loadData();
-          } catch {
-            setTransactions((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+            setEditReturnTx(null);
+            setEditingTransaction(null);
+            toast.success('Transaction updated', 'Activity');
+          } catch (err) {
+            toast.fromError(err, 'Unable to update transaction');
           }
-          setEditReturnTx(null);
-          setEditingTransaction(null);
         }}
       />
 
@@ -1013,10 +1018,11 @@ export default function ActivityScreen() {
           try {
             await repo.addTransaction(newTx as any);
             await loadData();
-          } catch {
-            // fallback
+            setIsAddOpen(false);
+            toast.success('Transaction added', 'Activity');
+          } catch (err) {
+            toast.fromError(err, 'Unable to add transaction');
           }
-          setIsAddOpen(false);
         }}
       />
 

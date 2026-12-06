@@ -23,6 +23,7 @@ import {
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { useTheme } from '../../../context/ThemeContext';
 import { useReferenceData } from '../../../context/ReferenceDataContext';
+import { useToast, normalizeApiToast } from '../../../context/ToastContext';
 import { Account, TransactionType } from '../../../domain/models/types';
 import { formatDateDDMMYYYY, parseDDMMYYYYToYMD } from '../../../domain/engine/dateUtils';
 import { FinanceService } from '../../../services/FinanceService';
@@ -107,6 +108,7 @@ export default function DownloadReportScreen() {
   }>();
   const { colors, isDark } = useTheme();
   const { getOptions } = useReferenceData();
+  const toast = useToast();
   const exportFormatOptions = getOptions('export_format');
 
   const initialPreset: DatePresetKey | null =
@@ -293,16 +295,14 @@ export default function DownloadReportScreen() {
     try {
       const result = await ReportExportService.downloadAndSaveStatement(buildRequest());
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      setSuccessMsg(
-        `Statement ready: ${result.filename}${result.rowCount ? ` (${result.rowCount} rows)` : ''}`
-      );
+      const message = `Statement ready: ${result.filename}${result.rowCount ? ` (${result.rowCount} rows)` : ''}`;
+      setSuccessMsg(message);
+      toast.success(message, 'Statement exported');
     } catch (err: any) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
-      setErrorMsg(
-        err instanceof ApiError
-          ? err.message
-          : err?.message || 'Unable to generate statement. Please verify your connection.'
-      );
+      const normalized = normalizeApiToast(err, 'Unable to generate statement; please check your connection');
+      setErrorMsg(normalized.message);
+      toast.show(normalized);
     } finally {
       setIsDownloading(false);
     }

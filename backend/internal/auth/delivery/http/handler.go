@@ -47,7 +47,7 @@ func NewAuthHandler(
 func (h *AuthHandler) HandleSignup(w http.ResponseWriter, r *http.Request) {
 	var req usecase.SignupRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Invalid JSON payload", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Invalid request format", nil)
 		return
 	}
 
@@ -83,7 +83,7 @@ func (h *AuthHandler) HandleSignup(w http.ResponseWriter, r *http.Request) {
 func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	var req usecase.LoginRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Invalid JSON payload", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Invalid request format", nil)
 		return
 	}
 
@@ -96,9 +96,9 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, domain.ErrAccountLocked):
-			response.Error(w, http.StatusLocked, "ACCOUNT_LOCKED", "Account is temporarily locked due to excessive failed attempts. Try again in 15 minutes.", nil)
+			response.Error(w, http.StatusLocked, "ACCOUNT_LOCKED", "Account locked after too many failed attempts; please try again in 15 minutes", nil)
 		case errors.Is(err, domain.ErrInvalidCredentials), errors.Is(err, domain.ErrInvalidMpin):
-			response.Error(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials", nil)
+			response.Error(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Incorrect email, mobile, or MPIN", nil)
 		default:
 			response.Error(w, http.StatusUnauthorized, "LOGIN_FAILED", err.Error(), nil)
 		}
@@ -127,7 +127,7 @@ func (h *AuthHandler) HandleRefreshToken(w http.ResponseWriter, r *http.Request)
 	}
 
 	if rawToken == "" {
-		response.Error(w, http.StatusBadRequest, "MISSING_REFRESH_TOKEN", "Refresh token is required in cookie or body", nil)
+		response.Error(w, http.StatusBadRequest, "MISSING_REFRESH_TOKEN", "Session expired; please sign in again", nil)
 		return
 	}
 
@@ -139,11 +139,11 @@ func (h *AuthHandler) HandleRefreshToken(w http.ResponseWriter, r *http.Request)
 		h.clearRefreshTokenCookie(w)
 		switch {
 		case errors.Is(err, domain.ErrCompromisedTokenFamily):
-			response.Error(w, http.StatusUnauthorized, "COMPROMISED_TOKEN_FAMILY", "Security anomaly: revoked token reuse detected. All sessions revoked.", nil)
+			response.Error(w, http.StatusUnauthorized, "COMPROMISED_TOKEN_FAMILY", "All sessions were signed out for security; please sign in again", nil)
 		case errors.Is(err, domain.ErrTokenExpired):
-			response.Error(w, http.StatusUnauthorized, "TOKEN_EXPIRED", "Refresh token has expired. Please log in again.", nil)
+			response.Error(w, http.StatusUnauthorized, "TOKEN_EXPIRED", "Session expired; please sign in again", nil)
 		default:
-			response.Error(w, http.StatusUnauthorized, "INVALID_REFRESH_TOKEN", "Invalid refresh token", nil)
+			response.Error(w, http.StatusUnauthorized, "INVALID_REFRESH_TOKEN", "Session invalid; please sign in again", nil)
 		}
 		return
 	}
@@ -162,7 +162,7 @@ func (h *AuthHandler) HandleForgotMpin(w http.ResponseWriter, r *http.Request) {
 		Mobile     string `json:"mobile"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Invalid JSON payload", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Invalid request format", nil)
 		return
 	}
 
@@ -175,14 +175,14 @@ func (h *AuthHandler) HandleForgotMpin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if target == "" {
-		response.Error(w, http.StatusBadRequest, "INVALID_IDENTIFIER", "Email or mobile number is required", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_IDENTIFIER", "Please enter your email or mobile number", nil)
 		return
 	}
 
 	var cleanIdentifier string
 	if strings.Contains(target, "@") {
 		if err := validator.ValidateEmail(target); err != nil {
-			response.Error(w, http.StatusBadRequest, "INVALID_EMAIL", "Invalid email address format", nil)
+			response.Error(w, http.StatusBadRequest, "INVALID_EMAIL", "Please enter a valid email address", nil)
 			return
 		}
 		cleanIdentifier = strings.ToLower(target)
@@ -190,13 +190,13 @@ func (h *AuthHandler) HandleForgotMpin(w http.ResponseWriter, r *http.Request) {
 		// Check if email is registered in our system
 		user, err := h.userRepo.FindByEmail(r.Context(), cleanIdentifier)
 		if err != nil || user == nil {
-			response.Error(w, http.StatusNotFound, "USER_NOT_FOUND", "No account registered with this email address", nil)
+			response.Error(w, http.StatusNotFound, "USER_NOT_FOUND", "No account registered with this email", nil)
 			return
 		}
 	} else {
 		normalizedPhone, err := validator.NormalizeAndValidatePhone(target)
 		if err != nil {
-			response.Error(w, http.StatusBadRequest, "INVALID_PHONE", "Invalid mobile phone format", nil)
+			response.Error(w, http.StatusBadRequest, "INVALID_PHONE", "Please enter a valid mobile number", nil)
 			return
 		}
 		cleanIdentifier = normalizedPhone
@@ -228,7 +228,7 @@ func (h *AuthHandler) HandleSendOTP(w http.ResponseWriter, r *http.Request) {
 		Purpose    domain.OTPPurpose `json:"purpose"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Invalid JSON payload", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Invalid request format", nil)
 		return
 	}
 
@@ -237,11 +237,11 @@ func (h *AuthHandler) HandleSendOTP(w http.ResponseWriter, r *http.Request) {
 		target = strings.TrimSpace(body.Identifier)
 	}
 	if target == "" {
-		response.Error(w, http.StatusBadRequest, "INVALID_IDENTIFIER", "Email address is required", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_IDENTIFIER", "Please enter your email address", nil)
 		return
 	}
 	if err := validator.ValidateEmail(target); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_EMAIL", "Invalid email address format", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_EMAIL", "Please enter a valid email address", nil)
 		return
 	}
 	cleanEmail := strings.ToLower(target)
@@ -275,7 +275,7 @@ func (h *AuthHandler) HandleVerifyOTP(w http.ResponseWriter, r *http.Request) {
 		Purpose    domain.OTPPurpose `json:"purpose"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Invalid JSON payload", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Invalid request format", nil)
 		return
 	}
 
@@ -287,9 +287,9 @@ func (h *AuthHandler) HandleVerifyOTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, domain.ErrOTPExpired):
-			response.Error(w, http.StatusBadRequest, "OTP_EXPIRED", "Verification code has expired. Please request a new code.", nil)
+			response.Error(w, http.StatusBadRequest, "OTP_EXPIRED", "Verification code expired; please request a new one", nil)
 		case errors.Is(err, domain.ErrOTPAttemptsExceeded):
-			response.Error(w, http.StatusTooManyRequests, "OTP_ATTEMPTS_EXCEEDED", "Maximum verification attempts exceeded. Please request a new code.", nil)
+			response.Error(w, http.StatusTooManyRequests, "OTP_ATTEMPTS_EXCEEDED", "Too many invalid codes; please request a new one", nil)
 		case errors.Is(err, domain.ErrInvalidOTP):
 			response.Error(w, http.StatusBadRequest, "INVALID_OTP", "Invalid verification code", nil)
 		default:
@@ -311,7 +311,7 @@ func (h *AuthHandler) HandleResetMpin(w http.ResponseWriter, r *http.Request) {
 		NewMpin    string `json:"new_mpin"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Invalid JSON payload", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Invalid request format", nil)
 		return
 	}
 
@@ -321,7 +321,7 @@ func (h *AuthHandler) HandleResetMpin(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, domain.ErrAllSameDigits), errors.Is(err, domain.ErrSequentialMpin), errors.Is(err, domain.ErrInvalidMpin):
 			response.Error(w, http.StatusBadRequest, "WEAK_MPIN", err.Error(), nil)
 		case errors.Is(err, domain.ErrUserNotFound):
-			response.Error(w, http.StatusNotFound, "USER_NOT_FOUND", "No user found with the provided identifier", nil)
+			response.Error(w, http.StatusNotFound, "USER_NOT_FOUND", "No account found with those details", nil)
 		case errors.Is(err, domain.ErrOTPAttemptsExceeded):
 			response.Error(w, http.StatusTooManyRequests, "OTP_ATTEMPTS_EXCEEDED", err.Error(), nil)
 		default:
@@ -331,14 +331,14 @@ func (h *AuthHandler) HandleResetMpin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.clearRefreshTokenCookie(w)
-	response.JSON(w, http.StatusOK, "MPIN has been reset successfully. Please log in with your new MPIN.", nil, nil)
+	response.JSON(w, http.StatusOK, "MPIN reset; please sign in with your new MPIN", nil, nil)
 }
 
 // HandleChangeMpin changes MPIN for an already authenticated user.
 func (h *AuthHandler) HandleChangeMpin(w http.ResponseWriter, r *http.Request) {
 	userID, ok := GetUserIDFromContext(r.Context())
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
@@ -347,7 +347,7 @@ func (h *AuthHandler) HandleChangeMpin(w http.ResponseWriter, r *http.Request) {
 		NewMpin     string `json:"new_mpin"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Invalid JSON payload", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Invalid request format", nil)
 		return
 	}
 
@@ -357,7 +357,7 @@ func (h *AuthHandler) HandleChangeMpin(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, domain.ErrInvalidCurrentMpin):
 			response.Error(w, http.StatusUnauthorized, "INVALID_CURRENT_MPIN", "Current MPIN is incorrect", nil)
 		case errors.Is(err, domain.ErrSameAsCurrentMpin):
-			response.Error(w, http.StatusBadRequest, "SAME_AS_CURRENT", "New MPIN must be different from current MPIN", nil)
+			response.Error(w, http.StatusBadRequest, "SAME_AS_CURRENT", "New MPIN must differ from your current MPIN", nil)
 		case errors.Is(err, domain.ErrAllSameDigits), errors.Is(err, domain.ErrSequentialMpin), errors.Is(err, domain.ErrInvalidMpin):
 			response.Error(w, http.StatusBadRequest, "WEAK_MPIN", err.Error(), nil)
 		default:
@@ -368,7 +368,7 @@ func (h *AuthHandler) HandleChangeMpin(w http.ResponseWriter, r *http.Request) {
 
 	// Revoke cookie
 	h.clearRefreshTokenCookie(w)
-	response.JSON(w, http.StatusOK, "MPIN changed successfully. Please log in again.", nil, nil)
+	response.JSON(w, http.StatusOK, "MPIN updated; please sign in again", nil, nil)
 }
 
 // HandleLogout revokes the refresh session and blacklists the current JWT.
@@ -395,13 +395,13 @@ func (h *AuthHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 func (h *AuthHandler) HandleGetMe(w http.ResponseWriter, r *http.Request) {
 	userID, ok := GetUserIDFromContext(r.Context())
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
 	user, err := h.userRepo.FindByID(r.Context(), userID)
 	if err != nil {
-		response.Error(w, http.StatusNotFound, "USER_NOT_FOUND", "User not found", nil)
+		response.Error(w, http.StatusNotFound, "USER_NOT_FOUND", "Account not found", nil)
 		return
 	}
 
@@ -412,7 +412,7 @@ func (h *AuthHandler) HandleGetMe(w http.ResponseWriter, r *http.Request) {
 func (h *AuthHandler) HandleDeleteMe(w http.ResponseWriter, r *http.Request) {
 	userID, ok := GetUserIDFromContext(r.Context())
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing user context", nil)
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 		return
 	}
 
@@ -420,7 +420,7 @@ func (h *AuthHandler) HandleDeleteMe(w http.ResponseWriter, r *http.Request) {
 		Mpin string `json:"mpin"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Invalid JSON payload", nil)
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Invalid request format", nil)
 		return
 	}
 
@@ -429,7 +429,7 @@ func (h *AuthHandler) HandleDeleteMe(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, domain.ErrInvalidCurrentMpin):
 			response.Error(w, http.StatusUnauthorized, "INVALID_CURRENT_MPIN", "Current MPIN is incorrect", nil)
 		case errors.Is(err, domain.ErrUserNotFound):
-			response.Error(w, http.StatusNotFound, "USER_NOT_FOUND", "User not found", nil)
+			response.Error(w, http.StatusNotFound, "USER_NOT_FOUND", "Account not found", nil)
 		default:
 			response.Error(w, http.StatusInternalServerError, "DELETE_ACCOUNT_FAILED", "Failed to delete account", nil)
 		}

@@ -27,6 +27,7 @@ import { Category, Budget } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../../context/ThemeContext';
 import { useReferenceData } from '../../../context/ReferenceDataContext';
+import { useToast } from '../../../context/ToastContext';
 
 export type CategoryFilter = 'ALL' | 'EXPENSE' | 'INCOME' | 'INVESTMENT';
 
@@ -42,6 +43,7 @@ export default function CategoriesScreen() {
   const router = useRouter();
   const { colors, isDark } = useTheme();
   const { getOptions } = useReferenceData();
+  const toast = useToast();
   const filterTabs = useMemo(
     () => getOptions('category_filter_tab').map((o) => ({ id: o.value as CategoryFilter, label: o.label })),
     [getOptions]
@@ -93,9 +95,14 @@ export default function CategoriesScreen() {
   }, [categories, filter, searchQuery]);
 
   const handleAddCategory = async (newCat: Partial<Category>) => {
-    await repo.addCategory(newCat as any);
-    await loadData();
-    setIsAddDrawerOpen(false);
+    try {
+      await repo.addCategory(newCat as any);
+      await loadData();
+      setIsAddDrawerOpen(false);
+      toast.success('Category created', 'Categories');
+    } catch (err) {
+      toast.fromError(err, 'Unable to add category');
+    }
   };
 
   const handleEditCategory = (cat: Category) => {
@@ -105,9 +112,14 @@ export default function CategoriesScreen() {
 
   const handleConfirmDelete = async () => {
     if (!categoryToDelete || categoryToDelete.isDefault) return;
-    await repo.deleteCategory(categoryToDelete.id);
-    await loadData();
-    setCategoryToDelete(null);
+    try {
+      await repo.deleteCategory(categoryToDelete.id);
+      await loadData();
+      setCategoryToDelete(null);
+      toast.success('Category deleted', 'Categories');
+    } catch (err) {
+      toast.fromError(err, 'Unable to delete category');
+    }
   };
 
   return (
@@ -327,11 +339,12 @@ export default function CategoriesScreen() {
               await repo.setCategoryBudget(updated.id, monthlyLimitPaise);
             }
             await loadData();
-          } catch {
-            // fallback
+            setIsEditDrawerOpen(false);
+            setEditingCategory(null);
+            toast.success('Category updated', 'Categories');
+          } catch (err) {
+            toast.fromError(err, 'Unable to update category');
           }
-          setIsEditDrawerOpen(false);
-          setEditingCategory(null);
         }}
         onDeleteCategory={async (id: string) => {
           const cat = categories.find((c) => c.id === id);

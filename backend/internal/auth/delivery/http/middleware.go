@@ -26,20 +26,20 @@ func AuthMiddleware(tokenService domain.TokenService, sessionCache domain.Sessio
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			authHeader := r.Header.Get("Authorization")
 			if authHeader == "" {
-				response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing authorization header", nil)
+				response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 				return
 			}
 
 			parts := strings.SplitN(authHeader, " ", 2)
 			if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
-				response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Invalid authorization header format", nil)
+				response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to continue", nil)
 				return
 			}
 
 			tokenStr := strings.TrimSpace(parts[1])
 			claims, err := tokenService.ValidateAccessToken(tokenStr)
 			if err != nil {
-				response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired authorization token", nil)
+				response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Session expired; please sign in again", nil)
 				return
 			}
 
@@ -47,7 +47,7 @@ func AuthMiddleware(tokenService domain.TokenService, sessionCache domain.Sessio
 			if sessionCache != nil {
 				blacklisted, err := sessionCache.IsJTIBlacklisted(r.Context(), claims.JTI)
 				if err == nil && blacklisted {
-					response.Error(w, http.StatusUnauthorized, "TOKEN_REVOKED", "Token has been revoked", nil)
+					response.Error(w, http.StatusUnauthorized, "TOKEN_REVOKED", "Session signed out; please sign in again", nil)
 					return
 				}
 			}
@@ -75,7 +75,7 @@ func RateLimitMiddleware(limiter domain.RateLimiter, limit int, window time.Dura
 
 			allowed, err := limiter.Allow(r.Context(), key, limit, window)
 			if err == nil && !allowed {
-				response.Error(w, http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED", "Too many requests. Please try again later.", nil)
+				response.Error(w, http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED", "Too many requests; please try again shortly", nil)
 				return
 			}
 
@@ -102,7 +102,7 @@ func UserRateLimitMiddleware(limiter domain.RateLimiter, limit int, window time.
 
 			allowed, err := limiter.Allow(r.Context(), key, limit, window)
 			if err == nil && !allowed {
-				response.Error(w, http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED", "Export rate limit reached. Please wait a minute before trying again.", nil)
+				response.Error(w, http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED", "Export rate limit reached; please wait a minute", nil)
 				return
 			}
 

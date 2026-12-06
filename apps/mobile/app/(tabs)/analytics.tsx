@@ -30,6 +30,7 @@ import { DateSpendDrawer } from '../../components/analytics/DateSpendDrawer';
 import { TopMerchantsDrawer } from '../../components/analytics/TopMerchantsDrawer';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
+import { useToast } from '../../context/ToastContext';
 import { TransactionDetailDrawer } from '../../components/activity/TransactionDetailDrawer';
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
 import { FinanceService } from '@/services/FinanceService';
@@ -221,6 +222,7 @@ function getPeriodDetails(
 export default function AnalyticsScreen() {
   const { colors, isDark } = useTheme();
   const { hideBalances } = usePrivacy();
+  const toast = useToast();
   const { getOptions } = useReferenceData();
   const [activeTab, setActiveTab] = useState<DomainTab>('spending');
   const [timeframe, setTimeframe] = useState<AnalyticsTimeframe>('MONTH');
@@ -821,8 +823,13 @@ export default function AnalyticsScreen() {
                 onSelectTransaction={(tx) => setInspectingTx(tx)}
                 onEditTransaction={(tx) => setEditingTx(tx)}
                 onDeleteTransaction={async (id) => {
-                  await repo.deleteTransaction(id);
-                  await loadData();
+                  try {
+                    await repo.deleteTransaction(id);
+                    await loadData();
+                    toast.success('Transaction deleted', 'Analytics');
+                  } catch (err) {
+                    toast.fromError(err, 'Unable to delete transaction');
+                  }
                 }}
               />
 
@@ -860,8 +867,13 @@ export default function AnalyticsScreen() {
                   onSelectTransaction={(tx) => setInspectingTx(tx)}
                   onEditTransaction={(tx) => setEditingTx(tx)}
                   onDeleteTransaction={async (id) => {
-                    await repo.deleteTransaction(id);
-                    await loadData();
+                    try {
+                      await repo.deleteTransaction(id);
+                      await loadData();
+                      toast.success('Transaction deleted', 'Analytics');
+                    } catch (err) {
+                      toast.fromError(err, 'Unable to delete transaction');
+                    }
                   }}
                 />
               </Pressable>
@@ -1042,10 +1054,15 @@ export default function AnalyticsScreen() {
           setInspectingTx(null);
         }}
         onDelete={async (id) => {
-          await repo.deleteTransaction(id);
-          await loadData();
-          setDetailReturnSource(null);
-          setInspectingTx(null);
+          try {
+            await repo.deleteTransaction(id);
+            await loadData();
+            setDetailReturnSource(null);
+            setInspectingTx(null);
+            toast.success('Transaction deleted', 'Analytics');
+          } catch (err) {
+            toast.fromError(err, 'Unable to delete transaction');
+          }
         }}
       />
 
@@ -1065,10 +1082,15 @@ export default function AnalyticsScreen() {
           setEditingTx(null);
         }}
         onSave={async (updated) => {
-          await repo.updateTransaction(updated.id, updated);
-          await loadData();
-          setEditReturnTx(null);
-          setEditingTx(null);
+          try {
+            await repo.updateTransaction(updated.id, updated);
+            await loadData();
+            setEditReturnTx(null);
+            setEditingTx(null);
+            toast.success('Transaction updated', 'Analytics');
+          } catch (err) {
+            toast.fromError(err, 'Unable to update transaction');
+          }
         }}
       />
 
