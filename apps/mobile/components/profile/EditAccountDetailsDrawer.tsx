@@ -13,7 +13,6 @@ import * as Haptics from 'expo-haptics';
 import { User, Mail, Phone, AlertCircle } from '../icons';
 import { UserProfile } from '@/domain/models/types';
 import { useTheme } from '../../context/ThemeContext';
-import { useToast } from '../../context/ToastContext';
 import { LockedInputField } from '../ui/LockedInputField';
 import { ActionButton } from '../ui/ActionButton';
 import { useFormDirtyState, useGuardedMutation } from '@/hooks/useGuardedMutation';
@@ -33,7 +32,6 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
   onSave,
 }) => {
   const { colors } = useTheme();
-  const toast = useToast();
   const [name, setName] = useState(profile?.name || '');
   const email = profile?.email || '';
   const phone = profile?.mobile || profile?.phone || '';
@@ -81,10 +79,6 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
     },
     {
       isDirty,
-      onNoChanges: () => {
-        toast.info('No changes to save');
-        onClose();
-      },
     }
   );
 
@@ -177,9 +171,10 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
           <ActionButton
             onPress={() => runSave()}
             isLoading={isSubmitting}
+            disabled={!isDirty}
             label={COPY.common.actions.saveChanges}
             accessibilityLabel={COPY.common.actions.saveChanges}
-            className="mt-2 shadow-lg"
+            style={{ marginTop: 8 }}
           />
         </View>
       </View>

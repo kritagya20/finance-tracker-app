@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -24,12 +24,12 @@ export interface ActionButtonProps {
   leftIcon?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>;
-  className?: string;
 }
 
 /**
  * Centralized CTA button with built-in loading spinner, automatic disabled locking while in flight,
  * consistent theme styling, and web text-selection protection.
+ * Uses pure StyleSheet styles (no NativeWind className on Pressable) so style props never collide.
  */
 export const ActionButton: React.FC<ActionButtonProps> = ({
   label,
@@ -42,9 +42,9 @@ export const ActionButton: React.FC<ActionButtonProps> = ({
   leftIcon,
   style,
   textStyle,
-  className,
 }) => {
   const { colors } = useTheme();
+  const [isPressed, setIsPressed] = useState(false);
   const isDisabled = disabled || isLoading;
 
   const palette =
@@ -69,18 +69,21 @@ export const ActionButton: React.FC<ActionButtonProps> = ({
   return (
     <Pressable
       onPress={onPress}
+      onPressIn={() => {
+        if (!isDisabled) setIsPressed(true);
+      }}
+      onPressOut={() => setIsPressed(false)}
       disabled={isDisabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel || label}
       accessibilityState={{ disabled: isDisabled, busy: isLoading }}
-      className={className}
-      style={({ pressed }) => [
+      style={[
         styles.button,
         {
           backgroundColor: palette.bg,
           borderColor: palette.borderColor,
           borderWidth: variant === 'secondary' ? 1 : 0,
-          opacity: isDisabled ? 0.65 : pressed ? 0.9 : 1,
+          opacity: isLoading ? 0.72 : disabled ? 0.45 : isPressed ? 0.9 : 1,
         },
         Platform.OS === 'web'
           ? ({

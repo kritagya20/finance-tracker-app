@@ -22,7 +22,6 @@ import {
 import { Account, IntegerMoney } from '@/domain/models/types';
 import { parseKeypadToPaise, formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
-import { useToast } from '../../context/ToastContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
 import { ActionButton } from '../ui/ActionButton';
 import { ConfirmDeleteCard } from '../common/ConfirmDeleteModal';
@@ -51,7 +50,6 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
   onDeleteAccount,
 }) => {
   const { colors, isDark } = useTheme();
-  const toast = useToast();
 
   const targetAccount = useMemo(() => {
     if (account) return account;
@@ -176,21 +174,12 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
     },
     {
       isDirty: targetAccount ? isDirty : true,
-      onNoChanges: () => {
-        toast.info('No changes to save');
-        onClose();
-      },
     }
   );
 
   const { execute: runTrackingOnly, isSubmitting: isUpdatingMode } = useGuardedMutation(
     async () => {
-      if (!targetAccount || !onSetTrackingOnly) return;
-      if (targetAccount.isBalanceCalibrated === false) {
-        toast.info('Account is already in tracking-only mode');
-        onClose();
-        return;
-      }
+      if (!targetAccount || !onSetTrackingOnly || targetAccount.isBalanceCalibrated === false) return;
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       try {
         await onSetTrackingOnly(targetAccount.id);
@@ -418,7 +407,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
               <ActionButton
                 onPress={() => runSave()}
                 isLoading={isSavingBalance}
-                disabled={isBusy}
+                disabled={isBusy || (targetAccount ? !isDirty : false)}
                 label={COPY.profile.reconcileAccountModal.saveCta}
                 loadingLabel={COPY.profile.reconcileAccountModal.savingCta}
                 accessibilityLabel={COPY.profile.reconcileAccountModal.saveCta}
@@ -430,7 +419,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
                 <ActionButton
                   onPress={() => runTrackingOnly()}
                   isLoading={isUpdatingMode}
-                  disabled={isBusy}
+                  disabled={isBusy || targetAccount?.isBalanceCalibrated === false}
                   variant="secondary"
                   label={COPY.profile.reconcileAccountModal.trackOnlyCta}
                   accessibilityLabel={COPY.profile.reconcileAccountModal.trackOnlyA11y}

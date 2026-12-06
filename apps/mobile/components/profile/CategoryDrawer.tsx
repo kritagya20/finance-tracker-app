@@ -4,7 +4,6 @@ import * as Haptics from 'expo-haptics';
 import { Trash2, Tag, Lock } from '../icons';
 import { Category, Budget, CategoryType } from '@/domain/models/types';
 import { useTheme } from '../../context/ThemeContext';
-import { useToast } from '../../context/ToastContext';
 import { useReferenceData } from '../../context/ReferenceDataContext';
 import { LockedInputField } from '../ui/LockedInputField';
 import { ActionButton } from '../ui/ActionButton';
@@ -30,7 +29,6 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
   onDeleteCategory,
 }) => {
   const { colors } = useTheme();
-  const toast = useToast();
   const { getOptions } = useReferenceData();
   const budgetPresets = getOptions('budget_preset');
   const classifications = getOptions('category_classification');
@@ -111,10 +109,6 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
     },
     {
       isDirty: baselineSnapshot ? isDirty : true,
-      onNoChanges: () => {
-        toast.info('No changes to save');
-        onClose();
-      },
     }
   );
 
@@ -379,6 +373,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
             <ActionButton
               onPress={() => runSave()}
               isLoading={isSubmitting}
+              disabled={baselineSnapshot ? !isDirty : false}
               label={COPY.profile.categoryDrawer.saveCta}
               loadingLabel={COPY.profile.categoryDrawer.savingCta}
             />

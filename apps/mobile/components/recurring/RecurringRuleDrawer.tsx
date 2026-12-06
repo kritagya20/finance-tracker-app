@@ -260,10 +260,6 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
       idempotent: !editingSeries,
       isDirty: editingSeries ? isDirty : true,
       payloadSignature,
-      onNoChanges: () => {
-        toast.info('No changes to save');
-        onClose();
-      },
     }
   );
 
@@ -330,10 +326,10 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
           </Pressable>
           <Pressable
             onPress={handleSubmit}
-            disabled={isSaving || !title.trim()}
+            disabled={isSaving || !title.trim() || (Boolean(editingSeries) && !isDirty)}
             style={{
               backgroundColor: colors.primary,
-              opacity: isSaving || !title.trim() ? 0.5 : 1,
+              opacity: isSaving || !title.trim() || (Boolean(editingSeries) && !isDirty) ? 0.5 : 1,
             }}
             className="flex-[2] h-11 rounded-2xl flex-row items-center justify-center gap-x-2 active:scale-[0.98]"
           >

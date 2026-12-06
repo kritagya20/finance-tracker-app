@@ -39,7 +39,6 @@ import { SettleContactPayload } from '@/services/contracts/IFinanceRepository';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { useReferenceData } from '../../context/ReferenceDataContext';
-import { useToast } from '../../context/ToastContext';
 import { useFormDirtyState, useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
 
@@ -77,7 +76,6 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
   const { colors, isDark } = useTheme();
   const { hideBalances } = usePrivacy();
   const { getOptions } = useReferenceData();
-  const toast = useToast();
   const ledgerTabs = getOptions('splits_ledger_tab');
 
   const ledgers = useMemo(() => {
@@ -248,10 +246,6 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
     },
     {
       isDirty: isRenameDirty,
-      onNoChanges: () => {
-        toast.info('No changes to save');
-        setIsRenaming(false);
-      },
     }
   );
 
@@ -626,12 +620,12 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
               />
               <Pressable
                 onPress={handleSaveRename}
-                disabled={isRenamingSubmitting}
+                disabled={isRenamingSubmitting || !isRenameDirty || !renameText.trim()}
                 style={{
                   backgroundColor: colors.primary,
                   height: 40,
                   width: 40,
-                  opacity: isRenamingSubmitting ? 0.65 : 1,
+                  opacity: isRenamingSubmitting || !isRenameDirty || !renameText.trim() ? 0.45 : 1,
                 }}
                 className="rounded-xl items-center justify-center"
               >

@@ -19,7 +19,6 @@ import {
 import { Dropdown, DropdownOption } from '../ui/Dropdown';
 import { ActionButton } from '../ui/ActionButton';
 import { useTheme } from '../../context/ThemeContext';
-import { useToast } from '../../context/ToastContext';
 import { useReferenceData } from '../../context/ReferenceDataContext';
 import { useFormDirtyState, useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
@@ -42,7 +41,6 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
   onSave,
 }) => {
   const { colors, isDark } = useTheme();
-  const toast = useToast();
   const { getOptions } = useReferenceData();
   const txTypeOptions = getOptions('transaction_type');
 
@@ -279,10 +277,6 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
     },
     {
       isDirty: baselineSnapshot ? isDirty : true,
-      onNoChanges: () => {
-        toast.info('No changes to save');
-        onClose();
-      },
     }
   );
 
@@ -862,9 +856,10 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
               <ActionButton
                 onPress={handleSave}
                 isLoading={isSubmitting}
+                disabled={baselineSnapshot ? !isDirty : false}
                 label={COPY.common.actions.saveChanges}
                 accessibilityLabel={COPY.common.actions.saveChanges}
-                className="mt-2 shadow-lg"
+                style={{ marginTop: 8 }}
               />
             </>
           )}

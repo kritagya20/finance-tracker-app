@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Landmark, Wallet, CreditCard, Users, X } from '../icons';
+import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Landmark, Wallet, CreditCard, Users, Sparkles, X } from '../icons';
 import { Transaction, TransactionType, Account, Category, SplitContact, RecurringSeriesWithStats } from '@/domain/models/types';
 import { parseKeypadToPaise, formatCurrency, getActiveCurrencyCode } from '@/domain/engine/moneyUtils';
 import { buildMultiPeerSplitPayload, SELF_PARTICIPANT_ID } from '@/domain/engine/splitUtils';
 import { FinanceService } from '@/services/FinanceService';
-import { SmsService } from '@/services/SmsService';
+import { ParsedSmsResult } from '@/domain/parsers/smsParser';
+import { QuickDetectSmsSheetContent } from './QuickDetectSmsDrawer';
 import {
   SplitExpenseSheetContent,
   SplitConfiguration,
@@ -63,7 +64,7 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
   const splitContactsRef = React.useRef<SplitContact[]>(splitContacts);
   splitContactsRef.current = splitContacts;
   const [sheetHeight, setSheetHeight] = useState<number | undefined>(undefined);
-  const [showSmsPaste, setShowSmsPaste] = useState(false);
+  const [isSmsDrawerOpen, setIsSmsDrawerOpen] = useState(false);
   const [smsDraftText, setSmsDraftText] = useState('');
   const [smsStatusMsg, setSmsStatusMsg] = useState<string | null>(null);
   const [smsRefId, setSmsRefId] = useState<string | undefined>(undefined);
@@ -302,7 +303,7 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
     setAccountError('');
     setSplitConfig(null);
     setIsSplitDrawerOpen(false);
-    setShowSmsPaste(false);
+    setIsSmsDrawerOpen(false);
     setSmsDraftText('');
     setSmsStatusMsg(null);
     setSmsRefId(undefined);
@@ -333,7 +334,9 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
       animationType="slide"
       onRequestClose={() => {
         if (isSubmitting) return;
-        if (isSplitDrawerOpen) {
+        if (isSmsDrawerOpen) {
+          setIsSmsDrawerOpen(false);
+        } else if (isSplitDrawerOpen) {
           setIsSplitDrawerOpen(false);
         } else {
           onClose();
@@ -345,7 +348,9 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
           style={StyleSheet.absoluteFill}
           onPress={() => {
             if (isSubmitting) return;
-            if (isSplitDrawerOpen) {
+            if (isSmsDrawerOpen) {
+              setIsSmsDrawerOpen(false);
+            } else if (isSplitDrawerOpen) {
               setIsSplitDrawerOpen(false);
             } else {
               onClose();
@@ -356,17 +361,46 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
         <View
           onLayout={(e) => {
             const h = Math.round(e.nativeEvent.layout.height);
-            if (!isSplitDrawerOpen && h > 0 && h !== sheetHeight) {
+            if (!isSplitDrawerOpen && !isSmsDrawerOpen && h > 0 && h !== sheetHeight) {
               setSheetHeight(h);
             }
           }}
           style={[
             styles.sheetContainer,
             { backgroundColor: colors.bgCard, borderColor: colors.border },
-            isSplitDrawerOpen && sheetHeight ? { height: sheetHeight } : undefined,
+            (isSplitDrawerOpen || isSmsDrawerOpen) && sheetHeight
+              ? { height: sheetHeight }
+              : undefined,
           ]}
         >
-          {isSplitDrawerOpen ? (
+          {isSmsDrawerOpen ? (
+            <QuickDetectSmsSheetContent
+              accounts={accounts}
+              initialText={smsDraftText}
+              onBack={() => setIsSmsDrawerOpen(false)}
+              onApply={(parsed: ParsedSmsResult, rawText: string) => {
+                setSmsDraftText(rawText);
+                handleTypeChange(parsed.type);
+                setAmountInput((parsed.amount / 100).toFixed(2).replace(/\.00$/, ''));
+                setMerchantName(parsed.merchantName || '');
+                setSmsRefId(parsed.smsReferenceId);
+                setIsRefundFlag(Boolean(parsed.isRefund));
+                if (parsed.accountMask) {
+                  const matched = accounts.find(
+                    (a) => a.maskNumber?.replace(/\*/g, '') === parsed.accountMask
+                  );
+                  if (matched) setFromAccountId(matched.id);
+                }
+                setSmsStatusMsg(
+                  COPY.activity.transactionForm.sms.parsedStatus(
+                    parsed.type,
+                    formatCurrency(parsed.amount)
+                  )
+                );
+                setIsSmsDrawerOpen(false);
+              }}
+            />
+          ) : isSplitDrawerOpen ? (
             <SplitExpenseSheetContent
               totalAmountPaise={currentAmountPaise}
               merchantName={merchantName}
@@ -408,73 +442,20 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
                   {COPY.activity.transactionForm.addTitle}
                 </Text>
                 <Pressable
-                  onPress={async () => {
-                    setSmsStatusMsg(null);
-                    const clip = await SmsService.detectClipboardSms();
-                    if (clip && clip.success) {
-                      handleTypeChange(clip.type);
-                      setAmountInput((clip.amount / 100).toFixed(2).replace(/\.00$/, ''));
-                      setMerchantName(clip.merchantName || '');
-                      setSmsRefId(clip.smsReferenceId);
-                      setIsRefundFlag(Boolean(clip.isRefund));
-                      if (clip.accountMask) {
-                        const matched = accounts.find((a) => a.maskNumber?.replace(/\*/g, '') === clip.accountMask);
-                        if (matched) setFromAccountId(matched.id);
-                      }
-                      setSmsStatusMsg(COPY.activity.transactionForm.sms.autoFilledStatus(clip.type));
-                      return;
-                    }
-                    setShowSmsPaste((v) => !v);
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    setIsSmsDrawerOpen(true);
                   }}
                   style={{ backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }}
-                  className="px-2.5 py-1 rounded-full border"
+                  className="px-2.5 py-1.5 rounded-full border flex-row items-center gap-x-1.5"
                 >
+                  <Sparkles size={12} color={colors.primaryLight} />
                   <Text style={{ color: colors.primaryLight }} className="text-[11px] font-semibold font-sans">
-                    {showSmsPaste
-                      ? COPY.activity.transactionForm.sms.hidePaste
-                      : COPY.activity.transactionForm.sms.quickDetect}
+                    {COPY.activity.transactionForm.sms.quickDetect}
                   </Text>
                 </Pressable>
               </View>
 
-              {showSmsPaste && (
-                <View style={{ backgroundColor: colors.bgApp, borderColor: colors.border }} className="mt-3 p-3 rounded-2xl border gap-y-2">
-                  <TextInput
-                    value={smsDraftText}
-                    onChangeText={setSmsDraftText}
-                    multiline
-                    autoComplete="off"
-                    placeholder={COPY.activity.transactionForm.sms.pastePlaceholder}
-                    placeholderTextColor={colors.textMuted}
-                    style={{ color: colors.textPrimary, fontSize: 12, minHeight: 54 }}
-                    className="outline-none input-bg-app"
-                  />
-                  <Pressable
-                    onPress={() => {
-                      const parsed = SmsService.parseSms(smsDraftText);
-                      if (!parsed.success) {
-                        setSmsStatusMsg(parsed.rejectedReason || COPY.activity.transactionForm.sms.rejectedFallback);
-                        return;
-                      }
-                      handleTypeChange(parsed.type);
-                      setAmountInput((parsed.amount / 100).toFixed(2).replace(/\.00$/, ''));
-                      setMerchantName(parsed.merchantName || '');
-                      setSmsRefId(parsed.smsReferenceId);
-                      setIsRefundFlag(Boolean(parsed.isRefund));
-                      if (parsed.accountMask) {
-                        const matched = accounts.find((a) => a.maskNumber?.replace(/\*/g, '') === parsed.accountMask);
-                        if (matched) setFromAccountId(matched.id);
-                      }
-                      setSmsStatusMsg(COPY.activity.transactionForm.sms.parsedStatus(parsed.type, formatCurrency(parsed.amount)));
-                      setShowSmsPaste(false);
-                    }}
-                    style={{ backgroundColor: colors.primary }}
-                    className="h-9 rounded-xl items-center justify-center"
-                  >
-                    <Text className="text-white text-xs font-bold font-sans">{COPY.activity.transactionForm.sms.autoFillCta}</Text>
-                  </Pressable>
-                </View>
-              )}
               {smsStatusMsg ? (
                 <Text style={{ color: colors.primaryLight }} className="text-[11px] font-medium font-sans mt-2">
                   {smsStatusMsg}
@@ -883,7 +864,7 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
                 isLoading={isSubmitting}
                 label={COPY.activity.transactionForm.saveTransactionCta}
                 accessibilityLabel={COPY.activity.transactionForm.saveTransactionCta}
-                className="mt-2 shadow-lg"
+                style={{ marginTop: 8 }}
               />
             </>
           )}
