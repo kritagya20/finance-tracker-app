@@ -91,6 +91,8 @@ export default function ActivityScreen() {
   const [isCsvImportOpen, setIsCsvImportOpen] = useState(false);
   const [isSplitsOpen, setIsSplitsOpen] = useState(false);
   const [splitsContactId, setSplitsContactId] = useState<string | null>(null);
+  const [detailReturnContactId, setDetailReturnContactId] = useState<string | null>(null);
+  const [editReturnTx, setEditReturnTx] = useState<Transaction | null>(null);
 
   // GPay Filters State aligned with finance ledger dataset
   const [searchQuery, setSearchQuery] = useState('');
@@ -926,8 +928,20 @@ export default function ActivityScreen() {
         transaction={inspectingTransaction}
         categories={categories}
         accounts={accounts}
-        onClose={() => setInspectingTransaction(null)}
+        showBack={detailReturnContactId !== null}
+        onBack={() => {
+          const cid = detailReturnContactId;
+          setInspectingTransaction(null);
+          setDetailReturnContactId(null);
+          setSplitsContactId(cid);
+          setIsSplitsOpen(true);
+        }}
+        onClose={() => {
+          setDetailReturnContactId(null);
+          setInspectingTransaction(null);
+        }}
         onEdit={(tx) => {
+          setEditReturnTx(tx);
           setEditingTransaction(tx);
           setInspectingTransaction(null);
         }}
@@ -939,6 +953,7 @@ export default function ActivityScreen() {
         }}
         onTransactionUpdated={loadData}
         onOpenSplitsLedger={(cid) => {
+          setInspectingTransaction(null);
           setSplitsContactId(cid);
           setIsSplitsOpen(true);
         }}
@@ -965,8 +980,9 @@ export default function ActivityScreen() {
           await repo.updateSplitContact(id, { name });
           await loadData();
         }}
-        onSelectTransaction={(tx) => {
+        onSelectTransaction={(tx, contactId) => {
           setIsSplitsOpen(false);
+          setDetailReturnContactId(contactId ?? '');
           setInspectingTransaction(tx);
         }}
       />
@@ -985,7 +1001,17 @@ export default function ActivityScreen() {
       <EditTransactionDrawer
         visible={!!editingTransaction}
         transaction={editingTransaction}
-        onClose={() => setEditingTransaction(null)}
+        showBack={!!editReturnTx}
+        onBack={() => {
+          const ret = editReturnTx;
+          setEditingTransaction(null);
+          setEditReturnTx(null);
+          if (ret) setInspectingTransaction(ret);
+        }}
+        onClose={() => {
+          setEditReturnTx(null);
+          setEditingTransaction(null);
+        }}
         onSave={async (updated) => {
           try {
             await repo.updateTransaction(updated.id, updated);
@@ -993,6 +1019,7 @@ export default function ActivityScreen() {
           } catch {
             setTransactions((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
           }
+          setEditReturnTx(null);
           setEditingTransaction(null);
         }}
       />

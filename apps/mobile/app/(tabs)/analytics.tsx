@@ -237,6 +237,8 @@ export default function AnalyticsScreen() {
 
   const [inspectingTx, setInspectingTx] = useState<Transaction | null>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [detailReturnSource, setDetailReturnSource] = useState<'DATE' | 'MERCHANT' | null>(null);
+  const [editReturnTx, setEditReturnTx] = useState<Transaction | null>(null);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
@@ -1018,7 +1020,11 @@ export default function AnalyticsScreen() {
         onClose={() => setIsDateDrawerOpen(false)}
         dateStr={selectedCalendarDate}
         transactions={transactions}
-        onSelectTransaction={(tx) => setInspectingTx(tx)}
+        onSelectTransaction={(tx) => {
+          setIsDateDrawerOpen(false);
+          setDetailReturnSource('DATE');
+          setInspectingTx(tx);
+        }}
       />
 
       {/* Top Merchants / Sources Drawer */}
@@ -1031,7 +1037,11 @@ export default function AnalyticsScreen() {
         merchantName={selectedMerchantName}
         isIncome={selectedMerchantIsIncome}
         transactions={periodTransactions}
-        onSelectTransaction={(tx) => setInspectingTx(tx)}
+        onSelectTransaction={(tx) => {
+          setIsMerchantDrawerOpen(false);
+          setDetailReturnSource('MERCHANT');
+          setInspectingTx(tx);
+        }}
       />
 
       {/* Transaction Detail Drawer */}
@@ -1039,15 +1049,28 @@ export default function AnalyticsScreen() {
         visible={!!inspectingTx}
         transaction={inspectingTx}
         categories={categories}
-        onClose={() => setInspectingTx(null)}
+        showBack={detailReturnSource !== null}
+        onBack={() => {
+          const src = detailReturnSource;
+          setInspectingTx(null);
+          setDetailReturnSource(null);
+          if (src === 'DATE') setIsDateDrawerOpen(true);
+          if (src === 'MERCHANT') setIsMerchantDrawerOpen(true);
+        }}
+        onClose={() => {
+          setDetailReturnSource(null);
+          setInspectingTx(null);
+        }}
         onTransactionUpdated={loadData}
         onEdit={(tx) => {
+          setEditReturnTx(tx);
           setEditingTx(tx);
           setInspectingTx(null);
         }}
         onDelete={async (id) => {
           await repo.deleteTransaction(id);
           await loadData();
+          setDetailReturnSource(null);
           setInspectingTx(null);
         }}
       />
@@ -1056,10 +1079,21 @@ export default function AnalyticsScreen() {
       <EditTransactionDrawer
         visible={!!editingTx}
         transaction={editingTx}
-        onClose={() => setEditingTx(null)}
+        showBack={!!editReturnTx}
+        onBack={() => {
+          const ret = editReturnTx;
+          setEditingTx(null);
+          setEditReturnTx(null);
+          if (ret) setInspectingTx(ret);
+        }}
+        onClose={() => {
+          setEditReturnTx(null);
+          setEditingTx(null);
+        }}
         onSave={async (updated) => {
           await repo.updateTransaction(updated.id, updated);
           await loadData();
+          setEditReturnTx(null);
           setEditingTx(null);
         }}
       />

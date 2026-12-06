@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { PieChart } from '../icons';
 import { IntegerMoney } from '@/domain/models/types';
-import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
+import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
 
 interface NeedsWantsCapsuleProps {
@@ -15,6 +15,9 @@ interface NeedsWantsCapsuleProps {
   targetWantsPct?: number;
   targetSavingsPct?: number;
 }
+
+const formatWholeCurrency = (amountPaise: IntegerMoney) =>
+  formatCurrency(Math.round(amountPaise / 100) * 100, undefined, false);
 
 export const NeedsWantsCapsule: React.FC<NeedsWantsCapsuleProps> = ({
   needsAmount = 0,
@@ -50,25 +53,80 @@ export const NeedsWantsCapsule: React.FC<NeedsWantsCapsuleProps> = ({
     savingsPct = 0;
   }
 
-  // Set benchmark targets from user baseline (or standard 50 / 30 / 20 default)
   const setNeedsAmount = Math.round(denominator * (targetNeedsPct / 100));
   const setWantsAmount = Math.round(denominator * (targetWantsPct / 100));
   const setSavingsAmount = Math.round(denominator * (targetSavingsPct / 100));
 
-  // Currency differences (Actual vs Set Target)
   const needsDiff = needsAmount - setNeedsAmount;
   const wantsDiff = wantsAmount - setWantsAmount;
   const savingsDiff = savingsAmount - setSavingsAmount;
 
-  // Percentage differences (Actual vs Set Target)
-  const needsPctDiff = needsPct - targetNeedsPct;
-  const wantsPctDiff = wantsPct - targetWantsPct;
-  const savingsPctDiff = savingsPct - targetSavingsPct;
-
-  // Category Theme Colors (Adaptive for light/dark)
   const needsColor = isDark ? '#38bdf8' : '#0284c7';
   const wantsColor = isDark ? '#a78bfa' : '#7c3aed';
   const savingsColor = isDark ? '#34d399' : '#059669';
+  const goodColor = isDark ? '#34d399' : '#059669';
+  const warnColor = isDark ? '#fbbf24' : '#b45309';
+  const overColor = isDark ? '#fb7185' : '#e11d48';
+
+  const rows = [
+    {
+      key: 'needs',
+      label: 'Needs',
+      dotColor: needsColor,
+      actualAmount: needsAmount,
+      actualPct: needsPct,
+      targetAmount: setNeedsAmount,
+      targetPct: targetNeedsPct,
+      targetWord: 'Target',
+      barColor: needsDiff > 0 ? warnColor : needsColor,
+      verdictText: hideBalances
+        ? needsPct <= targetNeedsPct
+          ? `${targetNeedsPct - needsPct}% under`
+          : `${needsPct - targetNeedsPct}% over`
+        : needsDiff <= 0
+        ? `${formatWholeCurrency(Math.abs(needsDiff))} left`
+        : `${formatWholeCurrency(needsDiff)} over`,
+      verdictColor: needsDiff <= 0 ? goodColor : warnColor,
+    },
+    {
+      key: 'wants',
+      label: 'Wants',
+      dotColor: wantsColor,
+      actualAmount: wantsAmount,
+      actualPct: wantsPct,
+      targetAmount: setWantsAmount,
+      targetPct: targetWantsPct,
+      targetWord: 'Limit',
+      barColor: wantsDiff > 0 ? overColor : wantsColor,
+      verdictText: hideBalances
+        ? wantsPct <= targetWantsPct
+          ? `${targetWantsPct - wantsPct}% left`
+          : `${wantsPct - targetWantsPct}% over`
+        : wantsDiff <= 0
+        ? `${formatWholeCurrency(Math.abs(wantsDiff))} left`
+        : `${formatWholeCurrency(wantsDiff)} over`,
+      verdictColor: wantsDiff <= 0 ? goodColor : overColor,
+    },
+    {
+      key: 'savings',
+      label: 'Savings',
+      dotColor: savingsColor,
+      actualAmount: savingsAmount,
+      actualPct: savingsPct,
+      targetAmount: setSavingsAmount,
+      targetPct: targetSavingsPct,
+      targetWord: 'Goal',
+      barColor: savingsDiff >= 0 ? savingsColor : warnColor,
+      verdictText: hideBalances
+        ? savingsPct >= targetSavingsPct
+          ? 'Goal met ✓'
+          : `${targetSavingsPct - savingsPct}% short`
+        : savingsDiff >= 0
+        ? `Goal met • +${formatWholeCurrency(savingsDiff)}`
+        : `${formatWholeCurrency(Math.abs(savingsDiff))} short`,
+      verdictColor: savingsDiff >= 0 ? goodColor : warnColor,
+    },
+  ];
 
   return (
     <View style={[styles.cardContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
@@ -78,193 +136,70 @@ export const NeedsWantsCapsule: React.FC<NeedsWantsCapsuleProps> = ({
           <View style={[styles.headerIconWrapper, { backgroundColor: colors.incomeBg }]}>
             <PieChart size={16} color={colors.income} />
           </View>
-          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Needs, Wants & Savings Breakdown</Text>
+          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+            Needs, Wants & Savings
+          </Text>
         </View>
+        <Text style={[styles.goalSummaryText, { color: colors.textMuted }]}>
+          {targetNeedsPct}/{targetWantsPct}/{targetSavingsPct}
+        </Text>
       </View>
 
-      {/* Dual Comparative Progress Tracks: Set Target vs Actual */}
-      <View style={[styles.dualTrackContainer, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
-        {/* Track 1 Label: Above Top Bar */}
-        <View style={styles.trackHeaderRow}>
-          <Text style={[styles.trackLabel, { color: colors.textSecondary }]}>SET TARGET</Text>
-          <Text style={[styles.trackBadge, { fontFamily: 'JetBrainsMono-Bold' }]}>
-            <Text style={{ color: needsColor }}>{targetNeedsPct}%</Text>
-            <Text style={{ color: colors.textMuted }}> • </Text>
-            <Text style={{ color: wantsColor }}>{targetWantsPct}%</Text>
-            <Text style={{ color: colors.textMuted }}> • </Text>
-            <Text style={{ color: savingsColor }}>{targetSavingsPct}%</Text>
-          </Text>
-        </View>
+      {/* 3 Anchored Progress Rows (Zero cross-alignment math) */}
+      <View style={[styles.rowsCard, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
+        {rows.map((row, idx) => {
+          const fillPct =
+            row.targetPct > 0
+              ? Math.min(100, Math.max(row.actualPct > 0 ? 4 : 0, Math.round((row.actualPct / row.targetPct) * 100)))
+              : 0;
+          const isLast = idx === rows.length - 1;
 
-        {/* Top Bar Track: Faded reference/benchmark bar */}
-        <View style={[styles.targetBarTrack, { backgroundColor: colors.bgCardSubtle, borderColor: colors.borderSubtle || colors.border }]}>
-          <View style={[styles.barSegment, { width: `${targetNeedsPct}%`, backgroundColor: '#0ea5e9', opacity: isDark ? 0.28 : 0.22 }]} />
-          <View style={[styles.barSegment, { width: `${targetWantsPct}%`, backgroundColor: '#8b5cf6', opacity: isDark ? 0.28 : 0.22 }]} />
-          <View style={[styles.barSegment, { width: `${targetSavingsPct}%`, backgroundColor: '#10b981', opacity: isDark ? 0.28 : 0.22 }]} />
-        </View>
-
-        {/* Bottom Bar Track: Top corners straight, bottom corners rounded */}
-        <View style={[styles.actualBarTrack, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
-          {needsPct > 0 && (
+          return (
             <View
+              key={row.key}
               style={[
-                styles.barSegment,
-                { width: `${needsPct}%`, backgroundColor: '#0ea5e9' },
-              ]}
-            />
-          )}
-          {wantsPct > 0 && (
-            <View
-              style={[
-                styles.barSegment,
-                { width: `${wantsPct}%`, backgroundColor: '#8b5cf6' },
-              ]}
-            />
-          )}
-          {savingsPct > 0 && (
-            <View
-              style={[
-                styles.barSegment,
-                { width: `${savingsPct}%`, backgroundColor: '#10b981' },
-              ]}
-            />
-          )}
-        </View>
-
-        {/* Track 2 Label: Below Bottom Bar */}
-        <View style={[styles.trackHeaderRow, { marginTop: 6, marginBottom: 0 }]}>
-          <Text style={[styles.trackLabel, { color: colors.textPrimary, fontFamily: 'Inter-Bold' }]}>
-            ACTUAL ALLOCATION
-          </Text>
-          <Text style={[styles.trackBadge, { fontFamily: 'JetBrainsMono-Bold' }]}>
-            <Text style={{ color: needsColor }}>{needsPct}%</Text>
-            <Text style={{ color: colors.textMuted }}> • </Text>
-            <Text style={{ color: wantsColor }}>{wantsPct}%</Text>
-            <Text style={{ color: colors.textMuted }}> • </Text>
-            <Text style={{ color: savingsColor }}>{savingsPct}%</Text>
-          </Text>
-        </View>
-      </View>
-
-      {/* 3 Allocation Grouped Columns: Actual Value vs Set Target */}
-      <View style={[styles.allocContainer, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
-        {/* Needs Col */}
-        <View style={styles.allocCol}>
-          <View style={styles.allocHeaderRow}>
-            <View style={[styles.dot, { backgroundColor: needsColor }]} />
-            <Text style={[styles.allocName, { color: colors.textSecondary }]}>Needs</Text>
-          </View>
-          <Text style={[styles.allocAmount, { color: colors.textPrimary }]} numberOfLines={1}>
-            {hideBalances ? `${needsPct}%` : formatAdaptiveCardCurrency(needsAmount, true, undefined, true)}
-          </Text>
-          <Text style={[styles.targetRefText, { color: colors.textMuted, opacity: 0.65 }]} numberOfLines={1}>
-            {hideBalances ? `Target ${targetNeedsPct}%` : `Set ${formatAdaptiveCardCurrency(setNeedsAmount, true, undefined, true)}`}
-          </Text>
-          <View style={styles.allocFooter}>
-            <View
-              style={[
-                styles.deltaBadge,
-                needsPctDiff > 0 ? styles.deltaBadgeWarn : styles.deltaBadgeGood,
+                styles.bucketRow,
+                !isLast && { borderBottomWidth: 1, borderBottomColor: colors.borderDivider || colors.border },
               ]}
             >
-              <Text
-                style={[
-                  styles.deltaBadgeText,
-                  { color: needsPctDiff > 0 ? '#f59e0b' : '#34d399' },
-                ]}
-                numberOfLines={1}
-              >
-                {hideBalances
-                  ? (needsPctDiff > 0 ? `+${needsPctDiff}%` : needsPctDiff < 0 ? `${needsPctDiff}%` : '0%')
-                  : needsDiff === 0
-                  ? '₹0'
-                  : needsDiff > 0
-                  ? `+${formatAdaptiveCardCurrency(needsDiff, true, undefined, true)}`
-                  : `-${formatAdaptiveCardCurrency(Math.abs(needsDiff), true, undefined, true)}`}
-              </Text>
+              {/* Top Line: Name + Actual Share | Actual Rupee Amount */}
+              <View style={styles.rowTop}>
+                <View style={styles.rowNameGroup}>
+                  <View style={[styles.dot, { backgroundColor: row.dotColor }]} />
+                  <Text style={[styles.rowName, { color: colors.textPrimary }]}>{row.label}</Text>
+                  <Text style={[styles.rowShare, { color: colors.textSecondary }]}>
+                    {row.actualPct}%
+                  </Text>
+                </View>
+                <Text style={[styles.rowAmount, { color: colors.textPrimary }]}>
+                  {hideBalances ? `${row.actualPct}%` : formatWholeCurrency(row.actualAmount)}
+                </Text>
+              </View>
+
+              {/* Single Anchored Track */}
+              <View style={[styles.barTrack, { backgroundColor: colors.bgCardSubtle }]}>
+                <View
+                  style={[
+                    styles.barFill,
+                    { width: `${fillPct}%`, backgroundColor: row.barColor },
+                  ]}
+                />
+              </View>
+
+              {/* Bottom Caption: Target Reference | Plain-English Verdict */}
+              <View style={styles.rowBottom}>
+                <Text style={[styles.targetCaption, { color: colors.textMuted }]}>
+                  {hideBalances
+                    ? `${row.targetWord}: ${row.targetPct}%`
+                    : `${row.targetWord} ${formatWholeCurrency(row.targetAmount)} (${row.targetPct}%)`}
+                </Text>
+                <Text style={[styles.verdictText, { color: row.verdictColor }]}>
+                  {row.verdictText}
+                </Text>
+              </View>
             </View>
-          </View>
-        </View>
-
-        <View style={[styles.allocDivider, { backgroundColor: colors.border }]} />
-
-        {/* Wants Col */}
-        <View style={styles.allocCol}>
-          <View style={styles.allocHeaderRow}>
-            <View style={[styles.dot, { backgroundColor: wantsColor }]} />
-            <Text style={[styles.allocName, { color: colors.textSecondary }]}>Wants</Text>
-          </View>
-          <Text style={[styles.allocAmount, { color: colors.textPrimary }]} numberOfLines={1}>
-            {hideBalances ? `${wantsPct}%` : formatAdaptiveCardCurrency(wantsAmount, true, undefined, true)}
-          </Text>
-          <Text style={[styles.targetRefText, { color: colors.textMuted, opacity: 0.65 }]} numberOfLines={1}>
-            {hideBalances ? `Target ${targetWantsPct}%` : `Set ${formatAdaptiveCardCurrency(setWantsAmount, true, undefined, true)}`}
-          </Text>
-          <View style={styles.allocFooter}>
-            <View
-              style={[
-                styles.deltaBadge,
-                wantsPctDiff > 0 ? styles.deltaBadgeDanger : styles.deltaBadgeGood,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.deltaBadgeText,
-                  { color: wantsPctDiff > 0 ? '#f43f5e' : '#34d399' },
-                ]}
-                numberOfLines={1}
-              >
-                {hideBalances
-                  ? (wantsPctDiff > 0 ? `+${wantsPctDiff}%` : wantsPctDiff < 0 ? `${wantsPctDiff}%` : '0%')
-                  : wantsDiff === 0
-                  ? '₹0'
-                  : wantsDiff > 0
-                  ? `+${formatAdaptiveCardCurrency(wantsDiff, true, undefined, true)}`
-                  : `-${formatAdaptiveCardCurrency(Math.abs(wantsDiff), true, undefined, true)}`}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        <View style={[styles.allocDivider, { backgroundColor: colors.border }]} />
-
-        {/* Savings Col */}
-        <View style={styles.allocCol}>
-          <View style={styles.allocHeaderRow}>
-            <View style={[styles.dot, { backgroundColor: savingsColor }]} />
-            <Text style={[styles.allocName, { color: colors.textSecondary }]}>Savings</Text>
-          </View>
-          <Text style={[styles.allocAmount, { color: colors.textPrimary }]} numberOfLines={1}>
-            {hideBalances ? `${savingsPct}%` : formatAdaptiveCardCurrency(savingsAmount, true, undefined, true)}
-          </Text>
-          <Text style={[styles.targetRefText, { color: colors.textMuted, opacity: 0.65 }]} numberOfLines={1}>
-            {hideBalances ? `Target ${targetSavingsPct}%` : `Set ${formatAdaptiveCardCurrency(setSavingsAmount, true, undefined, true)}`}
-          </Text>
-          <View style={styles.allocFooter}>
-            <View
-              style={[
-                styles.deltaBadge,
-                savingsPctDiff >= 0 ? styles.deltaBadgeGood : styles.deltaBadgeWarn,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.deltaBadgeText,
-                  { color: savingsPctDiff >= 0 ? '#34d399' : '#f59e0b' },
-                ]}
-                numberOfLines={1}
-              >
-                {hideBalances
-                  ? (savingsPctDiff > 0 ? `+${savingsPctDiff}%` : savingsPctDiff < 0 ? `${savingsPctDiff}%` : '0%')
-                  : savingsDiff === 0
-                  ? '₹0'
-                  : savingsDiff > 0
-                  ? `+${formatAdaptiveCardCurrency(savingsDiff, true, undefined, true)}`
-                  : `-${formatAdaptiveCardCurrency(Math.abs(savingsDiff), true, undefined, true)}`}
-              </Text>
-            </View>
-          </View>
-        </View>
+          );
+        })}
       </View>
     </View>
   );
@@ -272,7 +207,6 @@ export const NeedsWantsCapsule: React.FC<NeedsWantsCapsuleProps> = ({
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: 'transparent',
     borderRadius: 24,
     borderWidth: 1,
     padding: 18,
@@ -302,123 +236,72 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: -0.3,
   },
-  dualTrackContainer: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 12,
-    marginBottom: 12,
+  goalSummaryText: {
+    fontSize: 11,
+    fontFamily: 'JetBrainsMono-Medium',
   },
-  trackHeaderRow: {
+  rowsCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  bucketRow: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 7,
+  },
+  rowTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 6,
   },
-  trackLabel: {
-    fontSize: 10,
-    fontFamily: 'Inter-SemiBold',
-    fontWeight: '600',
-    letterSpacing: 0.5,
-  },
-  trackBadge: {
-    fontSize: 10,
-    fontFamily: 'JetBrainsMono-Regular',
-  },
-  targetBarTrack: {
-    height: 14,
-    borderTopLeftRadius: 8,
-    borderTopRightRadius: 8,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    flexDirection: 'row',
-    overflow: 'hidden',
-    borderWidth: 1,
-  },
-  actualBarTrack: {
-    height: 14,
-    marginTop: 2,
-    borderTopLeftRadius: 0,
-    borderTopRightRadius: 0,
-    borderBottomLeftRadius: 8,
-    borderBottomRightRadius: 8,
-    flexDirection: 'row',
-    overflow: 'hidden',
-    borderWidth: 1,
-  },
-  barSegment: {
-    height: '100%',
-  },
-  allocContainer: {
+  rowNameGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 18,
-    borderWidth: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    marginBottom: 0,
-  },
-  allocCol: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  allocDivider: {
-    width: 1,
-    height: 56,
-  },
-  allocHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 4,
+    gap: 7,
   },
   dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
   },
-  allocName: {
-    fontSize: 11,
+  rowName: {
+    fontSize: 13.5,
     fontFamily: 'Inter-SemiBold',
     fontWeight: '600',
   },
-  allocAmount: {
-    fontSize: 13,
+  rowShare: {
+    fontSize: 12,
+    fontFamily: 'JetBrainsMono-Medium',
+  },
+  rowAmount: {
+    fontSize: 14,
     fontFamily: 'JetBrainsMono-Bold',
     fontWeight: '700',
-    marginVertical: 2,
   },
-  targetRefText: {
-    fontSize: 10,
-    fontFamily: 'JetBrainsMono-Regular',
-    marginTop: 1,
-    marginBottom: 4,
+  barTrack: {
+    height: 7,
+    borderRadius: 999,
+    overflow: 'hidden',
+    width: '100%',
   },
-  allocFooter: {
+  barFill: {
+    height: '100%',
+    borderRadius: 999,
+  },
+  rowBottom: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 2,
+    justifyContent: 'space-between',
+    gap: 8,
   },
-  deltaBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    borderWidth: 1,
+  targetCaption: {
+    fontSize: 11,
+    fontFamily: 'Inter-Regular',
   },
-  deltaBadgeWarn: {
-    backgroundColor: 'rgba(245, 158, 11, 0.12)',
-    borderColor: 'rgba(245, 158, 11, 0.3)',
-  },
-  deltaBadgeGood: {
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    borderColor: 'rgba(16, 185, 129, 0.3)',
-  },
-  deltaBadgeDanger: {
-    backgroundColor: 'rgba(244, 63, 94, 0.12)',
-    borderColor: 'rgba(244, 63, 94, 0.3)',
-  },
-  deltaBadgeText: {
-    fontSize: 9,
-    fontFamily: 'JetBrainsMono-Bold',
-    fontWeight: '700',
+  verdictText: {
+    fontSize: 11.5,
+    fontFamily: 'Inter-SemiBold',
+    fontWeight: '600',
   },
 });

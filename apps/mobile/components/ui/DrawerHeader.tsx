@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, Pressable } from 'react-native';
-import { ChevronLeft } from '../icons';
+import { ArrowLeft } from '../icons';
 import { useTheme } from '../../context/ThemeContext';
 
 interface DrawerHeaderProps {
@@ -35,7 +35,7 @@ export const DrawerHeader: React.FC<DrawerHeaderProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Back to shared splits list"
           >
-            <ChevronLeft size={16} color={colors.textPrimary} />
+            <ArrowLeft size={16} color={colors.textPrimary} />
           </Pressable>
         ) : null}
 

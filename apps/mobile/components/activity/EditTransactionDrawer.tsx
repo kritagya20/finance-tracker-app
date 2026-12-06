@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Landmark, Wallet, CreditCard, Users, X } from '../icons';
+import { Landmark, Wallet, CreditCard, Users, X, ArrowLeft } from '../icons';
 import { Transaction, TransactionType, Account, Category, SplitContact } from '@/domain/models/types';
 import { formatCurrency, parseKeypadToPaise } from '@/domain/engine/moneyUtils';
 import {
@@ -26,6 +26,8 @@ interface EditTransactionDrawerProps {
   visible: boolean;
   transaction: Transaction | null;
   onClose: () => void;
+  showBack?: boolean;
+  onBack?: () => void;
   onSave: (updated: Transaction) => void;
 }
 
@@ -40,6 +42,8 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
   visible,
   transaction,
   onClose,
+  showBack,
+  onBack,
   onSave,
 }) => {
   const { colors, isDark } = useTheme();
@@ -304,6 +308,8 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
       onRequestClose={() => {
         if (isSplitDrawerOpen) {
           setIsSplitDrawerOpen(false);
+        } else if (showBack && onBack) {
+          onBack();
         } else {
           onClose();
         }
@@ -370,8 +376,22 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
               {/* Pull Handle */}
               <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto mb-4" />
 
-              {/* Clean Title Bar */}
-              <View style={{ borderBottomColor: colors.borderDivider }} className="pb-4 border-b">
+              {/* Clean Title Bar (with contextual Back icon when opened from Transaction Detail drawer) */}
+              <View style={{ borderBottomColor: colors.borderDivider }} className="pb-4 border-b flex-row items-center gap-x-2.5">
+                {showBack && onBack ? (
+                  <Pressable
+                    onPress={() => {
+                      Haptics.selectionAsync().catch(() => {});
+                      onBack();
+                    }}
+                    style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
+                    className="size-8 rounded-full border items-center justify-center active:opacity-75"
+                    accessibilityRole="button"
+                    accessibilityLabel="Back to Transaction Details"
+                  >
+                    <ArrowLeft size={16} color={colors.textPrimary} />
+                  </Pressable>
+                ) : null}
                 <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
                   Edit Transaction
                 </Text>

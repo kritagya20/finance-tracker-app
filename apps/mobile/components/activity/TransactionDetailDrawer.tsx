@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, Modal, Pressable, ScrollView, StyleSheet, Platform, ActivityIndicator } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { X, Pencil, Trash2, Tag, Building2, Calendar, FileText, Users, CheckCircle2 } from '../icons';
+import { X, Pencil, Trash2, Tag, Building2, Calendar, FileText, Users, CheckCircle2, ArrowLeft } from '../icons';
 import { Transaction, Category, Account, SplitContact } from '@/domain/models/types';
 import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
 import { getCategoryById } from '@/domain/engine/categories';
@@ -30,6 +30,8 @@ interface TransactionDetailDrawerProps {
   categories?: Category[];
   accounts?: Account[];
   onClose: () => void;
+  showBack?: boolean;
+  onBack?: () => void;
   onEdit?: (transaction: Transaction) => void;
   onDelete?: (id: string) => void;
   onTransactionUpdated?: (updated?: Transaction) => void;
@@ -42,6 +44,8 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
   categories = [],
   accounts = [],
   onClose,
+  showBack,
+  onBack,
   onEdit,
   onDelete,
   onTransactionUpdated,
@@ -280,6 +284,8 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
       onRequestClose={() => {
         if (isSplitMode) {
           setIsSplitMode(false);
+        } else if (showBack && onBack) {
+          onBack();
         } else {
           onClose();
         }
@@ -342,8 +348,22 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
               {/* Pull Handle */}
               <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto mb-4" />
 
-              {/* Clean Title Bar */}
-              <View style={{ borderBottomColor: colors.borderDivider }} className="pb-4 border-b">
+              {/* Clean Title Bar (with contextual Back icon when opened from another drawer) */}
+              <View style={{ borderBottomColor: colors.borderDivider }} className="pb-4 border-b flex-row items-center gap-x-2.5">
+                {showBack && onBack ? (
+                  <Pressable
+                    onPress={() => {
+                      Haptics.selectionAsync().catch(() => {});
+                      onBack();
+                    }}
+                    style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
+                    className="size-8 rounded-full border items-center justify-center active:opacity-75"
+                    accessibilityRole="button"
+                    accessibilityLabel="Back to previous drawer"
+                  >
+                    <ArrowLeft size={16} color={colors.textPrimary} />
+                  </Pressable>
+                ) : null}
                 <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
                   Transaction Details
                 </Text>

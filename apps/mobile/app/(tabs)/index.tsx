@@ -34,6 +34,8 @@ export default function HomeScreen() {
   const [isReconcileOpen, setIsReconcileOpen] = useState(false);
   const [isSplitsOpen, setIsSplitsOpen] = useState(false);
   const [splitsContactId, setSplitsContactId] = useState<string | null>(null);
+  const [detailReturnContactId, setDetailReturnContactId] = useState<string | null>(null);
+  const [editReturnTx, setEditReturnTx] = useState<Transaction | null>(null);
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
 
@@ -190,6 +192,7 @@ export default function HomeScreen() {
     }
     setIsEditOpen(false);
     setEditingTx(null);
+    setEditReturnTx(null);
   };
 
   const handleReconcile = async (accountId: string, amountPaise: number, notes?: string) => {
@@ -321,6 +324,7 @@ export default function HomeScreen() {
             hideBalances={hideBalances}
             onSeeAll={() => router.push('/(tabs)/activity')}
             onSelectTransaction={(tx) => {
+              setDetailReturnContactId(null);
               setSelectedTx(tx);
               setIsDetailOpen(true);
             }}
@@ -335,14 +339,28 @@ export default function HomeScreen() {
         transaction={selectedTx}
         categories={categories}
         accounts={accounts}
-        onClose={() => setIsDetailOpen(false)}
+        showBack={detailReturnContactId !== null}
+        onBack={() => {
+          const cid = detailReturnContactId;
+          setIsDetailOpen(false);
+          setDetailReturnContactId(null);
+          setSplitsContactId(cid);
+          setIsSplitsOpen(true);
+        }}
+        onClose={() => {
+          setDetailReturnContactId(null);
+          setIsDetailOpen(false);
+        }}
         onEdit={(tx) => {
+          setEditReturnTx(tx);
+          setIsDetailOpen(false);
           setEditingTx(tx);
           setIsEditOpen(true);
         }}
         onDelete={handleDelete}
         onTransactionUpdated={loadData}
         onOpenSplitsLedger={(cid) => {
+          setIsDetailOpen(false);
           setSplitsContactId(cid);
           setIsSplitsOpen(true);
         }}
@@ -369,8 +387,9 @@ export default function HomeScreen() {
           await repo.updateSplitContact(id, { name });
           await loadData();
         }}
-        onSelectTransaction={(tx) => {
+        onSelectTransaction={(tx, contactId) => {
           setIsSplitsOpen(false);
+          setDetailReturnContactId(contactId ?? '');
           setSelectedTx(tx);
           setIsDetailOpen(true);
         }}
@@ -395,7 +414,21 @@ export default function HomeScreen() {
       <EditTransactionDrawer
         visible={isEditOpen}
         transaction={editingTx}
-        onClose={() => setIsEditOpen(false)}
+        showBack={!!editReturnTx}
+        onBack={() => {
+          const ret = editReturnTx;
+          setIsEditOpen(false);
+          setEditingTx(null);
+          setEditReturnTx(null);
+          if (ret) {
+            setSelectedTx(ret);
+            setIsDetailOpen(true);
+          }
+        }}
+        onClose={() => {
+          setEditReturnTx(null);
+          setIsEditOpen(false);
+        }}
         onSave={handleSaveEdit}
       />
 

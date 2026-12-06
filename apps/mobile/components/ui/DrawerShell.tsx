@@ -14,6 +14,7 @@ import { useTheme } from '../../context/ThemeContext';
 interface DrawerShellProps {
   visible: boolean;
   onClose: () => void;
+  onRequestClose?: () => void;
   children: React.ReactNode;
   header?: React.ReactNode;
   footer?: React.ReactNode;
@@ -23,6 +24,7 @@ interface DrawerShellProps {
 export const DrawerShell: React.FC<DrawerShellProps> = ({
   visible,
   onClose,
+  onRequestClose,
   children,
   header,
   footer,
@@ -35,7 +37,7 @@ export const DrawerShell: React.FC<DrawerShellProps> = ({
       visible={visible}
       transparent
       animationType="slide"
-      onRequestClose={onClose}
+      onRequestClose={onRequestClose || onClose}
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}

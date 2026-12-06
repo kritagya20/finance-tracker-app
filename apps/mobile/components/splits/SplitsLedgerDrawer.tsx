@@ -49,7 +49,7 @@ interface SplitsLedgerDrawerProps {
   onSettle: (payload: SettleContactPayload) => Promise<void>;
   onAddContact: (name: string) => Promise<SplitContact | null>;
   onRenameContact: (id: string, name: string) => Promise<void>;
-  onSelectTransaction?: (tx: Transaction) => void;
+  onSelectTransaction?: (tx: Transaction, contactId?: string) => void;
 }
 
 export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
@@ -314,10 +314,68 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
       )
     ) : undefined;
 
+  const listFooter = !isDetailView ? (
+    isAddingContact ? (
+      <View className="flex-row gap-x-2.5">
+        <Pressable
+          onPress={() => {
+            setIsAddingContact(false);
+            setNewContactName('');
+          }}
+          style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
+          className="flex-1 h-11 rounded-xl border items-center justify-center active:opacity-80"
+        >
+          <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
+            Cancel
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={handleSaveNewContact}
+          disabled={!newContactName.trim()}
+          style={{
+            backgroundColor: colors.primary,
+            opacity: newContactName.trim() ? 1 : 0.45,
+          }}
+          className="flex-[2] h-11 rounded-xl items-center justify-center active:scale-[0.98]"
+        >
+          <Text className="text-white text-xs font-bold font-sans">Save Person</Text>
+        </Pressable>
+      </View>
+    ) : (
+      <Pressable
+        onPress={() => {
+          Haptics.selectionAsync().catch(() => {});
+          setIsAddingContact(true);
+        }}
+        style={{ backgroundColor: colors.primary }}
+        className="h-12 rounded-2xl flex-row items-center justify-center gap-x-2 active:scale-[0.98]"
+        accessibilityRole="button"
+        accessibilityLabel="Add person"
+      >
+        <Plus size={16} color="#ffffff" />
+        <Text className="text-white text-sm font-bold font-sans">Add Person</Text>
+      </Pressable>
+    )
+  ) : undefined;
+
+  const drawerFooter = isDetailView ? detailFooter : listFooter;
+
   return (
     <DrawerShell
       visible={visible}
       onClose={onClose}
+      onRequestClose={() => {
+        if (isSettlingMode) {
+          setIsSettlingMode(false);
+        } else if (isDetailView) {
+          handleBackToList();
+        } else if (isAddingContact) {
+          setIsAddingContact(false);
+          setNewContactName('');
+        } else {
+          onClose();
+        }
+      }}
       height="82%"
       header={
         isDetailView && activeLedger ? (
@@ -347,77 +405,36 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
             title="Shared Splits"
             subtitle={listSubtitle}
             onClose={onClose}
-            action={
-              <Pressable
-                onPress={() => {
-                  Haptics.selectionAsync().catch(() => {});
-                  setIsAddingContact((prev) => !prev);
-                }}
-                style={{ backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }}
-                className="px-3 py-1.5 rounded-full border flex-row items-center gap-x-1 active:opacity-80"
-                accessibilityRole="button"
-                accessibilityLabel="Add person"
-              >
-                <Plus size={12} color={colors.primaryLight} />
-                <Text style={{ color: colors.primaryLight }} className="text-xs font-semibold font-sans">
-                  Add
-                </Text>
-              </Pressable>
-            }
           />
         )
       }
-      footer={detailFooter}
+      footer={drawerFooter}
     >
       {!isDetailView ? (
         /* ======================== LISTING VIEW ======================== */
         <View className="gap-y-4">
           {isAddingContact && (
-            <View className="flex-row items-center gap-x-2">
-              <TextInput
-                value={newContactName}
-                onChangeText={setNewContactName}
-                placeholder="Enter name..."
-                placeholderTextColor={colors.textMuted}
-                returnKeyType="done"
-                onSubmitEditing={handleSaveNewContact}
-                autoFocus
-                style={[
-                  {
-                    backgroundColor: colors.bgInput,
-                    borderColor: colors.border,
-                    color: colors.textPrimary,
-                    height: 44,
-                    fontSize: 13,
-                    fontFamily: 'Inter-Medium',
-                  },
-                  Platform.select({ web: { outlineStyle: 'none' } as any }),
-                ]}
-                className="flex-1 px-3.5 rounded-xl border"
-              />
-              <Pressable
-                onPress={handleSaveNewContact}
-                style={{ backgroundColor: colors.primary, height: 44 }}
-                className="px-4 rounded-xl items-center justify-center active:opacity-90"
-              >
-                <Text className="text-white text-xs font-bold font-sans">Save</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  setIsAddingContact(false);
-                  setNewContactName('');
-                }}
-                style={{
-                  backgroundColor: colors.bgCardSubtle,
+            <TextInput
+              value={newContactName}
+              onChangeText={setNewContactName}
+              placeholder="Enter person or flatmate name..."
+              placeholderTextColor={colors.textMuted}
+              returnKeyType="done"
+              onSubmitEditing={handleSaveNewContact}
+              autoFocus
+              style={[
+                {
+                  backgroundColor: colors.bgInput,
                   borderColor: colors.border,
+                  color: colors.textPrimary,
                   height: 44,
-                  width: 44,
-                }}
-                className="rounded-xl border items-center justify-center"
-              >
-                <X size={16} color={colors.textSecondary} />
-              </Pressable>
-            </View>
+                  fontSize: 13,
+                  fontFamily: 'Inter-Medium',
+                },
+                Platform.select({ web: { outlineStyle: 'none' } as any }),
+              ]}
+              className="px-3.5 rounded-xl border"
+            />
           )}
 
           {ledgers.length === 0 ? (
@@ -770,7 +787,7 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
                   return (
                     <Pressable
                       key={tx.id}
-                      onPress={() => onSelectTransaction?.(tx)}
+                      onPress={() => onSelectTransaction?.(tx, activeLedger.contact.id)}
                       style={({ pressed }) => [
                         {
                           borderBottomColor: colors.borderDivider,
@@ -867,7 +884,7 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
                 return (
                   <Pressable
                     key={tx.id}
-                    onPress={() => onSelectTransaction?.(tx)}
+                    onPress={() => onSelectTransaction?.(tx, activeLedger.contact.id)}
                     style={({ pressed }) => [
                       {
                         borderBottomColor: colors.borderDivider,

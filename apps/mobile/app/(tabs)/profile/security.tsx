@@ -1,65 +1,38 @@
 import React, { useState } from 'react';
-import { View, Text, SafeAreaView, Pressable, ScrollView, ActivityIndicator } from 'react-native';
+import {
+  View,
+  Text,
+  SafeAreaView,
+  Pressable,
+  ScrollView,
+  ActivityIndicator,
+} from 'react-native';
 import { useRouter } from 'expo-router';
-import { Key, ShieldAlert, Trash2 } from '../../../components/icons';
+import * as Haptics from 'expo-haptics';
+import { Key, ShieldAlert, Trash2, ChevronRight } from '../../../components/icons';
 import { MpinInput } from '../../../components/ui/MpinInput';
+import { DrawerShell } from '../../../components/ui/DrawerShell';
+import { DrawerHeader } from '../../../components/ui/DrawerHeader';
+import { ChangeMpinDrawer } from '../../../components/profile/ChangeMpinDrawer';
 import { useTheme } from '../../../context/ThemeContext';
 import { AuthService } from '@/services/AuthService';
 import { ApiError } from '@/lib/apiClient';
 
 export default function SecurityScreen() {
   const router = useRouter();
-  const { colors } = useTheme();
-  const [isChangingMpin, setIsChangingMpin] = useState(false);
-  const [mpinStep, setMpinStep] = useState<'CURRENT' | 'NEW' | 'CONFIRM'>('CURRENT');
-  const [mpinValue, setMpinValue] = useState('');
-  const [currentMpin, setCurrentMpin] = useState('');
-  const [newMpin, setNewMpin] = useState('');
-  const [mpinError, setMpinError] = useState<string | null>(null);
-  const [isSavingMpin, setIsSavingMpin] = useState(false);
+  const { colors, isDark } = useTheme();
 
-  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [isMpinDrawerOpen, setIsMpinDrawerOpen] = useState(false);
+  const [isDeleteDrawerOpen, setIsDeleteDrawerOpen] = useState(false);
   const [deleteMpin, setDeleteMpin] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeletingSubmitting, setIsDeletingSubmitting] = useState(false);
 
-  const handleMpinSubmit = async (pin: string) => {
-    setMpinError(null);
-    if (mpinStep === 'CURRENT') {
-      setCurrentMpin(pin);
-      setMpinStep('NEW');
-      return;
-    }
-    if (mpinStep === 'NEW') {
-      setNewMpin(pin);
-      setMpinStep('CONFIRM');
-      return;
-    }
-    if (mpinStep === 'CONFIRM') {
-      if (pin !== newMpin) {
-        setMpinError('New MPIN confirmation does not match.');
-        setMpinStep('NEW');
-        setNewMpin('');
-        return;
-      }
-      if (isSavingMpin) return;
-      setIsSavingMpin(true);
-      try {
-        await AuthService.changeMpin(currentMpin, newMpin);
-        setIsChangingMpin(false);
-        setMpinStep('CURRENT');
-        setCurrentMpin('');
-        setNewMpin('');
-        router.replace('/(auth)');
-      } catch (err: any) {
-        setMpinError(err instanceof ApiError ? err.message : 'Failed to update MPIN. Check your current MPIN and retry.');
-        setMpinStep('CURRENT');
-        setCurrentMpin('');
-        setNewMpin('');
-      } finally {
-        setIsSavingMpin(false);
-      }
-    }
+  const closeDeleteDrawer = () => {
+    setIsDeleteDrawerOpen(false);
+    setDeleteMpin('');
+    setDeleteError(null);
+    setIsDeletingSubmitting(false);
   };
 
   const handleDeleteAccount = async () => {
@@ -68,169 +41,244 @@ export default function SecurityScreen() {
     setIsDeletingSubmitting(true);
     try {
       await AuthService.deleteAccount(deleteMpin);
+      closeDeleteDrawer();
       router.replace('/(auth)');
     } catch (err: any) {
-      setDeleteError(err instanceof ApiError ? err.message : 'Unable to delete account. Verify your MPIN and retry.');
+      setDeleteError(
+        err instanceof ApiError
+          ? err.message
+          : 'Unable to delete account. Verify your MPIN and retry.'
+      );
     } finally {
       setIsDeletingSubmitting(false);
     }
   };
 
+  const canConfirmDelete = deleteMpin.length === 6 && !isDeletingSubmitting;
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgApp }}>
-      <View style={{ borderBottomColor: colors.borderDivider, backgroundColor: colors.bgApp }} className="px-4 py-3 border-b">
-        <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-          Security & Privacy
-        </Text>
-        <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-          6-digit MPIN management &amp; account removal
-        </Text>
+      <View style={{ flex: 1, width: '100%', maxWidth: 500, alignSelf: 'center' }}>
+        {/* Clean Header without Back Icon */}
+        <View
+          style={{ borderBottomColor: colors.borderDivider, backgroundColor: colors.bgApp }}
+          className="px-4 py-3 border-b"
+        >
+          <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
+            Security & Privacy
+          </Text>
+          <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+            6-digit MPIN management & account removal
+          </Text>
+        </View>
+
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ padding: 16, gap: 20, paddingBottom: 40 }}
+        >
+          {/* Credentials Section */}
+          <View className="gap-y-2">
+            <Text
+              style={{ color: colors.textMuted }}
+              className="text-[11px] font-bold font-sans uppercase tracking-wider px-1"
+            >
+              Passcode & Access
+            </Text>
+
+            <View
+              style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
+              className="rounded-2xl border overflow-hidden"
+            >
+              <Pressable
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setIsMpinDrawerOpen(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Change 6-Digit MPIN"
+                style={({ pressed }) => ({
+                  backgroundColor: pressed
+                    ? isDark
+                      ? 'rgba(255, 255, 255, 0.04)'
+                      : 'rgba(0, 0, 0, 0.03)'
+                    : 'transparent',
+                })}
+                className="p-4 flex-row items-center justify-between"
+              >
+                <View className="flex-row items-center gap-x-3.5 flex-1 mr-3">
+                  <View
+                    style={{
+                      backgroundColor: colors.primaryBg,
+                      borderColor: colors.primaryBorder,
+                    }}
+                    className="size-10 rounded-2xl border items-center justify-center"
+                  >
+                    <Key size={19} color={colors.primaryLight} />
+                  </View>
+                  <View className="flex-1">
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
+                      Change 6-Digit MPIN
+                    </Text>
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+                      Update your personal security PIN
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={16} color={colors.textMuted} />
+              </Pressable>
+            </View>
+          </View>
+
+          {/* Danger Zone Section */}
+          <View className="gap-y-2">
+            <Text
+              style={{ color: colors.expense }}
+              className="text-[11px] font-bold font-sans uppercase tracking-wider px-1"
+            >
+              Danger Zone
+            </Text>
+
+            <View
+              style={{
+                backgroundColor: colors.bgCard,
+                borderColor: colors.expenseBorder,
+              }}
+              className="rounded-2xl border overflow-hidden"
+            >
+              <Pressable
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setDeleteMpin('');
+                  setDeleteError(null);
+                  setIsDeleteDrawerOpen(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Delete Account Permanently"
+                style={({ pressed }) => ({
+                  backgroundColor: pressed
+                    ? isDark
+                      ? 'rgba(244, 63, 94, 0.08)'
+                      : 'rgba(244, 63, 94, 0.05)'
+                    : 'transparent',
+                })}
+                className="p-4 flex-row items-center justify-between"
+              >
+                <View className="flex-row items-center gap-x-3.5 flex-1 mr-3">
+                  <View
+                    style={{
+                      backgroundColor: colors.expenseBg,
+                      borderColor: colors.expenseBorder,
+                    }}
+                    className="size-10 rounded-2xl border items-center justify-center"
+                  >
+                    <Trash2 size={19} color={colors.expense} />
+                  </View>
+                  <View className="flex-1">
+                    <Text style={{ color: colors.expense }} className="text-sm font-semibold font-sans">
+                      Delete Account & Data
+                    </Text>
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+                      Permanently erase your user profile, ledger, and tokens
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={16} color={colors.textMuted} />
+              </Pressable>
+            </View>
+          </View>
+        </ScrollView>
       </View>
 
-      <ScrollView className="flex-1 p-4 gap-y-4">
-        <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border overflow-hidden shadow-sm">
-          <Pressable
-            onPress={() => {
-              setIsChangingMpin(!isChangingMpin);
-              setMpinStep('CURRENT');
-              setMpinValue('');
-              setMpinError(null);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Change 6-Digit MPIN"
-            className="p-4 flex-row items-center justify-between active:opacity-75"
-          >
-            <View className="flex-row items-center gap-x-3.5">
-              <View className="size-10 rounded-2xl bg-violet-500/10 border border-violet-500/20 items-center justify-center">
-                <Key size={20} color="#c084fc" />
-              </View>
-              <View>
-                <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                  Change 6-Digit MPIN
-                </Text>
-                <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                  Update your personal security PIN
-                </Text>
-              </View>
-            </View>
-            <Text className="text-violet-400 text-xs font-semibold font-sans">
-              {isChangingMpin ? 'Hide' : 'Update'}
-            </Text>
-          </Pressable>
-        </View>
+      {/* Change 6-Digit MPIN Wizard Drawer */}
+      <ChangeMpinDrawer
+        visible={isMpinDrawerOpen}
+        onClose={() => setIsMpinDrawerOpen(false)}
+        onSuccess={() => {
+          setIsMpinDrawerOpen(false);
+          router.replace('/(auth)');
+        }}
+      />
 
-        {isChangingMpin && (
-          <View style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }} className="p-5 rounded-3xl border gap-y-4 shadow-sm">
-            <View style={{ borderBottomColor: colors.borderDivider }} className="flex-row items-center justify-between pb-3 border-b">
-              <Text style={{ color: colors.textPrimary }} className="font-bold font-sans text-sm">
-                {mpinStep === 'CURRENT' && 'Step 1: Enter Current MPIN'}
-                {mpinStep === 'NEW' && 'Step 2: Enter New 6-Digit MPIN'}
-                {mpinStep === 'CONFIRM' && 'Step 3: Confirm New MPIN'}
+      {/* Delete Account Confirmation Drawer */}
+      <DrawerShell
+        visible={isDeleteDrawerOpen}
+        onClose={closeDeleteDrawer}
+        header={
+          <DrawerHeader
+            title="Delete Account & Data"
+            subtitle="Permanent action • Cannot be undone"
+            onClose={closeDeleteDrawer}
+          />
+        }
+        footer={
+          <View className="flex-row gap-x-2.5">
+            <Pressable
+              onPress={closeDeleteDrawer}
+              disabled={isDeletingSubmitting}
+              style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
+              className="flex-1 h-11 rounded-xl border items-center justify-center active:opacity-80"
+            >
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
+                Cancel
               </Text>
-              <Pressable
-                onPress={() => setIsChangingMpin(false)}
-                className="px-2.5 py-1 rounded-full bg-slate-800/80"
-              >
-                <Text className="text-slate-400 text-xs font-sans">Cancel</Text>
-              </Pressable>
-            </View>
+            </Pressable>
+            <Pressable
+              onPress={handleDeleteAccount}
+              disabled={!canConfirmDelete}
+              style={{
+                backgroundColor: colors.expense,
+                opacity: canConfirmDelete ? 1 : 0.45,
+              }}
+              className="flex-[2] h-11 rounded-xl items-center justify-center active:scale-[0.98]"
+              accessibilityRole="button"
+              accessibilityLabel="Confirm Permanent Account Deletion"
+            >
+              {isDeletingSubmitting ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <Text className="text-white text-xs font-bold font-sans">
+                  Permanently Delete Account
+                </Text>
+              )}
+            </Pressable>
+          </View>
+        }
+      >
+        <View className="gap-y-4 py-1">
+          <View
+            style={{
+              backgroundColor: colors.expenseBg,
+              borderColor: colors.expenseBorder,
+            }}
+            className="p-3.5 rounded-2xl border flex-row items-start gap-x-2.5"
+          >
+            <ShieldAlert size={18} color={colors.expense} style={{ marginTop: 1 }} />
+            <Text style={{ color: colors.textPrimary }} className="text-xs font-sans flex-1 leading-relaxed">
+              This will permanently erase your profile, transactions, split ledgers, and active sessions from this device and server.
+            </Text>
+          </View>
 
-            {mpinError ? (
-              <Text style={{ color: colors.expense }} className="text-xs font-sans text-center">
-                {mpinError}
+          <View className="items-center py-2">
+            <Text style={{ color: colors.textSecondary }} className="text-xs font-medium font-sans mb-3">
+              Enter your 6-digit MPIN to confirm
+            </Text>
+            <MpinInput
+              length={6}
+              value={deleteMpin}
+              hasError={Boolean(deleteError)}
+              onChange={(val) => {
+                setDeleteMpin(val);
+                if (deleteError) setDeleteError(null);
+              }}
+            />
+            {deleteError ? (
+              <Text style={{ color: colors.expense }} className="text-xs font-sans text-center mt-2">
+                {deleteError}
               </Text>
             ) : null}
-
-            {isSavingMpin ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <MpinInput
-                length={6}
-                value={mpinValue}
-                onChange={(val) => {
-                  setMpinValue(val);
-                  if (val.length === 6) {
-                    handleMpinSubmit(val);
-                    setMpinValue('');
-                  }
-                }}
-              />
-            )}
           </View>
-        )}
-
-        {/* Delete Account Compliance Section */}
-        <View style={{ backgroundColor: colors.bgCard, borderColor: 'rgba(244, 63, 94, 0.3)' }} className="rounded-3xl border overflow-hidden shadow-sm mt-2">
-          <Pressable
-            onPress={() => {
-              setIsDeletingAccount(!isDeletingAccount);
-              setDeleteMpin('');
-              setDeleteError(null);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Delete Account Permanently"
-            className="p-4 flex-row items-center justify-between active:opacity-75"
-          >
-            <View className="flex-row items-center gap-x-3.5 flex-1 mr-3">
-              <View className="size-10 rounded-2xl bg-rose-500/10 border border-rose-500/20 items-center justify-center">
-                <Trash2 size={20} color="#fb7185" />
-              </View>
-              <View className="flex-1">
-                <Text className="text-rose-400 text-sm font-semibold font-sans">
-                  Delete Account & Data
-                </Text>
-                <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                  Permanently erase your user profile, ledger, and tokens
-                </Text>
-              </View>
-            </View>
-            <Text className="text-rose-400 text-xs font-semibold font-sans">
-              {isDeletingAccount ? 'Hide' : 'Erase'}
-            </Text>
-          </Pressable>
-
-          {isDeletingAccount && (
-            <View style={{ borderTopColor: colors.borderDivider, borderTopWidth: 1 }} className="p-4 gap-y-3">
-              <View className="flex-row items-center gap-x-2">
-                <ShieldAlert size={16} color="#fb7185" />
-                <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold font-sans">
-                  Confirm with your 6-digit MPIN to permanently delete
-                </Text>
-              </View>
-              <MpinInput
-                length={6}
-                value={deleteMpin}
-                onChange={(val) => {
-                  setDeleteMpin(val);
-                  if (deleteError) setDeleteError(null);
-                }}
-              />
-              {deleteError ? (
-                <Text style={{ color: colors.expense }} className="text-xs font-sans text-center">
-                  {deleteError}
-                </Text>
-              ) : null}
-              <Pressable
-                onPress={handleDeleteAccount}
-                disabled={deleteMpin.length !== 6 || isDeletingSubmitting}
-                className="h-11 rounded-xl items-center justify-center"
-                style={{
-                  backgroundColor: '#e11d48',
-                  opacity: deleteMpin.length !== 6 || isDeletingSubmitting ? 0.5 : 1,
-                }}
-              >
-                {isDeletingSubmitting ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
-                ) : (
-                  <Text className="text-white text-xs font-bold font-sans">
-                    Permanently Delete My Account
-                  </Text>
-                )}
-              </Pressable>
-            </View>
-          )}
         </View>
-      </ScrollView>
+      </DrawerShell>
     </SafeAreaView>
   );
 }

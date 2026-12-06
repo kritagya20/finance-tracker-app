@@ -549,16 +549,11 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
             <View style={[styles.calendarIconCircle, { backgroundColor: colors.primaryBg }]}>
               <Calendar size={14} color={colors.primaryLight || colors.primary} />
             </View>
-            <View>
-              <Text style={[styles.bannerDateText, { color: colors.textPrimary }]}>{selectedPoint.dateStr}</Text>
-              <Text style={[styles.bannerSpendText, { color: colors.textSecondary }]}>
-                Day Spend: {hideBalances ? `${totalExpense > 0 ? Math.round((selectedPoint.daily / totalExpense) * 100) : 0}%` : formatAdaptiveCardCurrency(selectedPoint.daily, true, undefined, true)} • Cumulative: {hideBalances ? `${totalExpense > 0 ? Math.round((selectedPoint.cumulative / totalExpense) * 100) : 0}%` : formatAdaptiveCardCurrency(selectedPoint.cumulative, true, undefined, true)}
-              </Text>
-            </View>
+            <Text style={[styles.bannerDateText, { color: colors.textPrimary }]}>{selectedPoint.dateStr}</Text>
           </View>
 
           <View style={styles.bannerRight}>
-            <Text style={[styles.bannerActionText, { color: colors.primaryLight || colors.primary }]}>View Day</Text>
+            <Text style={[styles.bannerActionText, { color: colors.primaryLight || colors.primary }]}>View Details</Text>
             <ChevronRight size={14} color={colors.primaryLight || colors.primary} />
           </View>
         </Pressable>
@@ -663,11 +658,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     fontFamily: 'JetBrainsMono-Bold',
-  },
-  bannerSpendText: {
-    color: '#94a3b8',
-    fontSize: 10,
-    marginTop: 1,
   },
   bannerRight: {
     flexDirection: 'row',

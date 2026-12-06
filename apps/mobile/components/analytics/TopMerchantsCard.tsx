@@ -74,9 +74,11 @@ export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
           </View>
           <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{displayTitle}</Text>
         </View>
-        <Text style={[styles.badgeText, { backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textSecondary }]}>
-          Top {merchants.length}
-        </Text>
+        {merchants.length >= 2 ? (
+          <Text style={[styles.badgeText, { backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textSecondary }]}>
+            Top {merchants.length}
+          </Text>
+        ) : null}
       </View>
 
       {/* Ranked Merchants / Sources List */}
