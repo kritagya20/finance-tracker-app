@@ -97,7 +97,10 @@ export function getDeviceDiagnostics(): DeviceDiagnostics {
 }
 
 export async function submitBugReport(payload: BugReportPayload): Promise<BugReportResult> {
-  const deviceInfo = getDeviceDiagnostics();
+  const deviceInfo = {
+    ...getDeviceDiagnostics(),
+    lastFailedRequestId: apiClient.getLastFailedRequestId(),
+  };
 
   const serverRes = await apiClient.request<{ id?: string }>('/api/v1/support/bug-reports', {
     method: 'POST',

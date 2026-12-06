@@ -7,6 +7,7 @@ export const AUTH_FLAG_KEY = 'is_authenticated';
 export interface ApiEnvelope<T> {
   success: boolean;
   statusCode: number;
+  request_id?: string;
   message: string;
   data: T;
   error?: {
@@ -20,14 +21,29 @@ export class ApiError extends Error {
   public readonly status: number;
   public readonly code: string;
   public readonly details?: any;
+  public readonly requestId?: string;
 
-  constructor(status: number, code: string, message: string, details?: any) {
+  constructor(status: number, code: string, message: string, details?: any, requestId?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.details = details;
+    this.requestId = requestId;
   }
+}
+
+export function generateClientCorrelationId(): string {
+  try {
+    if (typeof globalThis !== 'undefined' && typeof (globalThis as any).crypto?.randomUUID === 'function') {
+      return (globalThis as any).crypto.randomUUID();
+    }
+  } catch {
+    // Fallback below on older RN runtimes
+  }
+  const timePart = Date.now().toString(36);
+  const randPart = Math.random().toString(36).slice(2, 10);
+  return `mob_${timePart}_${randPart}`;
 }
 
 export interface ApiClientDeps {
@@ -69,6 +85,7 @@ export class ApiClient {
   private readonly deleteItem: (key: string) => Promise<void>;
   private onSessionExpired?: () => void;
   private refreshInFlight: Promise<string | null> | null = null;
+  private lastFailedRequestId: string | null = null;
 
   constructor(deps: ApiClientDeps = {}) {
     this.baseUrl = (deps.baseUrl || resolveApiBaseUrl()).replace(/\/+$/, '');
@@ -85,6 +102,10 @@ export class ApiClient {
 
   public getBaseUrl(): string {
     return this.baseUrl;
+  }
+
+  public getLastFailedRequestId(): string | null {
+    return this.lastFailedRequestId;
   }
 
   public async storeSessionTokens(tokens: {
@@ -161,11 +182,13 @@ export class ApiClient {
   public async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     const url = path.startsWith('http') ? path : `${this.baseUrl}${path.startsWith('/') ? '' : '/'}${path}`;
     const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+    const clientCorrelationId = options.headers?.['X-Correlation-ID'] || generateClientCorrelationId();
     const execute = async (overrideToken?: string): Promise<Response> => {
       const headers: Record<string, string> = isFormData
-        ? { ...(options.headers || {}) }
+        ? { 'X-Correlation-ID': clientCorrelationId, ...(options.headers || {}) }
         : {
             'Content-Type': 'application/json',
+            'X-Correlation-ID': clientCorrelationId,
             ...(options.headers || {}),
           };
       if (!options.skipAuth) {
@@ -192,10 +215,13 @@ export class ApiClient {
     try {
       response = await execute();
     } catch (err: any) {
+      this.lastFailedRequestId = clientCorrelationId;
       throw new ApiError(
         0,
         'NETWORK_ERROR',
-        err?.message || 'Unable to reach server. Please check your connection and retry.'
+        err?.message || 'Unable to reach server. Please check your connection and retry.',
+        undefined,
+        clientCorrelationId
       );
     }
 
@@ -213,13 +239,19 @@ export class ApiClient {
       payload = null;
     }
 
+    const resolvedReqId =
+      payload?.request_id ||
+      response.headers?.get?.('x-correlation-id') ||
+      clientCorrelationId;
+
     if (!response.ok || (payload && payload.success === false)) {
+      this.lastFailedRequestId = resolvedReqId;
       const code = payload?.error?.code || `HTTP_${response.status}`;
       const message =
         payload?.error?.message ||
         payload?.message ||
         `Request failed with status ${response.status}`;
-      throw new ApiError(response.status, code, message, payload?.error?.details);
+      throw new ApiError(response.status, code, message, payload?.error?.details, resolvedReqId);
     }
 
     if (payload && typeof payload === 'object' && 'data' in payload) {
@@ -235,9 +267,11 @@ export class ApiClient {
    */
   public async downloadBinary(path: string, options: RequestOptions = {}): Promise<BinaryDownloadResult> {
     const url = path.startsWith('http') ? path : `${this.baseUrl}${path.startsWith('/') ? '' : '/'}${path}`;
+    const clientCorrelationId = options.headers?.['X-Correlation-ID'] || generateClientCorrelationId();
     const execute = async (overrideToken?: string): Promise<Response> => {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
+        'X-Correlation-ID': clientCorrelationId,
         ...(options.headers || {}),
       };
       if (!options.skipAuth) {
@@ -258,10 +292,13 @@ export class ApiClient {
     try {
       response = await execute();
     } catch (err: any) {
+      this.lastFailedRequestId = clientCorrelationId;
       throw new ApiError(
         0,
         'NETWORK_ERROR',
-        err?.message || 'Unable to reach server. Please check your connection and retry.'
+        err?.message || 'Unable to reach server. Please check your connection and retry.',
+        undefined,
+        clientCorrelationId
       );
     }
 
@@ -279,12 +316,17 @@ export class ApiClient {
       } catch {
         payload = null;
       }
+      const resolvedReqId =
+        payload?.request_id ||
+        response.headers?.get?.('x-correlation-id') ||
+        clientCorrelationId;
+      this.lastFailedRequestId = resolvedReqId;
       const code = payload?.error?.code || `HTTP_${response.status}`;
       const message =
         payload?.error?.message ||
         payload?.message ||
         `Export failed with status ${response.status}`;
-      throw new ApiError(response.status, code, message, payload?.error?.details);
+      throw new ApiError(response.status, code, message, payload?.error?.details, resolvedReqId);
     }
 
     const buffer = await response.arrayBuffer();

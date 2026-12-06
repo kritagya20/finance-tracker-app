@@ -26,6 +26,7 @@ import (
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/crypto"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/database"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/jwt"
+	"github.com/kritagyasingh/finance-tracker-backend/pkg/logger"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/notify"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/ratelimiter"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/response"
@@ -36,6 +37,17 @@ func main() {
 	if err != nil {
 		log.Fatalf("CRITICAL: Failed to load configuration: %v", err)
 	}
+
+	appLogger, logCloser := logger.Init(logger.Options{
+		Environment: cfg.Environment,
+		LogFilePath: cfg.LogFilePath,
+		Level:       cfg.LogLevel,
+		MaxSizeMB:   cfg.LogMaxSizeMB,
+		MaxBackups:  cfg.LogMaxBackups,
+		MaxAgeDays:  cfg.LogMaxAgeDays,
+		Compress:    true,
+	})
+	defer func() { _ = logCloser.Close() }()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -137,15 +149,16 @@ func main() {
 
 	// 6. Configure Chi Router
 	r := chi.NewRouter()
-	r.Use(chiMiddleware.Logger)
-	r.Use(chiMiddleware.Recoverer)
+	r.Use(logger.CorrelationIDMiddleware)
+	r.Use(logger.RequestLoggerMiddleware(appLogger))
+	r.Use(logger.RecovererMiddleware(appLogger))
 	r.Use(chiMiddleware.Compress(5))
 
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   cfg.CORSAllowedOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
-		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},
-		ExposedHeaders:   []string{"Link", "Set-Cookie", "Content-Disposition", "X-Export-Row-Count"},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token", logger.HeaderCorrelationID, logger.HeaderRequestID},
+		ExposedHeaders:   []string{"Link", "Set-Cookie", "Content-Disposition", "X-Export-Row-Count", logger.HeaderCorrelationID},
 		AllowCredentials: true,
 		MaxAge:           300,
 	}))

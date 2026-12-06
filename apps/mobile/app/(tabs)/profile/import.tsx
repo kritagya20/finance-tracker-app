@@ -178,7 +178,12 @@ export default function UploadStatementScreen() {
       .catch((err: any) => {
         if (!cancelled) {
           setServerParsed(null);
-          setParseError(err?.message || 'Unable to parse uploaded statement file.');
+          const baseMsg = err?.message || 'Unable to parse uploaded statement file.';
+          const refNote =
+            err?.requestId && (err?.status === 0 || (err?.status ?? 0) >= 500)
+              ? ` (Ref: ${String(err.requestId).slice(0, 12)})`
+              : '';
+          setParseError(`${baseMsg}${refNote}`);
         }
       })
       .finally(() => {

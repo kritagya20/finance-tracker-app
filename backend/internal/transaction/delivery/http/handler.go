@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -153,6 +154,10 @@ func (h *TransactionHandler) respondDomainError(w http.ResponseWriter, err error
 	case errors.Is(err, domain.ErrInvalidSmsPayload):
 		response.Error(w, http.StatusBadRequest, "INVALID_SMS_PAYLOAD", err.Error(), nil)
 	default:
+		slog.Error("unhandled_domain_error",
+			slog.String("correlation_id", strings.TrimSpace(w.Header().Get("X-Correlation-ID"))),
+			slog.Any("error", err),
+		)
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on the server", nil)
 	}
 }

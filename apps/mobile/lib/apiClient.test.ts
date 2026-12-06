@@ -486,6 +486,45 @@ async function runApiClientTests() {
     assert.strictEqual(directMapped.fileFormat, 'HTML_XLS');
   });
 
+  await test('ApiClient stamps outgoing X-Correlation-ID and preserves server request_id on ApiError', async () => {
+    const store = new Map<string, string>([[AUTH_ACCESS_TOKEN_KEY, 'jwt-corr-1']]);
+    let sentCorrelationHeader = '';
+
+    const client = new ApiClient({
+      baseUrl: 'http://localhost:8080',
+      fetchFn: (async (_url: any, init: any) => {
+        sentCorrelationHeader = init?.headers?.['X-Correlation-ID'] || '';
+        return new Response(
+          JSON.stringify({
+            success: false,
+            statusCode: 500,
+            request_id: 'srv-0193a2b1-corr',
+            message: 'error',
+            error: {
+              code: 'INTERNAL_SERVER_ERROR',
+              message: 'Something went wrong on the server',
+            },
+          }),
+          { status: 500, headers: { 'X-Correlation-ID': 'srv-0193a2b1-corr' } }
+        );
+      }) as any,
+      getItem: async (k) => store.get(k) ?? null,
+      setItem: async (k, v) => { store.set(k, v); },
+      deleteItem: async (k) => { store.delete(k); },
+    });
+
+    let caught: any = null;
+    try {
+      await client.request('/api/v1/transactions');
+    } catch (err) {
+      caught = err;
+    }
+    assert.ok(sentCorrelationHeader.length >= 8, 'expected valid outgoing X-Correlation-ID header');
+    assert.ok(caught instanceof ApiError);
+    assert.strictEqual(caught.requestId, 'srv-0193a2b1-corr');
+    assert.strictEqual(client.getLastFailedRequestId(), 'srv-0193a2b1-corr');
+  });
+
   console.log(`ApiClient & Repository Mapper Tests Completed: ${passed} passed, ${failed} failed.`);
   if (failed > 0) process.exit(1);
 }

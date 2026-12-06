@@ -50,3 +50,4 @@ coverage/
 artifacts/
 .playwright/
 *.log
+logs/

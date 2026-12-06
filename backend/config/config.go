@@ -34,6 +34,11 @@ type Config struct {
 	SMTPUser                string
 	SMTPPass                string
 	CORSAllowedOrigins      []string
+	LogFilePath             string
+	LogLevel                string
+	LogMaxSizeMB            int
+	LogMaxBackups           int
+	LogMaxAgeDays           int
 }
 
 func LoadConfig() (*Config, error) {
@@ -70,6 +75,11 @@ func LoadConfig() (*Config, error) {
 		SMTPUser:                getEnv("SMTP_USER", ""),
 		SMTPPass:                getEnv("SMTP_PASS", ""),
 		CORSAllowedOrigins:      getEnvCSV("CORS_ALLOWED_ORIGINS", defaultCORS),
+		LogFilePath:             getEnv("LOG_FILE", "logs/api.log"),
+		LogLevel:                getEnv("LOG_LEVEL", "info"),
+		LogMaxSizeMB:            getEnvInt("LOG_MAX_SIZE_MB", 50),
+		LogMaxBackups:           getEnvInt("LOG_MAX_BACKUPS", 14),
+		LogMaxAgeDays:           getEnvInt("LOG_MAX_AGE_DAYS", 30),
 	}
 
 	if err := cfg.Validate(); err != nil {

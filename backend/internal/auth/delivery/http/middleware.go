@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/kritagyasingh/finance-tracker-backend/internal/auth/domain"
+	"github.com/kritagyasingh/finance-tracker-backend/pkg/logger"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/response"
 )
 
@@ -52,9 +53,10 @@ func AuthMiddleware(tokenService domain.TokenService, sessionCache domain.Sessio
 				}
 			}
 
-			// Inject claims into request context
+			// Inject claims into request context and bind user_id to logger metadata
 			ctx := context.WithValue(r.Context(), UserClaimsContextKey, claims)
 			ctx = context.WithValue(ctx, UserIDContextKey, claims.UserID)
+			ctx = logger.SetContextUserID(ctx, claims.UserID)
 
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
