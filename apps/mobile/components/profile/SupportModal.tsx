@@ -25,6 +25,7 @@ import { ReportBugDrawer } from './ReportBugDrawer';
 import { useTheme } from '../../context/ThemeContext';
 import { useReferenceData } from '../../context/ReferenceDataContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
+import { COPY } from '@/constants/copy';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -57,42 +58,42 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
         animationType="slide"
         onRequestClose={onClose}
       >
-        <View style={styles.backdrop}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel="Dismiss Support Modal"
-          />
+      <View style={styles.backdrop}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel={COPY.profile.supportModal.dismissA11y}
+        />
 
-          <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
-            {/* Pull Handle */}
-            <View style={styles.handleContainer}>
-              <View style={[styles.handle, { backgroundColor: colors.borderSubtle }]} />
-            </View>
+        <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+          {/* Pull Handle */}
+          <View style={styles.handleContainer}>
+            <View style={[styles.handle, { backgroundColor: colors.borderSubtle }]} />
+          </View>
 
-            {/* Header Bar */}
-            <View
-              style={{ borderBottomColor: colors.borderDivider }}
-              className="flex-row items-center px-5 pb-3.5 border-b"
-            >
-              <View className="flex-row items-center gap-x-3">
-                <View className="size-10 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 items-center justify-center">
-                  <LifeBuoy size={20} color="#818cf8" />
-                </View>
-                <View>
-                  <Text
-                    style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
-                    className="text-base font-bold font-sans"
-                  >
-                    Support & Guidance
-                  </Text>
-                  <Text
-                    style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
-                    className="text-xs font-sans mt-0.5"
-                  >
-                    FAQs, Privacy & Helpdesk
-                  </Text>
+          {/* Header Bar */}
+          <View
+            style={{ borderBottomColor: colors.borderDivider }}
+            className="flex-row items-center px-5 pb-3.5 border-b"
+          >
+            <View className="flex-row items-center gap-x-3">
+              <View className="size-10 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 items-center justify-center">
+                <LifeBuoy size={20} color="#818cf8" />
+              </View>
+              <View>
+                <Text
+                  style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
+                  className="text-base font-bold font-sans"
+                >
+                  {COPY.profile.supportModal.title}
+                </Text>
+                <Text
+                  style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
+                  className="text-xs font-sans mt-0.5"
+                >
+                  {COPY.profile.supportModal.subtitle}
+                </Text>
                 </View>
               </View>
             </View>
@@ -120,13 +121,13 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                       style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
                       className="text-xs font-bold font-sans"
                     >
-                      100% Private & On-Device
+                      {COPY.profile.supportModal.bannerTitle}
                     </Text>
                     <Text
                       style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
                       className="text-[11px] font-sans mt-1 leading-relaxed"
                     >
-                      Finance Tracker runs entirely on your local device. We never ask for your banking passwords, credentials, or logins, and all calculations stay on your phone.
+                      {COPY.profile.supportModal.bannerBody}
                     </Text>
                   </View>
                 </View>
@@ -138,7 +139,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                   style={{ fontFamily: 'Inter-Bold', color: colors.textSecondary }}
                   className="text-[10px] uppercase tracking-wider px-1 font-bold"
                 >
-                  Frequently Asked Questions
+                  {COPY.profile.supportModal.faqSection}
                 </Text>
 
                 <View
@@ -212,7 +213,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                   style={{ fontFamily: 'Inter-Bold', color: colors.textSecondary }}
                   className="text-[10px] uppercase tracking-wider px-1 font-bold"
                 >
-                  Need More Help?
+                  {COPY.profile.supportModal.helpSection}
                 </Text>
 
                 <View
@@ -226,7 +227,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                       setIsReportBugOpen(true);
                     }}
                     accessibilityRole="button"
-                    accessibilityLabel="Report a Bug or Issue"
+                    accessibilityLabel={COPY.profile.supportModal.reportBugTitle}
                     style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
                     className="p-4 flex-row items-center justify-between active:opacity-75"
                   >
@@ -239,13 +240,13 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                           style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
                           className="text-xs font-bold font-sans"
                         >
-                          Report a Bug or Issue
+                          {COPY.profile.supportModal.reportBugTitle}
                         </Text>
                         <Text
                           style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
                           className="text-[11px] font-sans mt-0.5"
                         >
-                          Submit diagnostics and reproducible steps
+                          {COPY.profile.supportModal.reportBugSubtitle}
                         </Text>
                       </View>
                     </View>
@@ -260,7 +261,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                       Linking.openURL(`mailto:${supportEmail}?subject=Finance%20Tracker%20Support`).catch(() => {});
                     }}
                     accessibilityRole="button"
-                    accessibilityLabel="Email Developer Support"
+                    accessibilityLabel={COPY.profile.supportModal.emailSupportA11y}
                     className="p-4 flex-row items-center justify-between active:opacity-75"
                   >
                     <View className="flex-row items-center gap-x-3.5 flex-1 mr-2">
@@ -272,7 +273,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                           style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
                           className="text-xs font-bold font-sans"
                         >
-                          Email Technical Support
+                          {COPY.profile.supportModal.emailSupportTitle}
                         </Text>
                       </View>
                     </View>
@@ -289,7 +290,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                   onClose();
                 }}
                 accessibilityRole="button"
-                accessibilityLabel="Dismiss Support Modal"
+                accessibilityLabel={COPY.profile.supportModal.dismissA11y}
                 style={{ backgroundColor: colors.primary }}
                 className="h-12 rounded-2xl items-center justify-center active:scale-[0.98] shadow-md shadow-violet-600/30 mt-1"
               >
@@ -297,7 +298,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                   style={{ fontFamily: 'Inter-Bold', color: '#ffffff' }}
                   className="text-sm font-bold font-sans"
                 >
-                  Close
+                  {COPY.common.actions.close}
                 </Text>
               </Pressable>
             </ScrollView>

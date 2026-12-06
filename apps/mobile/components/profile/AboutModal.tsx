@@ -25,6 +25,7 @@ import {
 import { useTheme } from '../../context/ThemeContext';
 import { useReferenceData } from '../../context/ReferenceDataContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
+import { COPY } from '@/constants/copy';
 
 interface AboutModalProps {
   visible: boolean;
@@ -54,7 +55,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
           style={StyleSheet.absoluteFill}
           onPress={onClose}
           accessibilityRole="button"
-          accessibilityLabel="Dismiss About Modal"
+          accessibilityLabel={COPY.profile.aboutModal.dismissA11y}
         />
 
         <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
@@ -80,13 +81,13 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                   style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
                   className="text-base font-bold"
                 >
-                  About & Developer
+                  {COPY.profile.aboutModal.title}
                 </Text>
                 <Text
                   style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
                   className="text-xs mt-0.5"
                 >
-                  Application mission and creator details
+                  {COPY.profile.aboutModal.subtitle}
                 </Text>
               </View>
             </View>
@@ -114,7 +115,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                 style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
                 className="text-lg font-bold"
               >
-                {appMeta.title || 'Finance Tracker'}
+                {appMeta.title || COPY.profile.aboutModal.fallbackAppTitle}
               </Text>
 
               {(appMeta.version || appMeta.badge) && (
@@ -166,7 +167,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                 style={{ fontFamily: 'Inter-Bold', color: colors.textSecondary }}
                 className="text-[10px] uppercase tracking-wider px-1 font-bold"
               >
-                About the Developer
+                {COPY.profile.aboutModal.developerSection}
               </Text>
 
               <View
@@ -228,7 +229,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                       <View className="flex-row items-center gap-x-2">
                         <Globe size={15} color="#8b5cf6" />
                         <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold font-sans">
-                          Portfolio
+                          {COPY.profile.aboutModal.links.portfolio}
                         </Text>
                       </View>
                       <ArrowUpRight size={13} color={colors.textSecondary} />
@@ -245,7 +246,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                       <View className="flex-row items-center gap-x-2">
                         <Briefcase size={15} color="#38bdf8" />
                         <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold font-sans">
-                          GitHub
+                          {COPY.profile.aboutModal.links.github}
                         </Text>
                       </View>
                       <ArrowUpRight size={13} color={colors.textSecondary} />
@@ -262,7 +263,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                       <View className="flex-row items-center gap-x-2">
                         <User size={15} color="#34d399" />
                         <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold font-sans">
-                          LinkedIn
+                          {COPY.profile.aboutModal.links.linkedin}
                         </Text>
                       </View>
                       <ArrowUpRight size={13} color={colors.textSecondary} />
@@ -279,7 +280,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                       <View className="flex-row items-center gap-x-2">
                         <Mail size={15} color="#f43f5e" />
                         <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold font-sans">
-                          Email
+                          {COPY.profile.aboutModal.links.email}
                         </Text>
                       </View>
                       <ArrowUpRight size={13} color={colors.textSecondary} />
@@ -297,7 +298,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                   style={{ fontFamily: 'Inter-Bold', color: colors.textSecondary }}
                   className="text-[10px] uppercase tracking-wider px-1 font-bold"
                 >
-                  Privacy & Capabilities
+                  {COPY.profile.aboutModal.capabilitiesSection}
                 </Text>
 
                 <View
@@ -347,7 +348,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
             <Pressable
               onPress={onClose}
               accessibilityRole="button"
-              accessibilityLabel="Dismiss About Modal"
+              accessibilityLabel={COPY.profile.aboutModal.dismissA11y}
               style={{ backgroundColor: colors.primary }}
               className="h-12 rounded-2xl items-center justify-center active:scale-[0.98] shadow-md shadow-violet-600/30"
             >
@@ -355,7 +356,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                 style={{ fontFamily: 'Inter-Bold', color: '#ffffff' }}
                 className="text-sm font-bold font-sans"
               >
-                Close
+                {COPY.common.actions.close}
               </Text>
             </Pressable>
           </ScrollView>

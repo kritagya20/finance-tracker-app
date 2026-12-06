@@ -17,6 +17,7 @@ import {
   DeviceDiagnostics,
 } from '@/services/BugReportService';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 
 interface ReportBugDrawerProps {
   visible: boolean;
@@ -57,7 +58,7 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
     setRemarksTouched(true);
 
     if (!isFeatureValid || !isRemarksValid) {
-      setErrorMsg('Please complete all required fields according to instructions.');
+      setErrorMsg(COPY.profile.reportBugDrawer.validationIncomplete);
       return;
     }
 
@@ -73,7 +74,7 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
       setSubmittedDeviceInfo(res.deviceInfo || null);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Unable to submit diagnostic report to backend.');
+      setErrorMsg(err?.message || COPY.profile.reportBugDrawer.submitFailedFallback);
     } finally {
       setIsSubmitting(false);
     }
@@ -88,8 +89,16 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
       }}
       header={
         <DrawerHeader
-          title={submittedReportId ? 'Report Logged' : 'Report an Issue'}
-          subtitle={submittedReportId ? 'Diagnostics saved to DB' : 'Direct device diagnostic report'}
+          title={
+            submittedReportId
+              ? COPY.profile.reportBugDrawer.submittedTitle
+              : COPY.profile.reportBugDrawer.formTitle
+          }
+          subtitle={
+            submittedReportId
+              ? COPY.profile.reportBugDrawer.submittedSubtitle
+              : COPY.profile.reportBugDrawer.formSubtitle
+          }
           onClose={() => {
             handleReset();
             onClose();
@@ -103,10 +112,10 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
             <CheckCircle2 size={32} color="#34d399" />
           </View>
           <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans text-center mb-1">
-            Diagnostic Report Logged
+            {COPY.profile.reportBugDrawer.submittedHeading}
           </Text>
           <Text style={{ color: colors.textSecondary }} className="text-xs font-sans text-center leading-relaxed mb-4 max-w-[320px]">
-            Your report and complete device diagnostics have been safely stored in the database.
+            {COPY.profile.reportBugDrawer.submittedBody}
           </Text>
 
           <View
@@ -114,26 +123,26 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
             className="w-full p-4 rounded-2xl border mb-6 gap-y-2.5"
           >
             <View className="flex-row items-center justify-between pb-2 border-b" style={{ borderBottomColor: colors.borderDivider }}>
-              <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">Report ID</Text>
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">{COPY.profile.reportBugDrawer.diagnosticsLabels.reportId}</Text>
               <Text className="text-violet-400 font-mono text-xs font-bold">{submittedReportId}</Text>
             </View>
 
             {submittedDeviceInfo && (
               <>
                 <View className="flex-row items-center justify-between">
-                  <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">OS / Platform</Text>
+                  <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">{COPY.profile.reportBugDrawer.diagnosticsLabels.osPlatform}</Text>
                   <Text style={{ color: colors.textPrimary }} className="text-xs font-mono font-medium">
                     {submittedDeviceInfo.osName} {submittedDeviceInfo.osVersion}
                   </Text>
                 </View>
                 <View className="flex-row items-center justify-between">
-                  <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">Device Model</Text>
+                  <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">{COPY.profile.reportBugDrawer.diagnosticsLabels.deviceModel}</Text>
                   <Text style={{ color: colors.textPrimary }} className="text-xs font-mono font-medium">
                     {submittedDeviceInfo.brand} {submittedDeviceInfo.modelName}
                   </Text>
                 </View>
                 <View className="flex-row items-center justify-between">
-                  <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">App Version</Text>
+                  <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">{COPY.profile.reportBugDrawer.diagnosticsLabels.appVersion}</Text>
                   <Text style={{ color: colors.textPrimary }} className="text-xs font-mono font-medium">
                     {submittedDeviceInfo.appVersion}
                   </Text>
@@ -148,12 +157,12 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
               onClose();
             }}
             accessibilityRole="button"
-            accessibilityLabel="Done"
+            accessibilityLabel={COPY.common.actions.done}
             style={{ backgroundColor: colors.primary }}
             className="w-full h-12 rounded-2xl items-center justify-center active:scale-[0.98] shadow-md shadow-violet-600/30"
           >
             <Text className="text-white text-sm font-bold font-sans">
-              Done
+              {COPY.common.actions.done}
             </Text>
           </Pressable>
         </View>
@@ -171,7 +180,7 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
           {/* Feature / Screen Area */}
           <View className="mb-4">
             <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-              Feature or Screen Name <Text className="text-rose-500 ml-0.5">*</Text>
+              {COPY.profile.reportBugDrawer.featureLabel} <Text className="text-rose-500 ml-0.5">*</Text>
             </Text>
             <TextInput
               value={featureName}
@@ -180,7 +189,7 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
                 if (errorMsg) setErrorMsg(null);
               }}
               onBlur={() => setFeatureTouched(true)}
-              placeholder="e.g. Activity Filters, MPIN Input, Vault"
+              placeholder={COPY.profile.reportBugDrawer.featurePlaceholder}
               placeholderTextColor={colors.textMuted}
               autoComplete="off"
               maxLength={50}
@@ -192,7 +201,7 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
             />
             {showFeatureError && (
               <Text className="text-rose-400 text-[11px] font-sans mt-1">
-                Feature name must be between 2 and 50 characters.
+                {COPY.profile.reportBugDrawer.featureValidationError}
               </Text>
             )}
           </View>
@@ -201,7 +210,7 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
           <View className="mb-4">
             <View className="flex-row items-center justify-between mb-1.5">
               <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
-                Description & Steps <Text className="text-rose-500 ml-0.5">*</Text>
+                {COPY.profile.reportBugDrawer.descriptionLabel} <Text className="text-rose-500 ml-0.5">*</Text>
               </Text>
               <Text style={{ color: colors.textMuted }} className="text-[10px] font-mono">
                 {remarks.length}/500
@@ -218,7 +227,7 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
               numberOfLines={4}
               maxLength={500}
               autoComplete="off"
-              placeholder="Describe what went wrong and steps to reproduce..."
+              placeholder={COPY.profile.reportBugDrawer.descriptionPlaceholder}
               placeholderTextColor={colors.textMuted}
               style={[
                 {
@@ -233,7 +242,7 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
             />
             {showRemarksError && (
               <Text className="text-rose-400 text-[11px] font-sans mt-1">
-                Description must be at least 5 characters.
+                {COPY.profile.reportBugDrawer.descriptionValidationError}
               </Text>
             )}
           </View>
@@ -251,10 +260,10 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
             </View>
             <View className="flex-1">
               <Text style={{ color: colors.textPrimary }} className="text-[11px] font-bold font-sans">
-                Device Diagnostics Captured Automatically
+                {COPY.profile.reportBugDrawer.diagnosticsBannerTitle}
               </Text>
               <Text style={{ color: colors.textSecondary }} className="text-[10px] font-sans mt-0.5 leading-tight">
-                OS, device model, version & resolution will be saved in the database for troubleshooting.
+                {COPY.profile.reportBugDrawer.diagnosticsBannerBody}
               </Text>
             </View>
           </View>
@@ -264,7 +273,7 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
             onPress={handleSubmit}
             disabled={isSubmitting}
             accessibilityRole="button"
-            accessibilityLabel="Submit Diagnostic Report"
+            accessibilityLabel={COPY.profile.reportBugDrawer.submitCta}
             style={{ backgroundColor: colors.primary }}
             className="w-full h-12 rounded-2xl items-center justify-center active:scale-[0.98] shadow-md shadow-violet-600/30"
           >
@@ -272,7 +281,7 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
               <ActivityIndicator color="#ffffff" size="small" />
             ) : (
               <Text className="text-white text-sm font-bold font-sans">
-                Submit Diagnostic Report
+                {COPY.profile.reportBugDrawer.submitCta}
               </Text>
             )}
           </Pressable>

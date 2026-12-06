@@ -7,6 +7,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useReferenceData } from '../../context/ReferenceDataContext';
 import { LockedInputField } from '../ui/LockedInputField';
 import { getActiveCurrencySymbol } from '@/domain/engine/moneyUtils';
+import { COPY } from '@/constants/copy';
 
 export interface CategoryDrawerProps {
   visible: boolean;
@@ -64,7 +65,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
 
   const handleSave = async () => {
     if (!name.trim()) {
-      setNameError('Please enter a category name');
+      setNameError(COPY.profile.categoryDrawer.validationName);
       return;
     }
     if (!category) return;
@@ -97,7 +98,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
           {/* Header without system default tag or cross button */}
           <View style={{ borderBottomColor: colors.borderDivider }} className="pb-4 border-b">
             <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-              {isEditing ? 'Edit Category' : 'Add Category'}
+              {isEditing ? COPY.profile.categoryDrawer.editTitle : COPY.profile.categoryDrawer.addTitle}
             </Text>
           </View>
 
@@ -115,7 +116,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
                 }`}
               >
                 <Text className={`text-xs font-sans font-bold ${!isIncome ? 'text-rose-400' : 'text-slate-400'}`}>
-                  Expense
+                  {COPY.profile.categoryDrawer.expense}
                 </Text>
               </Pressable>
 
@@ -130,14 +131,14 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
                 }`}
               >
                 <Text className={`text-xs font-sans font-bold ${isIncome ? 'text-emerald-400' : 'text-slate-400'}`}>
-                  Income
+                  {COPY.profile.categoryDrawer.income}
                 </Text>
               </Pressable>
             </View>
 
             {/* Category Name (Locked with right lock icon for system defaults) */}
             <LockedInputField
-              label="Category Name"
+              label={COPY.profile.categoryDrawer.nameLabel}
               required={true}
               value={name}
               editable={!isDefaultCategory}
@@ -145,7 +146,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
                 setName(text);
                 if (text.trim()) setNameError('');
               }}
-              placeholder="e.g. Subscriptions, Gaming"
+              placeholder={COPY.profile.categoryDrawer.namePlaceholder}
               placeholderTextColor={colors.textMuted}
               error={nameError}
               leftIcon={
@@ -168,13 +169,13 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
             {!isIncome && (
               isDefaultCategory ? (
                 <LockedInputField
-                  label="Category Type"
+                  label={COPY.profile.categoryDrawer.typeLabel}
                   value={
                     categoryType === 'NEED'
-                      ? 'Need'
+                      ? COPY.profile.categories.classifications.need
                       : categoryType === 'WANT'
-                      ? 'Want'
-                      : 'Saving'
+                      ? COPY.profile.categories.classifications.want
+                      : COPY.profile.categories.classifications.saving
                   }
                   editable={false}
                   leftIcon={
@@ -216,7 +217,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
               ) : (
                 <View className="mb-2">
                   <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                    Category Type
+                    {COPY.profile.categoryDrawer.typeLabel}
                   </Text>
 
                   <View
@@ -280,12 +281,12 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
             {/* Monthly Budget Limit */}
             <View className="mb-2">
               <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                Monthly Budget Limit ({getActiveCurrencySymbol()})
+                {COPY.profile.categoryDrawer.budgetLimitLabel(getActiveCurrencySymbol())}
               </Text>
               <TextInput
                 value={budgetInput}
                 onChangeText={setBudgetInput}
-                placeholder="Enter monthly limit"
+                placeholder={COPY.profile.categoryDrawer.budgetLimitPlaceholder}
                 placeholderTextColor={colors.textMuted}
                 keyboardType="decimal-pad"
                 autoComplete="off"
@@ -339,7 +340,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
               className="h-12 rounded-xl items-center justify-center active:scale-[0.97]"
             >
               <Text className="text-white font-bold font-sans text-base">
-                {isSubmitting ? 'Saving...' : 'Save Category'}
+                {isSubmitting ? COPY.profile.categoryDrawer.savingCta : COPY.profile.categoryDrawer.saveCta}
               </Text>
             </Pressable>
 
@@ -354,7 +355,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
               >
                 <Trash2 size={16} color="#f43f5e" />
                 <Text className="text-rose-400 font-bold font-sans text-sm">
-                  Delete Category
+                  {COPY.profile.categoryDrawer.deleteCta}
                 </Text>
               </Pressable>
             )}

@@ -28,6 +28,7 @@ import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../../context/ThemeContext';
 import { useReferenceData } from '../../../context/ReferenceDataContext';
 import { useToast } from '../../../context/ToastContext';
+import { COPY } from '@/constants/copy';
 
 export type CategoryFilter = 'ALL' | 'EXPENSE' | 'INCOME' | 'INVESTMENT';
 
@@ -100,7 +101,7 @@ export default function CategoriesScreen() {
       await loadData();
       setIsAddDrawerOpen(false);
     } catch (err) {
-      toast.fromError(err, 'Unable to add category');
+      toast.fromError(err, COPY.profile.categories.toasts.addFailed);
     }
   };
 
@@ -115,9 +116,9 @@ export default function CategoriesScreen() {
       await repo.deleteCategory(categoryToDelete.id);
       await loadData();
       setCategoryToDelete(null);
-      toast.success('Category deleted', 'Categories');
+      toast.success(COPY.profile.categories.toasts.deleted, COPY.profile.categories.scopeTitle);
     } catch (err) {
-      toast.fromError(err, 'Unable to delete category');
+      toast.fromError(err, COPY.profile.categories.toasts.deleteFailed);
     }
   };
 
@@ -127,9 +128,9 @@ export default function CategoriesScreen() {
         {/* Header Bar - Clean title without back icon */}
         <View style={[styles.headerBar, { borderBottomColor: colors.borderDivider, backgroundColor: colors.bgApp }]}>
           <View>
-            <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Categories</Text>
+            <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>{COPY.profile.categories.title}</Text>
             <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
-              {categories.length} active categories
+              {COPY.profile.categories.subtitle(categories.length)}
             </Text>
           </View>
         </View>
@@ -142,7 +143,7 @@ export default function CategoriesScreen() {
             <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
-              placeholder="Search categories..."
+              placeholder={COPY.profile.categories.searchPlaceholder}
               placeholderTextColor={colors.textMuted}
               autoComplete="off"
               style={[styles.searchInput, { color: colors.textPrimary }]}
@@ -169,7 +170,7 @@ export default function CategoriesScreen() {
                   }}
                   activeOpacity={0.8}
                   accessibilityRole="button"
-                  accessibilityLabel={`Filter ${tab.label}`}
+                  accessibilityLabel={COPY.profile.categories.filterA11y(tab.label)}
                   style={[
                     styles.filterPill,
                     isSelected
@@ -200,9 +201,9 @@ export default function CategoriesScreen() {
           {filteredCategories.length === 0 ? (
             <EmptyState
               icon={Tag}
-              title="No Categories Found"
-              description="No financial categories match your search or filter."
-              actionLabel="Add Category"
+              title={COPY.profile.categories.emptyTitle}
+              description={COPY.profile.categories.emptyDescription}
+              actionLabel={COPY.profile.categories.addCta}
               onAction={() => setIsAddDrawerOpen(true)}
             />
           ) : (
@@ -224,7 +225,7 @@ export default function CategoriesScreen() {
                     key={cat.id}
                     onPress={() => handleEditCategory(cat)}
                     accessibilityRole="button"
-                    accessibilityLabel={`Edit ${cat.name}`}
+                    accessibilityLabel={COPY.profile.categories.editA11y(cat.name)}
                     style={[
                       styles.categoryCard,
                       isExpense && styles.categoryCardExpense,
@@ -258,7 +259,7 @@ export default function CategoriesScreen() {
                             {cat.name}
                           </Text>
                           {!cat.isDefault && (
-                            <Text style={styles.customBadgeText}>Custom</Text>
+                            <Text style={styles.customBadgeText}>{COPY.profile.categories.customBadge}</Text>
                           )}
                           {catType && !isIncome && (
                             <View
@@ -277,7 +278,11 @@ export default function CategoriesScreen() {
                                   catType === 'SAVING' && { color: '#34d399' },
                                 ]}
                               >
-                                {catType === 'NEED' ? 'Need' : catType === 'WANT' ? 'Want' : 'Saving'}
+                                {catType === 'NEED'
+                                  ? COPY.profile.categories.classifications.need
+                                  : catType === 'WANT'
+                                  ? COPY.profile.categories.classifications.want
+                                  : COPY.profile.categories.classifications.saving}
                               </Text>
                             </View>
                           )}
@@ -285,7 +290,7 @@ export default function CategoriesScreen() {
 
                         {catBudget && catBudget.limitAmount > 0 && !isIncome && (
                           <Text style={styles.categoryLimitText}>
-                            Limit: {formatCurrency(catBudget.limitAmount)}/mo
+                            {COPY.profile.categories.limitMonthly(formatCurrency(catBudget.limitAmount))}
                           </Text>
                         )}
                       </View>
@@ -307,13 +312,13 @@ export default function CategoriesScreen() {
               setIsAddDrawerOpen(true);
             }}
             accessibilityRole="button"
-            accessibilityLabel="Add Category"
+            accessibilityLabel={COPY.profile.categories.addCta}
             style={styles.addCategoryButton}
             className="active:opacity-90 active:scale-[0.99]"
           >
             <Plus size={18} color="#ffffff" />
             <Text style={styles.addCategoryButtonText}>
-              Add Category
+              {COPY.profile.categories.addCta}
             </Text>
           </Pressable>
         </View>
@@ -343,7 +348,7 @@ export default function CategoriesScreen() {
             setIsEditDrawerOpen(false);
             setEditingCategory(null);
           } catch (err) {
-            toast.fromError(err, 'Unable to update category');
+            toast.fromError(err, COPY.profile.categories.toasts.updateFailed);
           }
         }}
         onDeleteCategory={async (id: string) => {
@@ -356,9 +361,9 @@ export default function CategoriesScreen() {
 
       <ConfirmDeleteModal
         visible={!!categoryToDelete}
-        title="Delete Category"
-        description={`Are you sure you want to delete "${categoryToDelete?.name}"? Existing transactions will retain their historical records.`}
-        confirmLabel="Delete Category"
+        title={COPY.profile.categories.deleteModal.title}
+        description={COPY.profile.categories.deleteModal.description(categoryToDelete?.name)}
+        confirmLabel={COPY.profile.categories.deleteModal.confirmLabel}
         onConfirm={handleConfirmDelete}
         onCancel={() => setCategoryToDelete(null)}
       />

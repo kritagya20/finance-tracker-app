@@ -42,6 +42,7 @@ import { ApiFinanceRepository } from '@/services/ApiFinanceRepository';
 import { useTheme } from '../../../context/ThemeContext';
 import { useReferenceData } from '../../../context/ReferenceDataContext';
 import { useToast } from '../../../context/ToastContext';
+import { COPY } from '@/constants/copy';
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const BATCH_CHUNK_SIZE = 1000;
@@ -52,7 +53,7 @@ function formatLabelBadge(fmt: string): string {
 }
 
 function colIndexToLetters(index: number): string {
-  if (index < 0) return 'Skip';
+  if (index < 0) return COPY.profile.importScreen.skipColumn;
   let n = index + 1;
   let letters = '';
   while (n > 0) {
@@ -60,7 +61,7 @@ function colIndexToLetters(index: number): string {
     letters = String.fromCharCode(65 + rem) + letters;
     n = Math.floor((n - 1) / 26);
   }
-  return `Col ${letters}`;
+  return COPY.profile.importScreen.colPrefix(letters);
 }
 
 const MAPPING_FIELD_META: Array<{
@@ -69,13 +70,13 @@ const MAPPING_FIELD_META: Array<{
   hint: string;
   required?: boolean;
 }> = [
-  { key: 'dateIndex', label: 'Date', hint: 'Transaction date', required: true },
-  { key: 'narrationIndex', label: 'Merchant / Note', hint: 'Payee or description', required: true },
-  { key: 'debitIndex', label: 'Debit', hint: 'Money spent' },
-  { key: 'creditIndex', label: 'Credit', hint: 'Money received' },
-  { key: 'amountIndex', label: 'Amount', hint: 'If debit & credit share 1 column' },
-  { key: 'drCrIndex', label: 'Type (Dr / Cr)', hint: 'Income / Expense or Dr / Cr column' },
-  { key: 'refIndex', label: 'Ref / UTR', hint: 'Cheque or reference number' },
+  { key: 'dateIndex', label: COPY.profile.importScreen.mappingFields.date.label, hint: COPY.profile.importScreen.mappingFields.date.hint, required: true },
+  { key: 'narrationIndex', label: COPY.profile.importScreen.mappingFields.merchant.label, hint: COPY.profile.importScreen.mappingFields.merchant.hint, required: true },
+  { key: 'debitIndex', label: COPY.profile.importScreen.mappingFields.debit.label, hint: COPY.profile.importScreen.mappingFields.debit.hint },
+  { key: 'creditIndex', label: COPY.profile.importScreen.mappingFields.credit.label, hint: COPY.profile.importScreen.mappingFields.credit.hint },
+  { key: 'amountIndex', label: COPY.profile.importScreen.mappingFields.amount.label, hint: COPY.profile.importScreen.mappingFields.amount.hint },
+  { key: 'drCrIndex', label: COPY.profile.importScreen.mappingFields.type.label, hint: COPY.profile.importScreen.mappingFields.type.hint },
+  { key: 'refIndex', label: COPY.profile.importScreen.mappingFields.reference.label, hint: COPY.profile.importScreen.mappingFields.reference.hint },
 ];
 
 export default function UploadStatementScreen() {
@@ -178,7 +179,7 @@ export default function UploadStatementScreen() {
       .catch((err: any) => {
         if (!cancelled) {
           setServerParsed(null);
-          const baseMsg = err?.message || 'Unable to parse uploaded statement file.';
+          const baseMsg = err?.message || COPY.profile.importScreen.errors.parseFallback;
           const refNote =
             err?.requestId && (err?.status === 0 || (err?.status ?? 0) >= 500)
               ? ` (Ref: ${String(err.requestId).slice(0, 12)})`
@@ -277,14 +278,14 @@ export default function UploadStatementScreen() {
         setSelectedFile(null);
         setServerParsed(null);
         setCsvText('');
-        setParseError('Uploaded file is empty.');
+        setParseError(COPY.profile.importScreen.errors.emptyFile);
         return;
       }
       if (file.size > MAX_UPLOAD_BYTES) {
         setSelectedFile(null);
         setServerParsed(null);
         setCsvText('');
-        setParseError('Statement file exceeds the 5 MB limit. Split it into smaller monthly exports.');
+        setParseError(COPY.profile.importScreen.errors.fileTooLarge);
         return;
       }
 
@@ -305,7 +306,7 @@ export default function UploadStatementScreen() {
       } else {
         setSelectedFile(null);
         setServerParsed(null);
-        setParseError('Excel (.xlsx / .xls) parsing requires a connected server session.');
+        setParseError(COPY.profile.importScreen.errors.serverSessionRequired);
       }
     };
     input.click();
@@ -334,7 +335,7 @@ export default function UploadStatementScreen() {
             r.type === 'TRANSFER' && !isTransferWithTarget ? 'EXPENSE' : r.type;
           const catId = mappedType === 'INCOME' ? defaultIncomeCatId : defaultExpenseCatId;
           const importNote = r.isRefund
-            ? `Refund imported from ${formatLabelBadge(parsed.fileFormat)}`
+            ? COPY.profile.importScreen.refundNote(formatLabelBadge(parsed.fileFormat))
             : undefined;
 
           return {
@@ -377,13 +378,13 @@ export default function UploadStatementScreen() {
 
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       toast.success(
-        `${imported} imported${skipped > 0 ? ` • ${skipped} skipped` : ''}`,
-        'Statement Imported'
+        COPY.profile.importScreen.toasts.importedSummary(imported, skipped),
+        COPY.profile.importScreen.toasts.importedTitle
       );
       handleClear();
       await loadContext();
     } catch (err: any) {
-      toast.error(err?.message || 'Unable to import statement', 'Import');
+      toast.error(err?.message || COPY.profile.importScreen.errors.importFallback, COPY.profile.importScreen.scopeTitle);
     } finally {
       setIsImporting(false);
     }
@@ -398,10 +399,10 @@ export default function UploadStatementScreen() {
           className="px-4 py-3 border-b"
         >
           <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-Bold' }} className="text-lg">
-            Upload Statement
+            {COPY.profile.importScreen.title}
           </Text>
           <Text style={{ color: colors.textSecondary, fontFamily: 'Inter-Regular' }} className="text-xs mt-0.5">
-            Import Bank Excel (.xlsx / .xls) or CSV Statements
+            {COPY.profile.importScreen.subtitle}
           </Text>
         </View>
 
@@ -420,7 +421,7 @@ export default function UploadStatementScreen() {
               {/* Account Selection */}
               <View className="gap-y-2">
                 <Text style={{ color: colors.textSecondary, fontFamily: 'Inter-SemiBold' }} className="text-xs">
-                  Account <Text style={{ color: '#f43f5e' }}>*</Text>
+                  {COPY.profile.importScreen.accountLabel} <Text style={{ color: '#f43f5e' }}>*</Text>
                 </Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                   {accounts.map((acc) => {
@@ -458,7 +459,7 @@ export default function UploadStatementScreen() {
               {/* Format Presets */}
               <View className="gap-y-2">
                 <Text style={{ color: colors.textSecondary, fontFamily: 'Inter-SemiBold' }} className="text-xs">
-                  Format
+                  {COPY.profile.importScreen.formatLabel}
                 </Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                   {presets.map((p) => {
@@ -515,10 +516,10 @@ export default function UploadStatementScreen() {
                       )}
                     </View>
                     <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }} className="text-sm">
-                      {isParsingFile ? 'Reading statement…' : fileName || 'Choose Excel (.xlsx / .xls) or CSV'}
+                      {isParsingFile ? COPY.profile.importScreen.readingStatement : fileName || COPY.profile.importScreen.chooseFile}
                     </Text>
                     <Text style={{ color: colors.textMuted, fontFamily: 'Inter-Regular' }} className="text-[11px]">
-                      Max 5 MB
+                      {COPY.profile.importScreen.maxFileSize}
                     </Text>
                   </Pressable>
                 )}
@@ -540,14 +541,14 @@ export default function UploadStatementScreen() {
 
                 <View className="flex-row items-center justify-between">
                   <Text style={{ color: colors.textSecondary, fontFamily: 'Inter-SemiBold' }} className="text-xs">
-                    {Platform.OS === 'web' ? 'Or Paste CSV Content' : 'Paste CSV Statement'}
+                    {Platform.OS === 'web' ? COPY.profile.importScreen.pasteWebLabel : COPY.profile.importScreen.pasteNativeLabel}
                   </Text>
                   {csvText.length > 0 || selectedFile !== null || fileName !== null ? (
                     <Pressable onPress={handleClear} hitSlop={8}>
                       <View className="flex-row items-center gap-x-1">
                         <X size={12} color={colors.textMuted} />
                         <Text style={{ color: colors.textMuted, fontFamily: 'Inter-SemiBold' }} className="text-xs">
-                          Clear
+                          {COPY.profile.importScreen.clearCta}
                         </Text>
                       </View>
                     </Pressable>
@@ -567,7 +568,7 @@ export default function UploadStatementScreen() {
                   }}
                   multiline
                   numberOfLines={4}
-                  placeholder="Date, Narration, Debit, Credit..."
+                  placeholder={COPY.profile.importScreen.pastePlaceholder}
                   placeholderTextColor={colors.textMuted}
                   autoComplete="off"
                   className="outline-none"
@@ -594,7 +595,7 @@ export default function UploadStatementScreen() {
               {parsed?.availableSheets && parsed.availableSheets.length > 1 && (
                 <View className="gap-y-2">
                   <Text style={{ color: colors.textSecondary, fontFamily: 'Inter-SemiBold' }} className="text-xs">
-                    Sheets ({parsed.availableSheets.length})
+                    {COPY.profile.importScreen.sheetsCount(parsed.availableSheets.length)}
                   </Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                     {['ALL', ...parsed.availableSheets].map((sheet) => {
@@ -620,7 +621,7 @@ export default function UploadStatementScreen() {
                             }}
                             className="text-xs"
                           >
-                            {sheet === 'ALL' ? 'All Sheets' : sheet}
+                            {sheet === 'ALL' ? COPY.profile.importScreen.allSheets : sheet}
                           </Text>
                         </TouchableOpacity>
                       );
@@ -641,12 +642,12 @@ export default function UploadStatementScreen() {
                   >
                     <View className="flex-1">
                       <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-Bold' }} className="text-xs">
-                        Match Sheet Columns
+                        {COPY.profile.importScreen.matchColumnsTitle}
                       </Text>
                       <Text style={{ color: colors.textMuted, fontFamily: 'Inter-Regular' }} className="text-[11px] mt-0.5">
                         {isMappingExpanded
-                          ? 'Tap any row below to pick the right spreadsheet column'
-                          : `Using ${parsed.detectedBank} columns • Tap to adjust`}
+                          ? COPY.profile.importScreen.matchColumnsExpandedHint
+                          : COPY.profile.importScreen.matchColumnsCollapsedHint(parsed.detectedBank)}
                       </Text>
                     </View>
                     <View className="flex-row items-center gap-x-2">
@@ -662,7 +663,7 @@ export default function UploadStatementScreen() {
                           className="px-2 py-1 rounded-lg border"
                         >
                           <Text style={{ color: colors.textSecondary, fontFamily: 'Inter-SemiBold' }} className="text-[11px]">
-                            Reset
+                            {COPY.common.actions.reset}
                           </Text>
                         </Pressable>
                       ) : null}
@@ -681,8 +682,8 @@ export default function UploadStatementScreen() {
                         const idx = typeof rawVal === 'number' ? rawVal : -1;
                         const isMapped = idx >= 0 && idx < parsed.headers.length;
                         const colHeader = isMapped
-                          ? parsed.headers[idx]?.trim() || 'Empty header'
-                          : 'Not mapped';
+                          ? parsed.headers[idx]?.trim() || COPY.profile.importScreen.emptyHeader
+                          : COPY.profile.importScreen.notMapped;
                         return (
                           <Pressable
                             key={field.key}
@@ -757,8 +758,7 @@ export default function UploadStatementScreen() {
                         </Text>
                       </View>
                       <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-Bold' }} className="text-xs">
-                        {parsed.detectedBank} •{' '}
-                        <Text style={{ fontFamily: 'JetBrainsMono-Bold' }}>{parsed.validCount}</Text> ready
+                        {COPY.profile.importScreen.previewHeader(parsed.detectedBank, parsed.validCount)}
                       </Text>
                       {parsed.sheetName ? (
                         <Text style={{ color: colors.textMuted, fontFamily: 'Inter-Medium' }} className="text-[11px]">
@@ -768,17 +768,17 @@ export default function UploadStatementScreen() {
                     </View>
                     {parsed.duplicateCount > 0 ? (
                       <Text style={{ color: colors.textMuted, fontFamily: 'JetBrainsMono-Medium' }} className="text-[11px]">
-                        {parsed.duplicateCount} duplicates skipped
+                        {COPY.profile.importScreen.duplicatesSkipped(parsed.duplicateCount)}
                       </Text>
                     ) : null}
                   </View>
 
                   <View className="flex-row items-center justify-between">
                     <Text style={{ color: colors.expense, fontFamily: 'JetBrainsMono-Bold' }} className="text-xs">
-                      Out {formatCurrency(parsed.totalDebitedPaise, 'INR', 'auto')}
+                      {COPY.profile.importScreen.outPrefix(formatCurrency(parsed.totalDebitedPaise, 'INR', 'auto'))}
                     </Text>
                     <Text style={{ color: colors.income, fontFamily: 'JetBrainsMono-Bold' }} className="text-xs">
-                      In {formatCurrency(parsed.totalCreditedPaise, 'INR', 'auto')}
+                      {COPY.profile.importScreen.inPrefix(formatCurrency(parsed.totalCreditedPaise, 'INR', 'auto'))}
                     </Text>
                   </View>
 
@@ -819,7 +819,7 @@ export default function UploadStatementScreen() {
                             ? ` • ${row.sheetName}`
                             : ''}
                           {row.isDuplicate
-                            ? ` • Duplicate${row.duplicateReason === 'REF_ID' ? ' (Ref ID)' : row.duplicateReason === 'EXACT_MATCH' ? ' (Exact)' : ''}`
+                            ? `${COPY.profile.importScreen.duplicateSuffix}${row.duplicateReason === 'REF_ID' ? ' (Ref ID)' : row.duplicateReason === 'EXACT_MATCH' ? ' (Exact)' : ''}`
                             : ''}
                         </Text>
                       </View>
@@ -837,7 +837,7 @@ export default function UploadStatementScreen() {
                   ))}
                   {parsed.rows.length > 6 ? (
                     <Text style={{ color: colors.textMuted, fontFamily: 'JetBrainsMono-Medium' }} className="text-[11px] pt-1">
-                      +{parsed.rows.length - 6} more rows included
+                      {COPY.profile.importScreen.moreRows(parsed.rows.length - 6)}
                     </Text>
                   ) : null}
                 </View>
@@ -866,7 +866,7 @@ export default function UploadStatementScreen() {
               <>
                 <Upload size={16} color="#ffffff" />
                 <Text style={{ color: '#ffffff', fontFamily: 'Inter-Bold' }} className="text-sm">
-                  Import {parsed?.validCount || 0} Transactions
+                  {COPY.profile.importScreen.importCta(parsed?.validCount || 0)}
                 </Text>
               </>
             )}
@@ -910,10 +910,12 @@ export default function UploadStatementScreen() {
                   >
                     <View>
                       <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-Bold' }} className="text-sm">
-                        Select Column for {fieldMeta?.label || 'Field'}
+                        {COPY.profile.importScreen.columnPickerTitle(
+                          fieldMeta?.label || COPY.profile.importScreen.columnPickerFieldFallback
+                        )}
                       </Text>
                       <Text style={{ color: colors.textMuted, fontFamily: 'Inter-Regular' }} className="text-[11px] mt-0.5">
-                        Pick the matching header from your file
+                        {COPY.profile.importScreen.columnPickerSubtitle}
                       </Text>
                     </View>
                     <Pressable onPress={() => setEditingFieldKey(null)} hitSlop={10} className="p-1">
@@ -933,10 +935,10 @@ export default function UploadStatementScreen() {
                       >
                         <View>
                           <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }} className="text-xs">
-                            Not mapped (Skip)
+                            {COPY.profile.importScreen.unmappedOptionTitle}
                           </Text>
                           <Text style={{ color: colors.textMuted, fontFamily: 'Inter-Regular' }} className="text-[11px]">
-                            Do not read this field from any column
+                            {COPY.profile.importScreen.unmappedOptionSubtitle}
                           </Text>
                         </View>
                         {currentIdx < 0 ? <Check size={16} color={colors.primaryLight} /> : null}
@@ -980,7 +982,7 @@ export default function UploadStatementScreen() {
                                 style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }}
                                 className="text-xs"
                               >
-                                {hdr?.trim() || 'Empty header'}
+                                {hdr?.trim() || COPY.profile.importScreen.emptyHeader}
                               </Text>
                               {sampleVal ? (
                                 <Text
@@ -988,7 +990,7 @@ export default function UploadStatementScreen() {
                                   style={{ color: colors.textMuted, fontFamily: 'JetBrainsMono-Regular' }}
                                   className="text-[10px] mt-0.5"
                                 >
-                                  e.g. &ldquo;{sampleVal}&rdquo;
+                                  {COPY.profile.importScreen.sampleValue(sampleVal)}
                                 </Text>
                               ) : null}
                             </View>

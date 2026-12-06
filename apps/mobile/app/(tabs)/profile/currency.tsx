@@ -16,6 +16,7 @@ import { useTheme } from '../../../context/ThemeContext';
 import { useReferenceData } from '../../../context/ReferenceDataContext';
 import { useToast } from '../../../context/ToastContext';
 import { FinanceService } from '@/services/FinanceService';
+import { COPY } from '@/constants/copy';
 import {
   setActiveCurrencyCode,
   setActiveNumberingSystem,
@@ -75,7 +76,10 @@ export default function CurrencyScreen() {
     Haptics.selectionAsync().catch(() => {});
     const target = currencies.find((c) => c.code === code);
     if (target && !target.is_enabled) {
-      toast.info(`${target.name} (${target.code}): ${target.status_tag || 'Coming in v2.0'}`, 'Currency locked');
+      toast.info(
+        `${target.name} (${target.code}): ${target.status_tag || COPY.profile.currency.comingSoonDefault}`,
+        COPY.profile.currency.lockedToastTitle
+      );
       return;
     }
     const sym = target?.symbol || '₹';
@@ -88,7 +92,7 @@ export default function CurrencyScreen() {
         currencySymbol: sym,
       });
     } catch (err) {
-      toast.fromError(err, 'Unable to save currency preference');
+      toast.fromError(err, COPY.profile.currency.saveCurrencyFailed);
     }
   };
 
@@ -102,7 +106,7 @@ export default function CurrencyScreen() {
         numberingSystem: sys,
       });
     } catch (err) {
-      toast.fromError(err, 'Unable to save numbering format');
+      toast.fromError(err, COPY.profile.currency.saveNumberingFailed);
     }
   };
 
@@ -112,7 +116,7 @@ export default function CurrencyScreen() {
         {/* Header Bar - Clean single-line header */}
         <View style={[styles.headerBar, { borderBottomColor: colors.borderDivider, backgroundColor: colors.bgApp }]}>
           <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
-            Currency & Numbering
+            {COPY.profile.currency.title}
           </Text>
         </View>
 
@@ -124,7 +128,7 @@ export default function CurrencyScreen() {
           {/* Section 1: Numbering & Grouping Format */}
           <View style={styles.sectionContainer}>
             <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
-              Numbering & Grouping Format
+              {COPY.profile.currency.numberingHeader}
             </Text>
 
             <View style={[styles.cardGroup, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
@@ -165,7 +169,7 @@ export default function CurrencyScreen() {
           {/* Section 2: Display Currency */}
           <View style={styles.sectionContainer}>
             <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
-              Display Currency
+              {COPY.profile.currency.displayCurrencyHeader}
             </Text>
 
             {/* Controlled Search Bar */}
@@ -174,7 +178,7 @@ export default function CurrencyScreen() {
               <TextInput
                 value={searchQuery}
                 onChangeText={setSearchQuery}
-                placeholder="Search currencies by name or ISO code..."
+                placeholder={COPY.profile.currency.searchPlaceholder}
                 placeholderTextColor={colors.textMuted}
                 autoComplete="off"
                 style={[styles.searchInput, { color: colors.textPrimary }]}
@@ -186,7 +190,7 @@ export default function CurrencyScreen() {
                   onPress={() => setSearchQuery('')}
                   style={[styles.clearBtn, { backgroundColor: colors.bgCardSubtle }]}
                   hitSlop={6}
-                  accessibilityLabel="Clear search"
+                  accessibilityLabel={COPY.profile.currency.clearSearchA11y}
                 >
                   <X size={13} color={colors.textSecondary} />
                 </Pressable>

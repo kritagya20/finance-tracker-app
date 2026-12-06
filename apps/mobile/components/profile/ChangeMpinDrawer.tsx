@@ -7,6 +7,7 @@ import { DrawerHeader } from '../ui/DrawerHeader';
 import { useTheme } from '../../context/ThemeContext';
 import { AuthService } from '@/services/AuthService';
 import { ApiError } from '@/lib/apiClient';
+import { COPY } from '@/constants/copy';
 
 interface ChangeMpinDrawerProps {
   visible: boolean;
@@ -67,7 +68,7 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
 
     if (stage === 'CONFIRM_MPIN') {
       if (pin !== newMpin) {
-        setError('New MPIN confirmation does not match. Please try again.');
+        setError(COPY.profile.changeMpinDrawer.errors.mismatch);
         setPinInput('');
         setNewMpin('');
         setStage('NEW_MPIN');
@@ -84,7 +85,7 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
         setError(
           err instanceof ApiError
             ? err.message
-            : 'Unable to update MPIN. Check your current MPIN and retry.'
+            : COPY.profile.changeMpinDrawer.errors.updateFailedFallback
         );
         setPinInput('');
         setOldMpin('');
@@ -98,12 +99,12 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
 
   const stepSubtitle =
     stage === 'CHALLENGE'
-      ? 'Step 1 of 3 • Verify current MPIN'
+      ? COPY.profile.changeMpinDrawer.stepSubtitles.verifyCurrent
       : stage === 'NEW_MPIN'
-      ? 'Step 2 of 3 • Enter new 6-digit MPIN'
+      ? COPY.profile.changeMpinDrawer.stepSubtitles.enterNew
       : stage === 'CONFIRM_MPIN'
-      ? 'Step 3 of 3 • Confirm new MPIN'
-      : 'MPIN updated';
+      ? COPY.profile.changeMpinDrawer.stepSubtitles.confirmNew
+      : COPY.profile.changeMpinDrawer.stepSubtitles.done;
 
   return (
     <DrawerShell
@@ -122,7 +123,7 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
       }}
       header={
         <DrawerHeader
-          title="Change 6-Digit MPIN"
+          title={COPY.profile.changeMpinDrawer.title}
           subtitle={stepSubtitle}
           onClose={() => {
             handleReset();
@@ -162,17 +163,17 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
 
             <Text style={{ color: colors.textPrimary }} className="text-base font-bold font-sans mb-1">
               {stage === 'CHALLENGE'
-                ? 'Enter Current MPIN'
+                ? COPY.profile.changeMpinDrawer.prompts.currentTitle
                 : stage === 'NEW_MPIN'
-                ? 'Choose New 6-Digit MPIN'
-                : 'Confirm New MPIN'}
+                ? COPY.profile.changeMpinDrawer.prompts.newTitle
+                : COPY.profile.changeMpinDrawer.prompts.confirmTitle}
             </Text>
             <Text style={{ color: colors.textSecondary }} className="text-xs font-sans text-center mb-5">
               {stage === 'CHALLENGE'
-                ? 'Enter your current 6-digit MPIN to authorize changes.'
+                ? COPY.profile.changeMpinDrawer.prompts.currentBody
                 : stage === 'NEW_MPIN'
-                ? 'Pick a new 6-digit passcode to secure your account.'
-                : 'Re-enter your new 6-digit MPIN to confirm.'}
+                ? COPY.profile.changeMpinDrawer.prompts.newBody
+                : COPY.profile.changeMpinDrawer.prompts.confirmBody}
             </Text>
 
             {error ? (
@@ -210,10 +211,10 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
               <CheckCircle2 size={30} color={colors.income} />
             </View>
             <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans mb-1">
-              MPIN Updated
+              {COPY.profile.changeMpinDrawer.successTitle}
             </Text>
             <Text style={{ color: colors.textSecondary }} className="text-xs font-sans text-center mb-6">
-              Your 6-digit security passcode has been updated.
+              {COPY.profile.changeMpinDrawer.successBody}
             </Text>
             <Pressable
               onPress={() => {
@@ -221,11 +222,11 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
                 onClose();
               }}
               accessibilityRole="button"
-              accessibilityLabel="Done"
+              accessibilityLabel={COPY.common.actions.done}
               style={{ backgroundColor: colors.primary }}
               className="w-full h-12 rounded-2xl items-center justify-center active:scale-[0.98]"
             >
-              <Text className="text-white text-sm font-bold font-sans">Done</Text>
+              <Text className="text-white text-sm font-bold font-sans">{COPY.common.actions.done}</Text>
             </Pressable>
           </View>
         )}

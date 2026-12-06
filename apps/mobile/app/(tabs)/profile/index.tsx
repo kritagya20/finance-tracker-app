@@ -49,6 +49,7 @@ import { FinanceService } from '@/services/FinanceService';
 import { AuthService } from '@/services/AuthService';
 import { UserProfile } from '@/domain/models/types';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
+import { COPY } from '@/constants/copy';
 
 interface CarouselSlide {
   id: string;
@@ -118,9 +119,13 @@ export default function ProfileMainScreen() {
 
   const autoDetectSms = profile.autoDetectSms !== false;
   const isVaultBackedUp = Boolean(profile.lastBackupAt);
-  const currencySubtitle = `${profile.currency || 'INR'} (${profile.currencySymbol || '₹'}) • ${
-    profile.numberingSystem === 'international' ? 'Millions & Billions' : 'Lakhs & Crores'
-  }`;
+  const currencySubtitle = COPY.profile.hub.currencySummary(
+    profile.currency || 'INR',
+    profile.currencySymbol || '₹',
+    profile.numberingSystem === 'international'
+      ? COPY.profile.hub.groupingWords.international
+      : COPY.profile.hub.groupingWords.indian
+  );
 
   // Carousel State & Auto-Scroll (stops permanently on any manual swipe or dot click)
   const carouselScrollRef = useRef<ScrollView>(null);
@@ -297,7 +302,7 @@ export default function ProfileMainScreen() {
         <View style={{ borderBottomColor: colors.border }} className="px-4 py-3 border-b flex-row items-center justify-between">
           <View>
             <Text style={{ color: colors.textPrimary }} className="text-xl font-bold font-sans">
-              Profile & Settings
+              {COPY.profile.hub.title}
             </Text>
           </View>
         </View>
@@ -322,7 +327,9 @@ export default function ProfileMainScreen() {
                   {profile.name}
                 </Text>
                 <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                  {profile.createdAt ? `Member since ${formatDateDDMMYYYY(profile.createdAt)}` : (profile.email || '')}
+                  {profile.createdAt
+                    ? COPY.profile.hub.memberSince(formatDateDDMMYYYY(profile.createdAt))
+                    : (profile.email || '')}
                 </Text>
               </View>
             </View>
@@ -334,7 +341,7 @@ export default function ProfileMainScreen() {
                 setIsEditAccountOpen(true);
               }}
               accessibilityRole="button"
-              accessibilityLabel="Edit Account Details"
+              accessibilityLabel={COPY.profile.hub.rows.editAccountDetails.title}
               style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.borderSubtle }}
               className="size-10 rounded-full border items-center justify-center active:scale-95 shadow-sm"
               hitSlop={8}
@@ -380,7 +387,7 @@ export default function ProfileMainScreen() {
                       slide.action();
                     }}
                     accessibilityRole="button"
-                    accessibilityLabel={`${slide.title}: ${slide.subtitle}`}
+                    accessibilityLabel={COPY.profile.hub.carouselSlideA11y(slide.title, slide.subtitle)}
                     style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
                     className="flex-row items-center justify-between p-4 rounded-3xl border shadow-sm"
                   >
@@ -415,7 +422,7 @@ export default function ProfileMainScreen() {
                     onPress={() => handleDotClick(idx)}
                     hitSlop={8}
                     accessibilityRole="button"
-                    accessibilityLabel={`Go to slide ${idx + 1}: ${slide.title}`}
+                    accessibilityLabel={COPY.profile.hub.carouselDotA11y(idx, slide.title)}
                     style={[
                       { paddingHorizontal: 5, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
                       Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
@@ -434,7 +441,7 @@ export default function ProfileMainScreen() {
           {/* 3. Grouped Section: PREFERENCES & MANAGEMENT */}
           <View className="gap-y-1.5 mb-2">
             <Text style={{ color: colors.textSecondary }} className="text-[11px] font-bold font-sans uppercase tracking-wider px-1">
-              Preferences & Management
+              {COPY.profile.hub.sections.preferences}
             </Text>
 
             <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border overflow-hidden shadow-sm">
@@ -442,7 +449,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => router.push('/(tabs)/profile/categories')}
                 accessibilityRole="button"
-                accessibilityLabel="Categories"
+                accessibilityLabel={COPY.profile.hub.rows.categories.title}
                 style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
                 className="flex-row items-center justify-between p-4"
               >
@@ -452,10 +459,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Categories
+                      {COPY.profile.hub.rows.categories.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Manage & Add Categories
+                      {COPY.profile.hub.rows.categories.subtitle}
                     </Text>
                   </View>
                 </View>
@@ -466,7 +473,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => router.push('/(tabs)/profile/recurring')}
                 accessibilityRole="button"
-                accessibilityLabel="Recurring and Series"
+                accessibilityLabel={COPY.profile.hub.rows.recurring.a11y}
                 style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
                 className="flex-row items-center justify-between p-4"
               >
@@ -476,10 +483,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Recurring Series
+                      {COPY.profile.hub.rows.recurring.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Grouped Expenses & Bills
+                      {COPY.profile.hub.rows.recurring.subtitle}
                     </Text>
                   </View>
                 </View>
@@ -490,7 +497,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => router.push('/(tabs)/profile/accounts')}
                 accessibilityRole="button"
-                accessibilityLabel="Payment Options"
+                accessibilityLabel={COPY.profile.hub.rows.paymentOptions.title}
                 style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
                 className="flex-row items-center justify-between p-4"
               >
@@ -500,10 +507,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Payment Options
+                      {COPY.profile.hub.rows.paymentOptions.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Bank Accounts, Cards & Wallets
+                      {COPY.profile.hub.rows.paymentOptions.subtitle}
                     </Text>
                   </View>
                 </View>
@@ -514,7 +521,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => router.push('/(auth)/profile-setup')}
                 accessibilityRole="button"
-                accessibilityLabel="Financial Baseline"
+                accessibilityLabel={COPY.profile.hub.rows.financialBaseline.title}
                 className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
@@ -523,10 +530,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Financial Baseline
+                      {COPY.profile.hub.rows.financialBaseline.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Income, Savings Target & Primary Goal
+                      {COPY.profile.hub.rows.financialBaseline.subtitle}
                     </Text>
                   </View>
                 </View>
@@ -538,7 +545,7 @@ export default function ProfileMainScreen() {
           {/* 4. Grouped Section: GENERAL SETTINGS */}
           <View className="gap-y-1.5 mb-2">
             <Text style={{ color: colors.textSecondary }} className="text-[11px] font-bold font-sans uppercase tracking-wider px-1">
-              General Settings
+              {COPY.profile.hub.sections.general}
             </Text>
 
             <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border overflow-hidden shadow-sm">
@@ -550,10 +557,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Theme
+                      {COPY.profile.hub.rows.theme.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      {isDarkMode ? 'Dark Mode' : 'Light Mode'}
+                      {isDarkMode ? COPY.profile.hub.rows.theme.darkMode : COPY.profile.hub.rows.theme.lightMode}
                     </Text>
                   </View>
                 </View>
@@ -565,7 +572,7 @@ export default function ProfileMainScreen() {
                   }}
                   inactiveTrackColor={colors.borderSubtle}
                   inactiveBorderColor={colors.border}
-                  accessibilityLabel="Toggle Dark Mode"
+                  accessibilityLabel={COPY.profile.hub.rows.theme.a11y}
                 />
               </View>
 
@@ -577,10 +584,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Privacy Mode
+                      {COPY.profile.hub.rows.privacyMode.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Mask Sensitive Balance Figures
+                      {COPY.profile.hub.rows.privacyMode.subtitle}
                     </Text>
                   </View>
                 </View>
@@ -592,7 +599,7 @@ export default function ProfileMainScreen() {
                   }}
                   inactiveTrackColor={colors.borderSubtle}
                   inactiveBorderColor={colors.border}
-                  accessibilityLabel="Toggle Privacy Mode"
+                  accessibilityLabel={COPY.profile.hub.rows.privacyMode.a11y}
                 />
               </View>
 
@@ -604,10 +611,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      SMS & Bank Detection
+                      {COPY.profile.hub.rows.smsDetection.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Parse Financial SMS & Statements Locally
+                      {COPY.profile.hub.rows.smsDetection.subtitle}
                     </Text>
                   </View>
                 </View>
@@ -619,10 +626,10 @@ export default function ProfileMainScreen() {
                     try {
                       await repo.updateProfile({ autoDetectSms: val });
                     } catch (err) {
-                      toast.fromError(err, 'Failed to update SMS setting on server');
+                      toast.fromError(err, COPY.profile.hub.rows.smsDetection.updateFailed);
                     }
                   }}
-                  accessibilityLabel="Toggle SMS and Bank Detection"
+                  accessibilityLabel={COPY.profile.hub.rows.smsDetection.a11y}
                 />
               </View>
 
@@ -630,7 +637,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => router.push('/(tabs)/profile/currency')}
                 accessibilityRole="button"
-                accessibilityLabel="Currency & Numbering"
+                accessibilityLabel={COPY.profile.hub.rows.currency.title}
                 className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
@@ -639,7 +646,7 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Currency & Numbering
+                      {COPY.profile.hub.rows.currency.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                       {currencySubtitle}
@@ -654,7 +661,7 @@ export default function ProfileMainScreen() {
           {/* 5. Grouped Section: SECURITY & PRIVACY */}
           <View className="gap-y-1.5 mb-2">
             <Text style={{ color: colors.textSecondary }} className="text-[11px] font-bold font-sans uppercase tracking-wider px-1">
-              Security & Privacy
+              {COPY.profile.hub.sections.security}
             </Text>
 
             <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border overflow-hidden shadow-sm">
@@ -662,7 +669,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => router.push('/(tabs)/profile/security')}
                 accessibilityRole="button"
-                accessibilityLabel="Security & Data Storage"
+                accessibilityLabel={COPY.profile.hub.rows.securityStorage.title}
                 style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
                 className="flex-row items-center justify-between p-4"
               >
@@ -672,17 +679,17 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Security & Data Storage
+                      {COPY.profile.hub.rows.securityStorage.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      MPIN Protection & Server Ledger Sync
+                      {COPY.profile.hub.rows.securityStorage.subtitle}
                     </Text>
                   </View>
                 </View>
                 <View className="flex-row items-center gap-x-2">
                   <View className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5">
                     <Text className="text-emerald-400 font-mono text-[10px] font-semibold">
-                      Active
+                      {COPY.profile.hub.rows.securityStorage.statusActive}
                     </Text>
                   </View>
                   <ChevronRight size={16} color={colors.textMuted} />
@@ -693,7 +700,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => setIsMpinDrawerOpen(true)}
                 accessibilityRole="button"
-                accessibilityLabel="Change Security MPIN"
+                accessibilityLabel={COPY.profile.hub.rows.changeMpin.title}
                 style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
                 className="flex-row items-center justify-between p-4"
               >
@@ -703,10 +710,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Change Security MPIN
+                      {COPY.profile.hub.rows.changeMpin.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Verify Current MPIN Or Email OTP To Update PIN
+                      {COPY.profile.hub.rows.changeMpin.subtitle}
                     </Text>
                   </View>
                 </View>
@@ -717,7 +724,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => router.push('/(tabs)/profile/backup')}
                 accessibilityRole="button"
-                accessibilityLabel="Backup Data"
+                accessibilityLabel={COPY.profile.hub.rows.backup.title}
                 style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
                 className="flex-row items-center justify-between p-4"
               >
@@ -727,10 +734,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Backup Data
+                      {COPY.profile.hub.rows.backup.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      JSON Export / Restore • E2EE in v2
+                      {COPY.profile.hub.rows.backup.subtitle}
                     </Text>
                   </View>
                 </View>
@@ -747,7 +754,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => setIsSupportOpen(true)}
                 accessibilityRole="button"
-                accessibilityLabel="Support & Guidance"
+                accessibilityLabel={COPY.profile.hub.rows.support.title}
                 style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
                 className="flex-row items-center justify-between p-4"
               >
@@ -757,10 +764,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Support & Guidance
+                      {COPY.profile.hub.rows.support.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      FAQs, Privacy & Helpdesk
+                      {COPY.profile.hub.rows.support.subtitle}
                     </Text>
                   </View>
                 </View>
@@ -771,7 +778,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => setIsAboutOpen(true)}
                 accessibilityRole="button"
-                accessibilityLabel="About Finance Tracker"
+                accessibilityLabel={COPY.profile.hub.rows.about.title}
                 className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
@@ -780,10 +787,12 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      About Finance Tracker
+                      {COPY.profile.hub.rows.about.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      {appMeta.version ? `Version ${appMeta.version} • Developer & App Info` : 'Developer & App Info'}
+                      {appMeta.version
+                        ? COPY.profile.hub.rows.about.subtitleWithVersion(appMeta.version)
+                        : COPY.profile.hub.rows.about.subtitleFallback}
                     </Text>
                   </View>
                 </View>
@@ -795,7 +804,7 @@ export default function ProfileMainScreen() {
           {/* 6. Grouped Section: ACCOUNT */}
           <View className="gap-y-1.5 mb-2">
             <Text style={{ color: colors.textSecondary }} className="text-[11px] font-bold font-sans uppercase tracking-wider px-1">
-              Account
+              {COPY.profile.hub.sections.account}
             </Text>
 
             <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border overflow-hidden shadow-sm">
@@ -803,7 +812,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => setIsEditAccountOpen(true)}
                 accessibilityRole="button"
-                accessibilityLabel="Edit Account Details"
+                accessibilityLabel={COPY.profile.hub.rows.editAccountDetails.title}
                 style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
                 className="flex-row items-center justify-between p-4"
               >
@@ -813,10 +822,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Edit Account Details
+                      {COPY.profile.hub.rows.editAccountDetails.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Name, Email & Security Credentials
+                      {COPY.profile.hub.rows.editAccountDetails.subtitle}
                     </Text>
                   </View>
                 </View>
@@ -830,7 +839,7 @@ export default function ProfileMainScreen() {
                   router.push('/(tabs)/profile/import');
                 }}
                 accessibilityRole="button"
-                accessibilityLabel="Upload Statement"
+                accessibilityLabel={COPY.profile.hub.rows.uploadStatement.title}
                 style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
                 className="flex-row items-center justify-between p-4"
               >
@@ -840,10 +849,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Upload Statement
+                      {COPY.profile.hub.rows.uploadStatement.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Import Bank CSV Statements
+                      {COPY.profile.hub.rows.uploadStatement.subtitle}
                     </Text>
                   </View>
                 </View>
@@ -857,7 +866,7 @@ export default function ProfileMainScreen() {
                   router.push('/(tabs)/profile/reports');
                 }}
                 accessibilityRole="button"
-                accessibilityLabel="Download Report"
+                accessibilityLabel={COPY.profile.hub.rows.downloadReport.title}
                 style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
                 className="flex-row items-center justify-between p-4"
               >
@@ -867,10 +876,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Download Report
+                      {COPY.profile.hub.rows.downloadReport.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Export Financial Statements (Excel & PDF)
+                      {COPY.profile.hub.rows.downloadReport.subtitle}
                     </Text>
                   </View>
                 </View>
@@ -881,7 +890,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={handleLogout}
                 accessibilityRole="button"
-                accessibilityLabel="Sign Out"
+                accessibilityLabel={COPY.profile.hub.rows.signOut}
                 className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
@@ -889,7 +898,7 @@ export default function ProfileMainScreen() {
                     <LogOut size={18} color={colors.textSecondary} />
                   </View>
                   <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                    Sign Out
+                    {COPY.profile.hub.rows.signOut}
                   </Text>
                 </View>
                 <ChevronRight size={16} color={colors.textMuted} />
@@ -908,9 +917,9 @@ export default function ProfileMainScreen() {
           try {
             const updated = await repo.updateProfile({ name: updates.name });
             setProfile((prev) => ({ ...prev, ...updated, name: updated.name || updates.name || prev.name }));
-            toast.success('Account details updated successfully', 'Account');
+            toast.success(COPY.profile.hub.toasts.accountUpdated, COPY.profile.hub.toasts.accountScope);
           } catch (err) {
-            toast.fromError(err, 'Failed to save account details');
+            toast.fromError(err, COPY.profile.hub.toasts.accountSaveFailed);
           }
         }}
       />

@@ -27,6 +27,7 @@ import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { useTheme } from '../../../context/ThemeContext';
 import { useToast } from '../../../context/ToastContext';
+import { COPY } from '@/constants/copy';
 
 interface BackupState {
   isBackedUp: boolean;
@@ -77,7 +78,7 @@ export default function BackupScreen() {
   }, [loadBackupState]);
 
   const formattedBackupTime = useMemo(() => {
-    if (!backupState.lastBackupAt) return 'Never';
+    if (!backupState.lastBackupAt) return COPY.profile.backup.neverValue;
     return formatDateTimeDDMMYYYY(backupState.lastBackupAt);
   }, [backupState.lastBackupAt]);
 
@@ -97,7 +98,7 @@ export default function BackupScreen() {
           repo.getAccounts(),
         ]);
         backupData = {
-          app: 'Finance Tracker',
+          app: COPY.profile.aboutModal.fallbackAppTitle,
           version: '1.0.0',
           timestamp: new Date().toISOString(),
           transactions: txs,
@@ -116,7 +117,7 @@ export default function BackupScreen() {
         a.click();
         URL.revokeObjectURL(url);
         await loadBackupState();
-        toast.success('Backup JSON exported', 'Backup');
+        toast.success(COPY.profile.backup.toasts.exported, COPY.profile.backup.toasts.scope);
         return;
       }
 
@@ -127,9 +128,9 @@ export default function BackupScreen() {
         await Sharing.shareAsync(fileUri);
       }
       await loadBackupState();
-      toast.success('Backup JSON exported', 'Backup');
+      toast.success(COPY.profile.backup.toasts.exported, COPY.profile.backup.toasts.scope);
     } catch (err) {
-      toast.fromError(err, 'Unable to export backup');
+      toast.fromError(err, COPY.profile.backup.toasts.exportFailed);
     } finally {
       setIsExporting(false);
     }
@@ -141,13 +142,13 @@ export default function BackupScreen() {
     try {
       parsed = JSON.parse(rawText);
     } catch {
-      toast.warning('Invalid JSON format; check your backup file', 'Invalid input');
+      toast.warning(COPY.profile.backup.toasts.invalidJson, COPY.profile.backup.toasts.invalidInputTitle);
       return;
     }
 
     const repo = FinanceService.getRepo();
     if (!(repo instanceof ApiFinanceRepository)) {
-      toast.warning('Live server repository required for backup restore', 'Unavailable');
+      toast.warning(COPY.profile.backup.toasts.serverRequired, COPY.profile.backup.toasts.unavailableTitle);
       return;
     }
 
@@ -158,11 +159,15 @@ export default function BackupScreen() {
       setIsRestoreOpen(false);
       setRestoreJsonText('');
       toast.success(
-        `Restored ${res.imported_accounts} accounts and ${res.imported_transactions} transactions (${res.skipped_duplicates} skipped)`,
-        'Restore complete'
+        COPY.profile.backup.toasts.restored(
+          res.imported_accounts,
+          res.imported_transactions,
+          res.skipped_duplicates
+        ),
+        COPY.profile.backup.toasts.restoreTitle
       );
     } catch (err: any) {
-      toast.fromError(err, 'Unable to restore backup file');
+      toast.fromError(err, COPY.profile.backup.toasts.restoreFailed);
     } finally {
       setIsRestoring(false);
     }
@@ -199,7 +204,7 @@ export default function BackupScreen() {
               router.back();
             }}
             accessibilityRole="button"
-            accessibilityLabel="Go Back"
+            accessibilityLabel={COPY.profile.backup.goBackA11y}
             style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
             className="size-9 rounded-full border items-center justify-center active:scale-95"
           >
@@ -208,10 +213,10 @@ export default function BackupScreen() {
 
           <View className="flex-1">
             <Text style={{ color: colors.textPrimary }} className="text-base font-bold font-sans">
-              Backup & Restore
+              {COPY.profile.backup.title}
             </Text>
             <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-              Standard Backup • End-to-End Encryption in v2
+              {COPY.profile.backup.subtitle}
             </Text>
           </View>
         </View>
@@ -249,7 +254,9 @@ export default function BackupScreen() {
                   }}
                   className="font-sans font-bold text-sm"
                 >
-                  {backupState.isBackedUp ? 'Backup Status: Synced' : 'Backup Status: Not Exported'}
+                  {backupState.isBackedUp
+                    ? COPY.profile.backup.statusSynced
+                    : COPY.profile.backup.statusNotExported}
                 </Text>
               </View>
 
@@ -266,13 +273,13 @@ export default function BackupScreen() {
                   }}
                   className="font-mono text-[11px] font-bold"
                 >
-                  v1 Standard
+                  {COPY.profile.backup.versionPill}
                 </Text>
               </View>
             </View>
 
             <Text style={{ color: colors.textSecondary }} className="text-xs font-sans leading-relaxed mb-4">
-              Version 1 stores backups in standard format without encryption. We are working on End-to-End Encryption (E2EE) for the v2 release.
+              {COPY.profile.backup.versionBody}
             </Text>
 
             {/* Metrics Grid */}
@@ -288,7 +295,7 @@ export default function BackupScreen() {
                 className="flex-1 pr-3"
               >
                 <Text style={{ color: colors.textSecondary }} className="text-[10px] font-sans uppercase font-bold tracking-wider">
-                  Last Backup
+                  {COPY.profile.backup.lastBackupLabel}
                 </Text>
                 <Text style={{ color: colors.textPrimary }} className="text-xs font-mono font-semibold mt-1" numberOfLines={1}>
                   {formattedBackupTime}
@@ -297,10 +304,10 @@ export default function BackupScreen() {
 
               <View className="flex-1 pl-3.5">
                 <Text style={{ color: colors.textSecondary }} className="text-[10px] font-sans uppercase font-bold tracking-wider">
-                  Backup Size
+                  {COPY.profile.backup.sizeLabel}
                 </Text>
                 <Text style={{ color: colors.textPrimary }} className="text-xs font-mono font-semibold mt-1">
-                  {(backupState.payloadSizeBytes / 1024).toFixed(0)} KB JSON
+                  {COPY.profile.backup.sizeValue((backupState.payloadSizeBytes / 1024).toFixed(0))}
                 </Text>
               </View>
             </View>
@@ -328,10 +335,10 @@ export default function BackupScreen() {
                 </View>
                 <View className="flex-1">
                   <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                    Automated Backup Sync
+                    {COPY.profile.backup.autoSyncLabel}
                   </Text>
                   <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                    Sync changes when app is backgrounded
+                    {COPY.profile.backup.autoSyncSubtitle}
                   </Text>
                 </View>
               </View>
@@ -343,10 +350,10 @@ export default function BackupScreen() {
                   try {
                     await FinanceService.getRepo().updateProfile({ autoBackupEnabled: val });
                   } catch (err) {
-                    toast.fromError(err, 'Unable to update auto-backup preference');
+                    toast.fromError(err, COPY.profile.backup.toasts.autoBackupFailed);
                   }
                 }}
-                accessibilityLabel="Automated Backup Sync"
+                accessibilityLabel={COPY.profile.backup.autoSyncLabel}
               />
             </View>
 
@@ -364,10 +371,10 @@ export default function BackupScreen() {
                 </View>
                 <View className="flex-1">
                   <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                    End-to-End Encryption
+                    {COPY.profile.backup.e2eeLabel}
                   </Text>
                   <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                    Not active in v1 • Coming in v2 release
+                    {COPY.profile.backup.e2eeSubtitle}
                   </Text>
                 </View>
               </View>
@@ -382,7 +389,7 @@ export default function BackupScreen() {
                   style={{ color: colors.investment }}
                   className="font-mono text-[10px] font-bold"
                 >
-                  v2 Planned
+                  {COPY.profile.backup.v2Badge}
                 </Text>
               </View>
             </View>
@@ -395,7 +402,7 @@ export default function BackupScreen() {
               onPress={handleExportBackup}
               disabled={isExporting}
               accessibilityRole="button"
-              accessibilityLabel="Export JSON Backup"
+              accessibilityLabel={COPY.profile.backup.exportCta}
               style={{
                 backgroundColor: colors.primary,
                 opacity: isExporting ? 0.65 : 1,
@@ -408,7 +415,7 @@ export default function BackupScreen() {
                 <>
                   <Download size={17} color="#ffffff" />
                   <Text className="text-white font-bold font-sans text-sm">
-                    Export JSON Backup
+                    {COPY.profile.backup.exportCta}
                   </Text>
                 </>
               )}
@@ -420,7 +427,7 @@ export default function BackupScreen() {
               onLongPress={() => setIsRestoreOpen(true)}
               disabled={isRestoring}
               accessibilityRole="button"
-              accessibilityLabel="Restore JSON Backup"
+              accessibilityLabel={COPY.profile.backup.restoreA11y}
               style={{
                 backgroundColor: colors.bgCard,
                 borderColor: colors.border,
@@ -434,7 +441,7 @@ export default function BackupScreen() {
                 <>
                   <Upload size={17} color={colors.income} />
                   <Text style={{ color: colors.textPrimary }} className="font-semibold font-sans text-sm">
-                    Import / Restore JSON Backup
+                    {COPY.profile.backup.restoreCta}
                   </Text>
                 </>
               )}
@@ -456,17 +463,17 @@ export default function BackupScreen() {
             className="rounded-3xl border p-5 gap-y-4"
           >
             <Text style={{ color: colors.textPrimary }} className="text-base font-bold font-sans">
-              Restore Backup JSON
+              {COPY.profile.backup.restoreModalTitle}
             </Text>
             <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
-              Paste your exported backup JSON below. Duplicate transactions and accounts are automatically skipped.
+              {COPY.profile.backup.restoreModalBody}
             </Text>
             <TextInput
               value={restoreJsonText}
               onChangeText={setRestoreJsonText}
               multiline
               numberOfLines={6}
-              placeholder='{"schema_version": 1, "accounts": [...], "transactions": [...]}'
+              placeholder={COPY.profile.backup.restorePlaceholder}
               placeholderTextColor={colors.textMuted}
               autoComplete="off"
               className="outline-none input-bg-app"
@@ -489,7 +496,7 @@ export default function BackupScreen() {
                 style={{ borderColor: colors.border, backgroundColor: colors.bgCardSubtle }}
                 className="flex-1 h-11 rounded-xl border items-center justify-center"
               >
-                <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">Cancel</Text>
+                <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">{COPY.common.actions.cancel}</Text>
               </Pressable>
               <Pressable
                 onPress={() => handleRestoreFromJson(restoreJsonText)}
@@ -497,7 +504,7 @@ export default function BackupScreen() {
                 style={{ backgroundColor: colors.primary, opacity: isRestoring || !restoreJsonText.trim() ? 0.55 : 1 }}
                 className="flex-1 h-11 rounded-xl items-center justify-center"
               >
-                <Text className="text-white text-xs font-bold font-sans">Restore Backup</Text>
+                <Text className="text-white text-xs font-bold font-sans">{COPY.profile.backup.restoreConfirmCta}</Text>
               </Pressable>
             </View>
           </View>

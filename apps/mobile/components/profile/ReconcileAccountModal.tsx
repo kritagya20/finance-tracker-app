@@ -24,6 +24,7 @@ import { parseKeypadToPaise, formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
 import { ConfirmDeleteCard } from '../common/ConfirmDeleteModal';
+import { COPY } from '@/constants/copy';
 
 interface ReconcileAccountModalProps {
   visible: boolean;
@@ -114,27 +115,27 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
   const getBadgeInfo = (type?: string) => {
     const t = type?.toUpperCase() || '';
     if (t === 'CREDIT' || t === 'CREDIT_CARD') {
-      return { label: 'Credit Card', bg: 'bg-purple-500/15', border: 'border-purple-500/30', text: 'text-purple-400' };
+      return { label: COPY.profile.reconcileAccountModal.badges.card, bg: 'bg-purple-500/15', border: 'border-purple-500/30', text: 'text-purple-400' };
     }
     if (t === 'WALLET' || t === 'CASH') {
-      return { label: 'Cash Wallet', bg: 'bg-emerald-500/15', border: 'border-emerald-500/30', text: 'text-emerald-400' };
+      return { label: COPY.profile.reconcileAccountModal.badges.wallet, bg: 'bg-emerald-500/15', border: 'border-emerald-500/30', text: 'text-emerald-400' };
     }
-    return { label: 'Bank Account', bg: 'bg-sky-500/15', border: 'border-sky-500/30', text: 'text-sky-400' };
+    return { label: COPY.profile.reconcileAccountModal.badges.bank, bg: 'bg-sky-500/15', border: 'border-sky-500/30', text: 'text-sky-400' };
   };
 
   const handleSave = async () => {
     if (!targetAccount) {
-      setError('No account selected');
+      setError(COPY.profile.reconcileAccountModal.validation.noAccount);
       return;
     }
     if (!balanceInput.trim() && balanceInput.trim() !== '0') {
-      setError('Please enter your actual balance');
+      setError(COPY.profile.reconcileAccountModal.validation.emptyBalance);
       return;
     }
 
     const paise = parseKeypadToPaise(balanceInput);
     if (isNaN(paise) || paise < 0) {
-      setError('Please enter a valid non-negative amount');
+      setError(COPY.profile.reconcileAccountModal.validation.negativeBalance);
       return;
     }
 
@@ -144,11 +145,11 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
       await onReconcile(
         targetAccount.id,
         paise,
-        notes.trim().slice(0, 256) || 'Manual balance calibration'
+        notes.trim().slice(0, 256) || COPY.profile.reconcileAccountModal.defaultNote
       );
       onClose();
     } catch {
-      setError('Failed to update balance. Please try again.');
+      setError(COPY.profile.reconcileAccountModal.validation.updateBalanceFailed);
     } finally {
       setIsSubmitting(false);
     }
@@ -162,7 +163,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
       await onSetTrackingOnly(targetAccount.id);
       onClose();
     } catch {
-      setError('Failed to update tracking mode.');
+      setError(COPY.profile.reconcileAccountModal.validation.updateModeFailed);
     } finally {
       setIsSubmitting(false);
     }
@@ -176,7 +177,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
       await onDeleteAccount(targetAccount.id);
       onClose();
     } catch {
-      setError('Failed to delete account. Please try again.');
+      setError(COPY.profile.reconcileAccountModal.validation.deleteFailed);
     } finally {
       setIsDeleting(false);
     }
@@ -206,9 +207,9 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
             }}
           />
           <ConfirmDeleteCard
-            title={`Delete "${targetAccount.name}"?`}
-            description="Transactions linked to this account will remain in your history."
-            confirmLabel="Yes, Delete"
+            title={COPY.profile.reconcileAccountModal.deleteModal.title(targetAccount.name)}
+            description={COPY.profile.reconcileAccountModal.deleteModal.description}
+            confirmLabel={COPY.profile.reconcileAccountModal.deleteModal.confirmLabel}
             isLoading={isDeleting}
             onCancel={() => setShowDeleteConfirm(false)}
             onConfirm={handleDelete}
@@ -224,10 +225,10 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
           {/* Header */}
           <View style={{ borderBottomColor: colors.borderDivider }} className="px-6 py-4 border-b">
             <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-              Calibrate Account Balance
+              {COPY.profile.reconcileAccountModal.title}
             </Text>
             <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-              100% Private • Direct on-device ledger adjustment
+              {COPY.profile.reconcileAccountModal.subtitle}
             </Text>
           </View>
 
@@ -274,7 +275,9 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
                       }}
                       className="text-[10px] font-bold font-sans"
                     >
-                      {targetAccount.isBalanceCalibrated ? 'Calibrated' : 'Spend Only'}
+                      {targetAccount.isBalanceCalibrated
+                        ? COPY.profile.reconcileAccountModal.calibratedBadge
+                        : COPY.profile.reconcileAccountModal.spendOnlyBadge}
                     </Text>
                   </View>
                 </View>
@@ -285,11 +288,11 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
                   className="pt-3 border-t flex-row items-center justify-between"
                 >
                   <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
-                    Current App Ledger:
+                    {COPY.profile.reconcileAccountModal.currentLedgerLabel}
                   </Text>
                   <Text style={{ color: colors.textPrimary }} className="text-sm font-bold font-mono">
                     {targetAccount.isBalanceCalibrated === false
-                      ? 'Spend Only (No Balance)'
+                      ? COPY.profile.reconcileAccountModal.spendOnlyLedgerValue
                       : formatCurrency(targetAccount.currentBalance)}
                   </Text>
                 </View>
@@ -299,7 +302,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
             {/* Actual Balance Input Section */}
             <View className="gap-y-2">
               <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold font-sans">
-                Actual Bank Balance Now (₹) <Text className="text-rose-500">*</Text>
+                {COPY.profile.reconcileAccountModal.actualBalanceLabel} <Text className="text-rose-500">*</Text>
               </Text>
 
               <View
@@ -310,7 +313,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
                 className="h-14 w-full rounded-2xl border px-4 flex-row items-center"
               >
                 <Text style={{ color: colors.primary }} className="text-xl font-bold font-mono mr-2">
-                  ₹
+                  {COPY.profile.reconcileAccountModal.currencyPrefix}
                 </Text>
                 <TextInput
                   value={balanceInput}
@@ -320,7 +323,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
                   }}
                   keyboardType="numeric"
                   autoComplete="off"
-                  placeholder="0.00"
+                  placeholder={COPY.profile.reconcileAccountModal.balancePlaceholder}
                   placeholderTextColor={colors.textMuted}
                   style={[
                     {
@@ -337,7 +340,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
                 <Text className="text-rose-500 text-xs font-sans mt-0.5">{error}</Text>
               ) : (
                 <Text style={{ color: colors.textMuted }} className="text-[11px] font-sans leading-4 mt-0.5">
-                  Check your bank app and enter your actual balance. Future transactions will adjust from this baseline.
+                  {COPY.profile.reconcileAccountModal.balanceHelper}
                 </Text>
               )}
             </View>
@@ -346,7 +349,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
             <View className="gap-y-2">
               <View className="flex-row items-center justify-between">
                 <Text style={{ color: colors.textSecondary }} className="text-xs font-medium font-sans">
-                  Calibration Note (Optional)
+                  {COPY.profile.reconcileAccountModal.noteLabel}
                 </Text>
                 <Text style={{ color: colors.textMuted }} className="text-[10px] font-mono">
                   {notes.length}/256
@@ -357,7 +360,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
                 onChangeText={(t) => setNotes(t.slice(0, 256))}
                 maxLength={256}
                 autoComplete="off"
-                placeholder="e.g. Starting baseline, salary credit..."
+                placeholder={COPY.profile.reconcileAccountModal.notePlaceholder}
                 placeholderTextColor={colors.textMuted}
                 style={[
                   {
@@ -377,13 +380,15 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
                 onPress={handleSave}
                 disabled={isSubmitting}
                 accessibilityRole="button"
-                accessibilityLabel="Save & Calibrate Balance"
+                accessibilityLabel={COPY.profile.reconcileAccountModal.saveCta}
                 style={{ backgroundColor: colors.primary }}
                 className="h-12 w-full items-center justify-center rounded-2xl shadow-md active:scale-[0.98] flex-row gap-x-2"
               >
                 <Check size={18} color="#ffffff" />
                 <Text className="text-sm font-bold text-white font-sans">
-                  {isSubmitting ? 'Calibrating...' : 'Save & Calibrate Balance'}
+                  {isSubmitting
+                    ? COPY.profile.reconcileAccountModal.savingCta
+                    : COPY.profile.reconcileAccountModal.saveCta}
                 </Text>
               </Pressable>
 
@@ -392,7 +397,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
                   onPress={handleTrackingOnly}
                   disabled={isSubmitting}
                   accessibilityRole="button"
-                  accessibilityLabel="Track Expenses Only"
+                  accessibilityLabel={COPY.profile.reconcileAccountModal.trackOnlyA11y}
                   style={{
                     backgroundColor: colors.bgCardSubtle,
                     borderColor: colors.border,
@@ -400,7 +405,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
                   className="h-11 w-full items-center justify-center rounded-2xl border active:scale-[0.98]"
                 >
                   <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
-                    Track Expenses Only (No Initial Balance)
+                    {COPY.profile.reconcileAccountModal.trackOnlyCta}
                   </Text>
                 </Pressable>
               )}
@@ -415,7 +420,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
                     setShowDeleteConfirm(true);
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel="Delete Account"
+                  accessibilityLabel={COPY.profile.reconcileAccountModal.deleteCta}
                   style={{
                     backgroundColor: isDark ? 'rgba(244, 63, 94, 0.08)' : '#fff1f2',
                     borderColor: isDark ? 'rgba(244, 63, 94, 0.25)' : '#fecdd3',
@@ -424,7 +429,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
                 >
                   <Trash2 size={16} color="#f43f5e" />
                   <Text className="text-rose-500 font-bold font-sans text-xs">
-                    Delete Account
+                    {COPY.profile.reconcileAccountModal.deleteCta}
                   </Text>
                 </Pressable>
               </View>
@@ -433,7 +438,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
             {targetAccount && isDefaultAccount(targetAccount) && (
               <View className="pt-2 pb-1 items-center">
                 <Text style={{ color: colors.textMuted }} className="text-[11px] font-sans">
-                  Primary cash wallet cannot be deleted
+                  {COPY.profile.reconcileAccountModal.primaryCashNotice}
                 </Text>
               </View>
             )}

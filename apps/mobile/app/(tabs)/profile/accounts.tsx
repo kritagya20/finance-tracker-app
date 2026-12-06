@@ -21,6 +21,7 @@ import { useTheme } from '../../../context/ThemeContext';
 import { usePrivacy } from '../../../context/PrivacyContext';
 import { useReferenceData } from '../../../context/ReferenceDataContext';
 import { useToast } from '../../../context/ToastContext';
+import { COPY } from '@/constants/copy';
 
 type InstrumentFilter = 'ALL' | 'BANK' | 'CARD' | 'WALLET';
 
@@ -108,12 +109,12 @@ export default function AccountsScreen() {
   const getBadgeInfo = (type: string) => {
     const t = type?.toUpperCase() || '';
     if (t === 'CREDIT' || t === 'CREDIT_CARD') {
-      return { label: 'Card', bg: 'bg-purple-500/15', border: 'border-purple-500/30', text: 'text-purple-400' };
+      return { label: COPY.profile.accounts.badges.card, bg: 'bg-purple-500/15', border: 'border-purple-500/30', text: 'text-purple-400' };
     }
     if (t === 'WALLET' || t === 'CASH') {
-      return { label: 'Wallet', bg: 'bg-emerald-500/15', border: 'border-emerald-500/30', text: 'text-emerald-400' };
+      return { label: COPY.profile.accounts.badges.wallet, bg: 'bg-emerald-500/15', border: 'border-emerald-500/30', text: 'text-emerald-400' };
     }
-    return { label: 'Bank', bg: 'bg-sky-500/15', border: 'border-sky-500/30', text: 'text-sky-400' };
+    return { label: COPY.profile.accounts.badges.bank, bg: 'bg-sky-500/15', border: 'border-sky-500/30', text: 'text-sky-400' };
   };
 
   const isDefaultAccount = (acc: Account) => {
@@ -127,7 +128,7 @@ export default function AccountsScreen() {
       await loadAccounts();
       setIsAddDrawerOpen(false);
     } catch (err) {
-      toast.fromError(err, 'Unable to add account');
+      toast.fromError(err, COPY.profile.accounts.toasts.addFailed);
     }
   };
 
@@ -138,9 +139,9 @@ export default function AccountsScreen() {
       await repo.deleteAccount(accountId);
       await loadAccounts();
       setAccountToReconcile(null);
-      toast.success('Account deleted', 'Accounts');
+      toast.success(COPY.profile.accounts.toasts.deleted, COPY.profile.accounts.scopeTitle);
     } catch (err) {
-      toast.fromError(err, 'Unable to delete account');
+      toast.fromError(err, COPY.profile.accounts.toasts.deleteFailed);
     }
   };
 
@@ -150,7 +151,7 @@ export default function AccountsScreen() {
       await loadAccounts();
       setAccountToReconcile(null);
     } catch (err) {
-      toast.fromError(err, 'Unable to calibrate balance');
+      toast.fromError(err, COPY.profile.accounts.toasts.calibrateFailed);
     }
   };
 
@@ -159,9 +160,9 @@ export default function AccountsScreen() {
       await repo.updateAccount(accountId, { isBalanceCalibrated: false });
       await loadAccounts();
       setAccountToReconcile(null);
-      toast.info('Account set to tracking only', 'Accounts');
+      toast.info(COPY.profile.accounts.toasts.trackingOnly, COPY.profile.accounts.scopeTitle);
     } catch (err) {
-      toast.fromError(err, 'Unable to update account mode');
+      toast.fromError(err, COPY.profile.accounts.toasts.modeUpdateFailed);
     }
   };
 
@@ -172,10 +173,10 @@ export default function AccountsScreen() {
         <View style={{ borderBottomColor: colors.borderDivider, backgroundColor: colors.bgApp }} className="flex-row items-center justify-between px-4 py-3 border-b">
           <View>
             <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-              Payment Options
+              {COPY.profile.accounts.title}
             </Text>
             <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-              {accounts.length} linked accounts & wallets
+              {COPY.profile.accounts.subtitle(accounts.length)}
             </Text>
           </View>
         </View>
@@ -188,7 +189,7 @@ export default function AccountsScreen() {
             <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
-              placeholder="Search payment options..."
+              placeholder={COPY.profile.accounts.searchPlaceholder}
               placeholderTextColor={colors.textMuted}
               autoComplete="off"
               style={[{ color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
@@ -214,7 +215,7 @@ export default function AccountsScreen() {
                   }}
                   activeOpacity={0.8}
                   accessibilityRole="button"
-                  accessibilityLabel={`Filter ${tab.label}`}
+                  accessibilityLabel={COPY.profile.accounts.filterA11y(tab.label)}
                   style={[
                     styles.filterPill,
                     isSelected
@@ -245,9 +246,9 @@ export default function AccountsScreen() {
           {filteredAccounts.length === 0 ? (
             <EmptyState
               icon={CreditCard}
-              title="No Accounts Found"
-              description="No payment instruments match your search criteria or active filter."
-              actionLabel="Add Account"
+              title={COPY.profile.accounts.emptyTitle}
+              description={COPY.profile.accounts.emptyDescription}
+              actionLabel={COPY.profile.accounts.emptyCta}
               onAction={() => setIsAddDrawerOpen(true)}
             />
           ) : (
@@ -263,10 +264,10 @@ export default function AccountsScreen() {
                 <ShieldCheck size={18} color="#8b5cf6" />
                 <View className="flex-1">
                   <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
-                    100% Private On-Device Ledgers
+                    {COPY.profile.accounts.privacyBannerTitle}
                   </Text>
                   <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
-                    No bank credentials or aggregators. Tap any payment option to calibrate balance or manage settings.
+                    {COPY.profile.accounts.privacyBannerBody}
                   </Text>
                 </View>
               </View>
@@ -295,7 +296,7 @@ export default function AccountsScreen() {
                       ]}
                       className="p-4 flex-row items-center justify-between"
                       accessibilityRole="button"
-                      accessibilityLabel={`Manage ${acc.name}`}
+                      accessibilityLabel={COPY.profile.accounts.manageA11y(acc.name)}
                     >
                       <View className="flex-row items-center gap-x-3.5 flex-1 mr-3">
                         {getAccountIcon(acc.type)}
@@ -315,7 +316,7 @@ export default function AccountsScreen() {
                             </View>
                           </View>
                           <Text style={{ color: colors.textSecondary }} className="text-xs font-mono mt-1">
-                            {acc.maskNumber ? `•••• ${acc.maskNumber} • ` : ''}Active
+                            {acc.maskNumber ? `•••• ${acc.maskNumber} • ` : ''}{COPY.profile.accounts.statusActive}
                           </Text>
                         </View>
                       </View>
@@ -324,9 +325,9 @@ export default function AccountsScreen() {
                         <View className="items-end">
                           <Text style={{ color: colors.textPrimary }} className="font-bold font-mono text-sm">
                             {hideBalances
-                              ? '••••••'
+                              ? COPY.common.privacy.maskedAmount
                               : acc.isBalanceCalibrated === false
-                              ? 'Spend Only'
+                              ? COPY.profile.accounts.spendOnly
                               : formatCurrency(acc.currentBalance)}
                           </Text>
                           <Text
@@ -335,7 +336,9 @@ export default function AccountsScreen() {
                             }}
                             className="text-[10px] font-sans mt-0.5"
                           >
-                            {acc.isBalanceCalibrated === false ? 'Uncalibrated' : 'Balance'}
+                            {acc.isBalanceCalibrated === false
+                              ? COPY.profile.accounts.uncalibratedLabel
+                              : COPY.profile.accounts.balanceLabel}
                           </Text>
                         </View>
                         <ChevronRight size={16} color={colors.textMuted} />
@@ -356,12 +359,12 @@ export default function AccountsScreen() {
               setIsAddDrawerOpen(true);
             }}
             accessibilityRole="button"
-            accessibilityLabel="Link Payment Option"
+            accessibilityLabel={COPY.profile.accounts.linkCta}
             className="h-12 rounded-2xl bg-violet-600 items-center justify-center flex-row gap-x-2 active:scale-[0.98] shadow-md shadow-violet-600/30"
           >
             <Plus size={18} color="#ffffff" />
             <Text className="text-white font-bold font-sans text-sm">
-              Link Payment Option
+              {COPY.profile.accounts.linkCta}
             </Text>
           </Pressable>
         </View>

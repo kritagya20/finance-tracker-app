@@ -15,6 +15,7 @@ import { User, Mail, Phone, AlertCircle } from '../icons';
 import { UserProfile } from '@/domain/models/types';
 import { useTheme } from '../../context/ThemeContext';
 import { LockedInputField } from '../ui/LockedInputField';
+import { COPY } from '@/constants/copy';
 
 interface EditAccountDetailsDrawerProps {
   isOpen: boolean;
@@ -55,7 +56,7 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
     setNameTouched(true);
 
     if (!isNameValid) {
-      setGeneralError('Please enter a valid full name (at least 2 characters).');
+      setGeneralError(COPY.profile.editAccountDetails.errors.invalidNameSubmit);
       return;
     }
 
@@ -68,7 +69,7 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
       });
       onClose();
     } catch {
-      setGeneralError('Failed to update account details. Please try again.');
+      setGeneralError(COPY.profile.editAccountDetails.errors.updateFailedFallback);
     } finally {
       setIsSubmitting(false);
     }
@@ -91,7 +92,7 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
           {/* Header Bar */}
           <View style={{ borderBottomColor: colors.borderDivider }} className="pb-4 border-b">
             <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-              Edit Account Details
+              {COPY.profile.editAccountDetails.title}
             </Text>
           </View>
 
@@ -108,7 +109,7 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
             {/* Full Name (Editable) */}
             <View className="mb-4">
               <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                Full Name <Text className="text-rose-500 ml-0.5">*</Text>
+                {COPY.profile.editAccountDetails.fullNameLabel} <Text className="text-rose-500 ml-0.5">*</Text>
               </Text>
               <View
                 style={{ backgroundColor: colors.bgApp, borderColor: colors.border }}
@@ -122,7 +123,7 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
                     if (generalError) setGeneralError(null);
                   }}
                   onBlur={() => setNameTouched(true)}
-                  placeholder="Your full name"
+                  placeholder={COPY.profile.editAccountDetails.fullNamePlaceholder}
                   placeholderTextColor={colors.textMuted}
                   autoComplete="name"
                   style={[{ color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
@@ -131,21 +132,21 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
               </View>
               {showNameError && (
                 <Text className="text-rose-400 text-[11px] font-sans mt-1">
-                  Name must be at least 2 characters.
+                  {COPY.profile.editAccountDetails.errors.invalidNameInline}
                 </Text>
               )}
             </View>
 
             {/* Email Address (Non-Editable with Lock Icon Inside) */}
             <LockedInputField
-              label="Email Address"
+              label={COPY.profile.editAccountDetails.emailLabel}
               value={email}
               leftIcon={<Mail size={16} color={colors.textSecondary} />}
             />
 
             {/* Registered Phone (Non-Editable with Lock Icon Inside) */}
             <LockedInputField
-              label="Registered Mobile"
+              label={COPY.profile.editAccountDetails.mobileLabel}
               value={phone}
               isMono={true}
               leftIcon={<Phone size={16} color={colors.textSecondary} />}
@@ -157,7 +158,7 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
             onPress={handleSubmit}
             disabled={isSubmitting}
             accessibilityRole="button"
-            accessibilityLabel="Save Changes"
+            accessibilityLabel={COPY.common.actions.saveChanges}
             style={{ backgroundColor: colors.primary }}
             className="h-12 rounded-xl items-center justify-center active:scale-[0.97] mt-2 shadow-lg"
           >
@@ -165,7 +166,7 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
               <ActivityIndicator color="#ffffff" size="small" />
             ) : (
               <Text className="text-white font-bold font-sans text-base">
-                Save Changes
+                {COPY.common.actions.saveChanges}
               </Text>
             )}
           </Pressable>

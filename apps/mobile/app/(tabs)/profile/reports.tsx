@@ -34,6 +34,7 @@ import {
   ReportPreviewResult,
   StatementFormat,
 } from '../../../services/ReportExportService';
+import { COPY } from '@/constants/copy';
 
 export type DatePresetKey =
   | 'THIS_MONTH'
@@ -271,16 +272,16 @@ export default function DownloadReportScreen() {
     isAllSelected && !isDownloading && !isPreviewLoading && preview !== null && !isLimitBlocked;
 
   const selectedAccountLabel = useMemo(() => {
-    if (accountSelection === null) return 'Select an account';
-    if (accountSelection === 'ALL') return 'All Accounts';
+    if (accountSelection === null) return COPY.profile.reports.selectAccount;
+    if (accountSelection === 'ALL') return COPY.profile.reports.allAccounts;
     const acc = accounts.find((a) => a.id === accountSelection);
-    if (!acc) return 'Selected Account';
+    if (!acc) return COPY.profile.reports.selectedAccount;
     const masked = formatCredentialMask(acc.maskNumber);
     return masked ? `${acc.name} (${masked})` : acc.name;
   }, [accountSelection, accounts]);
 
   const formattedDisplayRange = useMemo(() => {
-    if (!isDateRangeValid) return 'Select valid dates';
+    if (!isDateRangeValid) return COPY.profile.reports.invalidDatesShort;
     return `${startInput.trim()} – ${endInput.trim()}`;
   }, [isDateRangeValid, startInput, endInput]);
 
@@ -295,12 +296,12 @@ export default function DownloadReportScreen() {
     try {
       const result = await ReportExportService.downloadAndSaveStatement(buildRequest());
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      const message = `Statement ready: ${result.filename}${result.rowCount ? ` (${result.rowCount} rows)` : ''}`;
+      const message = COPY.profile.reports.statementReady(result.filename, result.rowCount);
       setSuccessMsg(message);
-      toast.success(message, 'Statement exported');
+      toast.success(message, COPY.profile.reports.exportedToastTitle);
     } catch (err: any) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
-      const normalized = normalizeApiToast(err, 'Unable to generate statement; please check your connection');
+      const normalized = normalizeApiToast(err, COPY.profile.reports.exportFailedFallback);
       setErrorMsg(normalized.message);
       toast.show(normalized);
     } finally {
@@ -320,7 +321,7 @@ export default function DownloadReportScreen() {
         >
           <View style={{ flex: 1 }}>
             <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
-              Download Report
+              {COPY.profile.reports.title}
             </Text>
           </View>
         </View>
@@ -333,7 +334,7 @@ export default function DownloadReportScreen() {
           {/* 1. Export Format (Simple 1-Liner List) */}
           <View style={styles.sectionBlock}>
             <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-              EXPORT FORMAT
+              {COPY.profile.reports.exportFormatSection}
             </Text>
 
             <View
@@ -348,8 +349,8 @@ export default function DownloadReportScreen() {
                   title: opt.label,
                   meta:
                     opt.value === 'xlsx'
-                      ? `Up to ${(preview?.max_xlsx_rows ?? 25000).toLocaleString()} rows`
-                      : `Up to ${(preview?.max_pdf_rows ?? 2500).toLocaleString()} rows`,
+                      ? COPY.profile.reports.maxXlsxRows((preview?.max_xlsx_rows ?? 25000).toLocaleString())
+                      : COPY.profile.reports.maxPdfRows((preview?.max_pdf_rows ?? 2500).toLocaleString()),
                   icon: opt.value === 'xlsx' ? FileSpreadsheet : FileText,
                   accent: opt.value === 'xlsx' ? colors.income : colors.primaryLight,
                   accentBg: opt.value === 'xlsx' ? colors.incomeBg : colors.primaryBg,
@@ -418,7 +419,7 @@ export default function DownloadReportScreen() {
           {/* 2. Statement Period */}
           <View style={styles.sectionBlock}>
             <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-              STATEMENT PERIOD
+              {COPY.profile.reports.periodSection}
             </Text>
 
             <View
@@ -430,13 +431,13 @@ export default function DownloadReportScreen() {
               <View style={styles.chipsWrap}>
                 {(
                   [
-                    { key: 'THIS_MONTH', label: 'This Month' },
-                    { key: 'LAST_MONTH', label: 'Last Month' },
-                    { key: 'LAST_3_MONTHS', label: 'Last 3 Months' },
-                    { key: 'THIS_YEAR', label: 'This Year' },
-                    { key: 'FINANCIAL_YEAR', label: 'Financial Year' },
-                    { key: 'ALL_TIME', label: 'All Time' },
-                    { key: 'CUSTOM', label: 'Custom' },
+                    { key: 'THIS_MONTH', label: COPY.profile.reports.periods.thisMonth },
+                    { key: 'LAST_MONTH', label: COPY.profile.reports.periods.lastMonth },
+                    { key: 'LAST_3_MONTHS', label: COPY.profile.reports.periods.last3Months },
+                    { key: 'THIS_YEAR', label: COPY.profile.reports.periods.thisYear },
+                    { key: 'FINANCIAL_YEAR', label: COPY.profile.reports.periods.financialYear },
+                    { key: 'ALL_TIME', label: COPY.profile.reports.periods.allTime },
+                    { key: 'CUSTOM', label: COPY.profile.reports.periods.custom },
                   ] as { key: DatePresetKey; label: string }[]
                 ).map((item) => {
                   const active = preset === item.key;
@@ -476,7 +477,7 @@ export default function DownloadReportScreen() {
                   <View style={styles.dateInputRow}>
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                        From (DD-MM-YYYY)
+                        {COPY.profile.reports.fromLabel}
                       </Text>
                       <View
                         style={[
@@ -497,7 +498,7 @@ export default function DownloadReportScreen() {
                             setStartInput(txt);
                             setSuccessMsg(null);
                           }}
-                          placeholder="DD-MM-YYYY"
+                          placeholder={COPY.common.dates.placeholderDDMMYYYY}
                           placeholderTextColor={colors.textMuted}
                           autoComplete="off"
                           style={[styles.dateInput, { color: colors.textPrimary }]}
@@ -512,7 +513,7 @@ export default function DownloadReportScreen() {
 
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                        To (DD-MM-YYYY)
+                        {COPY.profile.reports.toLabel}
                       </Text>
                       <View
                         style={[
@@ -533,7 +534,7 @@ export default function DownloadReportScreen() {
                             setEndInput(txt);
                             setSuccessMsg(null);
                           }}
-                          placeholder="DD-MM-YYYY"
+                          placeholder={COPY.common.dates.placeholderDDMMYYYY}
                           placeholderTextColor={colors.textMuted}
                           autoComplete="off"
                           style={[styles.dateInput, { color: colors.textPrimary }]}
@@ -552,7 +553,7 @@ export default function DownloadReportScreen() {
           {/* 3. Account (Simple List) */}
           <View style={styles.sectionBlock}>
             <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-              ACCOUNT
+              {COPY.profile.reports.accountSection}
             </Text>
 
             <View
@@ -572,7 +573,7 @@ export default function DownloadReportScreen() {
                 accessibilityState={{ selected: accountSelection === 'ALL' }}
               >
                 <Text style={[styles.listRowTitle, { color: colors.textPrimary }]}>
-                  All Accounts
+                  {COPY.profile.reports.allAccounts}
                 </Text>
                 <View
                   style={[
@@ -648,10 +649,10 @@ export default function DownloadReportScreen() {
             <View style={styles.toggleRow}>
               <View style={{ flex: 1, paddingRight: 12 }}>
                 <Text style={[styles.toggleTitle, { color: colors.textPrimary }]}>
-                  Include Shared Balances
+                  {COPY.profile.reports.includeSplitsTitle}
                 </Text>
                 <Text style={[styles.toggleSub, { color: colors.textSecondary }]}>
-                  Adds peer split &amp; settlement breakdown
+                  {COPY.profile.reports.includeSplitsSubtitle}
                 </Text>
               </View>
               <ToggleSwitch value={includeSplits} onValueChange={setIncludeSplits} />
@@ -671,7 +672,7 @@ export default function DownloadReportScreen() {
             >
               <AlertCircle size={16} color={colors.expense} />
               <Text style={[styles.bannerText, { color: colors.expense }]}>
-                Enter valid DD-MM-YYYY dates with end date on or after start date.
+                {COPY.profile.reports.invalidDatesBanner}
               </Text>
             </View>
           )}
@@ -689,10 +690,10 @@ export default function DownloadReportScreen() {
               <AlertCircle size={16} color={colors.investment} />
               <Text style={[styles.bannerText, { color: colors.investment }]}>
                 {preview.matching_count === 0
-                  ? 'No matching transactions found for this period.'
+                  ? COPY.profile.reports.noMatchingRows
                   : format === 'pdf' && !preview.can_export_pdf
-                    ? `${preview.matching_count} rows exceed the 2,500 PDF row limit. Switch to Excel (.xlsx) or narrow your range.`
-                    : `${preview.matching_count} rows exceed the 25,000 Excel row limit. Narrow your date range.`}
+                    ? COPY.profile.reports.pdfLimitExceeded(preview.matching_count)
+                    : COPY.profile.reports.xlsxLimitExceeded(preview.matching_count)}
               </Text>
             </View>
           )}
@@ -746,7 +747,7 @@ export default function DownloadReportScreen() {
                   {hasExtraFilters && (
                     <Pressable onPress={handleResetContextualFilters} hitSlop={6}>
                       <Text style={[styles.resetLink, { color: colors.primaryLight }]}>
-                        • Clear filters
+                        {COPY.profile.reports.clearFiltersLink}
                       </Text>
                     </Pressable>
                   )}
@@ -770,7 +771,7 @@ export default function DownloadReportScreen() {
                   </Text>
                 )}
                 <Text style={[styles.summaryCountLabel, { color: colors.textSecondary }]}>
-                  records
+                  {COPY.profile.reports.recordsUnit}
                 </Text>
               </View>
             </View>
@@ -797,8 +798,8 @@ export default function DownloadReportScreen() {
             accessibilityRole="button"
             accessibilityLabel={
               format
-                ? `Download ${format.toUpperCase()} Statement`
-                : 'Select format, period, and account to download'
+                ? COPY.profile.reports.downloadA11y(format.toUpperCase())
+                : COPY.profile.reports.selectToDownloadA11y
             }
           >
             {isDownloading ? (
@@ -808,10 +809,10 @@ export default function DownloadReportScreen() {
                 <Download size={17} color="#FFFFFF" />
                 <Text style={styles.downloadBtnText}>
                   {format === 'xlsx'
-                    ? 'Download Excel (.xlsx)'
+                    ? COPY.profile.reports.downloadXlsxCta
                     : format === 'pdf'
-                      ? 'Download PDF Statement (.pdf)'
-                      : 'Select Options to Download'}
+                      ? COPY.profile.reports.downloadPdfCta
+                      : COPY.profile.reports.selectOptionsCta}
                 </Text>
               </>
             )}

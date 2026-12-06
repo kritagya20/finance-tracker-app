@@ -5,6 +5,7 @@ import { Tag, Check } from '../icons';
 import { Category, CategoryType } from '@/domain/models/types';
 import { useTheme } from '../../context/ThemeContext';
 import { useReferenceData } from '../../context/ReferenceDataContext';
+import { COPY } from '@/constants/copy';
 
 interface AddCategoryDrawerProps {
   visible: boolean;
@@ -32,7 +33,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
 
   const handleSubmit = () => {
     if (!name.trim()) {
-      setError('Please enter a category name');
+      setError(COPY.profile.addCategoryDrawer.validationName);
       return;
     }
 
@@ -68,10 +69,10 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
           {/* Header */}
           <View style={[styles.headerContainer, { borderBottomColor: colors.borderDivider || colors.border }]}>
             <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
-              Add New Category
+              {COPY.profile.addCategoryDrawer.title}
             </Text>
             <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
-              Custom Expense or Income Category
+              {COPY.profile.addCategoryDrawer.subtitle}
             </Text>
           </View>
 
@@ -99,7 +100,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
                     !isIncome ? [styles.segmentTextExpenseActive, { color: colors.expense }] : { color: colors.textSecondary },
                   ]}
                 >
-                  Expense
+                  {COPY.profile.addCategoryDrawer.expense}
                 </Text>
               </Pressable>
 
@@ -119,7 +120,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
                     isIncome ? [styles.segmentTextIncomeActive, { color: colors.income }] : { color: colors.textSecondary },
                   ]}
                 >
-                  Income
+                  {COPY.profile.addCategoryDrawer.income}
                 </Text>
               </Pressable>
             </View>
@@ -127,7 +128,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
             {/* Category Name Input with Live Tag Color Icon */}
             <View style={styles.fieldGroup}>
               <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                Category Name <Text style={{ color: '#f43f5e' }}>*</Text>
+                {COPY.profile.addCategoryDrawer.nameLabel} <Text style={{ color: '#f43f5e' }}>*</Text>
               </Text>
 
               <View
@@ -158,7 +159,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
                     setName(text);
                     if (text.trim()) setError('');
                   }}
-                  placeholder="e.g. Subscriptions, Pet Care"
+                  placeholder={COPY.profile.addCategoryDrawer.namePlaceholder}
                   placeholderTextColor={colors.textMuted || '#64748b'}
                   autoComplete="off"
                   style={[styles.textInput, { color: colors.textPrimary }]}
@@ -172,7 +173,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
             {!isIncome && (
               <View style={styles.fieldGroup}>
                 <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                  Category Type
+                  {COPY.profile.addCategoryDrawer.typeLabel}
                 </Text>
 
                 <View style={[styles.typeSegmentContainer, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
@@ -230,7 +231,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
             {/* Color Palette Selector */}
             <View style={styles.colorSection}>
               <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                Category Theme Color
+                {COPY.profile.addCategoryDrawer.colorLabel}
               </Text>
 
               <View style={styles.paletteGrid}>
@@ -249,7 +250,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
                         isSelected && styles.colorCircleSelected,
                       ]}
                       accessibilityRole="button"
-                      accessibilityLabel={`Select color ${color}`}
+                      accessibilityLabel={COPY.profile.addCategoryDrawer.selectColorA11y(color)}
                     >
                       {isSelected && <Check size={14} color="#ffffff" strokeWidth={3} />}
                     </Pressable>
@@ -272,12 +273,12 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
             <Pressable
               onPress={handleSubmit}
               accessibilityRole="button"
-              accessibilityLabel="Create Category"
+              accessibilityLabel={COPY.profile.addCategoryDrawer.createCta}
               style={[styles.submitButton, { backgroundColor: colors.primary }]}
               className="active:opacity-90 active:scale-[0.98]"
             >
               <Text style={styles.submitButtonText}>
-                Create Category
+                {COPY.profile.addCategoryDrawer.createCta}
               </Text>
             </Pressable>
           </View>

@@ -18,6 +18,7 @@ import { ChangeMpinDrawer } from '../../../components/profile/ChangeMpinDrawer';
 import { useTheme } from '../../../context/ThemeContext';
 import { AuthService } from '@/services/AuthService';
 import { ApiError } from '@/lib/apiClient';
+import { COPY } from '@/constants/copy';
 
 export default function SecurityScreen() {
   const router = useRouter();
@@ -48,7 +49,7 @@ export default function SecurityScreen() {
       setDeleteError(
         err instanceof ApiError
           ? err.message
-          : 'Unable to delete account. Verify your MPIN and retry.'
+          : COPY.profile.security.deleteFailedFallback
       );
     } finally {
       setIsDeletingSubmitting(false);
@@ -66,10 +67,10 @@ export default function SecurityScreen() {
           className="px-4 py-3 border-b"
         >
           <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-            Security & Privacy
+            {COPY.profile.security.title}
           </Text>
           <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-            6-digit MPIN management & account removal
+            {COPY.profile.security.subtitle}
           </Text>
         </View>
 
@@ -83,7 +84,7 @@ export default function SecurityScreen() {
               style={{ color: colors.textMuted }}
               className="text-[11px] font-bold font-sans uppercase tracking-wider px-1"
             >
-              Passcode & Access
+              {COPY.profile.security.passcodeSection}
             </Text>
 
             <View
@@ -96,7 +97,7 @@ export default function SecurityScreen() {
                   setIsMpinDrawerOpen(true);
                 }}
                 accessibilityRole="button"
-                accessibilityLabel="Change 6-Digit MPIN"
+                accessibilityLabel={COPY.profile.security.changeMpinTitle}
                 style={({ pressed }) => ({
                   backgroundColor: pressed
                     ? isDark
@@ -118,10 +119,10 @@ export default function SecurityScreen() {
                   </View>
                   <View className="flex-1">
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Change 6-Digit MPIN
+                      {COPY.profile.security.changeMpinTitle}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Update your personal security PIN
+                      {COPY.profile.security.changeMpinSubtitle}
                     </Text>
                   </View>
                 </View>
@@ -136,7 +137,7 @@ export default function SecurityScreen() {
               style={{ color: colors.expense }}
               className="text-[11px] font-bold font-sans uppercase tracking-wider px-1"
             >
-              Danger Zone
+              {COPY.profile.security.dangerSection}
             </Text>
 
             <View
@@ -154,7 +155,7 @@ export default function SecurityScreen() {
                   setIsDeleteDrawerOpen(true);
                 }}
                 accessibilityRole="button"
-                accessibilityLabel="Delete Account Permanently"
+                accessibilityLabel={COPY.profile.security.deleteAccountA11y}
                 style={({ pressed }) => ({
                   backgroundColor: pressed
                     ? isDark
@@ -176,10 +177,10 @@ export default function SecurityScreen() {
                   </View>
                   <View className="flex-1">
                     <Text style={{ color: colors.expense }} className="text-sm font-semibold font-sans">
-                      Delete Account & Data
+                      {COPY.profile.security.deleteAccountTitle}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Permanently erase your user profile, ledger, and tokens
+                      {COPY.profile.security.deleteAccountSubtitle}
                     </Text>
                   </View>
                 </View>
@@ -237,10 +238,10 @@ export default function SecurityScreen() {
                 </View>
                 <View className="flex-1">
                   <Text style={{ color: colors.textPrimary }} className="text-base font-bold font-sans">
-                    Delete Account & Data
+                    {COPY.profile.security.deleteAccountTitle}
                   </Text>
                   <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
-                    Permanent action • Cannot be undone
+                    {COPY.profile.security.deleteModalSubtitle}
                   </Text>
                 </View>
               </View>
@@ -250,7 +251,7 @@ export default function SecurityScreen() {
                 hitSlop={8}
                 className="p-1"
                 accessibilityRole="button"
-                accessibilityLabel="Close delete account confirmation"
+                accessibilityLabel={COPY.profile.security.closeDeleteModalA11y}
               >
                 <X size={18} color={colors.textMuted} />
               </Pressable>
@@ -264,13 +265,13 @@ export default function SecurityScreen() {
               className="p-3.5 rounded-2xl border mb-4"
             >
               <Text style={{ color: colors.textPrimary }} className="text-xs font-sans leading-relaxed">
-                This will permanently erase your profile, transactions, split ledgers, and active sessions from this device and server.
+                {COPY.profile.security.deleteModalWarning}
               </Text>
             </View>
 
             <View className="items-center py-1 mb-5">
               <Text style={{ color: colors.textSecondary }} className="text-xs font-medium font-sans mb-3">
-                Enter your 6-digit MPIN to confirm
+                {COPY.profile.security.enterMpinPrompt}
               </Text>
               <MpinInput
                 length={6}
@@ -296,7 +297,7 @@ export default function SecurityScreen() {
                 className="flex-1 h-11 rounded-xl border items-center justify-center active:opacity-80"
               >
                 <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
-                  Cancel
+                  {COPY.common.actions.cancel}
                 </Text>
               </Pressable>
               <Pressable
@@ -308,13 +309,13 @@ export default function SecurityScreen() {
                 }}
                 className="flex-[2] h-11 rounded-xl items-center justify-center active:scale-[0.98]"
                 accessibilityRole="button"
-                accessibilityLabel="Confirm Permanent Account Deletion"
+                accessibilityLabel={COPY.profile.security.confirmDeleteA11y}
               >
                 {isDeletingSubmitting ? (
                   <ActivityIndicator size="small" color="#ffffff" />
                 ) : (
                   <Text className="text-white text-xs font-bold font-sans">
-                    Permanently Delete Account
+                    {COPY.profile.security.confirmDeleteCta}
                   </Text>
                 )}
               </Pressable>
