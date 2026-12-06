@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, ScrollView, RefreshControl, SafeAreaView, StatusBar, StyleSheet } from 'react-native';
+import { View, Text, Pressable, ScrollView, RefreshControl, SafeAreaView, StatusBar, StyleSheet } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
+import * as SecureStore from 'expo-secure-store';
 import { TopHeader } from '../../components/dashboard/TopHeader';
 import { BalanceCard } from '../../components/dashboard/BalanceCard';
 import { BudgetProgressBar } from '../../components/dashboard/BudgetProgressBar';
@@ -8,10 +9,12 @@ import { RecentActivity } from '../../components/dashboard/RecentActivity';
 import { AddTransactionDrawer } from '../../components/activity/AddTransactionDrawer';
 import { TransactionDetailDrawer } from '../../components/activity/TransactionDetailDrawer';
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
+import { ConfirmDeleteModal } from '../../components/common/ConfirmDeleteModal';
 import { SplitsLedgerDrawer } from '../../components/splits/SplitsLedgerDrawer';
 import { ReconcileAccountModal } from '../../components/profile/ReconcileAccountModal';
 import { Users, ArrowRight } from '../../components/icons';
 import { FinanceService } from '@/services/FinanceService';
+import { AuthService } from '@/services/AuthService';
 import { NotificationService } from '../../services/NotificationService';
 import { Transaction, Category, Account, SplitContact } from '@/domain/models/types';
 import { computeContactLedgers, computeTotalCreditCardDues } from '@/domain/engine/splitUtils';
@@ -19,12 +22,11 @@ import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { useToast } from '../../context/ToastContext';
-import { Pressable, Text } from 'react-native';
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { colors, isDark, applyServerTheme } = useTheme();
-  const { hideBalances, togglePrivacyMode: toggleHideBalances, applyServerPrivacy } = usePrivacy();
+  const { colors, isDark } = useTheme();
+  const { hideBalances, togglePrivacyMode: toggleHideBalances } = usePrivacy();
   const toast = useToast();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -39,18 +41,20 @@ export default function HomeScreen() {
   const [editReturnTx, setEditReturnTx] = useState<Transaction | null>(null);
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
+  const [isDeletingTx, setIsDeletingTx] = useState(false);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [splitContacts, setSplitContacts] = useState<SplitContact[]>([]);
   const [userName, setUserName] = useState<string>('');
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [unreadCount, setUnreadCount] = useState(2);
   const [summary, setSummary] = useState({
-    totalBalance: 0,
-    monthlyIncome: 0,
-    monthlySpent: 0,
-    monthlyBudgetLimit: 0,
+    totalBalance: 14285000,
+    monthlyIncome: 8500000,
+    monthlySpent: 3245000,
+    monthlyBudgetLimit: 5000000,
     isBalanceCalibrated: true,
     totalOwedToYou: 0,
     totalYouOwe: 0,
@@ -75,6 +79,14 @@ export default function HomeScreen() {
 
   const loadData = useCallback(async () => {
     try {
+      AuthService.getMe()
+        .then((saved) => {
+          if (saved?.name) {
+            setUserName((prev) => prev || saved.name);
+          }
+        })
+        .catch(() => { });
+
       const [sumData, txs, cats, accs, contacts, profile] = await Promise.all([
         repo.getSummary(),
         repo.getTransactions(),
@@ -83,10 +95,8 @@ export default function HomeScreen() {
         repo.getSplitContacts(),
         repo.getProfile().catch(() => null),
       ]);
-      if (profile) {
-        if (profile.name) setUserName(profile.name);
-        applyServerTheme(profile.themePreference);
-        applyServerPrivacy(profile.privacyHideBalances);
+      if (profile?.name) {
+        setUserName(profile.name);
       }
 
       if (sumData) {
@@ -94,7 +104,7 @@ export default function HomeScreen() {
           totalBalance: sumData.totalBalance,
           monthlyIncome: sumData.monthlyIncome,
           monthlySpent: sumData.monthlySpent,
-          monthlyBudgetLimit: sumData.monthlyBudgetLimit || 0,
+          monthlyBudgetLimit: sumData.monthlyBudgetLimit || 5000000,
           isBalanceCalibrated: sumData.isBalanceCalibrated !== false,
           totalOwedToYou: sumData.totalOwedToYou ?? 0,
           totalYouOwe: sumData.totalYouOwe ?? 0,
@@ -104,19 +114,19 @@ export default function HomeScreen() {
       if (txs) {
         setTransactions(txs);
       }
-      if (cats) {
+      if (cats && cats.length > 0) {
         setCategories(cats);
       }
-      if (accs) {
+      if (accs && accs.length > 0) {
         setAccounts(accs);
       }
       if (contacts) {
         setSplitContacts(contacts);
       }
     } catch {
-      // ignore load failure
+      // fallback
     }
-  }, [repo, applyServerTheme, applyServerPrivacy]);
+  }, [repo]);
 
   useEffect(() => {
     loadData();
@@ -167,15 +177,27 @@ export default function HomeScreen() {
     setRefreshing(false);
   }, [loadData]);
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
+    const target = transactions.find((t) => t.id === id) || selectedTx;
+    if (!target) return;
+    setIsDetailOpen(false);
+    setSelectedTx(null);
+    setDeletingTransaction(target);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingTransaction || isDeletingTx) return;
+    setIsDeletingTx(true);
     try {
-      await repo.deleteTransaction(id);
+      await repo.deleteTransaction(deletingTransaction.id);
       await loadData();
-      setIsDetailOpen(false);
-      setSelectedTx(null);
+      setDeletingTransaction(null);
       toast.success('Transaction deleted', 'Home');
     } catch (err) {
+      setDeletingTransaction(null);
       toast.fromError(err, 'Unable to delete transaction');
+    } finally {
+      setIsDeletingTx(false);
     }
   };
 
@@ -320,7 +342,6 @@ export default function HomeScreen() {
           )}
           <RecentActivity
             transactions={transactions}
-            categories={categories}
             hideBalances={hideBalances}
             onSeeAll={() => router.push('/(tabs)/activity')}
             onSelectTransaction={(tx) => {
@@ -359,11 +380,6 @@ export default function HomeScreen() {
         }}
         onDelete={handleDelete}
         onTransactionUpdated={loadData}
-        onOpenSplitsLedger={(cid) => {
-          setIsDetailOpen(false);
-          setSplitsContactId(cid);
-          setIsSplitsOpen(true);
-        }}
       />
 
       {/* Shared Splits & Settle Up Ledger */}
@@ -440,6 +456,19 @@ export default function HomeScreen() {
         accounts={accounts}
         onReconcile={handleReconcile}
         onSetTrackingOnly={handleSetTrackingOnly}
+      />
+
+      {/* Centered Delete Confirmation Modal */}
+      <ConfirmDeleteModal
+        visible={!!deletingTransaction}
+        title="Delete Transaction"
+        description={`Are you sure you want to delete "${deletingTransaction?.merchantName}"? This action cannot be undone.`}
+        confirmLabel="Delete Transaction"
+        isLoading={isDeletingTx}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          if (!isDeletingTx) setDeletingTransaction(null);
+        }}
       />
     </SafeAreaView>
   );

@@ -24,10 +24,12 @@ import {
 } from '../components/icons';
 import { useTheme } from '../context/ThemeContext';
 import { NotificationService, NotificationItem } from '../services/NotificationService';
+import { ConfirmDeleteModal } from '../components/common/ConfirmDeleteModal';
 
 export default function NotificationsScreen() {
   const { colors, isDark } = useTheme();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [isClearConfirmOpen, setIsClearConfirmOpen] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -96,10 +98,12 @@ export default function NotificationsScreen() {
 
           {notifications.length > 0 && (
             <Pressable
-              onPress={handleClearAll}
+              onPress={() => setIsClearConfirmOpen(true)}
               style={[styles.iconActionBtn, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
               className="active:scale-95"
               hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Clear all notifications"
             >
               <Trash2 size={16} color={colors.textMuted} />
             </Pressable>
@@ -174,6 +178,18 @@ export default function NotificationsScreen() {
           })
         )}
       </ScrollView>
+
+      <ConfirmDeleteModal
+        visible={isClearConfirmOpen}
+        title="Clear All Notifications"
+        description="Are you sure you want to delete all notifications from your inbox?"
+        confirmLabel="Clear All"
+        onConfirm={async () => {
+          setIsClearConfirmOpen(false);
+          await handleClearAll();
+        }}
+        onCancel={() => setIsClearConfirmOpen(false)}
+      />
     </SafeAreaView>
   );
 }

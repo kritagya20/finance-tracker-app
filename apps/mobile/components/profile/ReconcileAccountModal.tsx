@@ -23,6 +23,7 @@ import { Account, IntegerMoney } from '@/domain/models/types';
 import { parseKeypadToPaise, formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
+import { ConfirmDeleteCard } from '../common/ConfirmDeleteModal';
 
 interface ReconcileAccountModalProps {
   visible: boolean;
@@ -182,7 +183,38 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      animationType={showDeleteConfirm ? 'fade' : 'slide'}
+      transparent
+      presentationStyle="overFullScreen"
+      statusBarTranslucent
+      onRequestClose={() => {
+        if (showDeleteConfirm && !isDeleting) {
+          setShowDeleteConfirm(false);
+        } else if (!isDeleting) {
+          onClose();
+        }
+      }}
+    >
+      {showDeleteConfirm && targetAccount ? (
+        <View style={styles.confirmBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => {
+              if (!isDeleting) setShowDeleteConfirm(false);
+            }}
+          />
+          <ConfirmDeleteCard
+            title={`Delete "${targetAccount.name}"?`}
+            description="Transactions linked to this account will remain in your history."
+            confirmLabel="Yes, Delete"
+            isLoading={isDeleting}
+            onCancel={() => setShowDeleteConfirm(false)}
+            onConfirm={handleDelete}
+          />
+        </View>
+      ) : (
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
@@ -372,75 +404,27 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
               )}
             </View>
 
-            {/* Delete Account Function inside this tab */}
+            {/* Delete Account Trigger */}
             {targetAccount && onDeleteAccount && !isDefaultAccount(targetAccount) && (
               <View style={{ borderTopColor: colors.borderDivider }} className="pt-4 mt-2">
-                {!showDeleteConfirm ? (
-                  <Pressable
-                    onPress={() => {
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                      setShowDeleteConfirm(true);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel="Delete Account"
-                    style={{
-                      backgroundColor: isDark ? 'rgba(244, 63, 94, 0.08)' : '#fff1f2',
-                      borderColor: isDark ? 'rgba(244, 63, 94, 0.25)' : '#fecdd3',
-                    }}
-                    className="h-12 rounded-2xl border flex-row items-center justify-center gap-x-2 active:opacity-75"
-                  >
-                    <Trash2 size={16} color="#f43f5e" />
-                    <Text className="text-rose-500 font-bold font-sans text-xs">
-                      Delete Account
-                    </Text>
-                  </Pressable>
-                ) : (
-                  <View
-                    style={{
-                      backgroundColor: isDark ? 'rgba(244, 63, 94, 0.12)' : '#fff1f2',
-                      borderColor: isDark ? 'rgba(244, 63, 94, 0.35)' : '#fda4af',
-                    }}
-                    className="p-4 rounded-2xl border gap-y-3"
-                  >
-                    <View className="flex-row items-center gap-x-2.5">
-                      <View className="size-8 rounded-xl bg-rose-500/20 items-center justify-center">
-                        <AlertCircle size={18} color="#f43f5e" />
-                      </View>
-                      <View className="flex-1">
-                        <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
-                          Delete "{targetAccount.name}"?
-                        </Text>
-                        <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
-                          Transactions linked to this account will remain in your history.
-                        </Text>
-                      </View>
-                    </View>
-
-                    <View className="flex-row gap-x-2.5 pt-1">
-                      <Pressable
-                        onPress={() => setShowDeleteConfirm(false)}
-                        disabled={isDeleting}
-                        style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-                        className="flex-1 h-10 rounded-xl border items-center justify-center active:scale-95"
-                      >
-                        <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
-                          Cancel
-                        </Text>
-                      </Pressable>
-
-                      <Pressable
-                        onPress={handleDelete}
-                        disabled={isDeleting}
-                        style={{ backgroundColor: '#f43f5e' }}
-                        className="flex-1 h-10 rounded-xl items-center justify-center active:scale-95"
-                      >
-                        <Text className="text-white text-xs font-bold font-sans">
-                          {isDeleting ? 'Deleting...' : 'Yes, Delete'}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                )}
+                <Pressable
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                    setShowDeleteConfirm(true);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Delete Account"
+                  style={{
+                    backgroundColor: isDark ? 'rgba(244, 63, 94, 0.08)' : '#fff1f2',
+                    borderColor: isDark ? 'rgba(244, 63, 94, 0.25)' : '#fecdd3',
+                  }}
+                  className="h-12 rounded-2xl border flex-row items-center justify-center gap-x-2 active:opacity-75"
+                >
+                  <Trash2 size={16} color="#f43f5e" />
+                  <Text className="text-rose-500 font-bold font-sans text-xs">
+                    Delete Account
+                  </Text>
+                </Pressable>
               </View>
             )}
 
@@ -454,12 +438,22 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
           </ScrollView>
         </View>
       </View>
+      )}
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
   backdrop: commonDrawerStyles.backdrop,
+  confirmBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.78)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+    zIndex: 9999,
+    elevation: 24,
+  },
   sheetContainer: {
     ...commonDrawerStyles.sheetContainer,
     maxHeight: '88%',

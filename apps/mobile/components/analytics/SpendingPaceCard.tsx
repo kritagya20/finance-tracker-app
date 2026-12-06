@@ -3,7 +3,7 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { SlidersHorizontal, ShieldCheck, AlertCircle } from '../icons';
 import { useTheme } from '../../context/ThemeContext';
 
-export type AnalyticsTimeframe = 'WEEK' | 'MONTH' | 'QUARTER' | 'YEAR';
+export type AnalyticsTimeframe = 'MONTH' | 'QUARTER' | 'YEAR';
 
 interface SpendingPaceCardProps {
   monthlyBudget: number;

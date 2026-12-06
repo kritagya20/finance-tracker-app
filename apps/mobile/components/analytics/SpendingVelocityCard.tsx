@@ -17,7 +17,7 @@ interface SpendingVelocityCardProps {
   periodStart: Date;
   periodEnd: Date;
   hideBalances?: boolean;
-  timeframe?: 'WEEK' | 'MONTH' | 'QUARTER' | 'YEAR';
+  timeframe?: 'MONTH' | 'QUARTER' | 'YEAR';
   periodLabel?: string;
   onSelectTransaction?: (tx: Transaction) => void;
 }
@@ -336,15 +336,13 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
     if (activeDays <= 1) {
       const d = new Date(periodStart);
       const label =
-        timeframe === 'WEEK'
-          ? d.toLocaleDateString('en-US', { weekday: 'short' })
-          : timeframe === 'YEAR'
-            ? d.toLocaleDateString('en-US', { month: 'short' })
-            : `${d.getDate()}`;
+        timeframe === 'YEAR'
+          ? d.toLocaleDateString('en-US', { month: 'short' })
+          : `${d.getDate()}`;
       return [{ day: 1, label, x: paddingLeft + plotWidth / 2 }];
     }
 
-    if (timeframe === 'WEEK' || totalDays <= 7) {
+    if (totalDays <= 7) {
       // Days that have occurred up to activeDays
       const allDays = Array.from({ length: activeDays }, (_, i) => i + 1);
       const stepInterval = activeDays > 4 ? 2 : 1;

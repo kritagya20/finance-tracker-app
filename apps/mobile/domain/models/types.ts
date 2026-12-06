@@ -40,6 +40,7 @@ export interface PeerSplitAllocation {
 
 export interface TransactionEditLog {
   timestamp: number;
+  revisionNumber?: number;
   summary: string;
   field?: string;
   previousValue?: string;

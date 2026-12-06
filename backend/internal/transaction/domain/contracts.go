@@ -61,7 +61,7 @@ type TransactionRepository interface {
 	GetByID(ctx context.Context, userID, id uuid.UUID) (*Transaction, error)
 	List(ctx context.Context, userID uuid.UUID, filter TransactionFilter) ([]Transaction, int64, error)
 	ListFeed(ctx context.Context, userID uuid.UUID, filter TransactionFilter) (*TransactionFeedResult, error)
-	Update(ctx context.Context, tx *Transaction, editLog *TransactionEditLog) error
+	Update(ctx context.Context, tx *Transaction, editLogs ...*TransactionEditLog) error
 	Delete(ctx context.Context, userID, id uuid.UUID) error
 	ExistsBySmsRef(ctx context.Context, userID uuid.UUID, smsRef string) (bool, error)
 }

@@ -33,6 +33,7 @@ import { usePrivacy } from '../../context/PrivacyContext';
 import { useToast } from '../../context/ToastContext';
 import { TransactionDetailDrawer } from '../../components/activity/TransactionDetailDrawer';
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
+import { ConfirmDeleteModal } from '../../components/common/ConfirmDeleteModal';
 import { FinanceService } from '@/services/FinanceService';
 import { Category, Budget, Transaction, IntegerMoney } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
@@ -45,7 +46,7 @@ import { formatDateDDMMYYYY, formatDateRangeDDMMYYYY } from '@/domain/engine/dat
 import { useFocusEffect } from 'expo-router';
 import { useReferenceData } from '../../context/ReferenceDataContext';
 
-export type AnalyticsTimeframe = 'WEEK' | 'MONTH' | 'QUARTER' | 'YEAR';
+export type AnalyticsTimeframe = 'MONTH' | 'QUARTER' | 'YEAR';
 export type DomainTab = 'spending' | 'income' | 'trends' | 'habits';
 
 interface TimeframeModeTheme {
@@ -62,26 +63,6 @@ const TIMEFRAME_MODE_THEMES: Record<
   AnalyticsTimeframe,
   { light: TimeframeModeTheme; dark: TimeframeModeTheme }
 > = {
-  WEEK: {
-    light: {
-      modeWord: 'Weekly',
-      accent: '#0284c7',
-      tabFill: '#0284c7',
-      glowOpacity: 0.08,
-      pillBg: 'rgba(2, 132, 199, 0.10)',
-      border: 'rgba(2, 132, 199, 0.42)',
-      headerBorder: 'rgba(2, 132, 199, 0.25)',
-    },
-    dark: {
-      modeWord: 'Weekly',
-      accent: '#38bdf8',
-      tabFill: '#0369a1',
-      glowOpacity: 0.2,
-      pillBg: 'rgba(56, 189, 248, 0.14)',
-      border: 'rgba(56, 189, 248, 0.55)',
-      headerBorder: 'rgba(56, 189, 248, 0.35)',
-    },
-  },
   MONTH: {
     light: {
       modeWord: 'Monthly',
@@ -158,29 +139,6 @@ function getPeriodDetails(
 ): PeriodDetails {
   const d = new Date(referenceDate);
 
-  if (timeframe === 'WEEK') {
-    const day = d.getDay();
-    const diffToMon = (day === 0 ? -6 : 1) - day;
-    const start = new Date(d);
-    start.setDate(d.getDate() + diffToMon);
-    start.setHours(0, 0, 0, 0);
-
-    const end = new Date(start);
-    end.setDate(start.getDate() + 6);
-    end.setHours(23, 59, 59, 999);
-
-    const sDDMM = `${String(start.getDate()).padStart(2, '0')}/${String(start.getMonth() + 1).padStart(2, '0')}`;
-    const eDDMM = `${String(end.getDate()).padStart(2, '0')}/${String(end.getMonth() + 1).padStart(2, '0')}`;
-    const label = `${sDDMM} – ${eDDMM}`;
-
-    const prevStart = new Date(start);
-    prevStart.setDate(start.getDate() - 7);
-    const prevEnd = new Date(end);
-    prevEnd.setDate(end.getDate() - 7);
-
-    return { start, end, label, prevStart, prevEnd };
-  }
-
   if (timeframe === 'QUARTER') {
     const quarterIdx = Math.floor(d.getMonth() / 3);
     const startMonth = quarterIdx * 3;
@@ -240,6 +198,8 @@ export default function AnalyticsScreen() {
 
   const [inspectingTx, setInspectingTx] = useState<Transaction | null>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
+  const [isDeletingTx, setIsDeletingTx] = useState(false);
   const [detailReturnSource, setDetailReturnSource] = useState<'DATE' | 'MERCHANT' | null>(null);
   const [editReturnTx, setEditReturnTx] = useState<Transaction | null>(null);
 
@@ -278,6 +238,35 @@ export default function AnalyticsScreen() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const requestDeleteTransaction = useCallback(
+    (id: string) => {
+      const target =
+        transactions.find((t) => t.id === id) ||
+        (inspectingTx?.id === id ? inspectingTx : null);
+      if (!target) return;
+      setDetailReturnSource(null);
+      setInspectingTx(null);
+      setDeletingTransaction(target);
+    },
+    [transactions, inspectingTx]
+  );
+
+  const handleConfirmDelete = async () => {
+    if (!deletingTransaction || isDeletingTx) return;
+    setIsDeletingTx(true);
+    try {
+      await repo.deleteTransaction(deletingTransaction.id);
+      await loadData();
+      setDeletingTransaction(null);
+      toast.success('Transaction deleted', 'Analytics');
+    } catch (err) {
+      setDeletingTransaction(null);
+      toast.fromError(err, 'Unable to delete transaction');
+    } finally {
+      setIsDeletingTx(false);
+    }
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -365,7 +354,6 @@ export default function AnalyticsScreen() {
     }
     if (timeframe === 'YEAR') return base * 12;
     if (timeframe === 'QUARTER') return base * 3;
-    if (timeframe === 'WEEK') return Math.round(base / 4);
     return base;
   }, [budgets, timeframe]);
 
@@ -670,30 +658,6 @@ export default function AnalyticsScreen() {
           expense,
         });
       }
-    } else {
-      // WEEK
-      const ref = new Date(period.start);
-      const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-      for (let i = 0; i < 7; i++) {
-        const dStart = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + i, 0, 0, 0, 0);
-        const dEnd = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + i, 23, 59, 59, 999);
-
-        let income = 0;
-        let expense = 0;
-        for (const t of transactions) {
-          const d = new Date(t.date);
-          if (d >= dStart && d <= dEnd) {
-            if (t.type === 'INCOME') income += getEffectiveIncomeAmount(t);
-            if (t.type === 'EXPENSE') expense += getEffectiveExpenseAmount(t);
-          }
-        }
-        points.push({
-          label: dayNames[dStart.getDay()],
-          fullLabel: formatDateDDMMYYYY(dStart),
-          income,
-          expense,
-        });
-      }
     }
 
     return points;
@@ -822,15 +786,7 @@ export default function AnalyticsScreen() {
                 onSelectCategory={setSelectedCategoryDialId}
                 onSelectTransaction={(tx) => setInspectingTx(tx)}
                 onEditTransaction={(tx) => setEditingTx(tx)}
-                onDeleteTransaction={async (id) => {
-                  try {
-                    await repo.deleteTransaction(id);
-                    await loadData();
-                    toast.success('Transaction deleted', 'Analytics');
-                  } catch (err) {
-                    toast.fromError(err, 'Unable to delete transaction');
-                  }
-                }}
+                onDeleteTransaction={requestDeleteTransaction}
               />
 
               {/* 3. Top Spending Destinations Ranking */}
@@ -866,15 +822,7 @@ export default function AnalyticsScreen() {
                   hideBalances={hideBalances}
                   onSelectTransaction={(tx) => setInspectingTx(tx)}
                   onEditTransaction={(tx) => setEditingTx(tx)}
-                  onDeleteTransaction={async (id) => {
-                    try {
-                      await repo.deleteTransaction(id);
-                      await loadData();
-                      toast.success('Transaction deleted', 'Analytics');
-                    } catch (err) {
-                      toast.fromError(err, 'Unable to delete transaction');
-                    }
-                  }}
+                  onDeleteTransaction={requestDeleteTransaction}
                 />
               </Pressable>
             </>
@@ -928,20 +876,16 @@ export default function AnalyticsScreen() {
                 data={cashFlowData}
                 hideBalances={hideBalances}
                 timeframeLabel={
-                  timeframe === 'WEEK'
-                    ? 'Daily Cash Flow'
-                    : timeframe === 'MONTH'
-                      ? 'Weekly Cash Flow'
-                      : 'Monthly Cash Flow'
+                  timeframe === 'MONTH'
+                    ? 'Weekly Cash Flow'
+                    : 'Monthly Cash Flow'
                 }
                 subtitle={
-                  timeframe === 'WEEK'
-                    ? 'Inflow & Outflow by Day'
-                    : timeframe === 'MONTH'
-                      ? 'Inflow & Outflow by Week'
-                      : timeframe === 'QUARTER'
-                        ? 'Inflow & Outflow across 3 months'
-                        : 'Inflow & Outflow by Month'
+                  timeframe === 'MONTH'
+                    ? 'Inflow & Outflow by Week'
+                    : timeframe === 'QUARTER'
+                      ? 'Inflow & Outflow across 3 months'
+                      : 'Inflow & Outflow by Month'
                 }
               />
 
@@ -1053,17 +997,7 @@ export default function AnalyticsScreen() {
           setEditingTx(tx);
           setInspectingTx(null);
         }}
-        onDelete={async (id) => {
-          try {
-            await repo.deleteTransaction(id);
-            await loadData();
-            setDetailReturnSource(null);
-            setInspectingTx(null);
-            toast.success('Transaction deleted', 'Analytics');
-          } catch (err) {
-            toast.fromError(err, 'Unable to delete transaction');
-          }
-        }}
+        onDelete={requestDeleteTransaction}
       />
 
       {/* Edit Transaction Drawer */}
@@ -1120,52 +1054,50 @@ export default function AnalyticsScreen() {
 
             {/* Presets List from backend ref_dropdown_options */}
             <View style={styles.presetList}>
-              {getOptions('analytics_timeframe_option').map((opt) => {
-                const tf: AnalyticsTimeframe =
-                  opt.value === 'LAST_MONTH' ? 'MONTH' : (opt.value as AnalyticsTimeframe);
-                const preset = {
-                  key: opt.value,
-                  tf,
-                  label: opt.label,
-                  desc: opt.description || '',
-                };
-                const now = new Date();
-                const isThisMonth =
-                  timeframe === 'MONTH' &&
-                  referenceDate.getMonth() === now.getMonth() &&
-                  referenceDate.getFullYear() === now.getFullYear();
-                const isLastMonth = timeframe === 'MONTH' && !isThisMonth;
-                const isSelected =
-                  (preset.key === 'WEEK' && timeframe === 'WEEK') ||
-                  (preset.key === 'MONTH' && isThisMonth) ||
-                  (preset.key === 'LAST_MONTH' && isLastMonth) ||
-                  (preset.key === 'QUARTER' && timeframe === 'QUARTER') ||
-                  (preset.key === 'YEAR' && timeframe === 'YEAR');
-                const presetTheme = TIMEFRAME_MODE_THEMES[preset.tf][isDark ? 'dark' : 'light'];
+              {getOptions('analytics_timeframe_option')
+                .filter((opt) => opt.value !== 'WEEK')
+                .map((opt) => {
+                  const tf: AnalyticsTimeframe =
+                    opt.value === 'LAST_MONTH' ? 'MONTH' : (opt.value as AnalyticsTimeframe);
+                  const preset = {
+                    key: opt.value,
+                    tf,
+                    label: opt.label,
+                    desc: opt.description || '',
+                  };
+                  const now = new Date();
+                  const isThisMonth =
+                    timeframe === 'MONTH' &&
+                    referenceDate.getMonth() === now.getMonth() &&
+                    referenceDate.getFullYear() === now.getFullYear();
+                  const isLastMonth = timeframe === 'MONTH' && !isThisMonth;
+                  const isSelected =
+                    (preset.key === 'MONTH' && isThisMonth) ||
+                    (preset.key === 'LAST_MONTH' && isLastMonth) ||
+                    (preset.key === 'QUARTER' && timeframe === 'QUARTER') ||
+                    (preset.key === 'YEAR' && timeframe === 'YEAR');
+                  const presetTheme = TIMEFRAME_MODE_THEMES[preset.tf][isDark ? 'dark' : 'light'];
 
-                return (
-                  <Pressable
-                    key={preset.key}
-                    onPress={() => {
-                      Haptics.selectionAsync().catch(() => { });
-                      if (preset.key === 'WEEK') {
-                        setTimeframe('WEEK');
-                        setReferenceDate(now);
-                      } else if (preset.key === 'MONTH') {
-                        setTimeframe('MONTH');
-                        setReferenceDate(now);
-                      } else if (preset.key === 'LAST_MONTH') {
-                        setTimeframe('MONTH');
-                        setReferenceDate(new Date(now.getFullYear(), now.getMonth() - 1, 1));
-                      } else if (preset.key === 'QUARTER') {
-                        setTimeframe('QUARTER');
-                        setReferenceDate(now);
-                      } else if (preset.key === 'YEAR') {
-                        setTimeframe('YEAR');
-                        setReferenceDate(now);
-                      }
-                      setIsTimeframeModalOpen(false);
-                    }}
+                  return (
+                    <Pressable
+                      key={preset.key}
+                      onPress={() => {
+                        Haptics.selectionAsync().catch(() => { });
+                        if (preset.key === 'MONTH') {
+                          setTimeframe('MONTH');
+                          setReferenceDate(now);
+                        } else if (preset.key === 'LAST_MONTH') {
+                          setTimeframe('MONTH');
+                          setReferenceDate(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+                        } else if (preset.key === 'QUARTER') {
+                          setTimeframe('QUARTER');
+                          setReferenceDate(now);
+                        } else if (preset.key === 'YEAR') {
+                          setTimeframe('YEAR');
+                          setReferenceDate(now);
+                        }
+                        setIsTimeframeModalOpen(false);
+                      }}
                     style={[
                       styles.presetItem,
                       { backgroundColor: colors.bgApp, borderColor: colors.border },
@@ -1211,6 +1143,19 @@ export default function AnalyticsScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Centered Delete Confirmation Modal */}
+      <ConfirmDeleteModal
+        visible={!!deletingTransaction}
+        title="Delete Transaction"
+        description={`Are you sure you want to delete "${deletingTransaction?.merchantName}"? This action cannot be undone.`}
+        confirmLabel="Delete Transaction"
+        isLoading={isDeletingTx}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          if (!isDeletingTx) setDeletingTransaction(null);
+        }}
+      />
     </SafeAreaView>
   );
 }

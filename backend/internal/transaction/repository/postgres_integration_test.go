@@ -275,12 +275,23 @@ func TestPostgresLedgerIntegration(t *testing.T) {
 	assert.Equal(t, domain.IntegerMoney(340000), summaryAfterRefund.MonthlySpent)
 	assert.Equal(t, domain.IntegerMoney(0), summaryAfterRefund.MonthlyIncome) // Refund & settlement excluded from Income!
 
-	// Verify editHistory audit log on origTx
+	// Verify editHistory audit log on origTx (refund + notes edit)
 	loadedOrig, err := txUC.GetTransaction(ctx, userA.ID, origTx.ID)
 	require.NoError(t, err)
 	assert.Equal(t, domain.IntegerMoney(80000), loadedOrig.RefundedAmount)
 	require.NotEmpty(t, loadedOrig.EditHistory)
 	assert.Contains(t, loadedOrig.EditHistory[len(loadedOrig.EditHistory)-1].Summary, "Refund")
+
+	updatedNotes := "Warranty receipt verified"
+	afterNoteEdit, err := txUC.UpdateTransaction(ctx, userA.ID, origTx.ID, txUsecase.UpdateTransactionRequest{
+		Notes: &updatedNotes,
+	})
+	require.NoError(t, err)
+	require.Len(t, afterNoteEdit.EditHistory, 2)
+	reloadedAfterNoteEdit, err := txUC.GetTransaction(ctx, userA.ID, origTx.ID)
+	require.NoError(t, err)
+	require.Len(t, reloadedAfterNoteEdit.EditHistory, 2)
+	assert.Contains(t, reloadedAfterNoteEdit.EditHistory[1].Summary, "Added notes")
 
 	// 7. Keyset Cursor Pagination & Monthly Totals in Postgres
 	feedPage1, err := txUC.ListTransactionFeed(ctx, userA.ID, domain.TransactionFilter{

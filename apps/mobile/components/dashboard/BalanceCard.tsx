@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Platform, Pressable, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, Platform, Pressable } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { ArrowDownLeft, ArrowUpRight, ChevronRight, SlidersHorizontal, Sparkles } from '../icons';
 import { FinanceSummary } from '@/domain/models/types';
@@ -63,7 +63,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
   const spentRatio = income > 0 ? Math.round((spent / income) * 100) : 0;
 
   const handleTabSwitch = (tab: 'spend' | 'balance') => {
-    Haptics.selectionAsync().catch(() => {});
+    Haptics.selectionAsync().catch(() => { });
     setActiveTab(tab);
   };
 
@@ -76,10 +76,10 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
           isDark
             ? { backgroundColor: 'rgba(139, 92, 246, 0.45)' }
             : {
-                backgroundColor: 'rgba(139, 92, 246, 0.18)',
-                shadowColor: '#7c3aed',
-                shadowOpacity: 0.12,
-              },
+              backgroundColor: 'rgba(139, 92, 246, 0.18)',
+              shadowColor: '#7c3aed',
+              shadowOpacity: 0.12,
+            },
         ]}
       >
         {/* Inner Card Container */}
@@ -119,13 +119,12 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                 styles.headerLabel,
                 { color: isDark ? '#94a3b8' : colors.textSecondary },
               ]}
-              numberOfLines={1}
             >
               {activeTab === 'spend'
                 ? 'MONTHLY OUTFLOW'
                 : hasDuesHeldBack && isCalibrated
-                ? 'SAFE AVAILABLE CASH'
-                : 'AVAILABLE IN BANK'}
+                  ? 'SAFE AVAILABLE CASH'
+                  : 'AVAILABLE IN BANK'}
             </Text>
 
             {/* Spend vs Balance Mode Pill */}
@@ -200,12 +199,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
               >
                 {hideBalances ? '₹ ••••••' : spentFormatted}
               </Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.metaRow}
-                contentContainerStyle={styles.metaRowContent}
-              >
+              <View style={styles.metaRow}>
                 <View style={styles.badgeSuccess}>
                   <Text style={styles.badgeSuccessText}>
                     {hideBalances ? 'Spend Pacing' : `${spentRatio}% of Income Used`}
@@ -234,7 +228,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                     </Text>
                   </Pressable>
                 )}
-              </ScrollView>
+              </View>
             </View>
           ) : isCalibrated ? (
             /* --- CALIBRATED SAFE AVAILABLE BALANCE HERO --- */
@@ -251,12 +245,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
               </Text>
 
               {hasBalancePills && (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.metaRow}
-                  contentContainerStyle={styles.metaRowContent}
-                >
+                <View style={styles.metaRow}>
                   {hasDuesHeldBack && (
                     <View
                       style={[
@@ -345,7 +334,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                       )}
                     </Pressable>
                   )}
-                </ScrollView>
+                </View>
               )}
             </View>
           ) : (
@@ -353,16 +342,10 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
             <View style={styles.heroRow}>
               <View style={styles.uncalibratedContainer}>
                 <View style={styles.uncalibratedTextCol}>
-                  <Text
-                    style={[styles.uncalibratedTitle, { color: isDark ? '#ffffff' : colors.textPrimary }]}
-                    numberOfLines={1}
-                  >
+                  <Text style={[styles.uncalibratedTitle, { color: isDark ? '#ffffff' : colors.textPrimary }]}>
                     Tracking Outflows Only
                   </Text>
-                  <Text
-                    style={[styles.uncalibratedSubtitle, { color: isDark ? '#94a3b8' : colors.textSecondary }]}
-                    numberOfLines={2}
-                  >
+                  <Text style={[styles.uncalibratedSubtitle, { color: isDark ? '#94a3b8' : colors.textSecondary }]}>
                     Initial balance not set. Connect-free & private.
                   </Text>
                 </View>
@@ -370,7 +353,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                 {onCalibratePress && (
                   <Pressable
                     onPress={() => {
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
                       onCalibratePress();
                     }}
                     style={styles.calibrateCtaBtn}
@@ -392,13 +375,13 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                 styles.incomeCard,
                 isDark
                   ? {
-                      backgroundColor: 'rgba(18, 40, 32, 0.92)',
-                      borderColor: 'rgba(26, 67, 54, 0.85)',
-                    }
+                    backgroundColor: 'rgba(18, 40, 32, 0.92)',
+                    borderColor: 'rgba(26, 67, 54, 0.85)',
+                  }
                   : {
-                      backgroundColor: '#f0fdf4',
-                      borderColor: '#bbf7d0',
-                    },
+                    backgroundColor: '#f0fdf4',
+                    borderColor: '#bbf7d0',
+                  },
               ]}
             >
               <View style={styles.subCardHeader}>
@@ -407,7 +390,6 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                     styles.incomeLabel,
                     { color: isDark ? '#34d399' : '#16a34a' },
                   ]}
-                  numberOfLines={1}
                 >
                   Income
                 </Text>
@@ -441,13 +423,13 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                   styles.spentCard,
                   isDark
                     ? {
-                        backgroundColor: 'rgba(28, 25, 45, 0.92)',
-                        borderColor: 'rgba(76, 29, 149, 0.6)',
-                      }
+                      backgroundColor: 'rgba(28, 25, 45, 0.92)',
+                      borderColor: 'rgba(76, 29, 149, 0.6)',
+                    }
                     : {
-                        backgroundColor: '#f5f3ff',
-                        borderColor: '#ddd6fe',
-                      },
+                      backgroundColor: '#f5f3ff',
+                      borderColor: '#ddd6fe',
+                    },
                 ]}
               >
                 <View style={styles.subCardHeader}>
@@ -456,7 +438,6 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                       styles.spentLabel,
                       { color: isDark ? '#c084fc' : '#7c3aed' },
                     ]}
-                    numberOfLines={1}
                   >
                     Net Savings
                   </Text>
@@ -488,13 +469,13 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                   styles.spentCard,
                   isDark
                     ? {
-                        backgroundColor: 'rgba(40, 21, 30, 0.92)',
-                        borderColor: 'rgba(69, 31, 46, 0.85)',
-                      }
+                      backgroundColor: 'rgba(40, 21, 30, 0.92)',
+                      borderColor: 'rgba(69, 31, 46, 0.85)',
+                    }
                     : {
-                        backgroundColor: '#fff1f2',
-                        borderColor: '#fecdd3',
-                      },
+                      backgroundColor: '#fff1f2',
+                      borderColor: '#fecdd3',
+                    },
                 ]}
               >
                 <View style={styles.subCardHeader}>
@@ -503,7 +484,6 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                       styles.spentLabel,
                       { color: isDark ? '#fca5a5' : '#e11d48' },
                     ]}
-                    numberOfLines={1}
                   >
                     Spent
                   </Text>
@@ -600,12 +580,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 26,
     marginBottom: 6,
   },
   headerLabel: {
-    flex: 1,
-    marginRight: 8,
     fontSize: 11,
     fontWeight: '700',
     color: '#94a3b8',
@@ -640,33 +617,25 @@ const styles = StyleSheet.create({
     color: '#ffffff',
   },
   heroRow: {
-    height: 76,
     marginBottom: 18,
     marginTop: 4,
   },
   heroAmount: {
-    height: 44,
-    lineHeight: 44,
     fontSize: 34,
     fontWeight: '800',
     fontFamily: 'JetBrainsMono-Bold',
     color: '#ffffff',
     letterSpacing: -0.8,
-    textAlignVertical: 'center',
-    includeFontPadding: false,
   },
   heroAmountSmaller: {
     fontSize: 26,
   },
   metaRow: {
-    marginTop: 6,
-    height: 26,
-    flexGrow: 0,
-  },
-  metaRowContent: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 6,
+    marginTop: 6,
   },
   badgeSuccess: {
     backgroundColor: 'rgba(16, 185, 129, 0.15)',
@@ -701,10 +670,10 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter-SemiBold',
   },
   uncalibratedContainer: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingVertical: 6,
   },
   uncalibratedTextCol: {
     flex: 1,
@@ -712,13 +681,11 @@ const styles = StyleSheet.create({
   },
   uncalibratedTitle: {
     fontSize: 20,
-    lineHeight: 24,
     fontWeight: '800',
     fontFamily: 'Inter-Bold',
   },
   uncalibratedSubtitle: {
     fontSize: 12,
-    lineHeight: 16,
     marginTop: 2,
   },
   calibrateCtaBtn: {
@@ -797,21 +764,17 @@ const styles = StyleSheet.create({
   },
   incomeAmount: {
     fontSize: 17,
-    lineHeight: 22,
     fontWeight: '800',
     fontFamily: 'JetBrainsMono-Bold',
     color: '#34d399',
     letterSpacing: -0.4,
-    includeFontPadding: false,
   },
   spentAmount: {
     fontSize: 17,
-    lineHeight: 22,
     fontWeight: '800',
     fontFamily: 'JetBrainsMono-Bold',
     color: '#fca5a5',
     letterSpacing: -0.4,
-    includeFontPadding: false,
   },
   subCardAmountSmaller: {
     fontSize: 14,

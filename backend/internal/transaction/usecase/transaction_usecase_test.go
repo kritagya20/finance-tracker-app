@@ -408,4 +408,93 @@ func TestBatchCreateTransactions_DedupAndBalance(t *testing.T) {
 	}
 }
 
+func TestUpdateTransaction_AuditTrailTracksNotesAndMultiFieldEdits(t *testing.T) {
+	ctx := context.Background()
+	_, txUC, accUC, catUC, _, _, _ := setupTestSubsystem()
+	userID := uuid.New()
+
+	acc1, err := accUC.CreateAccount(ctx, userID, usecase.CreateAccountRequest{
+		Name:            "Axis Bank",
+		Type:            domain.AccountSavings,
+		StartingBalance: 1000000,
+		Currency:        "INR",
+	})
+	if err != nil {
+		t.Fatalf("create account: %v", err)
+	}
+	catFood, err := catUC.CreateCategory(ctx, userID, usecase.CreateCategoryRequest{
+		Name:           "Dining",
+		Classification: domain.ClassWants,
+	})
+	if err != nil {
+		t.Fatalf("create cat1: %v", err)
+	}
+	catTravel, err := catUC.CreateCategory(ctx, userID, usecase.CreateCategoryRequest{
+		Name:           "Travel",
+		Classification: domain.ClassNeeds,
+	})
+	if err != nil {
+		t.Fatalf("create cat2: %v", err)
+	}
+
+	tx, err := txUC.CreateTransaction(ctx, userID, usecase.CreateTransactionRequest{
+		AccountID:    acc1.ID,
+		CategoryID:   catFood.ID,
+		Type:         domain.TypeExpense,
+		Amount:       50000,
+		MerchantName: "Cafe Coffee Day",
+		Notes:        strPtr("Excel Dec26 (Axis Bank)"),
+		Date:         time.Now().UTC(),
+	})
+	if err != nil {
+		t.Fatalf("create tx: %v", err)
+	}
+
+	// 1. Editing only notes records a notes revision and returns it on both Update & Get
+	updatedNote := "Excel Dec26 (Axis Bank) updated"
+	res1, err := txUC.UpdateTransaction(ctx, userID, tx.ID, usecase.UpdateTransactionRequest{
+		Notes: &updatedNote,
+	})
+	if err != nil {
+		t.Fatalf("update notes failed: %v", err)
+	}
+	if len(res1.EditHistory) != 1 {
+		t.Fatalf("expected 1 edit history entry after notes update, got %d", len(res1.EditHistory))
+	}
+	if res1.EditHistory[0].FieldChanged == nil || *res1.EditHistory[0].FieldChanged != "notes" {
+		t.Fatalf("expected field_changed=notes, got %v", res1.EditHistory[0].FieldChanged)
+	}
+
+	// 2. Multi-field edit (merchant + category + clearing notes) records 3 separate ordered entries
+	newMerchant := "Airport Lounge"
+	emptyNote := ""
+	res2, err := txUC.UpdateTransaction(ctx, userID, tx.ID, usecase.UpdateTransactionRequest{
+		MerchantName: &newMerchant,
+		CategoryID:   &catTravel.ID,
+		Notes:        &emptyNote,
+	})
+	if err != nil {
+		t.Fatalf("multi-field update failed: %v", err)
+	}
+	if res2.Notes != nil {
+		t.Fatalf("expected cleared notes to become nil, got %q", *res2.Notes)
+	}
+	if len(res2.EditHistory) != 4 {
+		t.Fatalf("expected 4 cumulative edit history entries, got %d", len(res2.EditHistory))
+	}
+	for i, entry := range res2.EditHistory {
+		if entry.RevisionNumber != i+1 {
+			t.Fatalf("expected revision_number %d at index %d, got %d", i+1, i, entry.RevisionNumber)
+		}
+	}
+
+	fetched, err := txUC.GetTransaction(ctx, userID, tx.ID)
+	if err != nil {
+		t.Fatalf("get tx failed: %v", err)
+	}
+	if len(fetched.EditHistory) != 4 {
+		t.Fatalf("expected 4 persisted edit logs on GetTransaction, got %d", len(fetched.EditHistory))
+	}
+}
+
 func strPtr(s string) *string { return &s }

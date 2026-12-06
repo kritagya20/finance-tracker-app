@@ -576,7 +576,7 @@ func (r *PostgresTransactionRepository) hydrateDetails(ctx context.Context, ids 
 	return nil
 }
 
-func (r *PostgresTransactionRepository) Update(ctx context.Context, tx *domain.Transaction, editLog *domain.TransactionEditLog) error {
+func (r *PostgresTransactionRepository) Update(ctx context.Context, tx *domain.Transaction, editLogs ...*domain.TransactionEditLog) error {
 	tx.UpdatedAt = time.Now().UTC()
 	tag, err := r.db.Exec(
 		ctx,
@@ -630,15 +630,19 @@ func (r *PostgresTransactionRepository) Update(ctx context.Context, tx *domain.T
 		}
 	}
 
-	if editLog != nil {
-		_, err := r.db.Exec(
+	for _, editLog := range editLogs {
+		if editLog == nil {
+			continue
+		}
+		err := r.db.QueryRow(
 			ctx,
 			`INSERT INTO transaction_edit_logs (
 				transaction_id, user_id, revision_number, field_changed, previous_value, new_value, summary, created_at
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+			RETURNING id`,
 			editLog.TransactionID, editLog.UserID, editLog.RevisionNumber,
 			editLog.FieldChanged, editLog.PreviousValue, editLog.NewValue, editLog.Summary, editLog.CreatedAt,
-		)
+		).Scan(&editLog.ID)
 		if err != nil {
 			return fmt.Errorf("insert edit log: %w", err)
 		}

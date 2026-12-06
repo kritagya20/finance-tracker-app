@@ -105,6 +105,7 @@ export function mapPeerSplitFromApi(raw: any): PeerSplitAllocation {
 export function mapEditLogFromApi(raw: any): TransactionEditLog {
   return {
     timestamp: raw.created_at ? Date.parse(raw.created_at) : Date.now(),
+    revisionNumber: raw.revision_number != null ? Number(raw.revision_number) : undefined,
     summary: raw.summary || '',
     field: raw.field_changed ?? undefined,
     previousValue: raw.previous_value ?? undefined,

@@ -276,6 +276,11 @@ func (r *MemoryTransactionRepository) filterAndSortLocked(userID uuid.UUID, filt
 			}
 		}
 		txCopy := *tx
+		if logs, ok := r.store.editLogs[tx.ID]; ok && len(logs) > 0 {
+			logsCopy := make([]domain.TransactionEditLog, len(logs))
+			copy(logsCopy, logs)
+			txCopy.EditHistory = logsCopy
+		}
 		matching = append(matching, txCopy)
 	}
 
@@ -409,7 +414,7 @@ func (r *MemoryTransactionRepository) ListFeed(ctx context.Context, userID uuid.
 	}, nil
 }
 
-func (r *MemoryTransactionRepository) Update(ctx context.Context, tx *domain.Transaction, editLog *domain.TransactionEditLog) error {
+func (r *MemoryTransactionRepository) Update(ctx context.Context, tx *domain.Transaction, editLogs ...*domain.TransactionEditLog) error {
 	r.store.mu.Lock()
 	defer r.store.mu.Unlock()
 
@@ -441,7 +446,10 @@ func (r *MemoryTransactionRepository) Update(ctx context.Context, tx *domain.Tra
 	}
 	r.store.transactions[tx.ID] = &txCopy
 
-	if editLog != nil {
+	for _, editLog := range editLogs {
+		if editLog == nil {
+			continue
+		}
 		r.store.editLogs[tx.ID] = append(r.store.editLogs[tx.ID], *editLog)
 	}
 	return nil

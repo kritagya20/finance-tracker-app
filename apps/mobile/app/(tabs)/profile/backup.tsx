@@ -5,7 +5,6 @@ import {
   Pressable,
   ScrollView,
   ActivityIndicator,
-  Alert,
   Platform,
   Modal,
   TextInput,
@@ -16,19 +15,14 @@ import * as Haptics from 'expo-haptics';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import {
-  ShieldCheck,
   Cloud,
   Lock,
-  RefreshCw,
-  RotateCcw,
   Download,
   ArrowLeft,
   Upload,
-  FileText,
 } from '../../../components/icons';
 import { FinanceService } from '@/services/FinanceService';
 import { ApiFinanceRepository } from '@/services/ApiFinanceRepository';
-import { Account } from '@/domain/models/types';
 import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { useTheme } from '../../../context/ThemeContext';
@@ -55,20 +49,15 @@ export default function BackupScreen() {
     autoBackupEnabled: false,
   });
 
-  const [isBackingUp, setIsBackingUp] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [isRestoreOpen, setIsRestoreOpen] = useState(false);
   const [restoreJsonText, setRestoreJsonText] = useState('');
   const [isRestoring, setIsRestoring] = useState(false);
-  const [accounts, setAccounts] = useState<Account[]>([]);
 
   const loadBackupState = React.useCallback(async () => {
     const repo = FinanceService.getRepo();
     try {
-      const [accs, prof] = await Promise.all([
-        repo.getAccounts(),
-        repo.getProfile(),
-      ]);
-      if (accs) setAccounts(accs);
+      const prof = await repo.getProfile();
       if (prof) {
         setBackupState({
           isBackedUp: Boolean(prof.lastBackupAt),
@@ -92,27 +81,10 @@ export default function BackupScreen() {
     return formatDateTimeDDMMYYYY(backupState.lastBackupAt);
   }, [backupState.lastBackupAt]);
 
-  const handleInitiateBackup = async () => {
-    if (isBackingUp) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    setIsBackingUp(true);
-    try {
-      const repo = FinanceService.getRepo();
-      if (repo instanceof ApiFinanceRepository) {
-        await repo.exportBackup();
-      }
-      await loadBackupState();
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      toast.success('Server snapshot verified and recorded', 'Backup');
-    } catch (err) {
-      toast.fromError(err, 'Unable to sync backup snapshot');
-    } finally {
-      setIsBackingUp(false);
-    }
-  };
-
   const handleExportBackup = async () => {
+    if (isExporting) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    setIsExporting(true);
     try {
       const repo = FinanceService.getRepo();
       let backupData: any;
@@ -143,7 +115,8 @@ export default function BackupScreen() {
         a.download = `finance_tracker_backup_${Date.now()}.json`;
         a.click();
         URL.revokeObjectURL(url);
-        toast.success('Backup JSON exported', 'Export');
+        await loadBackupState();
+        toast.success('Backup JSON exported', 'Backup');
         return;
       }
 
@@ -152,10 +125,13 @@ export default function BackupScreen() {
 
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(fileUri);
-        toast.success('Backup JSON exported', 'Export');
       }
+      await loadBackupState();
+      toast.success('Backup JSON exported', 'Backup');
     } catch (err) {
       toast.fromError(err, 'Unable to export backup');
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -178,6 +154,7 @@ export default function BackupScreen() {
     setIsRestoring(true);
     try {
       const res = await repo.importBackup(parsed);
+      await loadBackupState();
       setIsRestoreOpen(false);
       setRestoreJsonText('');
       toast.success(
@@ -208,10 +185,6 @@ export default function BackupScreen() {
     input.click();
   };
 
-  const handleInvalidateBackup = () => {
-    toast.info('Server snapshots are managed live in PostgreSQL', 'Cloud sync');
-  };
-
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgApp }} edges={['top', 'left', 'right']}>
       <View style={{ flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' }}>
@@ -235,10 +208,10 @@ export default function BackupScreen() {
 
           <View className="flex-1">
             <Text style={{ color: colors.textPrimary }} className="text-base font-bold font-sans">
-              Backup & Vault State
+              Backup & Restore
             </Text>
             <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-              Zero-Knowledge Encrypted Server Backup
+              Standard Backup • End-to-End Encryption in v2
             </Text>
           </View>
         </View>
@@ -276,7 +249,7 @@ export default function BackupScreen() {
                   }}
                   className="font-sans font-bold text-sm"
                 >
-                  {backupState.isBackedUp ? 'Cloud Snapshot: Synced' : 'Cloud Snapshot: Pending'}
+                  {backupState.isBackedUp ? 'Backup Status: Synced' : 'Backup Status: Not Exported'}
                 </Text>
               </View>
 
@@ -293,13 +266,13 @@ export default function BackupScreen() {
                   }}
                   className="font-mono text-[11px] font-bold"
                 >
-                  {backupState.isBackedUp ? 'Encrypted' : 'Local Only'}
+                  v1 Standard
                 </Text>
               </View>
             </View>
 
             <Text style={{ color: colors.textSecondary }} className="text-xs font-sans leading-relaxed mb-4">
-              All financial records are encrypted with private on-device keys. Your personal data is never shared or transmitted unencrypted.
+              Version 1 stores backups in standard format without encryption. We are working on End-to-End Encryption (E2EE) for the v2 release.
             </Text>
 
             {/* Metrics Grid */}
@@ -327,29 +300,11 @@ export default function BackupScreen() {
                   Backup Size
                 </Text>
                 <Text style={{ color: colors.textPrimary }} className="text-xs font-mono font-semibold mt-1">
-                  {(backupState.payloadSizeBytes / 1024).toFixed(0)} KB Encrypted
+                  {(backupState.payloadSizeBytes / 1024).toFixed(0)} KB JSON
                 </Text>
               </View>
             </View>
           </View>
-
-          {isBackingUp && (
-            <View
-              style={{
-                backgroundColor: colors.primaryBg,
-                borderColor: colors.primaryBorder,
-              }}
-              className="p-4 rounded-3xl border items-center gap-y-2.5"
-            >
-              <ActivityIndicator color={colors.primaryLight} size="small" />
-              <Text
-                style={{ color: colors.primaryLight }}
-                className="text-xs font-sans font-semibold text-center"
-              >
-                Generating SHA-256 verified snapshot from backend...
-              </Text>
-            </View>
-          )}
 
           {/* Settings Section */}
           <View
@@ -395,39 +350,39 @@ export default function BackupScreen() {
               />
             </View>
 
-            {/* Key Isolation */}
+            {/* v2 Encryption Roadmap */}
             <View className="p-4 flex-row items-center justify-between">
               <View className="flex-row items-center gap-x-3 flex-1 mr-2">
                 <View
                   style={{
-                    backgroundColor: colors.incomeBg,
-                    borderColor: colors.incomeBorder,
+                    backgroundColor: colors.investmentBg,
+                    borderColor: colors.investmentBorder,
                   }}
                   className="size-10 rounded-2xl border items-center justify-center"
                 >
-                  <Lock size={19} color={colors.income} />
+                  <Lock size={19} color={colors.investment} />
                 </View>
                 <View className="flex-1">
                   <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                    Key Isolation
+                    End-to-End Encryption
                   </Text>
                   <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                    Private keys isolated to this device
+                    Not active in v1 • Coming in v2 release
                   </Text>
                 </View>
               </View>
               <View
                 style={{
-                  backgroundColor: colors.incomeBg,
-                  borderColor: colors.incomeBorder,
+                  backgroundColor: colors.investmentBg,
+                  borderColor: colors.investmentBorder,
                 }}
                 className="px-2.5 py-0.5 rounded-full border"
               >
                 <Text
-                  style={{ color: colors.income }}
+                  style={{ color: colors.investment }}
                   className="font-mono text-[10px] font-bold"
                 >
-                  Protected
+                  v2 Planned
                 </Text>
               </View>
             </View>
@@ -435,62 +390,28 @@ export default function BackupScreen() {
 
           {/* Action CTAs */}
           <View className="gap-y-3 pt-1">
-            {/* Primary Backup CTA */}
+            {/* Primary Export Backup CTA */}
             <Pressable
-              onPress={handleInitiateBackup}
-              disabled={isBackingUp}
+              onPress={handleExportBackup}
+              disabled={isExporting}
               accessibilityRole="button"
-              accessibilityLabel="Initiate Secure Backup"
-              style={{ backgroundColor: colors.primary }}
+              accessibilityLabel="Export JSON Backup"
+              style={{
+                backgroundColor: colors.primary,
+                opacity: isExporting ? 0.65 : 1,
+              }}
               className="h-12 rounded-2xl flex-row items-center justify-center gap-x-2 active:scale-[0.98] shadow-md shadow-violet-600/30"
             >
-              {isBackingUp ? (
+              {isExporting ? (
                 <ActivityIndicator color="#ffffff" size="small" />
               ) : (
                 <>
-                  <RefreshCw size={17} color="#ffffff" />
+                  <Download size={17} color="#ffffff" />
                   <Text className="text-white font-bold font-sans text-sm">
-                    Initiate Secure Backup
+                    Export JSON Backup
                   </Text>
                 </>
               )}
-            </Pressable>
-
-            {/* Download Financial Statement (Excel / PDF) */}
-            <Pressable
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                router.push('/(tabs)/profile/reports');
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Download Financial Statement in Excel or PDF"
-              style={{
-                backgroundColor: isDark ? 'rgba(139, 92, 246, 0.14)' : '#F5F3FF',
-                borderColor: colors.primaryBorder,
-              }}
-              className="h-12 rounded-2xl border flex-row items-center justify-center gap-x-2 active:scale-[0.98] shadow-sm"
-            >
-              <FileText size={17} color={colors.primaryLight} />
-              <Text style={{ color: colors.primaryLight }} className="font-bold font-sans text-sm">
-                Download Statement (Excel / PDF)
-              </Text>
-            </Pressable>
-
-            {/* Export JSON Snapshot */}
-            <Pressable
-              onPress={handleExportBackup}
-              accessibilityRole="button"
-              accessibilityLabel="Export JSON Snapshot"
-              style={{
-                backgroundColor: colors.bgCard,
-                borderColor: colors.border,
-              }}
-              className="h-12 rounded-2xl border flex-row items-center justify-center gap-x-2 active:scale-[0.98] shadow-sm"
-            >
-              <Download size={17} color={colors.primaryLight} />
-              <Text style={{ color: colors.textPrimary }} className="font-semibold font-sans text-sm">
-                Export JSON Backup
-              </Text>
             </Pressable>
 
             {/* Import / Restore JSON Backup */}
@@ -518,25 +439,6 @@ export default function BackupScreen() {
                 </>
               )}
             </Pressable>
-
-            {/* Invalidate Backup */}
-            {backupState.isBackedUp && (
-              <Pressable
-                onPress={handleInvalidateBackup}
-                accessibilityRole="button"
-                accessibilityLabel="Invalidate Server Backup"
-                style={{
-                  backgroundColor: isDark ? 'rgba(244, 63, 94, 0.08)' : '#fff1f2',
-                  borderColor: isDark ? 'rgba(244, 63, 94, 0.22)' : '#fecdd3',
-                }}
-                className="h-11 rounded-2xl border flex-row items-center justify-center gap-x-2 active:scale-[0.98]"
-              >
-                <RotateCcw size={15} color="#f43f5e" />
-                <Text className="text-rose-500 font-semibold font-sans text-xs">
-                  Invalidate Server Backup
-                </Text>
-              </Pressable>
-            )}
           </View>
         </ScrollView>
       </View>

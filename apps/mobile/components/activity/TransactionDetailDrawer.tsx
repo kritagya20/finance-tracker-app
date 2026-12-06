@@ -6,8 +6,6 @@ import { Transaction, Category, Account, SplitContact } from '@/domain/models/ty
 import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import {
-  buildEqualPeerSplit,
-  buildMultiPeerSplitPayload,
   computeContactLedgers,
   findSuggestedSettlementMatch,
   getEffectiveExpenseAmount,
@@ -15,12 +13,6 @@ import {
   getTransactionPeerSplits,
 } from '@/domain/engine/splitUtils';
 import { FinanceService } from '@/services/FinanceService';
-import {
-  SplitExpenseSheetContent,
-  SplitConfiguration,
-  recomputeSplitAllocations,
-  splitConfigurationFromTransaction,
-} from '../splits/SplitExpenseDrawer';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 
@@ -35,7 +27,6 @@ interface TransactionDetailDrawerProps {
   onEdit?: (transaction: Transaction) => void;
   onDelete?: (id: string) => void;
   onTransactionUpdated?: (updated?: Transaction) => void;
-  onOpenSplitsLedger?: (contactId: string) => void;
 }
 
 export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = ({
@@ -49,35 +40,34 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
   onEdit,
   onDelete,
   onTransactionUpdated,
-  onOpenSplitsLedger,
 }) => {
   const { colors, isDark } = useTheme();
   const { hideBalances } = usePrivacy();
   const [contacts, setContacts] = useState<SplitContact[]>([]);
   const [allTransactions, setAllTransactions] = useState<Transaction[]>([]);
   const [isApplyingSplit, setIsApplyingSplit] = useState(false);
-  const [splitError, setSplitError] = useState<string | null>(null);
   const [localTx, setLocalTx] = useState<Transaction | null>(transaction);
-  const [isSplitMode, setIsSplitMode] = useState(false);
-  const [sheetHeight, setSheetHeight] = useState<number | undefined>(undefined);
-  const contactsRef = React.useRef<SplitContact[]>(contacts);
-  contactsRef.current = contacts;
 
   useEffect(() => {
     setLocalTx(transaction);
-    setIsSplitMode(false);
-    setSplitError(null);
   }, [transaction]);
 
   useEffect(() => {
     let mounted = true;
     if (visible && transaction) {
       const repo = FinanceService.getRepo();
-      Promise.all([repo.getSplitContacts(), repo.getTransactions()])
-        .then(([c, txs]) => {
+      Promise.all([
+        repo.getSplitContacts(),
+        repo.getTransactions(),
+        repo.getTransactionById(transaction.id).catch(() => null),
+      ])
+        .then(([c, txs, freshTx]) => {
           if (mounted) {
             setContacts(c);
             setAllTransactions(txs);
+            if (freshTx) {
+              setLocalTx(freshTx);
+            }
           }
         })
         .catch(() => { });
@@ -88,11 +78,6 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
   }, [visible, transaction?.id]);
 
   const activeTx = localTx || transaction;
-
-  const primaryContact: SplitContact | null = useMemo(
-    () => contacts.find((c) => c.isDefaultFlatmate) || contacts[0] || null,
-    [contacts]
-  );
 
   const settlementSuggestion = useMemo(() => {
     if (!activeTx || activeTx.type !== 'INCOME' || activeTx.isSettlement) return null;
@@ -108,90 +93,6 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
     activeTx.type === 'EXPENSE' && !activeTx.isSettlement
       ? getEffectiveExpenseAmount(activeTx)
       : activeTx.amount;
-
-  const handleApplyMultiSplit = async (config: SplitConfiguration) => {
-    if (isApplyingSplit) return;
-    setSplitError(null);
-    setIsApplyingSplit(true);
-    try {
-      const repo = FinanceService.getRepo();
-      const currentContacts = contactsRef.current;
-      const allocations = recomputeSplitAllocations(config, activeTx.amount);
-      const built = buildMultiPeerSplitPayload({
-        totalAmountPaise: activeTx.amount,
-        contacts: currentContacts,
-        allocationsByParticipantPaise: allocations,
-        paidById: config.paidById,
-      });
-      const updated = await repo.updateTransaction(activeTx.id, {
-        personalShareAmount: built.personalShareAmount,
-        paidByContactId: built.paidByContactId,
-        peerSplit: built.peerSplit,
-        peerSplits: built.peerSplits,
-      });
-      setLocalTx(updated);
-      setIsSplitMode(false);
-      onTransactionUpdated?.(updated);
-    } catch (err: any) {
-      const msg = err?.message || 'Unable to save split. Please try again.';
-      setSplitError(msg);
-      throw err;
-    } finally {
-      setIsApplyingSplit(false);
-    }
-  };
-
-  const handleClearMultiSplit = async () => {
-    if (isApplyingSplit) return;
-    setSplitError(null);
-    setIsApplyingSplit(true);
-    try {
-      const repo = FinanceService.getRepo();
-      const updated = await repo.updateTransaction(activeTx.id, {
-        personalShareAmount: undefined,
-        paidByContactId: undefined,
-        peerSplit: undefined,
-        peerSplits: [],
-      });
-      setLocalTx(updated);
-      setIsSplitMode(false);
-      onTransactionUpdated?.(updated);
-    } catch (err: any) {
-      const msg = err?.message || 'Unable to remove split. Please try again.';
-      setSplitError(msg);
-      throw err;
-    } finally {
-      setIsApplyingSplit(false);
-    }
-  };
-
-  const handleQuickHalfSplit = async () => {
-    if (isApplyingSplit) return;
-    setSplitError(null);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
-    setIsApplyingSplit(true);
-    try {
-      const repo = FinanceService.getRepo();
-      const targetContact = primaryContact;
-      if (!targetContact) {
-        setSplitError('Add a split contact first using Custom Split.');
-        return;
-      }
-      const built = buildEqualPeerSplit(activeTx.amount, targetContact, false);
-      const updated = await repo.updateTransaction(activeTx.id, {
-        personalShareAmount: built.personalShareAmount,
-        peerSplit: built.peerSplit,
-        peerSplits: [built.peerSplit],
-      });
-      setLocalTx(updated);
-      onTransactionUpdated?.(updated);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => { });
-    } catch (err: any) {
-      setSplitError(err?.message || 'Unable to apply 50/50 split. Please try again.');
-    } finally {
-      setIsApplyingSplit(false);
-    }
-  };
 
   const handleLinkSettlement = async () => {
     if (!settlementSuggestion || isApplyingSplit) return;
@@ -244,9 +145,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
       transparent
       animationType="slide"
       onRequestClose={() => {
-        if (isSplitMode) {
-          setIsSplitMode(false);
-        } else if (showBack && onBack) {
+        if (showBack && onBack) {
           onBack();
         } else {
           onClose();
@@ -257,57 +156,17 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
         {/* Backdrop dismissal */}
         <Pressable
           style={StyleSheet.absoluteFill}
-          onPress={() => {
-            if (isSplitMode) {
-              setIsSplitMode(false);
-            } else {
-              onClose();
-            }
-          }}
+          onPress={onClose}
         />
 
         {/* Sheet Container */}
         <View
-          onLayout={(e) => {
-            const h = Math.round(e.nativeEvent.layout.height);
-            if (!isSplitMode && h > 0 && h !== sheetHeight) {
-              setSheetHeight(h);
-            }
-          }}
           style={[
             styles.sheetContainer,
             { backgroundColor: colors.bgCard, borderColor: colors.border },
-            isSplitMode && sheetHeight ? { height: sheetHeight } : undefined,
           ]}
         >
-          {isSplitMode ? (
-            <SplitExpenseSheetContent
-              totalAmountPaise={activeTx.amount}
-              merchantName={activeTx.merchantName}
-              contacts={contacts}
-              initialConfig={splitConfigurationFromTransaction(activeTx)}
-              onApply={handleApplyMultiSplit}
-              onClearSplit={handleClearMultiSplit}
-              onCancel={() => setIsSplitMode(false)}
-              onAddContact={async (name) => {
-                try {
-                  const repo = FinanceService.getRepo();
-                  const created = await repo.addSplitContact({
-                    name,
-                    isDefaultFlatmate: contactsRef.current.length === 0,
-                  });
-                  const nextContacts = [...contactsRef.current, created];
-                  contactsRef.current = nextContacts;
-                  setContacts(nextContacts);
-                  return created;
-                } catch {
-                  return null;
-                }
-              }}
-            />
-          ) : (
-            <>
-              {/* Pull Handle */}
+          {/* Pull Handle */}
               <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto mb-4" />
 
               {/* Clean Title Bar (with contextual Back icon when opened from another drawer) */}
@@ -380,7 +239,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                   </View>
                 </View>
 
-                {/* Peer Split Breakdown OR 1-Tap Quick Split Action */}
+                {/* Peer Split Breakdown (when transaction is already split) */}
                 {activeSplits.length > 0 ? (
                   <View
                     style={{
@@ -391,22 +250,11 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                     }}
                     className="p-4 rounded-2xl border mb-4"
                   >
-                    <View className="flex-row items-center justify-between mb-2">
-                      <View className="flex-row items-center gap-x-2 flex-1 mr-2">
-                        <Users size={15} color={colors.primaryLight} />
-                        <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans" numberOfLines={1}>
-                          Split with {activeSplits.map((s) => s.contactName).join(', ')}
-                        </Text>
-                      </View>
-                      <Pressable
-                        onPress={() => setIsSplitMode(true)}
-                        style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-                        className="px-2.5 py-1 rounded-full border"
-                      >
-                        <Text style={{ color: colors.primaryLight }} className="text-[10px] font-bold font-sans">
-                          Edit Split
-                        </Text>
-                      </Pressable>
+                    <View className="flex-row items-center gap-x-2 mb-2">
+                      <Users size={15} color={colors.primaryLight} />
+                      <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans flex-1" numberOfLines={1}>
+                        Split with {activeSplits.map((s) => s.contactName).join(', ')}
+                      </Text>
                     </View>
 
                     <View className="flex-row justify-between py-1">
@@ -471,79 +319,6 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                         </View>
                       </View>
                     ))}
-
-                    {onOpenSplitsLedger && (
-                      <Pressable
-                        onPress={() => {
-                          const cid = activeSplits[0].contactId;
-                          onClose();
-                          onOpenSplitsLedger(cid);
-                        }}
-                        style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-                        className="mt-2.5 py-2 rounded-xl border items-center"
-                      >
-                        <Text style={{ color: colors.primaryLight }} className="text-xs font-semibold font-sans">
-                          Open Split Ledger →
-                        </Text>
-                      </Pressable>
-                    )}
-                  </View>
-                ) : activeTx.type === 'EXPENSE' && !activeTx.isSettlement ? (
-                  <View
-                    style={{
-                      backgroundColor: colors.primaryBg,
-                      borderColor: colors.primaryBorder,
-                    }}
-                    className="p-3.5 rounded-2xl border mb-4 gap-y-2.5"
-                  >
-                    <View className="flex-row items-center gap-x-2.5">
-                      <Users size={16} color={colors.primaryLight} />
-                      <View className="flex-1">
-                        <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
-                          Shared Expense?
-                        </Text>
-                        <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
-                          {primaryContact
-                            ? `Split 50/50 with ${primaryContact.name} or customize by amount, %, or pie shares.`
-                            : 'Customize shared expense split by amount, %, or shares.'}
-                        </Text>
-                      </View>
-                    </View>
-                    <View className="flex-row gap-x-2">
-                      {primaryContact && (
-                      <Pressable
-                        onPress={handleQuickHalfSplit}
-                        disabled={isApplyingSplit}
-                        style={{ backgroundColor: colors.primary }}
-                        className="flex-1 py-2 rounded-xl items-center justify-center active:opacity-85"
-                      >
-                        {isApplyingSplit ? (
-                          <ActivityIndicator size="small" color="#ffffff" />
-                        ) : (
-                          <Text className="text-white text-xs font-bold font-sans">
-                            Quick 50/50 · {primaryContact.name}
-                          </Text>
-                        )}
-                      </Pressable>
-                      )}
-                      <Pressable
-                        onPress={() => {
-                          setSplitError(null);
-                          setIsSplitMode(true);
-                        }}
-                        style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-                        className="px-3.5 py-2 rounded-xl border items-center justify-center active:opacity-80"
-                      >
-                        <Text style={{ color: colors.primaryLight }} className="text-xs font-bold font-sans">
-                          Customize
-                        </Text>
-                      </Pressable>
-                    </View>
-                    {splitError ? (
-                      <Text style={{ color: colors.expense }} className="text-[11px] font-semibold font-sans">
-                        {splitError}
-                      </Text>
-                    ) : null}
                   </View>
                 ) : null}
 
@@ -702,7 +477,11 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                     {/* Audit & Refund History Entries */}
                     {activeTx.editHistory &&
                       [...activeTx.editHistory]
-                        .sort((a, b) => b.timestamp - a.timestamp)
+                        .sort((a, b) => {
+                          const timeDiff = b.timestamp - a.timestamp;
+                          if (timeDiff !== 0) return timeDiff;
+                          return (b.revisionNumber ?? 0) - (a.revisionNumber ?? 0);
+                        })
                         .map((entry, idx) => (
                           <View key={`${entry.timestamp}-${idx}`} style={styles.timelineItem}>
                             <View style={styles.timelineRail}>
@@ -767,8 +546,6 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                   </Text>
                 </Pressable>
               </View>
-            </>
-          )}
         </View>
       </View>
     </Modal>

@@ -6,13 +6,14 @@ import {
   Pressable,
   ScrollView,
   ActivityIndicator,
+  Modal,
+  StyleSheet,
+  Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { Key, ShieldAlert, Trash2, ChevronRight } from '../../../components/icons';
+import { Key, ShieldAlert, Trash2, ChevronRight, X } from '../../../components/icons';
 import { MpinInput } from '../../../components/ui/MpinInput';
-import { DrawerShell } from '../../../components/ui/DrawerShell';
-import { DrawerHeader } from '../../../components/ui/DrawerHeader';
 import { ChangeMpinDrawer } from '../../../components/profile/ChangeMpinDrawer';
 import { useTheme } from '../../../context/ThemeContext';
 import { AuthService } from '@/services/AuthService';
@@ -199,86 +200,161 @@ export default function SecurityScreen() {
         }}
       />
 
-      {/* Delete Account Confirmation Drawer */}
-      <DrawerShell
+      {/* Delete Account Confirmation Centered Modal */}
+      <Modal
         visible={isDeleteDrawerOpen}
-        onClose={closeDeleteDrawer}
-        header={
-          <DrawerHeader
-            title="Delete Account & Data"
-            subtitle="Permanent action • Cannot be undone"
-            onClose={closeDeleteDrawer}
-          />
-        }
-        footer={
-          <View className="flex-row gap-x-2.5">
-            <Pressable
-              onPress={closeDeleteDrawer}
-              disabled={isDeletingSubmitting}
-              style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
-              className="flex-1 h-11 rounded-xl border items-center justify-center active:opacity-80"
-            >
-              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
-                Cancel
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={handleDeleteAccount}
-              disabled={!canConfirmDelete}
-              style={{
-                backgroundColor: colors.expense,
-                opacity: canConfirmDelete ? 1 : 0.45,
-              }}
-              className="flex-[2] h-11 rounded-xl items-center justify-center active:scale-[0.98]"
-              accessibilityRole="button"
-              accessibilityLabel="Confirm Permanent Account Deletion"
-            >
-              {isDeletingSubmitting ? (
-                <ActivityIndicator size="small" color="#ffffff" />
-              ) : (
-                <Text className="text-white text-xs font-bold font-sans">
-                  Permanently Delete Account
-                </Text>
-              )}
-            </Pressable>
-          </View>
-        }
+        transparent
+        animationType="fade"
+        presentationStyle="overFullScreen"
+        statusBarTranslucent
+        onRequestClose={() => {
+          if (!isDeletingSubmitting) closeDeleteDrawer();
+        }}
       >
-        <View className="gap-y-4 py-1">
-          <View
-            style={{
-              backgroundColor: colors.expenseBg,
-              borderColor: colors.expenseBorder,
+        <View style={styles.confirmBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => {
+              if (!isDeletingSubmitting) closeDeleteDrawer();
             }}
-            className="p-3.5 rounded-2xl border flex-row items-start gap-x-2.5"
+          />
+          <View
+            style={[
+              styles.confirmCard,
+              { backgroundColor: colors.bgCard, borderColor: colors.border },
+            ]}
           >
-            <ShieldAlert size={18} color={colors.expense} style={{ marginTop: 1 }} />
-            <Text style={{ color: colors.textPrimary }} className="text-xs font-sans flex-1 leading-relaxed">
-              This will permanently erase your profile, transactions, split ledgers, and active sessions from this device and server.
-            </Text>
-          </View>
+            <View className="flex-row items-start justify-between gap-x-3 mb-4">
+              <View className="flex-row items-center gap-x-3 flex-1">
+                <View
+                  style={{
+                    backgroundColor: colors.expenseBg,
+                    borderColor: colors.expenseBorder,
+                  }}
+                  className="size-10 rounded-2xl border items-center justify-center flex-shrink-0"
+                >
+                  <ShieldAlert size={20} color={colors.expense} />
+                </View>
+                <View className="flex-1">
+                  <Text style={{ color: colors.textPrimary }} className="text-base font-bold font-sans">
+                    Delete Account & Data
+                  </Text>
+                  <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
+                    Permanent action • Cannot be undone
+                  </Text>
+                </View>
+              </View>
+              <Pressable
+                onPress={closeDeleteDrawer}
+                disabled={isDeletingSubmitting}
+                hitSlop={8}
+                className="p-1"
+                accessibilityRole="button"
+                accessibilityLabel="Close delete account confirmation"
+              >
+                <X size={18} color={colors.textMuted} />
+              </Pressable>
+            </View>
 
-          <View className="items-center py-2">
-            <Text style={{ color: colors.textSecondary }} className="text-xs font-medium font-sans mb-3">
-              Enter your 6-digit MPIN to confirm
-            </Text>
-            <MpinInput
-              length={6}
-              value={deleteMpin}
-              hasError={Boolean(deleteError)}
-              onChange={(val) => {
-                setDeleteMpin(val);
-                if (deleteError) setDeleteError(null);
+            <View
+              style={{
+                backgroundColor: colors.expenseBg,
+                borderColor: colors.expenseBorder,
               }}
-            />
-            {deleteError ? (
-              <Text style={{ color: colors.expense }} className="text-xs font-sans text-center mt-2">
-                {deleteError}
+              className="p-3.5 rounded-2xl border mb-4"
+            >
+              <Text style={{ color: colors.textPrimary }} className="text-xs font-sans leading-relaxed">
+                This will permanently erase your profile, transactions, split ledgers, and active sessions from this device and server.
               </Text>
-            ) : null}
+            </View>
+
+            <View className="items-center py-1 mb-5">
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-medium font-sans mb-3">
+                Enter your 6-digit MPIN to confirm
+              </Text>
+              <MpinInput
+                length={6}
+                value={deleteMpin}
+                hasError={Boolean(deleteError)}
+                onChange={(val) => {
+                  setDeleteMpin(val);
+                  if (deleteError) setDeleteError(null);
+                }}
+              />
+              {deleteError ? (
+                <Text style={{ color: colors.expense }} className="text-xs font-sans text-center mt-2">
+                  {deleteError}
+                </Text>
+              ) : null}
+            </View>
+
+            <View className="flex-row gap-x-2.5">
+              <Pressable
+                onPress={closeDeleteDrawer}
+                disabled={isDeletingSubmitting}
+                style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
+                className="flex-1 h-11 rounded-xl border items-center justify-center active:opacity-80"
+              >
+                <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
+                  Cancel
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={handleDeleteAccount}
+                disabled={!canConfirmDelete}
+                style={{
+                  backgroundColor: colors.expense,
+                  opacity: canConfirmDelete ? 1 : 0.45,
+                }}
+                className="flex-[2] h-11 rounded-xl items-center justify-center active:scale-[0.98]"
+                accessibilityRole="button"
+                accessibilityLabel="Confirm Permanent Account Deletion"
+              >
+                {isDeletingSubmitting ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text className="text-white text-xs font-bold font-sans">
+                    Permanently Delete Account
+                  </Text>
+                )}
+              </Pressable>
+            </View>
           </View>
         </View>
-      </DrawerShell>
+      </Modal>
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  confirmBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.78)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+    zIndex: 9999,
+    elevation: 24,
+  },
+  confirmCard: {
+    width: '100%',
+    maxWidth: 400,
+    borderRadius: 24,
+    borderWidth: 1,
+    padding: 20,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 14 },
+        shadowOpacity: 0.45,
+        shadowRadius: 28,
+      },
+      android: {
+        elevation: 24,
+      },
+      web: {
+        boxShadow: '0 24px 48px rgba(0, 0, 0, 0.45)',
+      },
+    }),
+  },
+});

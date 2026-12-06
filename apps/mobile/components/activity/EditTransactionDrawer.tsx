@@ -284,7 +284,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
       categoryId: type === 'TRANSFER' ? resolveTransferCategoryId() : categoryId,
       accountId: fromAccountId,
       destinationAccountId: type === 'TRANSFER' ? toAccountId : undefined,
-      notes: notes.trim().slice(0, 256) || undefined,
+      notes: notes.trim().slice(0, 256),
       updatedAt: Date.now(),
       ...splitUpdates,
     };

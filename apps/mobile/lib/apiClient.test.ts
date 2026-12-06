@@ -166,13 +166,14 @@ async function runApiClientTests() {
         { contact_id: 'c-1', contact_name: 'Priya', direction: 'OWED_TO_YOU', owed_amount: 50000, settled_amount: 0, status: 'OPEN' },
       ],
       edit_history: [
-        { created_at: '2026-12-02T10:00:00Z', summary: 'Refund of ₹200 received', field_changed: 'refunded_amount', previous_value: '0', new_value: '20000' },
+        { created_at: '2026-12-02T10:00:00Z', revision_number: 2, summary: 'Refund of ₹200 received', field_changed: 'refunded_amount', previous_value: '0', new_value: '20000' },
       ],
     });
     assert.strictEqual(tx.personalShareAmount, 50000);
     assert.strictEqual(tx.refundedAmount, 20000);
     assert.strictEqual(tx.peerSplits?.length, 1);
     assert.strictEqual(tx.peerSplit?.contactName, 'Priya');
+    assert.strictEqual(tx.editHistory?.[0]?.revisionNumber, 2);
     assert.strictEqual(tx.editHistory?.[0]?.summary, 'Refund of ₹200 received');
 
     let capturedBody: any = null;

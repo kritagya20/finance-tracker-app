@@ -38,8 +38,8 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
   const highlights = getFeatureHighlights();
 
   const handleOpenLink = (url: string) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    Linking.openURL(url).catch(() => {});
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
+    Linking.openURL(url).catch(() => { });
   };
 
   return (

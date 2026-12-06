@@ -170,43 +170,55 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
           </View>
         </View>
 
-        <View style={styles.summaryCol}>
-          <Text style={[styles.summaryKicker, { color: colors.textSecondary }]}>
-            {isNetNegative ? 'Net deficit' : 'Net saved'}
-          </Text>
-          <Text
-            style={[
-              styles.summaryHeadline,
-              { color: isNetNegative ? colors.expense : statusTextColor },
-            ]}
-            numberOfLines={1}
-          >
-            {isNetNegative ? `-${formattedSaved}` : `+${formattedSaved}`}
-          </Text>
+        <View style={styles.summaryRow}>
+          <View style={styles.netSavedCol}>
+            <Text style={[styles.summaryKicker, { color: colors.textSecondary }]}>
+              {isNetNegative ? 'Net deficit' : 'Net saved'}
+            </Text>
+            <Text
+              style={[
+                styles.summaryHeadline,
+                { color: isNetNegative ? colors.expense : statusTextColor },
+              ]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
+              {isNetNegative ? `-${formattedSaved}` : `+${formattedSaved}`}
+            </Text>
+          </View>
 
-          <Text style={[styles.formulaLine, { color: colors.textSecondary }]}>
-            Income <Text style={{ color: colors.textPrimary, fontFamily: 'JetBrainsMono-Bold' }}>{formattedIncome}</Text>
-            {'  −  '}
-            Spent <Text style={{ color: colors.textPrimary, fontFamily: 'JetBrainsMono-Bold' }}>{formattedExpense}</Text>
-          </Text>
-
-          {hasTrend && (
-            <View style={styles.trendRow}>
-              {isImproving ? (
-                <TrendingUp size={12} color={statusTextColor} />
-              ) : (
-                <TrendingDown size={12} color={colors.expense} />
-              )}
-              <Text style={[styles.trendCaption, { color: colors.textSecondary }]}>
-                <Text style={{ color: isImproving ? statusTextColor : colors.expense, fontFamily: 'JetBrainsMono-Bold' }}>
-                  {trendDiff > 0 ? `+${trendDiff}%` : `${trendDiff}%`}
-                </Text>{' '}
-                vs last period
+          <View style={styles.breakdownCol}>
+            <Text style={[styles.formulaLine, { color: colors.textSecondary }]} numberOfLines={1}>
+              Income{' '}
+              <Text style={{ color: colors.textPrimary, fontFamily: 'JetBrainsMono-Bold' }}>
+                {formattedIncome}
               </Text>
-            </View>
-          )}
+            </Text>
+            <Text style={[styles.formulaLine, { color: colors.textSecondary }]} numberOfLines={1}>
+              Spent{' '}
+              <Text style={{ color: colors.textPrimary, fontFamily: 'JetBrainsMono-Bold' }}>
+                {formattedExpense}
+              </Text>
+            </Text>
+          </View>
         </View>
       </View>
+
+      {hasTrend && (
+        <View style={styles.trendRow}>
+          {isImproving ? (
+            <TrendingUp size={12} color={statusTextColor} />
+          ) : (
+            <TrendingDown size={12} color={colors.expense} />
+          )}
+          <Text style={[styles.trendCaption, { color: colors.textSecondary }]}>
+            <Text style={{ color: isImproving ? statusTextColor : colors.expense, fontFamily: 'JetBrainsMono-Bold' }}>
+              {trendDiff > 0 ? `+${trendDiff}%` : `${trendDiff}%`}
+            </Text>{' '}
+            vs last period
+          </Text>
+        </View>
+      )}
 
       {/* Split Receivables Context Banner */}
       {pendingReceivables > 0 && (
@@ -221,10 +233,15 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
         >
           <Text style={[styles.receivablesText, { color: isDark ? '#c4b5fd' : '#6d28d9' }]}>
             {hideBalances
-              ? `Pending friend splits • Cash in bank: ${actualCashPct}%`
-              : `${formatWholeCurrency(pendingReceivables)} paid on friends' splits • Cash in bank: ${
-                  actualCashRetained >= 0 ? '+' : '-'
-                }${formatWholeCurrency(Math.abs(actualCashRetained))}`}
+              ? 'Pending friend splits'
+              : `${formatWholeCurrency(pendingReceivables)} paid on friends' splits`}
+          </Text>
+          <Text style={[styles.receivablesText, { color: isDark ? '#c4b5fd' : '#6d28d9', textAlign: 'right' }]}>
+            {hideBalances
+              ? `Cash in bank: ${actualCashPct}%`
+              : `Cash in bank: ${actualCashRetained >= 0 ? '+' : '-'}${formatWholeCurrency(
+                  Math.abs(actualCashRetained)
+                )}`}
           </Text>
         </View>
       )}
@@ -301,9 +318,21 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     marginTop: 1,
   },
-  summaryCol: {
+  summaryRow: {
     flex: 1,
-    gap: 3,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  netSavedCol: {
+    flexShrink: 1,
+    gap: 2,
+  },
+  breakdownCol: {
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 4,
   },
   summaryKicker: {
     fontSize: 11,
@@ -318,14 +347,15 @@ const styles = StyleSheet.create({
   formulaLine: {
     fontSize: 12,
     fontFamily: 'Inter-Regular',
-    marginTop: 2,
     lineHeight: 17,
+    textAlign: 'right',
   },
   trendRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 5,
-    marginTop: 3,
+    marginTop: 12,
   },
   trendCaption: {
     fontSize: 11,
@@ -359,6 +389,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 12,
     borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   receivablesText: {
     fontSize: 11.5,

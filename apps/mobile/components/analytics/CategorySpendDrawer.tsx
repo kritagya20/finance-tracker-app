@@ -284,7 +284,10 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
                     hideBalances={hideBalances}
                     onClick={() => onSelectTransaction?.(tx)}
                     onEdit={() => onEditTransaction?.(tx)}
-                    onDelete={() => onDeleteTransaction?.(tx.id)}
+                    onDelete={() => {
+                      onClose();
+                      onDeleteTransaction?.(tx.id);
+                    }}
                     containerBg={colors.bgCard}
                   />
                 </View>

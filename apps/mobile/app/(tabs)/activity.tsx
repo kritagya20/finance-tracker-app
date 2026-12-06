@@ -936,11 +936,6 @@ export default function ActivityScreen() {
           }
         }}
         onTransactionUpdated={loadData}
-        onOpenSplitsLedger={(cid) => {
-          setInspectingTransaction(null);
-          setSplitsContactId(cid);
-          setIsSplitsOpen(true);
-        }}
       />
 
       {/* Shared Splits & Settle Up Ledger */}

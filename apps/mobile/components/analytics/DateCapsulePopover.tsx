@@ -16,10 +16,12 @@ export const DateCapsulePopover: React.FC<DateCapsulePopoverProps> = ({
   onApply,
 }) => {
   const { getOptions } = useReferenceData();
-  const presets = getOptions('analytics_date_preset').map((o) => ({
-    value: o.value as DatePreset,
-    label: o.label,
-  }));
+  const presets = getOptions('analytics_date_preset')
+    .filter((o) => o.value !== 'THIS_WEEK')
+    .map((o) => ({
+      value: o.value as DatePreset,
+      label: o.label,
+    }));
 
   return (
     <Dropdown

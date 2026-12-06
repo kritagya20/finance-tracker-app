@@ -68,7 +68,7 @@ export default function VaultScreen() {
           <ArrowLeft size={20} color="#f8fafc" />
         </Pressable>
         <Text className="text-white text-lg font-bold font-sans">
-          Encrypted Cloud Vault
+          Backup & Snapshot Export
         </Text>
         <View className="size-10" />
       </View>
@@ -101,11 +101,11 @@ export default function VaultScreen() {
             onPress={handleExportBackup}
             disabled={isExporting}
             accessibilityRole="button"
-            accessibilityLabel="Export Secure Backup File"
+            accessibilityLabel="Export JSON Backup File"
             className="w-full h-14 rounded-2xl bg-violet-600 active:bg-violet-700 items-center justify-center shadow-xl active:scale-97"
           >
             <Text className="text-white text-base font-bold font-sans">
-              {isExporting ? 'Generating Backup...' : 'Export Secure Backup'}
+              {isExporting ? 'Generating Backup...' : 'Export JSON Backup'}
             </Text>
           </Pressable>
         </View>
@@ -115,11 +115,11 @@ export default function VaultScreen() {
           <View className="flex-row items-center gap-x-3 mb-3">
             <Lock size={20} color="#8b5cf6" />
             <Text className="text-white text-sm font-bold font-sans">
-              Privacy Guarantees
+              Encryption Roadmap (v2)
             </Text>
           </View>
           <Text className="text-slate-400 text-xs font-sans leading-relaxed">
-            Exports produce an encrypted JSON blob that can be restored on any iOS or Android device running Finance Tracker App.
+            Version 1 exports a standard unencrypted JSON backup that can be restored on any device. End-to-End Encryption (E2EE) is planned for our v2 release.
           </Text>
         </View>
       </ScrollView>

@@ -257,37 +257,96 @@ func (uc *TransactionUseCase) UpdateTransaction(ctx context.Context, userID, id 
 		}
 
 		oldSnapshot := *existing
+		now := time.Now().UTC()
 
-		var fieldChanged, prevVal, newVal, summary string
+		nextRevision := 1
+		for _, log := range existing.EditHistory {
+			if log.RevisionNumber >= nextRevision {
+				nextRevision = log.RevisionNumber + 1
+			}
+		}
+
+		var editLogs []*domain.TransactionEditLog
+		appendEditLog := func(field, prev, next, summary string) {
+			f := field
+			p := prev
+			n := next
+			editLogs = append(editLogs, &domain.TransactionEditLog{
+				TransactionID:  existing.ID,
+				UserID:         userID,
+				RevisionNumber: nextRevision,
+				FieldChanged:   &f,
+				PreviousValue:  &p,
+				NewValue:       &n,
+				Summary:        summary,
+				CreatedAt:      now,
+			})
+			nextRevision++
+		}
 
 		if req.Type != nil && *req.Type != existing.Type {
-			fieldChanged = "type"
-			prevVal = string(existing.Type)
-			newVal = string(*req.Type)
-			summary = fmt.Sprintf("Updated type from %s to %s", existing.Type, *req.Type)
+			appendEditLog(
+				"type",
+				string(existing.Type),
+				string(*req.Type),
+				fmt.Sprintf("Changed type from %s to %s", formatTxTypeLabel(existing.Type), formatTxTypeLabel(*req.Type)),
+			)
 			existing.Type = *req.Type
 		}
 
 		if req.AccountID != nil && *req.AccountID != existing.AccountID {
-			if _, err := scope.AccountRepo.GetByID(ctx, userID, *req.AccountID); err != nil {
+			oldAccName := "Previous account"
+			if oldAcc, err := scope.AccountRepo.GetByID(ctx, userID, existing.AccountID); err == nil && oldAcc != nil {
+				oldAccName = oldAcc.Name
+			}
+			newAcc, err := scope.AccountRepo.GetByID(ctx, userID, *req.AccountID)
+			if err != nil {
 				return domain.ErrAccountNotFound
 			}
-			if summary == "" {
-				fieldChanged = "account_id"
-				prevVal = existing.AccountID.String()
-				newVal = req.AccountID.String()
-				summary = "Updated account assignment"
-			}
+			appendEditLog(
+				"account_id",
+				existing.AccountID.String(),
+				req.AccountID.String(),
+				fmt.Sprintf("Changed account from %s to %s", oldAccName, newAcc.Name),
+			)
 			existing.AccountID = *req.AccountID
 		}
 
 		if req.DestinationAccountID != nil {
+			var nextDest *uuid.UUID
+			newDestName := "None"
 			if *req.DestinationAccountID != uuid.Nil {
-				if _, err := scope.AccountRepo.GetByID(ctx, userID, *req.DestinationAccountID); err != nil {
+				destAcc, err := scope.AccountRepo.GetByID(ctx, userID, *req.DestinationAccountID)
+				if err != nil {
 					return domain.ErrAccountNotFound
 				}
+				idCopy := *req.DestinationAccountID
+				nextDest = &idCopy
+				newDestName = destAcc.Name
 			}
-			existing.DestinationAccountID = req.DestinationAccountID
+			if !sameUUIDPtr(existing.DestinationAccountID, nextDest) {
+				oldDestStr := ""
+				oldDestName := "None"
+				if existing.DestinationAccountID != nil {
+					oldDestStr = existing.DestinationAccountID.String()
+					if oldDest, err := scope.AccountRepo.GetByID(ctx, userID, *existing.DestinationAccountID); err == nil && oldDest != nil {
+						oldDestName = oldDest.Name
+					}
+				}
+				newDestStr := ""
+				if nextDest != nil {
+					newDestStr = nextDest.String()
+				}
+				appendEditLog(
+					"destination_account_id",
+					oldDestStr,
+					newDestStr,
+					fmt.Sprintf("Changed destination account from %s to %s", oldDestName, newDestName),
+				)
+			}
+			existing.DestinationAccountID = nextDest
+		} else if existing.Type != domain.TypeTransfer {
+			existing.DestinationAccountID = nil
 		}
 
 		if existing.Type == domain.TypeTransfer {
@@ -303,43 +362,89 @@ func (uc *TransactionUseCase) UpdateTransaction(ctx context.Context, userID, id 
 			if *req.Amount != existing.Amount {
 				oldAmount := existing.Amount
 				newAmount := *req.Amount
-				fieldChanged = "amount"
-				prevVal = fmt.Sprintf("%d", oldAmount)
-				newVal = fmt.Sprintf("%d", newAmount)
-				summary = fmt.Sprintf("Updated amount from ₹%.2f to ₹%.2f", float64(oldAmount)/100.0, float64(newAmount)/100.0)
+				appendEditLog(
+					"amount",
+					fmt.Sprintf("%d", oldAmount),
+					fmt.Sprintf("%d", newAmount),
+					fmt.Sprintf("Updated amount from ₹%.2f to ₹%.2f", float64(oldAmount)/100.0, float64(newAmount)/100.0),
+				)
 				existing.Amount = newAmount
 			}
 		}
 
-		if req.MerchantName != nil && strings.TrimSpace(*req.MerchantName) != "" && *req.MerchantName != existing.MerchantName {
-			if summary == "" {
-				fieldChanged = "merchant_name"
-				prevVal = existing.MerchantName
-				newVal = strings.TrimSpace(*req.MerchantName)
-				summary = fmt.Sprintf("Updated merchant to %s", newVal)
+		if req.MerchantName != nil {
+			cleanMerchant := strings.TrimSpace(*req.MerchantName)
+			if cleanMerchant != "" && cleanMerchant != existing.MerchantName {
+				appendEditLog(
+					"merchant_name",
+					existing.MerchantName,
+					cleanMerchant,
+					fmt.Sprintf("Renamed merchant from \"%s\" to \"%s\"", truncateAuditSnippet(existing.MerchantName, 40), truncateAuditSnippet(cleanMerchant, 40)),
+				)
+				existing.MerchantName = cleanMerchant
 			}
-			existing.MerchantName = strings.TrimSpace(*req.MerchantName)
 		}
 
 		if req.CategoryID != nil && *req.CategoryID != existing.CategoryID {
-			if _, err := scope.CategoryRepo.GetByID(ctx, *req.CategoryID); err != nil {
+			oldCatName := "Previous category"
+			if oldCat, err := scope.CategoryRepo.GetByID(ctx, existing.CategoryID); err == nil && oldCat != nil {
+				oldCatName = oldCat.Name
+			}
+			newCat, err := scope.CategoryRepo.GetByID(ctx, *req.CategoryID)
+			if err != nil {
 				return domain.ErrCategoryNotFound
 			}
-			if summary == "" {
-				fieldChanged = "category_id"
-				prevVal = existing.CategoryID.String()
-				newVal = req.CategoryID.String()
-				summary = "Updated category assignment"
-			}
+			appendEditLog(
+				"category_id",
+				existing.CategoryID.String(),
+				req.CategoryID.String(),
+				fmt.Sprintf("Updated category from %s to %s", oldCatName, newCat.Name),
+			)
 			existing.CategoryID = *req.CategoryID
 		}
 
 		if req.Date != nil && !req.Date.IsZero() {
-			existing.Date = *req.Date
+			nextDate := req.Date.UTC()
+			if !nextDate.Equal(existing.Date.UTC()) {
+				appendEditLog(
+					"date",
+					existing.Date.UTC().Format(time.RFC3339),
+					nextDate.Format(time.RFC3339),
+					fmt.Sprintf("Changed date from %s to %s", existing.Date.Local().Format("02 Jan 2006"), req.Date.Local().Format("02 Jan 2006")),
+				)
+				existing.Date = *req.Date
+			}
 		}
+
 		if req.Notes != nil {
-			existing.Notes = req.Notes
+			prevNotes := ""
+			if existing.Notes != nil {
+				prevNotes = strings.TrimSpace(*existing.Notes)
+			}
+			nextNotes := strings.TrimSpace(*req.Notes)
+			if prevNotes != nextNotes {
+				switch {
+				case prevNotes == "" && nextNotes != "":
+					appendEditLog("notes", prevNotes, nextNotes, fmt.Sprintf("Added notes: \"%s\"", truncateAuditSnippet(nextNotes, 60)))
+				case prevNotes != "" && nextNotes == "":
+					appendEditLog("notes", prevNotes, nextNotes, "Removed notes")
+				default:
+					appendEditLog(
+						"notes",
+						prevNotes,
+						nextNotes,
+						fmt.Sprintf("Updated notes from \"%s\" to \"%s\"", truncateAuditSnippet(prevNotes, 40), truncateAuditSnippet(nextNotes, 40)),
+					)
+				}
+			}
+			if nextNotes == "" {
+				existing.Notes = nil
+			} else {
+				nCopy := nextNotes
+				existing.Notes = &nCopy
+			}
 		}
+
 		if req.PersonalShareAmount != nil {
 			if *req.PersonalShareAmount < 0 || *req.PersonalShareAmount > existing.Amount {
 				return domain.ErrInvalidSplitTotal
@@ -373,6 +478,48 @@ func (uc *TransactionUseCase) UpdateTransaction(ctx context.Context, userID, id 
 				if allOwedToYou {
 					existing.PaidByContactID = nil
 				}
+			}
+		}
+
+		if (req.PeerSplits != nil || req.PersonalShareAmount != nil || req.PaidByContactID != nil) &&
+			hasPeerSplitConfigChanged(
+				oldSnapshot.PeerSplits,
+				oldSnapshot.PersonalShareAmount,
+				oldSnapshot.PaidByContactID,
+				existing.PeerSplits,
+				existing.PersonalShareAmount,
+				existing.PaidByContactID,
+			) {
+			effectiveShare := existing.Amount
+			if existing.PersonalShareAmount != nil {
+				effectiveShare = *existing.PersonalShareAmount
+			}
+			prevShare := oldSnapshot.Amount
+			if oldSnapshot.PersonalShareAmount != nil {
+				prevShare = *oldSnapshot.PersonalShareAmount
+			}
+			switch {
+			case len(oldSnapshot.PeerSplits) == 0 && len(existing.PeerSplits) > 0:
+				appendEditLog(
+					"peer_splits",
+					"unsplit",
+					fmt.Sprintf("%d", effectiveShare),
+					fmt.Sprintf("Split expense (₹%.2f your share)", float64(effectiveShare)/100.0),
+				)
+			case len(oldSnapshot.PeerSplits) > 0 && len(existing.PeerSplits) == 0:
+				appendEditLog(
+					"peer_splits",
+					fmt.Sprintf("%d", prevShare),
+					"unsplit",
+					"Removed expense split",
+				)
+			default:
+				appendEditLog(
+					"peer_splits",
+					fmt.Sprintf("%d", prevShare),
+					fmt.Sprintf("%d", effectiveShare),
+					fmt.Sprintf("Updated expense split (₹%.2f your share)", float64(effectiveShare)/100.0),
+				)
 			}
 		}
 
@@ -428,22 +575,13 @@ func (uc *TransactionUseCase) UpdateTransaction(ctx context.Context, userID, id 
 			}
 		}
 
-		var editLog *domain.TransactionEditLog
-		if summary != "" {
-			editLog = &domain.TransactionEditLog{
-				TransactionID:  existing.ID,
-				UserID:         userID,
-				RevisionNumber: len(existing.EditHistory) + 1,
-				FieldChanged:   &fieldChanged,
-				PreviousValue:  &prevVal,
-				NewValue:       &newVal,
-				Summary:        summary,
-				CreatedAt:      time.Now().UTC(),
-			}
-		}
-
-		if err := scope.TransactionRepo.Update(ctx, existing, editLog); err != nil {
+		if err := scope.TransactionRepo.Update(ctx, existing, editLogs...); err != nil {
 			return err
+		}
+		for _, log := range editLogs {
+			if log != nil {
+				existing.EditHistory = append(existing.EditHistory, *log)
+			}
 		}
 		updatedTx = existing
 		return nil
@@ -646,4 +784,65 @@ func (uc *TransactionUseCase) BatchCreateTransactions(ctx context.Context, userI
 		return nil, err
 	}
 	return res, nil
+}
+
+func formatTxTypeLabel(t domain.TransactionType) string {
+	switch t {
+	case domain.TypeExpense:
+		return "Expense"
+	case domain.TypeIncome:
+		return "Income"
+	case domain.TypeTransfer:
+		return "Transfer"
+	default:
+		return string(t)
+	}
+}
+
+func truncateAuditSnippet(s string, maxRunes int) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) <= maxRunes || maxRunes <= 3 {
+		return string(r)
+	}
+	return string(r[:maxRunes-3]) + "..."
+}
+
+func sameUUIDPtr(a, b *uuid.UUID) bool {
+	if a == nil && b == nil {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return *a == *b
+}
+
+func hasPeerSplitConfigChanged(
+	oldSplits []domain.PeerSplitAllocation,
+	oldShare *domain.IntegerMoney,
+	oldPaidBy *uuid.UUID,
+	nextSplits []domain.PeerSplitAllocation,
+	nextShare *domain.IntegerMoney,
+	nextPaidBy *uuid.UUID,
+) bool {
+	if !sameUUIDPtr(oldPaidBy, nextPaidBy) {
+		return true
+	}
+	if (oldShare == nil) != (nextShare == nil) {
+		return true
+	}
+	if oldShare != nil && nextShare != nil && *oldShare != *nextShare {
+		return true
+	}
+	if len(oldSplits) != len(nextSplits) {
+		return true
+	}
+	for i := range oldSplits {
+		if oldSplits[i].ContactID != nextSplits[i].ContactID ||
+			oldSplits[i].Direction != nextSplits[i].Direction ||
+			oldSplits[i].OwedAmount != nextSplits[i].OwedAmount {
+			return true
+		}
+	}
+	return false
 }
