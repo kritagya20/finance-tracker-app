@@ -18,6 +18,7 @@ export default function ProfileLayout() {
       <Stack.Screen name="backup" />
       <Stack.Screen name="categories" />
       <Stack.Screen name="currency" />
+      <Stack.Screen name="import" />
       <Stack.Screen name="recurring" />
       <Stack.Screen name="reports" />
       <Stack.Screen name="security" />

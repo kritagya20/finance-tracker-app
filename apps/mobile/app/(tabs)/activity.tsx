@@ -14,11 +14,9 @@ import {
   StyleSheet,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import {
   Search,
-  Download,
-  Upload,
   X,
   ChevronDown,
   Receipt,
@@ -70,7 +68,6 @@ import {
 import { TransactionDetailDrawer } from '../../components/activity/TransactionDetailDrawer';
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
 import { AddTransactionDrawer } from '../../components/activity/AddTransactionDrawer';
-import { CsvImportModal } from '../../components/activity/CsvImportModal';
 import { ConfirmDeleteModal } from '../../components/common/ConfirmDeleteModal';
 import { EmptyState } from '../../components/common/EmptyState';
 import { FinanceService } from '@/services/FinanceService';
@@ -110,7 +107,6 @@ export default function ActivityScreen() {
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
-  const [isCsvImportOpen, setIsCsvImportOpen] = useState(false);
   const [isSplitsOpen, setIsSplitsOpen] = useState(false);
   const [splitsContactId, setSplitsContactId] = useState<string | null>(null);
   const [detailReturnContactId, setDetailReturnContactId] = useState<string | null>(null);
@@ -284,10 +280,10 @@ export default function ActivityScreen() {
   );
 
   useEffect(() => {
-    if ((isSplitsOpen || isCsvImportOpen) && splitsTransactions === null) {
+    if (isSplitsOpen && splitsTransactions === null) {
       loadSplitsDataset();
     }
-  }, [isSplitsOpen, isCsvImportOpen, splitsTransactions, loadSplitsDataset]);
+  }, [isSplitsOpen, splitsTransactions, loadSplitsDataset]);
 
   // Check if any filter is active
   const hasActiveFilters =
@@ -346,6 +342,10 @@ export default function ActivityScreen() {
     Haptics.selectionAsync().catch(() => {});
     const next = !groupRecurring;
     setGroupRecurring(next);
+    toast.info(
+      next ? 'Grouping recurring series monthly' : 'Showing all individual entries',
+      'View Mode'
+    );
     try {
       await repo.updateProfile({ activityGroupRecurring: next });
     } catch {
@@ -426,35 +426,6 @@ export default function ActivityScreen() {
   const isIncomeFilteredView = paymentTypeFilter === 'MONEY_RECEIVED';
   const displayFilteredTotal = isIncomeFilteredView ? totalFilteredIncome : totalFilteredExpense;
 
-  const exportRangeProps = useMemo(() => {
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    const now = new Date();
-    if (dateFilter === 'THIS_MONTH') return { initialPreset: 'THIS_MONTH' as const };
-    if (dateFilter === 'LAST_3_MONTHS') return { initialPreset: 'LAST_3_MONTHS' as const };
-    if (dateFilter === 'LAST_30_DAYS') {
-      const start = new Date(now);
-      start.setDate(start.getDate() - 29);
-      return { initialPreset: 'CUSTOM' as const, initialStartDate: ymd(start), initialEndDate: ymd(now) };
-    }
-    if (dateFilter === 'LAST_6_MONTHS') {
-      const start = new Date(now.getFullYear(), now.getMonth() - 5, 1);
-      return { initialPreset: 'CUSTOM' as const, initialStartDate: ymd(start), initialEndDate: ymd(now) };
-    }
-    if (dateFilter === 'THIS_YEAR') {
-      const start = new Date(now.getFullYear(), 0, 1);
-      return { initialPreset: 'CUSTOM' as const, initialStartDate: ymd(start), initialEndDate: ymd(now) };
-    }
-    return { initialPreset: 'THIS_MONTH' as const };
-  }, [dateFilter]);
-
-  const mappedExportType = useMemo(() => {
-    if (paymentTypeFilter === 'MONEY_SENT') return 'EXPENSE' as const;
-    if (paymentTypeFilter === 'MONEY_RECEIVED') return 'INCOME' as const;
-    if (paymentTypeFilter === 'SELF_TRANSFER') return 'TRANSFER' as const;
-    return 'ALL' as const;
-  }, [paymentTypeFilter]);
-
   const handleDeleteConfirm = async () => {
     if (!deletingTransaction) return;
     try {
@@ -474,7 +445,7 @@ export default function ActivityScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bgApp }]}>
       <View style={[styles.appContainer, { backgroundColor: colors.bgApp }]}>
-        {/* Top Search Bar (GPay Styled Pill) */}
+        {/* Top Search Bar + Splits & Grouped Action Icons */}
         <View style={styles.searchContainer}>
           <View style={[styles.searchBar, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
             <Search size={18} color={colors.textSecondary} />
@@ -495,47 +466,80 @@ export default function ActivityScreen() {
               >
                 <X size={14} color={colors.textSecondary} />
               </Pressable>
-            ) : (
-              <View className="flex-row items-center gap-x-1.5">
-                <Pressable
-                  onPress={() => setIsCsvImportOpen(true)}
-                  style={{ backgroundColor: colors.bgCardSubtle }}
-                  className="size-8 rounded-full items-center justify-center active:scale-95"
-                  hitSlop={6}
-                  accessibilityLabel="Import Bank CSV Statement"
-                >
-                  <Upload size={15} color={colors.textSecondary} />
-                </Pressable>
-                <Pressable
-                  onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                    router.push({
-                      pathname: '/(tabs)/profile/reports',
-                      params: {
-                        preset: exportRangeProps.initialPreset,
-                        ...(exportRangeProps.initialStartDate ? { startDate: exportRangeProps.initialStartDate } : {}),
-                        ...(exportRangeProps.initialEndDate ? { endDate: exportRangeProps.initialEndDate } : {}),
-                        ...(mappedExportType !== 'ALL' ? { type: mappedExportType } : {}),
-                        ...(categoryFilter !== 'ALL' ? { categoryId: categoryFilter } : {}),
-                        ...(accountFilter !== 'ALL' ? { accountId: accountFilter } : {}),
-                        ...(sourceFilter !== 'ALL' ? { source: sourceFilter } : {}),
-                        ...(searchQuery.trim() ? { q: searchQuery.trim() } : {}),
-                      },
-                    });
-                  }}
-                  style={{ backgroundColor: colors.bgCardSubtle }}
-                  className="size-8 rounded-full items-center justify-center active:scale-95"
-                  hitSlop={6}
-                  accessibilityLabel="Download Financial Statement"
-                >
-                  <Download size={16} color={colors.textSecondary} />
-                </Pressable>
-              </View>
-            )}
+            ) : null}
           </View>
+
+          <Pressable
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              setSplitsContactId(null);
+              setIsSplitsOpen(true);
+            }}
+            style={[
+              styles.headerIconBtn,
+              openSplitsBalance !== 0
+                ? { backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }
+                : { backgroundColor: colors.bgCard, borderColor: colors.border },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Open Shared Splits"
+          >
+            <Users
+              size={15}
+              color={openSplitsBalance !== 0 ? colors.primaryLight : colors.textSecondary}
+            />
+            <Text
+              numberOfLines={1}
+              style={{
+                color: openSplitsBalance !== 0 ? colors.primaryLight : colors.textSecondary,
+                fontFamily: 'Inter-SemiBold',
+                fontSize: 10,
+                lineHeight: 12,
+              }}
+            >
+              Splits
+            </Text>
+            {openSplitsBalance !== 0 ? (
+              <View
+                style={{
+                  backgroundColor: openSplitsBalance > 0 ? colors.income : colors.expense,
+                  borderColor: colors.bgApp,
+                }}
+                className="size-2 rounded-full border absolute top-1.5 right-1.5"
+              />
+            ) : null}
+          </Pressable>
+
+          <Pressable
+            onPress={handleToggleGroupRecurring}
+            style={[
+              styles.headerIconBtn,
+              groupRecurring
+                ? { backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }
+                : { backgroundColor: colors.bgCard, borderColor: colors.border },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={groupRecurring ? 'Grouped mode active' : 'All entries mode'}
+          >
+            <Repeat
+              size={15}
+              color={groupRecurring ? colors.primaryLight : colors.textSecondary}
+            />
+            <Text
+              numberOfLines={1}
+              style={{
+                color: groupRecurring ? colors.primaryLight : colors.textSecondary,
+                fontFamily: 'Inter-SemiBold',
+                fontSize: 10,
+                lineHeight: 12,
+              }}
+            >
+              {groupRecurring ? 'Grouped' : 'All'}
+            </Text>
+          </Pressable>
         </View>
 
-        {/* Filter Chips Horizontal Row (Native Mobile Standard) */}
+        {/* Filter Chips Horizontal Row (Pure Query Filters) */}
         <View style={[styles.chipsSection, { borderColor: colors.borderDivider }]}>
           <ScrollView
             horizontal
@@ -543,76 +547,6 @@ export default function ActivityScreen() {
             style={styles.chipsScrollView}
             contentContainerStyle={styles.filterChipsRow}
           >
-            {/* 0. Quick Splits & Settle Up Chip */}
-            <TouchableOpacity
-              onPress={() => {
-                Haptics.selectionAsync().catch(() => { });
-                setSplitsContactId(null);
-                setIsSplitsOpen(true);
-              }}
-              activeOpacity={0.8}
-              style={[
-                styles.chipButton,
-                openSplitsBalance !== 0
-                  ? { backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }
-                  : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Open Shared Splits and Settlements"
-            >
-              <Users
-                size={13}
-                color={openSplitsBalance !== 0 ? colors.primaryLight : colors.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.chipText,
-                  {
-                    color: openSplitsBalance !== 0 ? colors.primaryLight : colors.textPrimary,
-                    marginLeft: 5,
-                  },
-                ]}
-                numberOfLines={1}
-              >
-                {openSplitsBalance > 0
-                  ? `Splits · +${hideBalances ? '••' : formatCurrency(openSplitsBalance, 'INR', 'auto')}`
-                  : openSplitsBalance < 0
-                  ? `Splits · −${hideBalances ? '••' : formatCurrency(Math.abs(openSplitsBalance), 'INR', 'auto')}`
-                  : 'Splits'}
-              </Text>
-            </TouchableOpacity>
-
-            {/* Grouped Recurring Series Feed Toggle Chip */}
-            <TouchableOpacity
-              onPress={handleToggleGroupRecurring}
-              activeOpacity={0.8}
-              style={[
-                styles.chipButton,
-                groupRecurring
-                  ? { backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }
-                  : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={`Toggle grouped recurring series: currently ${groupRecurring ? 'Grouped' : 'All Entries'}`}
-            >
-              <Repeat
-                size={13}
-                color={groupRecurring ? colors.primaryLight : colors.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.chipText,
-                  {
-                    color: groupRecurring ? colors.primaryLight : colors.textPrimary,
-                    marginLeft: 5,
-                  },
-                ]}
-                numberOfLines={1}
-              >
-                {groupRecurring ? 'Grouped' : 'All Entries'}
-              </Text>
-            </TouchableOpacity>
-
             {/* 1. Account Chip */}
             <TouchableOpacity
               onPress={() => {
@@ -1142,16 +1076,6 @@ export default function ActivityScreen() {
         }}
       />
 
-      {/* Bank CSV Statement Importer */}
-      <CsvImportModal
-        visible={isCsvImportOpen}
-        onClose={() => setIsCsvImportOpen(false)}
-        accounts={accounts}
-        categories={categories}
-        existingTransactions={splitsTransactions ?? transactions}
-        onImported={loadData}
-      />
-
       {/* Edit Transaction Drawer */}
       <EditTransactionDrawer
         visible={!!editingTransaction}
@@ -1219,11 +1143,26 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   searchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: 6,
+    gap: 8,
+  },
+  headerIconBtn: {
+    height: 48,
+    minWidth: 56,
+    paddingHorizontal: 8,
+    borderRadius: 16,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    flexShrink: 0,
   },
   searchBar: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#0f172a',

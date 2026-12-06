@@ -30,6 +30,7 @@ import {
   Globe,
   UserCheck,
   Download,
+  Upload,
   KeyRound,
   Cloud,
   Repeat,
@@ -822,6 +823,33 @@ export default function ProfileMainScreen() {
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                       Name, Email & Security Credentials
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={16} color={colors.textMuted} />
+              </Pressable>
+
+              {/* Upload Statement */}
+              <Pressable
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                  router.push('/(tabs)/profile/import');
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Upload Statement"
+                style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
+                className="flex-row items-center justify-between p-4"
+              >
+                <View className="flex-row items-center gap-x-3">
+                  <View className="size-9 rounded-xl bg-sky-500/15 border border-sky-500/30 items-center justify-center">
+                    <Upload size={18} color="#38bdf8" />
+                  </View>
+                  <View>
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
+                      Upload Statement
+                    </Text>
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+                      Import Bank CSV Statements
                     </Text>
                   </View>
                 </View>
