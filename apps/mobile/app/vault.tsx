@@ -7,6 +7,7 @@ import * as Sharing from 'expo-sharing';
 import { FinanceService } from '@/services/FinanceService';
 import { ApiFinanceRepository } from '@/services/ApiFinanceRepository';
 import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
+import { COPY } from '@/constants/copy';
 
 export default function VaultScreen() {
   const [isExporting, setIsExporting] = useState(false);
@@ -45,13 +46,13 @@ export default function VaultScreen() {
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(fileUri, {
           mimeType: 'application/json',
-          dialogTitle: 'Export Financial Backup',
+          dialogTitle: COPY.activity.vault.shareDialogTitle,
         });
       } else {
-        Alert.alert('Backup Saved', `Saved to ${fileUri}`);
+        Alert.alert(COPY.activity.vault.backupSavedTitle, COPY.activity.vault.backupSavedBody(fileUri));
       }
     } catch {
-      Alert.alert('Export Error', 'Failed to generate backup snapshot from backend.');
+      Alert.alert(COPY.activity.vault.exportErrorTitle, COPY.activity.vault.exportErrorBody);
     } finally {
       setIsExporting(false);
     }
@@ -68,7 +69,7 @@ export default function VaultScreen() {
           <ArrowLeft size={20} color="#f8fafc" />
         </Pressable>
         <Text className="text-white text-lg font-bold font-sans">
-          Backup & Snapshot Export
+          {COPY.activity.vault.title}
         </Text>
         <View className="size-10" />
       </View>
@@ -84,28 +85,28 @@ export default function VaultScreen() {
           <View className="flex-row items-center gap-x-2 bg-emerald-500/10 border border-emerald-500/30 px-3 py-1.5 rounded-full self-start mb-3">
             <View className="size-2.5 rounded-full bg-emerald-400" />
             <Text className="text-emerald-300 font-mono text-xs font-semibold whitespace-nowrap">
-              {lastBackupAt ? `Last Export: ${formatDateTimeDDMMYYYY(lastBackupAt)}` : 'PostgreSQL Live Synced'}
+              {lastBackupAt ? COPY.activity.vault.lastExport(formatDateTimeDDMMYYYY(lastBackupAt)) : COPY.activity.vault.liveSynced}
             </Text>
           </View>
 
           <Text className="text-white text-xl font-bold font-sans mb-2">
-            Backend Snapshot Export
+            {COPY.activity.vault.heroTitle}
           </Text>
 
           <Text className="text-slate-400 text-xs font-sans leading-relaxed mb-6">
-            Export your authoritative PostgreSQL ledger, categories, budgets, and accounts as a portable JSON snapshot.
-            {lastChecksum ? ` SHA-256: ${lastChecksum.slice(0, 16)}...` : ''}
+            {COPY.activity.vault.heroBody}
+            {lastChecksum ? COPY.activity.vault.shaPrefix(lastChecksum.slice(0, 16)) : ''}
           </Text>
 
           <Pressable
             onPress={handleExportBackup}
             disabled={isExporting}
             accessibilityRole="button"
-            accessibilityLabel="Export JSON Backup File"
+            accessibilityLabel={COPY.activity.vault.exportA11y}
             className="w-full h-14 rounded-2xl bg-violet-600 active:bg-violet-700 items-center justify-center shadow-xl active:scale-97"
           >
             <Text className="text-white text-base font-bold font-sans">
-              {isExporting ? 'Generating Backup...' : 'Export JSON Backup'}
+              {isExporting ? COPY.activity.vault.exportingCta : COPY.activity.vault.exportCta}
             </Text>
           </Pressable>
         </View>
@@ -115,11 +116,11 @@ export default function VaultScreen() {
           <View className="flex-row items-center gap-x-3 mb-3">
             <Lock size={20} color="#8b5cf6" />
             <Text className="text-white text-sm font-bold font-sans">
-              Encryption Roadmap (v2)
+              {COPY.activity.vault.roadmapTitle}
             </Text>
           </View>
           <Text className="text-slate-400 text-xs font-sans leading-relaxed">
-            Version 1 exports a standard unencrypted JSON backup that can be restored on any device. End-to-End Encryption (E2EE) is planned for our v2 release.
+            {COPY.activity.vault.roadmapBody}
           </Text>
         </View>
       </ScrollView>

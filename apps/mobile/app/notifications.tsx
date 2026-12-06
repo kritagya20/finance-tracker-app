@@ -25,6 +25,7 @@ import {
 import { useTheme } from '../context/ThemeContext';
 import { NotificationService, NotificationItem } from '../services/NotificationService';
 import { ConfirmDeleteModal } from '../components/common/ConfirmDeleteModal';
+import { COPY } from '@/constants/copy';
 
 export default function NotificationsScreen() {
   const { colors, isDark } = useTheme();
@@ -72,10 +73,10 @@ export default function NotificationsScreen() {
       <View style={[styles.header, { borderBottomColor: colors.borderDivider || colors.border }]}>
         <View style={styles.headerLeft}>
           <View style={styles.titleRow}>
-            <Text style={[styles.title, { color: colors.textPrimary }]}>Notifications</Text>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>{COPY.activity.notifications.title}</Text>
             {unreadCount > 0 && (
               <View style={[styles.unreadBadge, { backgroundColor: colors.primary }]}>
-                <Text style={styles.unreadBadgeText}>{unreadCount} new</Text>
+                <Text style={styles.unreadBadgeText}>{COPY.activity.notifications.unreadBadge(unreadCount)}</Text>
               </View>
             )}
           </View>
@@ -91,7 +92,7 @@ export default function NotificationsScreen() {
             >
               <Check size={14} color={colors.primaryLight || colors.primary} />
               <Text style={[styles.actionBtnText, { color: colors.primaryLight || colors.primary }]}>
-                Read All
+                {COPY.activity.notifications.readAllCta}
               </Text>
             </Pressable>
           )}
@@ -103,7 +104,7 @@ export default function NotificationsScreen() {
               className="active:scale-95"
               hitSlop={6}
               accessibilityRole="button"
-              accessibilityLabel="Clear all notifications"
+              accessibilityLabel={COPY.activity.notifications.clearAllA11y}
             >
               <Trash2 size={16} color={colors.textMuted} />
             </Pressable>
@@ -121,9 +122,9 @@ export default function NotificationsScreen() {
             <View style={[styles.emptyIconCircle, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
               <Bell size={32} color={colors.textMuted} />
             </View>
-            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>All caught up!</Text>
+            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>{COPY.activity.notifications.emptyTitle}</Text>
             <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-              No notifications right now. We'll alert you on important updates.
+              {COPY.activity.notifications.emptyBody}
             </Text>
           </View>
         ) : (
@@ -181,9 +182,9 @@ export default function NotificationsScreen() {
 
       <ConfirmDeleteModal
         visible={isClearConfirmOpen}
-        title="Clear All Notifications"
-        description="Are you sure you want to delete all notifications from your inbox?"
-        confirmLabel="Clear All"
+        title={COPY.activity.notifications.clearModalTitle}
+        description={COPY.activity.notifications.clearModalDescription}
+        confirmLabel={COPY.activity.notifications.clearModalConfirm}
         onConfirm={async () => {
           setIsClearConfirmOpen(false);
           await handleClearAll();

@@ -38,6 +38,7 @@ import {
 import { Account, Category } from '@/domain/models/types';
 import { useTheme } from '../../context/ThemeContext';
 import { useReferenceData } from '../../context/ReferenceDataContext';
+import { COPY } from '@/constants/copy';
 
 // ============================================================================
 // COMMON BOTTOM SHEET CONTAINER (GPay Look & Feel)
@@ -105,7 +106,7 @@ export const GPaySheetWrapper: React.FC<GPaySheetWrapperProps> = ({
               accessibilityRole="button"
             >
               <Text style={styles.applyBtnText}>
-                Apply
+                {COPY.common.actions.apply}
               </Text>
             </Pressable>
 
@@ -122,7 +123,7 @@ export const GPaySheetWrapper: React.FC<GPaySheetWrapperProps> = ({
                 accessibilityRole="button"
               >
                 <Text style={[styles.clearBtnText, { color: colors.textSecondary }]}>
-                  Clear all
+                  {COPY.activity.filterSheets.clearAll}
                 </Text>
               </Pressable>
             ) : null}
@@ -177,7 +178,7 @@ export const GPayPaymentTypeFilterSheet: React.FC<PaymentTypeFilterSheetProps> =
   return (
     <GPaySheetWrapper
       visible={visible}
-      title="Payment type"
+      title={COPY.activity.filterSheets.titles.paymentType}
       onClose={onClose}
       onApply={() => {
         onSelect(tempVal);
@@ -263,7 +264,7 @@ export const GPayCategoryFilterSheet: React.FC<CategoryFilterSheetProps> = ({
   return (
     <GPaySheetWrapper
       visible={visible}
-      title="Category"
+      title={COPY.activity.filterSheets.titles.category}
       onClose={onClose}
       onApply={() => {
         onSelect(tempId);
@@ -291,7 +292,7 @@ export const GPayCategoryFilterSheet: React.FC<CategoryFilterSheetProps> = ({
               <Tag size={16} color={colors.textSecondary} />
             </View>
             <Text style={{ color: colors.textPrimary }} className="text-[15px] font-sans font-medium">
-              All Categories
+              {COPY.activity.filterSheets.allCategories}
             </Text>
           </View>
           <View
@@ -398,7 +399,7 @@ export const GPaySourceFilterSheet: React.FC<SourceFilterSheetProps> = ({
   return (
     <GPaySheetWrapper
       visible={visible}
-      title="Transaction Source"
+      title={COPY.activity.filterSheets.titles.source}
       onClose={onClose}
       onApply={() => {
         onSelect(tempVal);
@@ -500,7 +501,7 @@ export const GPayDateFilterSheet: React.FC<DateFilterSheetProps> = ({
   return (
     <GPaySheetWrapper
       visible={visible}
-      title="Date Range"
+      title={COPY.activity.filterSheets.titles.dateRange}
       onClose={onClose}
       onApply={() => {
         onSelect(tempVal);
@@ -596,7 +597,7 @@ export const GPayAmountFilterSheet: React.FC<AmountFilterSheetProps> = ({
   return (
     <GPaySheetWrapper
       visible={visible}
-      title="Amount"
+      title={COPY.activity.filterSheets.titles.amount}
       onClose={onClose}
       onApply={() => {
         onApply(tempBuckets);
@@ -674,7 +675,7 @@ export const GPayAccountFilterSheet: React.FC<AccountFilterSheetProps> = ({
   return (
     <GPaySheetWrapper
       visible={visible}
-      title="Bank Account"
+      title={COPY.activity.filterSheets.titles.bankAccount}
       onClose={onClose}
       onApply={() => {
         onSelect(tempId);
@@ -702,7 +703,7 @@ export const GPayAccountFilterSheet: React.FC<AccountFilterSheetProps> = ({
               <Wallet size={16} color={colors.textSecondary} />
             </View>
             <Text style={{ color: colors.textPrimary }} className="text-[15px] font-sans font-medium">
-              All Accounts
+              {COPY.activity.filterSheets.allAccounts}
             </Text>
           </View>
           <View

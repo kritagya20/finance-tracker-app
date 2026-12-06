@@ -5,6 +5,7 @@ import { ArrowLeft, CheckCircle2, ShieldAlert } from '../components/icons';
 import { useTheme } from '../context/ThemeContext';
 import { SmsService } from '../services/SmsService';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
+import { COPY } from '@/constants/copy';
 
 export default function IngestDeepLinkScreen() {
   const router = useRouter();
@@ -35,12 +36,12 @@ export default function IngestDeepLinkScreen() {
         timestamp: params.timestamp ? String(params.timestamp) : undefined,
       });
       if (!outcome.ingested) {
-        setErrorMsg(outcome.reason || 'Could not ingest alert.');
+        setErrorMsg(outcome.reason || COPY.activity.ingest.ingestFailedFallback);
       } else {
         setSavedDone(true);
       }
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Failed to save transaction to server.');
+      setErrorMsg(err?.message || COPY.activity.ingest.saveServerFailedFallback);
     } finally {
       setIsSaving(false);
     }
@@ -59,10 +60,10 @@ export default function IngestDeepLinkScreen() {
           </Pressable>
           <View>
             <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-              SMS / Alert Auto-Capture
+              {COPY.activity.ingest.title}
             </Text>
             <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
-              Source: {sender}
+              {COPY.activity.ingest.sourcePrefix(sender)}
             </Text>
           </View>
         </View>
@@ -70,41 +71,41 @@ export default function IngestDeepLinkScreen() {
         <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="p-5 rounded-3xl border gap-y-4">
           {!rawBody ? (
             <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
-              Waiting for alert payload via financetracker://ingest?sender=...&body=...
+              {COPY.activity.ingest.waitingPayload}
             </Text>
           ) : !parsed.success ? (
             <View className="gap-y-2 items-center py-4">
               <ShieldAlert size={32} color={colors.expense} />
               <Text style={{ color: colors.textPrimary }} className="text-sm font-bold font-sans text-center">
-                Alert Ignored Safely
+                {COPY.activity.ingest.ignoredTitle}
               </Text>
               <Text style={{ color: colors.textSecondary }} className="text-xs font-sans text-center">
-                {parsed.rejectedReason || 'Detected non-transaction notification (OTP / Reminder / Declined).'}
+                {parsed.rejectedReason || COPY.activity.ingest.ignoredFallback}
               </Text>
             </View>
           ) : savedDone ? (
             <View className="gap-y-3 items-center py-4">
               <CheckCircle2 size={36} color={colors.income} />
               <Text style={{ color: colors.textPrimary }} className="text-base font-bold font-sans">
-                Transaction Recorded
+                {COPY.activity.ingest.recordedTitle}
               </Text>
               <Pressable
                 onPress={() => router.replace('/(tabs)/activity')}
                 style={{ backgroundColor: colors.primary }}
                 className="w-full h-11 rounded-xl items-center justify-center mt-2"
               >
-                <Text className="text-white text-sm font-bold font-sans">View Activity</Text>
+                <Text className="text-white text-sm font-bold font-sans">{COPY.activity.ingest.viewActivityCta}</Text>
               </Pressable>
             </View>
           ) : (
             <>
               <View className="flex-row items-center justify-between">
                 <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans uppercase">
-                  {parsed.type}{parsed.isRefund ? ' • REFUND' : ''}
+                  {parsed.type}{parsed.isRefund ? COPY.activity.ingest.refundTag : ''}
                 </Text>
                 {parsed.accountMask ? (
                   <Text style={{ color: colors.primaryLight }} className="text-xs font-mono">
-                    A/C ••{parsed.accountMask}
+                    {COPY.activity.ingest.accountMaskPrefix(parsed.accountMask)}
                   </Text>
                 ) : null}
               </View>
@@ -132,7 +133,7 @@ export default function IngestDeepLinkScreen() {
                   <ActivityIndicator size="small" color="#ffffff" />
                 ) : (
                   <Text className="text-white text-sm font-bold font-sans">
-                    Save Captured Transaction
+                    {COPY.activity.ingest.saveCapturedCta}
                   </Text>
                 )}
               </Pressable>

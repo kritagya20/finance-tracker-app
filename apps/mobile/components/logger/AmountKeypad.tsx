@@ -3,6 +3,7 @@ import { View, Text, Pressable } from 'react-native';
 import { ArrowLeft } from '../icons';
 import { useReferenceData } from '../../context/ReferenceDataContext';
 import { getActiveCurrencySymbol } from '@/domain/engine/moneyUtils';
+import { COPY } from '@/constants/copy';
 
 interface AmountKeypadProps {
   amountStr: string;
@@ -62,7 +63,7 @@ export const AmountKeypad: React.FC<AmountKeypadProps> = ({
       {/* Hero Display Amount */}
       <View className="items-center justify-center my-6">
         <Text className="text-slate-400 text-xs font-sans uppercase tracking-wider mb-2">
-          {type} Amount
+          {COPY.activity.logger.amountKeypad.amountHeader(type)}
         </Text>
         <Text className="text-white font-mono text-5xl font-bold tracking-tight">
           {currencySymbol}{displayVal}
@@ -119,11 +120,11 @@ export const AmountKeypad: React.FC<AmountKeypadProps> = ({
       <Pressable
         onPress={onNext}
         accessibilityRole="button"
-        accessibilityLabel="Continue to Details"
+        accessibilityLabel={COPY.activity.logger.amountKeypad.continueCta}
         className="w-full h-14 rounded-2xl bg-violet-600 active:bg-violet-700 items-center justify-center shadow-lg shadow-violet-600/30 active:scale-97 mt-4"
       >
         <Text className="text-white text-base font-bold font-sans">
-          Continue to Details
+          {COPY.activity.logger.amountKeypad.continueCta}
         </Text>
       </Pressable>
     </View>

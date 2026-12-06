@@ -80,6 +80,7 @@ import { usePrivacy } from '../../context/PrivacyContext';
 import { useToast } from '../../context/ToastContext';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { STANDARD_SEARCH_DEBOUNCE_MS } from '@/lib/debounce';
+import { COPY } from '@/constants/copy';
 
 const ACTIVITY_PAGE_SIZE = 25;
 
@@ -331,7 +332,7 @@ export default function ActivityScreen() {
         const detail = await repo.getRecurringSeriesDetail(seriesId);
         setActiveSeriesDetail(detail);
       } catch {
-        toast.fromError(null, 'Unable to load recurring series');
+        toast.fromError(null, COPY.activity.screen.toasts.seriesLoadFailed);
         setIsSeriesDrawerOpen(false);
       } finally {
         setSeriesDrawerLoading(false);
@@ -358,42 +359,42 @@ export default function ActivityScreen() {
   }, [accountFilter, accounts]);
 
   const accountChipLabel = useMemo(() => {
-    if (!selectedAccount) return 'Account';
+    if (!selectedAccount) return COPY.activity.screen.chips.accountDefault;
     const mask = selectedAccount.maskNumber ? ` ••${selectedAccount.maskNumber}` : '';
     return `${selectedAccount.institutionName || selectedAccount.name}${mask}`;
   }, [selectedAccount]);
 
   const categoryChipLabel = useMemo(() => {
-    if (categoryFilter === 'ALL') return 'Category';
+    if (categoryFilter === 'ALL') return COPY.activity.screen.chips.categoryDefault;
     const cat = categories.find((c) => c.id === categoryFilter);
-    return cat ? cat.name : 'Category';
+    return cat ? cat.name : COPY.activity.screen.chips.categoryDefault;
   }, [categoryFilter, categories]);
 
   const dateChipLabel = useMemo(() => {
-    if (dateFilter === 'ALL') return 'Date';
+    if (dateFilter === 'ALL') return COPY.activity.screen.chips.dateDefault;
     const opt = getOptions('date_filter_preset').find((o) => o.value === dateFilter);
-    return opt?.label || 'Date';
+    return opt?.label || COPY.activity.screen.chips.dateDefault;
   }, [dateFilter, getOptions]);
 
   const amountChipLabel = useMemo(() => {
-    if (amountBuckets.length === 0) return 'Amount';
+    if (amountBuckets.length === 0) return COPY.activity.screen.chips.amountDefault;
     if (amountBuckets.length === 1) {
       const opt = getOptions('amount_filter_bucket').find((o) => o.value === amountBuckets[0]);
       if (opt) return opt.label;
     }
-    return `Amount (${amountBuckets.length})`;
+    return COPY.activity.screen.chips.amountCount(amountBuckets.length);
   }, [amountBuckets, getOptions]);
 
   const paymentTypeChipLabel = useMemo(() => {
-    if (paymentTypeFilter === 'ALL') return 'Payment type';
+    if (paymentTypeFilter === 'ALL') return COPY.activity.screen.chips.paymentTypeDefault;
     const opt = getOptions('payment_type_filter').find((o) => o.value === paymentTypeFilter);
-    return opt?.label || 'Payment type';
+    return opt?.label || COPY.activity.screen.chips.paymentTypeDefault;
   }, [paymentTypeFilter, getOptions]);
 
   const sourceChipLabel = useMemo(() => {
-    if (sourceFilter === 'ALL') return 'Source';
+    if (sourceFilter === 'ALL') return COPY.activity.screen.chips.sourceDefault;
     const opt = getOptions('transaction_source_filter').find((o) => o.value === sourceFilter);
-    return String(opt?.metadata?.shortLabel || opt?.label || 'Source');
+    return String(opt?.metadata?.shortLabel || opt?.label || COPY.activity.screen.chips.sourceDefault);
   }, [sourceFilter, getOptions]);
 
   const totalFilteredExpense = useMemo(() => {
@@ -433,10 +434,10 @@ export default function ActivityScreen() {
         setInspectingTransaction(null);
       }
       setDeletingTransaction(null);
-      toast.success('Transaction deleted', 'Activity');
+      toast.success(COPY.activity.screen.toasts.deletedSuccess, COPY.activity.screen.toasts.deletedScope);
     } catch (err) {
       setDeletingTransaction(null);
-      toast.fromError(err, 'Unable to delete transaction');
+      toast.fromError(err, COPY.activity.screen.toasts.deleteFailed);
     }
   };
 
@@ -449,7 +450,7 @@ export default function ActivityScreen() {
             <Search size={18} color={colors.textSecondary} />
             <TextInput
               style={[styles.searchInput, { color: colors.textPrimary }]}
-              placeholder="Search transactions, notes, categories"
+              placeholder={COPY.activity.screen.searchPlaceholder}
               placeholderTextColor={colors.textMuted}
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -463,7 +464,7 @@ export default function ActivityScreen() {
               <ActivityIndicator
                 size="small"
                 color={colors.primaryLight || colors.primary}
-                accessibilityLabel="Searching transactions"
+                accessibilityLabel={COPY.activity.screen.searchingA11y}
               />
             ) : null}
             {searchQuery.trim().length > 0 ? (
@@ -476,7 +477,7 @@ export default function ActivityScreen() {
                 className="size-7 rounded-full items-center justify-center active:scale-90"
                 hitSlop={6}
                 accessibilityRole="button"
-                accessibilityLabel="Clear search"
+                accessibilityLabel={COPY.activity.screen.clearSearchA11y}
               >
                 <X size={14} color={colors.textSecondary} />
               </Pressable>
@@ -496,7 +497,7 @@ export default function ActivityScreen() {
                 : { backgroundColor: colors.bgCard, borderColor: colors.border },
             ]}
             accessibilityRole="button"
-            accessibilityLabel="Open Shared Splits"
+            accessibilityLabel={COPY.activity.screen.splitsBtnA11y}
           >
             <Users
               size={15}
@@ -511,7 +512,7 @@ export default function ActivityScreen() {
                 lineHeight: 12,
               }}
             >
-              Splits
+              {COPY.activity.screen.splitsBtn}
             </Text>
             {openSplitsBalance !== 0 ? (
               <View
@@ -533,7 +534,7 @@ export default function ActivityScreen() {
                 : { backgroundColor: colors.bgCard, borderColor: colors.border },
             ]}
             accessibilityRole="button"
-            accessibilityLabel={groupRecurring ? 'Grouped mode active' : 'All entries mode'}
+            accessibilityLabel={groupRecurring ? COPY.activity.screen.groupedA11y : COPY.activity.screen.allA11y}
           >
             <Repeat
               size={15}
@@ -548,7 +549,7 @@ export default function ActivityScreen() {
                 lineHeight: 12,
               }}
             >
-              {groupRecurring ? 'Grouped' : 'All'}
+              {groupRecurring ? COPY.activity.screen.groupedLabel : COPY.activity.screen.allLabel}
             </Text>
           </Pressable>
         </View>
@@ -760,10 +761,10 @@ export default function ActivityScreen() {
                 activeOpacity={0.8}
                 style={styles.resetFilterChip}
                 accessibilityRole="button"
-                accessibilityLabel="Reset all filters"
+                accessibilityLabel={COPY.activity.screen.resetFiltersA11y}
               >
                 <RotateCcw size={13} color="#fb7185" />
-                <Text style={styles.resetFilterText}>Reset</Text>
+                <Text style={styles.resetFilterText}>{COPY.common.actions.reset}</Text>
               </TouchableOpacity>
             )}
           </ScrollView>
@@ -845,19 +846,19 @@ export default function ActivityScreen() {
               <View className="py-12 items-center justify-center gap-y-2">
                 <ActivityIndicator size="small" color={colors.primaryLight || colors.primary} />
                 <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
-                  Loading transactions...
+                  {COPY.activity.screen.loadingInitial}
                 </Text>
               </View>
             ) : (
               <EmptyState
                 icon={Receipt}
-                title={hasActiveFilters ? 'No matching transactions' : 'No transactions recorded'}
+                title={hasActiveFilters ? COPY.activity.screen.emptyFiltered.title : COPY.activity.screen.emptyAll.title}
                 description={
                   hasActiveFilters
-                    ? 'No transactions match your search query or active filters.'
-                    : "You haven't recorded any transactions yet."
+                    ? COPY.activity.screen.emptyFiltered.description
+                    : COPY.activity.screen.emptyAll.description
                 }
-                actionLabel={hasActiveFilters ? 'Reset Filters' : '+ Add Transaction'}
+                actionLabel={hasActiveFilters ? COPY.common.actions.resetFilters : COPY.activity.screen.emptyAll.cta}
                 onAction={hasActiveFilters ? handleResetFilters : () => setIsAddOpen(true)}
               />
             )
@@ -869,23 +870,25 @@ export default function ActivityScreen() {
                   <View className="flex-row items-center justify-center gap-x-2 py-2">
                     <ActivityIndicator size="small" color={colors.primaryLight || colors.primary} />
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
-                      Loading more records...
+                      {COPY.activity.screen.loadingMore}
                     </Text>
                   </View>
                 ) : (
                   <View style={styles.footerMetadataRow}>
                     <Text style={[styles.footerMetadataText, { color: colors.textSecondary }]}>
-                      Showing{' '}
+                      {COPY.activity.screen.footer.showingPrefix}
                       <Text style={[styles.footerMetadataBold, { color: colors.textPrimary }]}>
                         {hasMore
-                          ? `${filtered.length} of ${totalMatchingCount}`
+                          ? COPY.activity.screen.footer.countOf(filtered.length, totalMatchingCount)
                           : `${filtered.length}`}{' '}
-                        {totalMatchingCount === 1 ? 'transaction' : 'transactions'}
+                        {COPY.activity.screen.footer.transactionUnit(totalMatchingCount)}
                       </Text>
                       <Text style={styles.footerMetadataDot}> • </Text>
-                      {isIncomeFilteredView ? 'Total received: ' : 'Total spent: '}
+                      {isIncomeFilteredView
+                        ? COPY.activity.screen.footer.totalReceivedPrefix
+                        : COPY.activity.screen.footer.totalSpentPrefix}
                       <Text style={[styles.footerMetadataAmount, { color: colors.textPrimary }]}>
-                        {hideBalances ? '••••••' : formatCurrency(displayFilteredTotal, undefined, true)}
+                        {hideBalances ? COPY.common.privacy.maskedAmount : formatCurrency(displayFilteredTotal, undefined, true)}
                       </Text>
                     </Text>
                   </View>
@@ -896,16 +899,14 @@ export default function ActivityScreen() {
                 <View style={styles.tapDetailHintRow}>
                   <Info size={13} color="#64748b" />
                   <Text style={styles.tapDetailHintText}>
-                    Tap any entry to view full details & timeline audit trail
+                    {COPY.activity.screen.footer.tapDetailHint}
                   </Text>
                 </View>
 
                 {/* 4. Zero-Knowledge Ledger Assurance Badge */}
                 <View style={styles.ledgerSecurityBadge}>
                   <Text style={styles.ledgerSecurityText}>
-                    • Swipe left to delete
-                    •  Swipe right to edit
-
+                    {COPY.activity.screen.footer.swipeHint}
                   </Text>
                 </View>
               </View>

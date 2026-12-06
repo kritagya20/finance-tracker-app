@@ -15,6 +15,7 @@ import {
 import { FinanceService } from '@/services/FinanceService';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
+import { COPY } from '@/constants/copy';
 
 interface TransactionDetailDrawerProps {
   visible: boolean;
@@ -92,7 +93,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
     if (!activeTx?.recurringSeriesId) return null;
     return (
       recurringSeriesList.find((s) => s.id === activeTx.recurringSeriesId)?.title ||
-      'Linked Series'
+      COPY.activity.transactionDetail.linkedSeriesFallback
     );
   }, [activeTx?.recurringSeriesId, recurringSeriesList]);
 
@@ -191,13 +192,13 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                     style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
                     className="size-8 rounded-full border items-center justify-center active:opacity-75"
                     accessibilityRole="button"
-                    accessibilityLabel="Back to previous drawer"
+                    accessibilityLabel={COPY.activity.transactionDetail.backA11y}
                   >
                     <ArrowLeft size={16} color={colors.textPrimary} />
                   </Pressable>
                 ) : null}
                 <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-                  Transaction Details
+                  {COPY.activity.transactionDetail.title}
                 </Text>
               </View>
 
@@ -207,23 +208,26 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                   <View style={styles.amountLeftCol}>
                     <Text style={[styles.amountLabelText, { color: colors.textPrimary }]}>
                       {activeTx.isSettlement
-                        ? 'Settlement'
+                        ? COPY.activity.transactionDetail.typeLabels.settlement
                         : activeTx.isRefund
-                          ? 'Refund'
+                          ? COPY.activity.transactionDetail.typeLabels.refund
                           : isIncome
-                            ? 'Income'
+                            ? COPY.activity.transactionDetail.typeLabels.income
                             : activeTx.type === 'TRANSFER'
-                              ? 'Transfer'
-                              : 'Expense'}
+                              ? COPY.activity.transactionDetail.typeLabels.transfer
+                              : COPY.activity.transactionDetail.typeLabels.expense}
                     </Text>
                     {activeSplits.length > 0 && (
                       <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
-                        Your share ({formatRupees(activeTx.amount)} total)
+                        {COPY.activity.transactionDetail.shareSubtitle(formatRupees(activeTx.amount))}
                       </Text>
                     )}
                     {!activeTx.isRefund && (activeTx.refundedAmount || 0) > 0 && (
                       <Text style={{ color: colors.income }} className="text-[11px] font-sans mt-0.5">
-                        Refunded {formatRupees(activeTx.refundedAmount || 0)} • Gross {formatRupees(activeTx.amount)}
+                        {COPY.activity.transactionDetail.refundedSubtitle(
+                          formatRupees(activeTx.refundedAmount || 0),
+                          formatRupees(activeTx.amount)
+                        )}
                       </Text>
                     )}
                   </View>
@@ -239,7 +243,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                       ]}
                     >
                       {hideBalances
-                        ? '••••••'
+                        ? COPY.common.privacy.maskedAmount
                         : activeTx.type === 'TRANSFER'
                           ? formatRupees(activeTx.amount)
                           : `${isIncome ? '+' : '-'}${formatRupees(effectiveShare)}`}
@@ -264,25 +268,27 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                     <View className="flex-row items-center gap-x-2 mb-2">
                       <Users size={15} color={colors.primaryLight} />
                       <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans flex-1" numberOfLines={1}>
-                        Split with {activeSplits.map((s) => s.contactName).join(', ')}
+                        {COPY.activity.transactionDetail.splitWith(activeSplits.map((s) => s.contactName).join(', '))}
                       </Text>
                     </View>
 
                     <View className="flex-row justify-between py-1">
                       <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
-                        Total Paid ({activeTx.paidByContactId ? activeSplits[0]?.contactName : getAccountName()})
+                        {COPY.activity.transactionDetail.totalPaidBy(
+                          activeTx.paidByContactId ? activeSplits[0]?.contactName : getAccountName()
+                        )}
                       </Text>
                       <Text style={{ color: colors.textPrimary }} className="text-xs font-mono font-semibold">
-                        {hideBalances ? '••••' : formatRupees(activeTx.amount)}
+                        {hideBalances ? COPY.common.privacy.maskedShort : formatRupees(activeTx.amount)}
                       </Text>
                     </View>
 
                     <View className="flex-row justify-between py-1">
                       <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
-                        Your Share
+                        {COPY.activity.transactionDetail.yourShare}
                       </Text>
                       <Text style={{ color: colors.textPrimary }} className="text-xs font-mono font-semibold">
-                        {hideBalances ? '••••' : formatRupees(effectiveShare)}
+                        {hideBalances ? COPY.common.privacy.maskedShort : formatRupees(effectiveShare)}
                       </Text>
                     </View>
 
@@ -290,8 +296,8 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                       <View key={split.contactId} className="flex-row justify-between items-center py-1">
                         <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
                           {split.direction === 'YOU_OWE'
-                            ? `You Owe ${split.contactName}`
-                            : `${split.contactName} Owes You`}
+                            ? COPY.activity.transactionDetail.youOwe(split.contactName)
+                            : COPY.activity.transactionDetail.owesYou(split.contactName)}
                         </Text>
                         <View className="flex-row items-center gap-x-1.5">
                           <Text
@@ -348,10 +354,10 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                       <CheckCircle2 size={17} color={colors.income} />
                       <View className="flex-1">
                         <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
-                          Settlement from {settlementSuggestion.contactName}?
+                          {COPY.activity.transactionDetail.settlementSuggestionTitle(settlementSuggestion.contactName)}
                         </Text>
                         <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
-                          Open balance is {formatRupees(settlementSuggestion.netBalance)}. Link & exclude from Income.
+                          {COPY.activity.transactionDetail.settlementSuggestionBody(formatRupees(settlementSuggestion.netBalance))}
                         </Text>
                       </View>
                     </View>
@@ -359,7 +365,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                       <ActivityIndicator size="small" color={colors.income} />
                     ) : (
                       <View style={{ backgroundColor: colors.income }} className="px-3 py-1.5 rounded-xl">
-                        <Text className="text-white text-xs font-bold font-sans">Mark Settled</Text>
+                        <Text className="text-white text-xs font-bold font-sans">{COPY.activity.transactionDetail.markSettledCta}</Text>
                       </View>
                     )}
                   </Pressable>
@@ -372,7 +378,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                       <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
                         <View style={styles.metadataLabelGroup}>
                           <Building2 size={16} color={colors.textSecondary} />
-                          <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>From Account</Text>
+                          <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>{COPY.activity.transactionDetail.metadata.fromAccount}</Text>
                         </View>
                         <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
                           {getAccountName()}
@@ -382,10 +388,10 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                       <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
                         <View style={styles.metadataLabelGroup}>
                           <Building2 size={16} color={colors.textSecondary} />
-                          <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>To Account</Text>
+                          <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>{COPY.activity.transactionDetail.metadata.toAccount}</Text>
                         </View>
                         <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
-                          {getDestinationAccountName() || 'Destination Account'}
+                          {getDestinationAccountName() || COPY.activity.transactionDetail.metadata.destinationFallback}
                         </Text>
                       </View>
                     </>
@@ -394,7 +400,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                       <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
                         <View style={styles.metadataLabelGroup}>
                           <Tag size={16} color={colors.textSecondary} />
-                          <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Category</Text>
+                          <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>{COPY.activity.transactionDetail.metadata.category}</Text>
                         </View>
                         <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
                           {getCategoryName()}
@@ -404,7 +410,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                       <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
                         <View style={styles.metadataLabelGroup}>
                           <Building2 size={16} color={colors.textSecondary} />
-                          <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Account</Text>
+                          <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>{COPY.activity.transactionDetail.metadata.account}</Text>
                         </View>
                         <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
                           {getAccountName()}
@@ -416,7 +422,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                   <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }, !activeTx.notes && !activeTx.recurringSeriesId && { borderBottomWidth: 0 }]}>
                     <View style={styles.metadataLabelGroup}>
                       <Calendar size={16} color={colors.textSecondary} />
-                      <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Timestamp</Text>
+                      <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>{COPY.activity.transactionDetail.metadata.timestamp}</Text>
                     </View>
                     {/* Date display format invariant: DD-MM-YYYY, hh:mm A in font-mono */}
                     <Text style={[styles.metadataValueMono, { color: colors.textPrimary }]}>
@@ -428,7 +434,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                     <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }, !activeTx.notes && { borderBottomWidth: 0 }]}>
                       <View style={styles.metadataLabelGroup}>
                         <Repeat size={16} color={colors.textSecondary} />
-                        <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Series</Text>
+                        <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>{COPY.activity.transactionDetail.metadata.series}</Text>
                       </View>
                       <Text style={[styles.metadataValueText, { color: colors.primaryLight }]} numberOfLines={1}>
                         {linkedSeriesTitle}
@@ -449,7 +455,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                     >
                       <View style={[styles.metadataLabelGroup, { paddingTop: 2 }]}>
                         <FileText size={16} color={colors.textSecondary} />
-                        <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Notes</Text>
+                        <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>{COPY.activity.transactionDetail.metadata.notes}</Text>
                       </View>
                       <View style={{ flex: 1, paddingLeft: 24, alignItems: 'flex-end' }}>
                         <Text
@@ -477,7 +483,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                 {/* Stepper Timeline & Audit Trail (Mathematically Centered Rail) */}
                 <View style={[styles.timelineCard, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
                   <Text style={[styles.timelineTitle, { color: colors.textSecondary }]}>
-                    Timeline & Audit Trail
+                    {COPY.activity.transactionDetail.timeline.title}
                   </Text>
 
                   <View style={styles.timelineContainer}>
@@ -489,7 +495,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                       </View>
                       <View style={styles.timelineContent}>
                         <Text style={[styles.timelineStateTitle, { color: colors.textPrimary }]}>
-                          Current State
+                          {COPY.activity.transactionDetail.timeline.currentState}
                         </Text>
                         <Text style={[styles.timelineStateTime, { color: colors.textSecondary }]}>
                           {formatDateTimeDDMMYYYY(activeTx.updatedAt || activeTx.createdAt)}
@@ -529,7 +535,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                       </View>
                       <View style={styles.timelineContent}>
                         <Text style={[styles.timelineStatePastTitle, { color: colors.textSecondary }]}>
-                          Created via {activeTx.source}
+                          {COPY.activity.transactionDetail.timeline.createdVia(activeTx.source)}
                         </Text>
                         <Text style={[styles.timelineStatePastTime, { color: colors.textMuted }]}>
                           {formatDateTimeDDMMYYYY(activeTx.createdAt)}
@@ -552,7 +558,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                 >
                   <Pencil size={16} color={colors.primaryLight} />
                   <Text style={{ color: colors.textPrimary }} className="font-semibold font-sans text-sm">
-                    Edit
+                    {COPY.activity.transactionDetail.actions.edit}
                   </Text>
                 </Pressable>
 
@@ -565,7 +571,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                 >
                   <Trash2 size={16} color="#fb7185" />
                   <Text className="text-rose-400 font-semibold font-sans text-sm">
-                    Delete
+                    {COPY.activity.transactionDetail.actions.delete}
                   </Text>
                 </Pressable>
               </View>

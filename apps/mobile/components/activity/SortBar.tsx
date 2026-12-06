@@ -3,6 +3,7 @@ import { View, Text, Pressable, ScrollView } from 'react-native';
 import { ArrowUp, ArrowDown } from '../icons';
 import { Category } from '@/domain/models/types';
 import { useReferenceData } from '../../context/ReferenceDataContext';
+import { COPY } from '@/constants/copy';
 
 export type FilterType = 'ALL' | 'EXPENSE' | 'INCOME' | 'TRANSFER';
 export type SortOrder = 'ASC' | 'DESC';
@@ -28,10 +29,10 @@ export const SortBar: React.FC<SortBarProps> = ({
 }) => {
   const { getOptions } = useReferenceData();
   const types: { id: FilterType; label: string }[] = [
-    { id: 'ALL', label: 'All' },
+    { id: 'ALL', label: COPY.activity.sortBar.all },
     ...getOptions('transaction_type').map((o) => ({ id: o.value as FilterType, label: o.label })),
   ];
-  const categoryNames = ['All', ...categories.map((c) => c.name)];
+  const categoryNames = [COPY.activity.sortBar.all, ...categories.map((c) => c.name)];
 
   return (
     <View className="gap-y-2 py-2">
@@ -66,7 +67,7 @@ export const SortBar: React.FC<SortBarProps> = ({
           className="flex-row items-center gap-x-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 active:scale-95"
         >
           <Text className="text-slate-400 text-xs font-sans font-medium">
-            Sort
+            {COPY.activity.sortBar.sort}
           </Text>
           {sortOrder === 'ASC' ? (
             <ArrowUp size={14} color="#8b5cf6" />

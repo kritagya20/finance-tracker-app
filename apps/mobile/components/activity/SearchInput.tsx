@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, TextInput, Pressable, Platform } from 'react-native';
 import { Search, X } from '../icons';
+import { COPY } from '@/constants/copy';
 
 interface SearchInputProps {
   value: string;
@@ -11,7 +12,7 @@ interface SearchInputProps {
 export const SearchInput: React.FC<SearchInputProps> = ({
   value,
   onChangeText,
-  placeholder = 'Search merchant, note, or amount...',
+  placeholder = COPY.activity.searchInput.defaultPlaceholder,
 }) => {
   return (
     <View className="flex-row items-center px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 focus:border-violet-500">

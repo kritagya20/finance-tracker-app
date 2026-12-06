@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Modal, View, Text, Pressable, ScrollView, TextInput, StyleSheet, Platform } from 'react-native';
 import { Tag, Search, Check, X } from '../icons';
 import { Category } from '@/domain/models/types';
+import { COPY } from '@/constants/copy';
 
 interface CategoryPickerModalProps {
   visible: boolean;
@@ -34,7 +35,7 @@ export const CategoryPickerModal: React.FC<CategoryPickerModalProps> = ({
             <View className="flex-row items-center gap-x-2">
               <Tag size={20} color="#8b5cf6" />
               <Text className="text-white text-lg font-bold font-sans">
-                Select Category
+                {COPY.activity.logger.categoryPicker.title}
               </Text>
             </View>
           </View>
@@ -45,7 +46,7 @@ export const CategoryPickerModal: React.FC<CategoryPickerModalProps> = ({
             <TextInput
               value={search}
               onChangeText={setSearch}
-              placeholder="Search category name..."
+              placeholder={COPY.activity.logger.categoryPicker.searchPlaceholder}
               placeholderTextColor="#64748b"
               autoComplete="off"
               style={Platform.select({ web: { outlineStyle: 'none' } as any })}

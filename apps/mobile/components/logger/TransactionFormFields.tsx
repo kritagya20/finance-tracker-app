@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, TextInput, Pressable, Platform } from 'react-native';
 import { Tag, CreditCard, Calendar, FileText, Pencil } from '../icons';
+import { COPY } from '@/constants/copy';
 
 interface TransactionFormFieldsProps {
   merchantName: string;
@@ -40,7 +41,7 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
       {/* Hero Amount Display Row */}
       <View className="items-center justify-center p-4 rounded-3xl bg-slate-900 border border-slate-800 mb-2">
         <Text className="text-slate-400 text-xs font-sans font-medium uppercase tracking-wider mb-1">
-          Amount
+          {COPY.activity.logger.formFields.amountLabel}
         </Text>
         <Text className="text-white font-mono text-3xl font-bold mb-2">
           ₹{amountStr || '0'}
@@ -51,7 +52,7 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
         >
           <Pencil size={12} color="#8b5cf6" />
           <Text className="text-violet-400 text-xs font-medium font-sans">
-            Edit Amount
+            {COPY.activity.logger.formFields.editAmountCta}
           </Text>
         </Pressable>
       </View>
@@ -59,14 +60,14 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
       {/* Payee / Merchant Name (Mandatory *) */}
       <View>
         <Text className="text-slate-300 text-xs font-medium font-sans mb-1.5">
-          Payee / Merchant Name <Text className="text-rose-500 ml-0.5">*</Text>
+          {COPY.activity.logger.formFields.merchantLabel} <Text className="text-rose-500 ml-0.5">*</Text>
         </Text>
         <View className="h-12 rounded-xl bg-slate-900 border border-slate-800 px-3.5 flex-row items-center">
           <TextInput
             value={merchantName}
             onChangeText={onMerchantChange}
             onBlur={() => onBlurField?.('merchantName')}
-            placeholder="e.g. Supermarket, Coffee Shop"
+            placeholder={COPY.activity.logger.formFields.merchantPlaceholder}
             placeholderTextColor="#64748b"
             autoComplete="off"
             style={Platform.select({ web: { outlineStyle: 'none' } as any })}
@@ -83,7 +84,7 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
       {/* Category Selector (Mandatory *) */}
       <View>
         <Text className="text-slate-300 text-xs font-medium font-sans mb-1.5">
-          Category <Text className="text-rose-500 ml-0.5">*</Text>
+          {COPY.activity.logger.formFields.categoryLabel} <Text className="text-rose-500 ml-0.5">*</Text>
         </Text>
         <Pressable
           onPress={onCategoryPress}
@@ -92,7 +93,7 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
           <View className="flex-row items-center gap-x-2.5">
             <Tag size={18} color="#8b5cf6" />
             <Text className="text-white text-sm font-sans font-medium">
-              {categoryName || 'Select Category'}
+              {categoryName || COPY.activity.logger.formFields.categoryFallback}
             </Text>
           </View>
         </Pressable>
@@ -103,7 +104,7 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
         {/* Account Selector (Mandatory *) */}
         <View className="flex-1">
           <Text className="text-slate-300 text-xs font-medium font-sans mb-1.5">
-            Payment Account <Text className="text-rose-500 ml-0.5">*</Text>
+            {COPY.activity.logger.formFields.accountLabel} <Text className="text-rose-500 ml-0.5">*</Text>
           </Text>
           <Pressable
             onPress={onAccountPress}
@@ -112,7 +113,7 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
             <View className="flex-row items-center gap-x-2">
               <CreditCard size={16} color="#38bdf8" />
               <Text className="text-white text-xs font-sans font-medium truncate">
-                {accountName || 'Account'}
+                {accountName || COPY.activity.logger.formFields.accountFallback}
               </Text>
             </View>
           </Pressable>
@@ -121,7 +122,7 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
         {/* Date Selector (Mandatory *) */}
         <View className="flex-1">
           <Text className="text-slate-300 text-xs font-medium font-sans mb-1.5">
-            Transaction Date <Text className="text-rose-500 ml-0.5">*</Text>
+            {COPY.activity.logger.formFields.dateLabel} <Text className="text-rose-500 ml-0.5">*</Text>
           </Text>
           <Pressable
             onPress={onDatePress}
@@ -130,7 +131,7 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
             <View className="flex-row items-center gap-x-2">
               <Calendar size={16} color="#34d399" />
               <Text className="text-white font-mono text-xs font-medium">
-                {dateStr || 'DD-MM-YYYY'}
+                {dateStr || COPY.common.dates.placeholderDDMMYYYY}
               </Text>
             </View>
           </Pressable>
@@ -141,7 +142,7 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
       <View>
         <View className="flex-row items-center justify-between mb-1.5">
           <Text className="text-slate-300 text-xs font-medium font-sans">
-            Notes / Memo
+            {COPY.activity.logger.formFields.notesLabel}
           </Text>
           <Text className="text-slate-500 text-[10px] font-mono">
             {notes.length}/256
@@ -153,7 +154,7 @@ export const TransactionFormFields: React.FC<TransactionFormFieldsProps> = ({
             value={notes}
             onChangeText={(t) => onNotesChange(t.slice(0, 256))}
             maxLength={256}
-            placeholder="Add notes or tags"
+            placeholder={COPY.activity.logger.formFields.notesPlaceholder}
             placeholderTextColor="#64748b"
             autoComplete="off"
             style={Platform.select({ web: { outlineStyle: 'none' } as any })}

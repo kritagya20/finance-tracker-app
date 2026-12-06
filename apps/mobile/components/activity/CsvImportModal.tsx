@@ -26,6 +26,7 @@ import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { FinanceService } from '@/services/FinanceService';
 import { ApiFinanceRepository } from '@/services/ApiFinanceRepository';
+import { COPY } from '@/constants/copy';
 
 interface CsvImportModalProps {
   visible: boolean;
@@ -130,7 +131,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
             merchantName: r.merchantName,
             date: r.date,
             source: 'CSV_IMPORT' as const,
-            notes: r.isRefund ? 'Refund imported from CSV' : undefined,
+            notes: r.isRefund ? COPY.activity.csvImportModal.refundNote : undefined,
             isRefund: Boolean(r.isRefund),
             smsReferenceId: r.referenceId,
           };
@@ -155,10 +156,10 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
         }
       }
 
-      setResultBanner(`${imported} imported, ${skipped} duplicates skipped`);
+      setResultBanner(COPY.activity.csvImportModal.resultSummary(imported, skipped));
       onImported();
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Import failed. Please verify the file and try again.');
+      setErrorMsg(err?.message || COPY.activity.csvImportModal.importFailedFallback);
     } finally {
       setIsImporting(false);
     }
@@ -196,7 +197,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
           <View className="flex-row items-center justify-between pb-3 mb-3 border-b" style={{ borderBottomColor: colors.borderDivider }}>
             <View>
               <Text style={{ color: colors.textPrimary }} className="text-base font-bold font-sans">
-                Import Bank CSV Statement
+                {COPY.activity.csvImportModal.title}
               </Text>
             </View>
             <Pressable
@@ -212,7 +213,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
             {/* Account Selector */}
             <View className="gap-y-1.5">
               <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
-                Target Bank / Card Account
+                {COPY.activity.csvImportModal.targetAccountLabel}
               </Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                 {accounts.map((acc) => {
@@ -239,7 +240,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
             {/* Bank Format Preset */}
             <View className="gap-y-1.5">
               <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
-                Statement Format Preset
+                {COPY.activity.csvImportModal.presetLabel}
               </Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                 {presets.map((p) => {
@@ -273,7 +274,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                 >
                   <Upload size={15} color={colors.primaryLight} />
                   <Text style={{ color: colors.primaryLight }} className="text-xs font-semibold font-sans">
-                    Choose .CSV Bank Statement File
+                    {COPY.activity.csvImportModal.pickFileCta}
                   </Text>
                 </Pressable>
               )}
@@ -287,7 +288,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                 multiline
                 numberOfLines={5}
                 autoComplete="off"
-                placeholder="Paste bank CSV content here (or select file on Web)..."
+                placeholder={COPY.activity.csvImportModal.pastePlaceholder}
                 placeholderTextColor={colors.textMuted}
                 className="outline-none input-bg-app"
                 style={{
@@ -309,14 +310,14 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
             {preset === 'CUSTOM' && parsed && parsed.headers.length > 0 && (
               <View style={{ backgroundColor: colors.bgApp, borderColor: colors.border }} className="p-3 rounded-2xl border gap-y-2">
                 <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
-                  Tap column chips to cycle CSV header mapping:
+                  {COPY.activity.csvImportModal.customMappingPrompt}
                 </Text>
                 <View className="flex-row flex-wrap gap-2">
                   {columnFields.map((col) => {
                     const key = col.value as keyof CsvColumnMapping;
                     const allowNeg = Boolean(col.metadata?.optional);
                     const idx = activeMapping[key] ?? -1;
-                    const colName = idx >= 0 ? parsed.headers[idx] || `#${idx + 1}` : 'None';
+                    const colName = idx >= 0 ? parsed.headers[idx] || `#${idx + 1}` : COPY.activity.csvImportModal.unmappedColumn;
                     return (
                       <Pressable
                         key={key}
@@ -339,18 +340,18 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
               <View style={{ backgroundColor: colors.bgApp, borderColor: colors.border }} className="p-3.5 rounded-2xl border gap-y-2.5">
                 <View className="flex-row items-center justify-between">
                   <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
-                    Preview ({parsed.detectedBank} Format)
+                    {COPY.activity.csvImportModal.previewTitle(parsed.detectedBank)}
                   </Text>
                   <Text style={{ color: colors.textSecondary }} className="text-[11px] font-mono">
-                    {parsed.validCount} ready • {parsed.duplicateCount} dup skipped
+                    {COPY.activity.csvImportModal.previewStats(parsed.validCount, parsed.duplicateCount)}
                   </Text>
                 </View>
                 <View className="flex-row justify-between">
                   <Text style={{ color: colors.expense }} className="text-xs font-mono">
-                    Debits: {formatCurrency(parsed.totalDebitedPaise)}
+                    {COPY.activity.csvImportModal.debitsLabel(formatCurrency(parsed.totalDebitedPaise))}
                   </Text>
                   <Text style={{ color: colors.income }} className="text-xs font-mono">
-                    Credits: {formatCurrency(parsed.totalCreditedPaise)}
+                    {COPY.activity.csvImportModal.creditsLabel(formatCurrency(parsed.totalCreditedPaise))}
                   </Text>
                 </View>
 
@@ -362,7 +363,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                   >
                     <View className="flex-1 pr-2">
                       <Text style={{ color: colors.textPrimary }} className="text-xs font-medium font-sans" numberOfLines={1}>
-                        {row.merchantName} {row.isDuplicate ? '(Duplicate)' : ''}
+                        {row.merchantName} {row.isDuplicate ? COPY.activity.csvImportModal.duplicateBadge : ''}
                       </Text>
                       <Text style={{ color: colors.textMuted }} className="text-[10px] font-mono">
                         {formatDateDDMMYYYY(row.date)} • {row.type}{row.referenceId ? ` • ${row.referenceId}` : ''}
@@ -406,7 +407,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                 <ActivityIndicator size="small" color="#ffffff" />
               ) : (
                 <Text className="text-white text-sm font-bold font-sans">
-                  Import {parsed?.validCount || 0} New Transactions
+                  {COPY.activity.csvImportModal.importCta(parsed?.validCount || 0)}
                 </Text>
               )}
             </Pressable>

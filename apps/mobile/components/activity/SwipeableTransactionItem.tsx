@@ -16,6 +16,7 @@ import {
 import { Category, Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { getEffectiveExpenseAmount } from '@/domain/engine/splitUtils';
+import { COPY } from '@/constants/copy';
 
 interface SwipeableTransactionItemProps {
   transaction: Transaction;
@@ -35,7 +36,7 @@ export const SwipeableTransactionItem: React.FC<SwipeableTransactionItemProps> =
   const isIncome = transaction.type === 'INCOME';
   const isTransfer = transaction.type === 'TRANSFER';
   const categoryName =
-    categories.find((c) => c.id === transaction.categoryId)?.name || 'Uncategorized';
+    categories.find((c) => c.id === transaction.categoryId)?.name || COPY.common.transactionCard.uncategorized;
 
   const getIcon = (catName: string, type: string) => {
     if (type === 'INCOME') return <ArrowDownLeft size={18} color="#34d399" />;

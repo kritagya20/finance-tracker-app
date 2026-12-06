@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, Pressable, TextInput, Platform } from 'react-native';
 import { Plus, Trash2, Tag, Split } from '../icons';
 import { Category, SplitItem } from '@/domain/models/types';
+import { COPY } from '@/constants/copy';
 
 interface CategorySplitEditorProps {
   totalAmountPaise: number;
@@ -56,7 +57,7 @@ export const CategorySplitEditor: React.FC<CategorySplitEditorProps> = ({
         <View className="flex-row items-center gap-x-2">
           <Split size={18} color="#8b5cf6" />
           <Text className="text-white text-sm font-bold font-sans">
-            Category Split Allocation
+            {COPY.activity.logger.categorySplit.title}
           </Text>
         </View>
 
@@ -66,7 +67,7 @@ export const CategorySplitEditor: React.FC<CategorySplitEditorProps> = ({
         >
           <Plus size={14} color="#a78bfa" />
           <Text className="text-violet-300 text-xs font-semibold font-sans">
-            Add Split
+            {COPY.activity.logger.categorySplit.addSplitCta}
           </Text>
         </Pressable>
       </View>
@@ -74,13 +75,13 @@ export const CategorySplitEditor: React.FC<CategorySplitEditorProps> = ({
       {/* Allocation Summary Bar */}
       <View className="flex-row items-center justify-between bg-slate-950 p-3 rounded-2xl border border-slate-800 mb-3">
         <Text className="text-slate-400 text-xs font-sans">
-          Allocated:{' '}
+          {COPY.activity.logger.categorySplit.allocatedLabel}
           <Text className="text-white font-mono font-bold">
             ₹{(allocatedPaise / 100).toFixed(2)}
           </Text>
         </Text>
         <Text className="text-slate-400 text-xs font-sans">
-          Remaining:{' '}
+          {COPY.activity.logger.categorySplit.remainingLabel}
           <Text
             className={`font-mono font-bold ${
               remainingPaise === 0
@@ -113,7 +114,7 @@ export const CategorySplitEditor: React.FC<CategorySplitEditorProps> = ({
             >
               <Tag size={14} color="#8b5cf6" />
               <Text className="text-white text-xs font-medium font-sans truncate">
-                {cat?.name || 'Category'}
+                {cat?.name || COPY.activity.logger.categorySplit.categoryFallback}
               </Text>
             </Pressable>
 

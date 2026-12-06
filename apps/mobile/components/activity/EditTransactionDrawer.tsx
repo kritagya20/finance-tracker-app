@@ -19,6 +19,7 @@ import {
 import { Dropdown, DropdownOption } from '../ui/Dropdown';
 import { useTheme } from '../../context/ThemeContext';
 import { useReferenceData } from '../../context/ReferenceDataContext';
+import { COPY } from '@/constants/copy';
 
 interface EditTransactionDrawerProps {
   visible: boolean;
@@ -192,8 +193,8 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
     if (!merchantName.trim()) {
       setMerchantError(
         type === 'TRANSFER'
-          ? 'Please enter a transfer description'
-          : 'Please enter a merchant or description'
+          ? COPY.activity.transactionForm.validation.transferDescriptionRequired
+          : COPY.activity.transactionForm.validation.merchantRequired
       );
       return false;
     }
@@ -204,7 +205,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
   const validateAmount = () => {
     const num = parseFloat(amountInput);
     if (isNaN(num) || num <= 0) {
-      setAmountError('Please enter a valid amount greater than 0');
+      setAmountError(COPY.activity.transactionForm.validation.invalidAmount);
       return false;
     }
     setAmountError('');
@@ -214,11 +215,11 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
   const validateAccounts = () => {
     if (type === 'TRANSFER') {
       if (!fromAccountId || !toAccountId) {
-        setAccountError('Please select both source and destination accounts');
+        setAccountError(COPY.activity.transactionForm.validation.accountsRequired);
         return false;
       }
       if (fromAccountId === toAccountId) {
-        setAccountError('Source and destination accounts must be different');
+        setAccountError(COPY.activity.transactionForm.validation.accountsMustDiffer);
         return false;
       }
     }
@@ -388,13 +389,13 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                     style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
                     className="size-8 rounded-full border items-center justify-center active:opacity-75"
                     accessibilityRole="button"
-                    accessibilityLabel="Back to Transaction Details"
+                    accessibilityLabel={COPY.activity.transactionForm.backToDetailsA11y}
                   >
                     <ArrowLeft size={16} color={colors.textPrimary} />
                   </Pressable>
                 ) : null}
                 <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-                  Edit Transaction
+                  {COPY.activity.transactionForm.editTitle}
                 </Text>
               </View>
 
@@ -410,7 +411,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                       className={`text-xs font-sans font-bold ${type === 'EXPENSE' ? 'text-rose-400' : 'text-slate-400'
                         }`}
                     >
-                      Expense
+                      {COPY.activity.transactionForm.types.expense}
                     </Text>
                   </Pressable>
                   <Pressable
@@ -422,7 +423,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                       className={`text-xs font-sans font-bold ${type === 'INCOME' ? 'text-emerald-400' : 'text-slate-400'
                         }`}
                     >
-                      Income
+                      {COPY.activity.transactionForm.types.income}
                     </Text>
                   </Pressable>
                   <Pressable
@@ -434,7 +435,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                       className={`text-xs font-sans font-bold ${type === 'TRANSFER' ? 'text-indigo-400' : 'text-slate-400'
                         }`}
                     >
-                      Transfer
+                      {COPY.activity.transactionForm.types.transfer}
                     </Text>
                   </Pressable>
                 </View>
@@ -442,7 +443,9 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                 {/* Merchant / Description */}
                 <View className="mb-2">
                   <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                    {type === 'TRANSFER' ? 'Transfer Description' : 'Merchant / Description'}
+                    {type === 'TRANSFER'
+                      ? COPY.activity.transactionForm.fields.transferDescriptionLabel
+                      : COPY.activity.transactionForm.fields.merchantDescriptionLabel}
                     <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
                   </Text>
                   <TextInput
@@ -451,10 +454,10 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                     onBlur={validateMerchant}
                     placeholder={
                       type === 'TRANSFER'
-                        ? 'e.g. Savings transfer, Self transfer'
+                        ? COPY.activity.transactionForm.fields.transferPlaceholder
                         : type === 'INCOME'
-                          ? 'e.g. Salary, Client payment, Freelance'
-                          : 'e.g. Swiggy, Amazon, Groceries'
+                          ? COPY.activity.transactionForm.fields.incomePlaceholder
+                          : COPY.activity.transactionForm.fields.expensePlaceholder
                     }
                     placeholderTextColor={colors.textMuted}
                     autoComplete="off"
@@ -474,7 +477,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                 {/* Amount Input with inline Split Expense button */}
                 <View className="mb-2">
                   <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                    Amount (₹)
+                    {COPY.activity.transactionForm.fields.amountLabel}
                     <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
                   </Text>
                   <View
@@ -485,7 +488,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                       value={amountInput}
                       onChangeText={setAmountInput}
                       onBlur={validateAmount}
-                      placeholder="0.00"
+                      placeholder={COPY.activity.transactionForm.fields.amountPlaceholder}
                       placeholderTextColor={colors.textMuted}
                       keyboardType="decimal-pad"
                       autoComplete="off"
@@ -503,7 +506,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                           setIsSplitDrawerOpen(true);
                         }}
                         accessibilityRole="button"
-                        accessibilityLabel="Split Expense"
+                        accessibilityLabel={COPY.activity.transactionForm.fields.splitExpense}
                         accessibilityState={{ disabled: currentAmountPaise <= 0 }}
                         style={{
                           backgroundColor: splitConfig
@@ -531,7 +534,9 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                           }}
                           className="text-xs font-semibold font-sans"
                         >
-                          {splitConfig ? `Split (${splitConfig.checkedIds.length})` : 'Split Expense'}
+                          {splitConfig
+                            ? COPY.activity.transactionForm.fields.splitCount(splitConfig.checkedIds.length)
+                            : COPY.activity.transactionForm.fields.splitExpense}
                         </Text>
                       </Pressable>
                     )}
@@ -551,13 +556,21 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                     >
                       <Text style={{ color: colors.textPrimary }} className="text-[11px] font-sans flex-1 mr-2" numberOfLines={1}>
                         {currentSplitPayload.paidByContactId
-                          ? `Paid by ${currentSplitPayload.peerSplits[0]?.contactName || 'Contact'} • You owe ${formatCurrency(currentSplitPayload.personalShareAmount, undefined, 'auto')}`
-                          : `Your spend: ${formatCurrency(currentSplitPayload.personalShareAmount, undefined, 'auto')} • ${currentSplitPayload.peerSplits.map((s) => `${s.contactName} ${formatCurrency(s.owedAmount, undefined, 'auto')}`).join(', ')}`}
+                          ? COPY.activity.transactionForm.fields.splitPaidBySummary(
+                              currentSplitPayload.peerSplits[0]?.contactName || 'Contact',
+                              formatCurrency(currentSplitPayload.personalShareAmount, undefined, 'auto')
+                            )
+                          : COPY.activity.transactionForm.fields.splitSelfPaidSummary(
+                              formatCurrency(currentSplitPayload.personalShareAmount, undefined, 'auto'),
+                              currentSplitPayload.peerSplits
+                                .map((s) => `${s.contactName} ${formatCurrency(s.owedAmount, undefined, 'auto')}`)
+                                .join(', ')
+                            )}
                       </Text>
                       <Pressable
                         onPress={() => setSplitConfig(null)}
                         hitSlop={6}
-                        accessibilityLabel="Clear split"
+                        accessibilityLabel={COPY.activity.transactionForm.fields.clearSplitA11y}
                       >
                         <X size={13} color={colors.textSecondary} />
                       </Pressable>
@@ -575,7 +588,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                 {type !== 'TRANSFER' && (
                   <View className="mb-2">
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                      Category
+                      {COPY.activity.transactionForm.fields.categoryLabel}
                       <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
                     </Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
@@ -627,11 +640,11 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                     {/* From Bank Dropdown */}
                     <View>
                       <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                        From Bank / Account (Debit)
+                        {COPY.activity.transactionForm.fields.fromAccountLabel}
                         <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
                       </Text>
                       <Dropdown
-                        label="Select Source Bank"
+                        label={COPY.activity.transactionForm.fields.fromAccountPlaceholder}
                         options={accountOptions}
                         selectedValue={fromAccountId}
                         onSelect={(val) => {
@@ -646,11 +659,11 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                     {/* To Bank Dropdown */}
                     <View>
                       <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                        To Bank / Account (Credit)
+                        {COPY.activity.transactionForm.fields.toAccountLabel}
                         <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
                       </Text>
                       <Dropdown
-                        label="Select Destination Bank"
+                        label={COPY.activity.transactionForm.fields.toAccountPlaceholder}
                         options={accountOptions}
                         selectedValue={toAccountId}
                         onSelect={(val) => {
@@ -673,11 +686,11 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                   !(splitConfig && splitConfig.paidById !== SELF_PARTICIPANT_ID) ? (
                     <View className="mb-2">
                       <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                        Payment Account
+                        {COPY.activity.transactionForm.fields.paymentAccountLabel}
                         <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
                       </Text>
                       <Dropdown
-                        label="Select Account"
+                        label={COPY.activity.transactionForm.fields.paymentAccountPlaceholder}
                         options={accountOptions}
                         selectedValue={fromAccountId}
                         onSelect={(val) => setFromAccountId(val)}
@@ -692,7 +705,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                 <View className="mb-2">
                   <View className="flex-row items-center justify-between mb-1.5">
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
-                      Notes
+                      {COPY.activity.transactionForm.fields.notesLabel}
                     </Text>
                     <Text style={{ color: colors.textMuted }} className="text-[10px] font-mono">
                       {notes.length}/256
@@ -702,7 +715,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                     value={notes}
                     onChangeText={(t) => setNotes(t.slice(0, 256))}
                     maxLength={256}
-                    placeholder="Add additional remarks or tags..."
+                    placeholder={COPY.activity.transactionForm.fields.notesPlaceholder}
                     placeholderTextColor={colors.textMuted}
                     multiline
                     numberOfLines={2}
@@ -726,7 +739,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                 {type !== 'TRANSFER' && recurringSeriesList.length > 0 ? (
                   <View className="mt-2 mb-2">
                     <Text style={{ color: colors.textSecondary, fontFamily: 'Inter-SemiBold' }} className="text-xs mb-1.5">
-                      Recurring Series
+                      {COPY.activity.transactionForm.fields.recurringSeriesLabel}
                     </Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                       <View className="flex-row gap-x-2">
@@ -784,12 +797,12 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
               <Pressable
                 onPress={handleSave}
                 accessibilityRole="button"
-                accessibilityLabel="Save Changes"
+                accessibilityLabel={COPY.common.actions.saveChanges}
                 style={{ backgroundColor: colors.primary }}
                 className="h-12 rounded-xl items-center justify-center active:scale-[0.97] mt-2 shadow-lg"
               >
                 <Text className="text-white font-bold font-sans text-base">
-                  Save Changes
+                  {COPY.common.actions.saveChanges}
                 </Text>
               </Pressable>
             </>
