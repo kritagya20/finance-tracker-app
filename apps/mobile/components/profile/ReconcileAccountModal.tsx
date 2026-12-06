@@ -84,7 +84,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
   const isDefaultAccount = (acc?: Account | null) => {
     if (!acc) return false;
     const t = acc.type?.toUpperCase() || '';
-    return t === 'CASH' || acc.id === 'acc_cash' || acc.name?.toLowerCase().trim() === 'cash wallet';
+    return t === 'CASH';
   };
 
   const getAccountIcon = (type?: string) => {

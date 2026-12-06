@@ -42,7 +42,7 @@ import {
 } from '@/domain/engine/splitUtils';
 import { formatDateDDMMYYYY, formatDateRangeDDMMYYYY } from '@/domain/engine/dateUtils';
 import { useFocusEffect } from 'expo-router';
-import { getSecureItem } from '../../lib/secureStorage';
+import { useReferenceData } from '../../context/ReferenceDataContext';
 
 export type AnalyticsTimeframe = 'WEEK' | 'MONTH' | 'QUARTER' | 'YEAR';
 export type DomainTab = 'spending' | 'income' | 'trends' | 'habits';
@@ -221,6 +221,7 @@ function getPeriodDetails(
 export default function AnalyticsScreen() {
   const { colors, isDark } = useTheme();
   const { hideBalances } = usePrivacy();
+  const { getOptions } = useReferenceData();
   const [activeTab, setActiveTab] = useState<DomainTab>('spending');
   const [timeframe, setTimeframe] = useState<AnalyticsTimeframe>('MONTH');
   const [referenceDate, setReferenceDate] = useState<Date>(() => new Date());
@@ -253,29 +254,22 @@ export default function AnalyticsScreen() {
 
   const loadData = useCallback(async () => {
     try {
-      const [cats, bdgts, txs] = await Promise.all([
+      const [cats, bdgts, txs, profile] = await Promise.all([
         repo.getCategories(),
         repo.getBudgets(),
         repo.getTransactions(),
+        repo.getProfile().catch(() => null),
       ]);
-      if (cats && cats.length > 0) setCategories(cats);
+      if (cats) setCategories(cats);
       if (bdgts) setBudgets(bdgts);
       if (txs) setTransactions(txs);
+      if (profile) {
+        if (profile.targetNeedsPercent != null) setTargetNeedsPct(profile.targetNeedsPercent);
+        if (profile.targetWantsPercent != null) setTargetWantsPct(profile.targetWantsPercent);
+        if (profile.savingsTargetPercent != null) setTargetSavingsPct(profile.savingsTargetPercent);
+      }
     } catch {
-      // fallback
-    }
-
-    try {
-      const [storedNeeds, storedWants, storedSavings] = await Promise.all([
-        getSecureItem('user_target_needs_pct'),
-        getSecureItem('user_target_wants_pct'),
-        getSecureItem('user_target_savings_pct'),
-      ]);
-      if (storedNeeds) setTargetNeedsPct(parseInt(storedNeeds, 10) || 50);
-      if (storedWants) setTargetWantsPct(parseInt(storedWants, 10) || 30);
-      if (storedSavings) setTargetSavingsPct(parseInt(storedSavings, 10) || 20);
-    } catch {
-      // fallback
+      // ignore load failure
     }
   }, [repo]);
 
@@ -358,7 +352,7 @@ export default function AnalyticsScreen() {
   // Total Budget
   const totalBudget = useMemo(() => {
     const overall = budgets.find((b) => b.categoryId === 'ALL');
-    let base = 5000000;
+    let base = 0;
     if (overall && overall.limitAmount > 0) {
       base = overall.limitAmount;
     } else {
@@ -419,12 +413,12 @@ export default function AnalyticsScreen() {
     }
 
     if (otherExpenseTotal > 0) {
-      const existingOther = list.find((c) => c.id === 'cat_other' || c.name.toLowerCase() === 'other');
+      const existingOther = list.find((c) => c.name.toLowerCase() === 'other');
       if (existingOther) {
         existingOther.total += otherExpenseTotal;
       } else {
         list.push({
-          id: 'cat_other',
+          id: 'unassigned',
           name: 'Other',
           total: otherExpenseTotal,
           colorHex: '#94a3b8',
@@ -501,40 +495,12 @@ export default function AnalyticsScreen() {
       const cat = categoryMap.get(catId);
       if (cat?.categoryType) return cat.categoryType;
       if (cat?.isInvestment) return 'SAVING';
-
-      const catName = (cat?.name || '').toLowerCase();
-      if (
-        catId === 'cat_groceries' ||
-        catId === 'cat_bills' ||
-        catId === 'cat_fuel' ||
-        catName.includes('rent') ||
-        catName.includes('bill') ||
-        catName.includes('utility') ||
-        catName.includes('grocery') ||
-        catName.includes('fuel') ||
-        catName.includes('emi')
-      ) {
-        return 'NEED';
-      }
-      if (
-        catName.includes('invest') ||
-        catName.includes('saving') ||
-        catName.includes('deposit') ||
-        catName.includes('mutual') ||
-        catName.includes('stock')
-      ) {
-        return 'SAVING';
-      }
       return 'WANT';
     };
 
     for (const t of periodTransactions) {
       if (t.type === 'TRANSFER') {
-        // Only investment transfers count as explicit savings; internal account transfers do not inflate savings
-        if (
-          t.categoryId === 'cat_investment' ||
-          classifyCategory(t.categoryId) === 'SAVING'
-        ) {
+        if (classifyCategory(t.categoryId) === 'SAVING') {
           explicitSavings += t.amount;
         }
         continue;
@@ -803,15 +769,21 @@ export default function AnalyticsScreen() {
             )}
           </View>
 
-          {/* 4 In-Page Domain Segmented Tabs (Spending | Income | Trends | Habits) */}
+          {/* 4 In-Page Domain Segmented Tabs */}
           <View style={styles.tabBarContainer}>
             <SegmentedTabs
-              tabs={[
-                { key: 'spending', label: 'Spending', icon: PieChart },
-                { key: 'income', label: 'Income', icon: TrendingUp },
-                { key: 'trends', label: 'Trends', icon: Activity },
-                { key: 'habits', label: 'Habits', icon: Calendar },
-              ]}
+              tabs={getOptions('analytics_domain_tab').map((o) => ({
+                key: o.value,
+                label: o.label,
+                icon:
+                  o.value === 'spending'
+                    ? PieChart
+                    : o.value === 'income'
+                    ? TrendingUp
+                    : o.value === 'trends'
+                    ? Activity
+                    : Calendar,
+              }))}
               activeTab={activeTab}
               onTabChange={(tab) => {
                 if (selectedCategoryDialId) setSelectedCategoryDialId(null);
@@ -1020,6 +992,7 @@ export default function AnalyticsScreen() {
         onClose={() => setIsDateDrawerOpen(false)}
         dateStr={selectedCalendarDate}
         transactions={transactions}
+        categories={categories}
         onSelectTransaction={(tx) => {
           setIsDateDrawerOpen(false);
           setDetailReturnSource('DATE');
@@ -1037,6 +1010,7 @@ export default function AnalyticsScreen() {
         merchantName={selectedMerchantName}
         isIncome={selectedMerchantIsIncome}
         transactions={periodTransactions}
+        categories={categories}
         onSelectTransaction={(tx) => {
           setIsMerchantDrawerOpen(false);
           setDetailReturnSource('MERCHANT');
@@ -1122,15 +1096,17 @@ export default function AnalyticsScreen() {
               <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Select Timeframe</Text>
             </View>
 
-            {/* Presets List */}
+            {/* Presets List from backend ref_dropdown_options */}
             <View style={styles.presetList}>
-              {[
-                { key: 'WEEK', tf: 'WEEK' as AnalyticsTimeframe, label: 'This Week', desc: 'Current calendar week (Mon – Sun)' },
-                { key: 'MONTH', tf: 'MONTH' as AnalyticsTimeframe, label: 'This Month', desc: 'Current calendar month' },
-                { key: 'LAST_MONTH', tf: 'MONTH' as AnalyticsTimeframe, label: 'Last Month', desc: 'Previous month performance' },
-                { key: 'QUARTER', tf: 'QUARTER' as AnalyticsTimeframe, label: 'This Quarter', desc: 'Current calendar quarter' },
-                { key: 'YEAR', tf: 'YEAR' as AnalyticsTimeframe, label: 'This Year', desc: 'Full annual financial cycle' },
-              ].map((preset) => {
+              {getOptions('analytics_timeframe_option').map((opt) => {
+                const tf: AnalyticsTimeframe =
+                  opt.value === 'LAST_MONTH' ? 'MONTH' : (opt.value as AnalyticsTimeframe);
+                const preset = {
+                  key: opt.value,
+                  tf,
+                  label: opt.label,
+                  desc: opt.description || '',
+                };
                 const now = new Date();
                 const isThisMonth =
                   timeframe === 'MONTH' &&

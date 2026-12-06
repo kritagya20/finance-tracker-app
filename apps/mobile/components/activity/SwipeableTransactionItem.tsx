@@ -13,12 +13,13 @@ import {
   ArrowRight,
   ArrowLeft,
 } from '../icons';
-import { Transaction } from '@/domain/models/types';
-import { getCategoryById } from '@/domain/engine/categories';
+import { Category, Transaction } from '@/domain/models/types';
+import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { getEffectiveExpenseAmount } from '@/domain/engine/splitUtils';
 
 interface SwipeableTransactionItemProps {
   transaction: Transaction;
+  categories?: Category[];
   onPress: (transaction: Transaction) => void;
   onDelete?: (id: string) => void;
   onEdit?: (transaction: Transaction) => void;
@@ -26,34 +27,28 @@ interface SwipeableTransactionItemProps {
 
 export const SwipeableTransactionItem: React.FC<SwipeableTransactionItemProps> = ({
   transaction,
+  categories = [],
   onPress,
   onDelete,
   onEdit,
 }) => {
   const isIncome = transaction.type === 'INCOME';
   const isTransfer = transaction.type === 'TRANSFER';
+  const categoryName =
+    categories.find((c) => c.id === transaction.categoryId)?.name || 'Uncategorized';
 
-  const getIcon = (category: string, type: string) => {
+  const getIcon = (catName: string, type: string) => {
     if (type === 'INCOME') return <ArrowDownLeft size={18} color="#34d399" />;
     if (type === 'TRANSFER') return <ArrowLeftRight size={18} color="#818cf8" />;
-    switch (category.toLowerCase()) {
-      case 'groceries':
-        return <ShoppingBag size={18} color="#fb7185" />;
-      case 'dining out':
-      case 'food':
-        return <Utensils size={18} color="#f59e0b" />;
-      case 'housing':
-      case 'rent':
-        return <Home size={18} color="#38bdf8" />;
-      default:
-        return <ArrowUpRight size={18} color="#fb7185" />;
-    }
+    const lower = catName.toLowerCase();
+    if (lower.includes('grocer')) return <ShoppingBag size={18} color="#fb7185" />;
+    if (lower.includes('dining') || lower.includes('food')) return <Utensils size={18} color="#f59e0b" />;
+    if (lower.includes('housing') || lower.includes('rent')) return <Home size={18} color="#38bdf8" />;
+    return <ArrowUpRight size={18} color="#fb7185" />;
   };
 
   const formatRupees = (paise: number) => {
-    return `₹${(paise / 100).toLocaleString('en-IN', {
-      minimumFractionDigits: 2,
-    })}`;
+    return formatCurrency(paise, undefined, true);
   };
 
   return (
@@ -71,7 +66,7 @@ export const SwipeableTransactionItem: React.FC<SwipeableTransactionItemProps> =
                 : 'bg-slate-800 border border-slate-700/60'
             } items-center justify-center`}
           >
-            {getIcon(transaction.categoryId, transaction.type)}
+            {getIcon(categoryName, transaction.type)}
           </View>
           <View className="flex-1">
             <Text
@@ -81,7 +76,7 @@ export const SwipeableTransactionItem: React.FC<SwipeableTransactionItemProps> =
               {transaction.merchantName}
             </Text>
             <Text className="text-slate-400 text-xs font-sans mt-0.5">
-              {getCategoryById(transaction.categoryId).name} • {transaction.source}
+              {categoryName} • {transaction.source}
             </Text>
           </View>
         </View>

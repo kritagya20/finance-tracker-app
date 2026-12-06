@@ -5,7 +5,6 @@ import { Category, Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { getEffectiveExpenseAmount } from '@/domain/engine/splitUtils';
 import { formatDateDDMMYYYY, toLocalYMD } from '@/domain/engine/dateUtils';
-import { getCategoryById } from '@/domain/engine/categories';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
@@ -124,7 +123,7 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
                       {tx.merchantName}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      {categoryNameMap.get(tx.categoryId) || getCategoryById(tx.categoryId).name} • {formatDateDDMMYYYY(tx.date)}
+                      {categoryNameMap.get(tx.categoryId) || 'Category'} • {formatDateDDMMYYYY(tx.date)}
                     </Text>
                   </View>
                   <Text style={{ color: colors.textPrimary }} className="font-mono text-sm font-bold">

@@ -49,9 +49,8 @@ export const BudgetProgressBar: React.FC<BudgetProgressBarProps> = ({
         })();
 
   const monthlyIncome = limitPaise !== undefined ? limitPaise : summary?.monthlyIncome || 0;
-  // Dynamic benchmark target (income or baseline 1L rupees in paise)
-  const benchmarkTarget = monthlyIncome > 0 ? monthlyIncome : 10000000;
-  const spentPercent = Math.min(100, Math.round((monthlySpent / benchmarkTarget) * 100));
+  const benchmarkTarget = monthlyIncome > 0 ? monthlyIncome : (summary?.monthlyBudgetLimit || 0);
+  const spentPercent = benchmarkTarget > 0 ? Math.min(100, Math.round((monthlySpent / benchmarkTarget) * 100)) : 0;
 
   // Daily pace calculation (ceiled to whole rupees without decimal points per design system rules)
   const dailyPaceRupees = Math.ceil(monthlySpent / (100 * currentDay));

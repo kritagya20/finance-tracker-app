@@ -69,13 +69,11 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
         featureName: featureName.trim(),
         remarks: remarks.trim(),
       });
-      setSubmittedReportId(res?.reportId || `BUG-${Date.now().toString(36).toUpperCase()}`);
-      setSubmittedDeviceInfo(res?.deviceInfo || null);
+      setSubmittedReportId(res.reportId);
+      setSubmittedDeviceInfo(res.deviceInfo || null);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    } catch {
-      // In local mode, simulate successful report creation
-      setSubmittedReportId(`BUG-${Date.now().toString(36).toUpperCase()}`);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Unable to submit diagnostic report to backend.');
     } finally {
       setIsSubmitting(false);
     }

@@ -1,7 +1,8 @@
 import React from 'react';
 import { View, Text, Pressable, ScrollView } from 'react-native';
-import { ArrowUp, ArrowDown, Filter } from '../icons';
-import { DEFAULT_CATEGORIES } from '@/domain/engine/categories';
+import { ArrowUp, ArrowDown } from '../icons';
+import { Category } from '@/domain/models/types';
+import { useReferenceData } from '../../context/ReferenceDataContext';
 
 export type FilterType = 'ALL' | 'EXPENSE' | 'INCOME' | 'TRANSFER';
 export type SortOrder = 'ASC' | 'DESC';
@@ -9,28 +10,28 @@ export type SortOrder = 'ASC' | 'DESC';
 interface SortBarProps {
   activeType: FilterType;
   onSelectType: (type: FilterType) => void;
+  categories?: Category[];
   selectedCategory?: string;
   onSelectCategory?: (category: string) => void;
   sortOrder: SortOrder;
   onToggleSort: () => void;
 }
 
-const CATEGORIES = ['All', ...DEFAULT_CATEGORIES.map((c) => c.name)];
-
 export const SortBar: React.FC<SortBarProps> = ({
   activeType,
   onSelectType,
+  categories = [],
   selectedCategory = 'All',
   onSelectCategory,
   sortOrder,
   onToggleSort,
 }) => {
+  const { getOptions } = useReferenceData();
   const types: { id: FilterType; label: string }[] = [
     { id: 'ALL', label: 'All' },
-    { id: 'EXPENSE', label: 'Expenses' },
-    { id: 'INCOME', label: 'Income' },
-    { id: 'TRANSFER', label: 'Transfers' },
+    ...getOptions('transaction_type').map((o) => ({ id: o.value as FilterType, label: o.label })),
   ];
+  const categoryNames = ['All', ...categories.map((c) => c.name)];
 
   return (
     <View className="gap-y-2 py-2">
@@ -82,7 +83,7 @@ export const SortBar: React.FC<SortBarProps> = ({
         className="flex-row"
         contentContainerStyle={{ paddingRight: 8 }}
       >
-        {CATEGORIES.map((cat) => {
+        {categoryNames.map((cat) => {
           const isSelected = selectedCategory === cat;
           return (
             <Pressable

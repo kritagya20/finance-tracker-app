@@ -16,11 +16,9 @@ import {
   recomputeSplitAllocations,
   splitConfigurationFromTransaction,
 } from '../splits/SplitExpenseDrawer';
-import {
-  DEFAULT_CATEGORIES,
-} from '@/domain/engine/categories';
 import { Dropdown, DropdownOption } from '../ui/Dropdown';
 import { useTheme } from '../../context/ThemeContext';
+import { useReferenceData } from '../../context/ReferenceDataContext';
 
 interface EditTransactionDrawerProps {
   visible: boolean;
@@ -31,13 +29,6 @@ interface EditTransactionDrawerProps {
   onSave: (updated: Transaction) => void;
 }
 
-const FALLBACK_ACCOUNTS: Account[] = [
-  { id: 'acc_hdfc', name: 'HDFC Bank', type: 'SAVINGS', currency: 'INR', maskNumber: '4102', currentBalance: 9545000, isActive: true },
-  { id: 'acc_icici', name: 'ICICI Salary', type: 'SAVINGS', currency: 'INR', maskNumber: '9821', currentBalance: 3500000, isActive: true },
-  { id: 'acc_cash', name: 'Cash Wallet', type: 'CASH', currency: 'INR', maskNumber: '7721', currentBalance: 1240000, isActive: true },
-  { id: 'acc_axis', name: 'Axis Bank', type: 'CREDIT_CARD', currency: 'INR', maskNumber: '1094', currentBalance: 0, isActive: true },
-];
-
 export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
   visible,
   transaction,
@@ -47,16 +38,19 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
   onSave,
 }) => {
   const { colors, isDark } = useTheme();
+  const { getOptions } = useReferenceData();
+  const txTypeOptions = getOptions('transaction_type');
+
   const [type, setType] = useState<TransactionType>('EXPENSE');
   const [merchantName, setMerchantName] = useState('');
   const [amountInput, setAmountInput] = useState('');
-  const [categoryId, setCategoryId] = useState('cat_groceries');
-  const [fromAccountId, setFromAccountId] = useState('acc_hdfc');
-  const [toAccountId, setToAccountId] = useState('acc_icici');
+  const [categoryId, setCategoryId] = useState('');
+  const [fromAccountId, setFromAccountId] = useState('');
+  const [toAccountId, setToAccountId] = useState('');
   const [notes, setNotes] = useState('');
 
-  const [accounts, setAccounts] = useState<Account[]>(FALLBACK_ACCOUNTS);
-  const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [splitContacts, setSplitContacts] = useState<SplitContact[]>([]);
   const [splitConfig, setSplitConfig] = useState<SplitConfiguration | null>(null);
   const [isSplitDrawerOpen, setIsSplitDrawerOpen] = useState(false);
@@ -100,9 +94,9 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
       setType(transaction.type);
       setMerchantName(transaction.merchantName);
       setAmountInput((transaction.amount / 100).toString());
-      setCategoryId(transaction.categoryId || 'cat_groceries');
-      setFromAccountId(transaction.accountId || 'acc_hdfc');
-      setToAccountId(transaction.destinationAccountId || 'acc_icici');
+      setCategoryId(transaction.categoryId || '');
+      setFromAccountId(transaction.accountId || '');
+      setToAccountId(transaction.destinationAccountId || '');
       setNotes(transaction.notes || '');
       setMerchantError('');
       setAmountError('');
@@ -113,12 +107,12 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
   }, [transaction]);
 
   const expenseCategories = useMemo(
-    () => categories.filter((c) => !c.isIncome && c.id !== 'cat_transfer'),
+    () => categories.filter((c) => !c.isIncome && c.name.toLowerCase() !== 'transfer'),
     [categories]
   );
 
   const incomeCategories = useMemo(
-    () => categories.filter((c) => !!c.isIncome && c.id !== 'cat_transfer'),
+    () => categories.filter((c) => !!c.isIncome && c.name.toLowerCase() !== 'transfer'),
     [categories]
   );
 
@@ -156,10 +150,9 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
 
   const resolveTransferCategoryId = () => {
     const match =
-      categories.find((c) => c.id === 'cat_transfer') ||
       categories.find((c) => c.name.toLowerCase() === 'transfer') ||
       categories.find((c) => c.name.toLowerCase() === 'other');
-    return match?.id || transaction.categoryId || categories[0]?.id || 'cat_transfer';
+    return match?.id || transaction.categoryId || categories[0]?.id || '';
   };
 
   const handleTypeChange = (newType: TransactionType) => {
@@ -175,11 +168,11 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
 
     if (newType === 'EXPENSE') {
       if (!expenseCategories.some((c) => c.id === categoryId)) {
-        setCategoryId(expenseCategories[0]?.id || 'cat_groceries');
+        setCategoryId(expenseCategories[0]?.id || categories[0]?.id || '');
       }
     } else if (newType === 'INCOME') {
       if (!incomeCategories.some((c) => c.id === categoryId)) {
-        setCategoryId(incomeCategories[0]?.id || 'cat_salary');
+        setCategoryId(incomeCategories[0]?.id || categories[0]?.id || '');
       }
     } else if (newType === 'TRANSFER') {
       setCategoryId(resolveTransferCategoryId());
@@ -548,8 +541,8 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
                     >
                       <Text style={{ color: colors.textPrimary }} className="text-[11px] font-sans flex-1 mr-2" numberOfLines={1}>
                         {currentSplitPayload.paidByContactId
-                          ? `Paid by ${currentSplitPayload.peerSplits[0]?.contactName || 'Flatmate'} • You owe ${formatCurrency(currentSplitPayload.personalShareAmount, 'INR', 'auto')}`
-                          : `Your spend: ${formatCurrency(currentSplitPayload.personalShareAmount, 'INR', 'auto')} • ${currentSplitPayload.peerSplits.map((s) => `${s.contactName} ${formatCurrency(s.owedAmount, 'INR', 'auto')}`).join(', ')}`}
+                          ? `Paid by ${currentSplitPayload.peerSplits[0]?.contactName || 'Contact'} • You owe ${formatCurrency(currentSplitPayload.personalShareAmount, undefined, 'auto')}`
+                          : `Your spend: ${formatCurrency(currentSplitPayload.personalShareAmount, undefined, 'auto')} • ${currentSplitPayload.peerSplits.map((s) => `${s.contactName} ${formatCurrency(s.owedAmount, undefined, 'auto')}`).join(', ')}`}
                       </Text>
                       <Pressable
                         onPress={() => setSplitConfig(null)}

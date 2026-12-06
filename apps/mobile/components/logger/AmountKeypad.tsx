@@ -1,6 +1,8 @@
 import React from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { ArrowLeft } from '../icons';
+import { useReferenceData } from '../../context/ReferenceDataContext';
+import { getActiveCurrencySymbol } from '@/domain/engine/moneyUtils';
 
 interface AmountKeypadProps {
   amountStr: string;
@@ -19,13 +21,18 @@ export const AmountKeypad: React.FC<AmountKeypadProps> = ({
   onQuickAdd,
   onNext,
 }) => {
+  const { getOptions } = useReferenceData();
+  const txTypes = getOptions('transaction_type');
+  const quickAmounts = getOptions('quick_amount');
+  const currencySymbol = getActiveCurrencySymbol();
   const displayVal = amountStr || '0';
 
   return (
     <View className="flex-1 justify-between bg-slate-950 p-4">
       {/* Type Switcher Segment */}
       <View className="flex-row p-1 rounded-2xl bg-slate-900 border border-slate-800 mb-6">
-        {(['EXPENSE', 'INCOME', 'TRANSFER'] as const).map((t) => {
+        {txTypes.map((opt) => {
+          const t = opt.value as 'EXPENSE' | 'INCOME' | 'TRANSFER';
           const isSelected = type === t;
           let activeColor = 'bg-violet-600';
           if (t === 'EXPENSE') activeColor = 'bg-rose-600';
@@ -45,7 +52,7 @@ export const AmountKeypad: React.FC<AmountKeypadProps> = ({
                   isSelected ? 'text-white' : 'text-slate-400'
                 }`}
               >
-                {t}
+                {opt.label.toUpperCase()}
               </Text>
             </Pressable>
           );
@@ -58,23 +65,26 @@ export const AmountKeypad: React.FC<AmountKeypadProps> = ({
           {type} Amount
         </Text>
         <Text className="text-white font-mono text-5xl font-bold tracking-tight">
-          ₹{displayVal}
+          {currencySymbol}{displayVal}
         </Text>
       </View>
 
       {/* Quick Addition Chips */}
       <View className="flex-row justify-center gap-x-2 mb-4">
-        {[100, 500, 1000, 2000].map((val) => (
-          <Pressable
-            key={val}
-            onPress={() => onQuickAdd(val)}
-            className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 active:scale-95"
-          >
-            <Text className="text-violet-400 text-xs font-mono font-semibold">
-              +{val}
-            </Text>
-          </Pressable>
-        ))}
+        {quickAmounts.map((opt) => {
+          const val = Number(opt.metadata?.amountRupees ?? opt.value) || 0;
+          return (
+            <Pressable
+              key={opt.value}
+              onPress={() => onQuickAdd(val)}
+              className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 active:scale-95"
+            >
+              <Text className="text-violet-400 text-xs font-mono font-semibold">
+                +{val}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       {/* 12-Button Keypad Grid */}

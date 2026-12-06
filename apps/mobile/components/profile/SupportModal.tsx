@@ -23,6 +23,7 @@ import {
 } from '../icons';
 import { ReportBugDrawer } from './ReportBugDrawer';
 import { useTheme } from '../../context/ThemeContext';
+import { useReferenceData } from '../../context/ReferenceDataContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -34,43 +35,13 @@ interface SupportModalProps {
   onClose: () => void;
 }
 
-interface FaqItem {
-  id: string;
-  question: string;
-  answer: string;
-}
-
 export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) => {
   const { colors, isDark } = useTheme();
+  const { getFaqs, getAppMeta } = useReferenceData();
+  const faqs = getFaqs();
+  const supportEmail = getAppMeta().supportEmail;
   const [isReportBugOpen, setIsReportBugOpen] = useState(false);
   const [expandedFaq, setExpandedFaq] = useState<string | null>(null);
-
-  const faqs: FaqItem[] = [
-    {
-      id: 'faq-1',
-      question: 'How does on-device SMS parsing work?',
-      answer:
-        'When SMS permissions are enabled, the app automatically extracts transaction amounts from your bank SMS notifications on-device. No SMS messages, account numbers, or personal details are ever uploaded or shared externally.',
-    },
-    {
-      id: 'faq-2',
-      question: 'Can anyone access my financial records?',
-      answer:
-        'No. Only you can access your financial records. Access is protected by your secret 6-digit MPIN and encrypted session tokens stored in hardware-backed storage.',
-    },
-    {
-      id: 'faq-3',
-      question: 'How do I backup or transfer my data?',
-      answer:
-        'Go to Profile → Backup Data. You can generate a secure encrypted backup file at any time and save it safely to your personal Google Drive, iCloud, or local device storage.',
-    },
-    {
-      id: 'faq-4',
-      question: 'How do I add custom categories or accounts?',
-      answer:
-        'Go to Profile → Preferences & Management. In "Categories", tap "+" to create custom spending categories. In "Payment Options", you can configure bank accounts, credit cards, or cash wallets.',
-    },
-  ];
 
   const toggleFaq = (id: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -189,7 +160,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                           onPress={() => toggleFaq(faq.id)}
                           accessibilityRole="button"
                           accessibilityState={{ expanded: isExpanded }}
-                          accessibilityLabel={faq.question}
+                          accessibilityLabel={faq.title}
                           className="p-4 flex-row items-center justify-between active:opacity-75"
                         >
                           <Text
@@ -199,7 +170,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                             }}
                             className="text-xs font-sans flex-1 pr-3 leading-5"
                           >
-                            {faq.question}
+                            {faq.title}
                           </Text>
 
                           <View
@@ -225,7 +196,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                               style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
                               className="text-xs font-sans leading-relaxed"
                             >
-                              {faq.answer}
+                              {faq.body}
                             </Text>
                           </View>
                         )}
@@ -282,10 +253,11 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                   </Pressable>
 
                   {/* Email Support Row */}
+                  {!!supportEmail && (
                   <Pressable
                     onPress={() => {
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                      Linking.openURL('mailto:kritagya2022@gmail.com?subject=Finance%20Tracker%20Support').catch(() => {});
+                      Linking.openURL(`mailto:${supportEmail}?subject=Finance%20Tracker%20Support`).catch(() => {});
                     }}
                     accessibilityRole="button"
                     accessibilityLabel="Email Developer Support"
@@ -306,6 +278,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({ visible, onClose }) 
                     </View>
                     <ArrowUpRight size={16} color={colors.textMuted} />
                   </Pressable>
+                  )}
                 </View>
               </View>
 

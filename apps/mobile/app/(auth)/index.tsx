@@ -14,7 +14,8 @@ import { ShieldCheck, ArrowRight, RotateCcw, Eye, EyeOff } from '../../component
 import { MpinInput } from '../../components/ui/MpinInput';
 import { useTheme } from '../../context/ThemeContext';
 import { AuthService } from '../../services/AuthService';
-import { ApiError } from '../../lib/apiClient';
+import { ApiError, AUTH_ACCESS_TOKEN_KEY } from '../../lib/apiClient';
+import { getSecureItem } from '../../lib/secureStorage';
 
 interface SavedUser {
   identifier: string;
@@ -34,19 +35,25 @@ export default function LoginScreen() {
   const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
-    async function loadSavedUser() {
-      const user = await AuthService.getSavedUser();
-      if (user) {
-        setSavedUser({ identifier: user.identifier, displayName: user.displayName });
+    async function loadActiveUserFromServer() {
+      try {
+        const token = await getSecureItem(AUTH_ACCESS_TOKEN_KEY);
+        if (!token) return;
+        const user = await AuthService.getMe();
+        if (user) {
+          setSavedUser({
+            identifier: user.email || user.mobile || '',
+            displayName: user.name || '',
+          });
+        }
+      } catch {
+        // No active authenticated session
       }
     }
-    loadSavedUser();
+    loadActiveUserFromServer();
   }, []);
 
   const activeIdentifier = (!isSwitchedMode && savedUser) ? savedUser.identifier : identifier;
-  const activeDisplayName = (!isSwitchedMode && savedUser) 
-    ? savedUser.displayName 
-    : (identifier.includes('@') ? identifier.split('@')[0] : 'User');
 
   const handleSubmit = async () => {
     setHasSubmitted(true);

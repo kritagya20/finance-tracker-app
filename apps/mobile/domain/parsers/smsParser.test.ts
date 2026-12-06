@@ -1,6 +1,27 @@
 declare const process: any;
 
-import { parseBankSms, SAMPLE_SMS_TEMPLATES } from './smsParser';
+import { hydrateSmsParserCatalog, parseBankSms } from './smsParser';
+
+const TEST_SMS_TEMPLATES = [
+  {
+    label: 'Swiggy Food Delivery (₹480)',
+    smsText: 'Sent Rs.480.00 from HDFC Bank A/C **4102 to SWIGGY on 17-Sep-26. UPI Ref: 6291048821.',
+  },
+  {
+    label: 'Amazon Shopping (₹1,499)',
+    smsText: 'Debited Rs.1,499.00 from ICICI Card **8819 at AMAZON INDIA on 17-Sep-26. Avl Lmt: Rs.83,501.',
+  },
+  {
+    label: 'Uber Ride (₹320)',
+    smsText: 'Debited Rs.320.00 from HDFC Bank A/C **4102 at UBER INDIA on 18-Sep-26. Avl Bal: Rs.94,650.',
+  },
+];
+
+hydrateSmsParserCatalog([
+  { bank_code: 'HDFC', display_name: 'HDFC Bank', sms_regex: '\\bhdfc(?:\\s*bank)?\\b', csv_preset_enabled: true, csv_header_keywords: [], sort_order: 1 },
+  { bank_code: 'ICICI', display_name: 'ICICI Bank', sms_regex: '\\bicici(?:\\s*bank)?\\b', csv_preset_enabled: true, csv_header_keywords: [], sort_order: 2 },
+  { bank_code: 'AXIS', display_name: 'Axis Bank', sms_regex: '\\baxis(?:\\s*bank)?\\b', csv_preset_enabled: false, csv_header_keywords: [], sort_order: 3 },
+]);
 
 export function runSmsParserTests(): { passed: number; failed: number } {
   let passed = 0;
@@ -16,7 +37,7 @@ export function runSmsParserTests(): { passed: number; failed: number } {
   }
 
   // 1. Swiggy expense test (no available balance in SMS)
-  const swiggyRes = parseBankSms(SAMPLE_SMS_TEMPLATES[0].smsText);
+  const swiggyRes = parseBankSms(TEST_SMS_TEMPLATES[0].smsText);
   assert(swiggyRes.success === true, 'Swiggy SMS should parse successfully');
   assert(swiggyRes.amount === 48000, 'Swiggy amount should be 48000 paise (₹480.00)');
   assert(swiggyRes.type === 'EXPENSE', 'Swiggy should be EXPENSE');
@@ -26,7 +47,7 @@ export function runSmsParserTests(): { passed: number; failed: number } {
   assert(swiggyRes.detectedAccountType === 'SAVINGS', 'Swiggy account type should be SAVINGS');
 
   // 2. Amazon card shopping test: Avl Lmt stays in availableCreditLimit, NOT bank availableBalance
-  const amazonRes = parseBankSms(SAMPLE_SMS_TEMPLATES[1].smsText);
+  const amazonRes = parseBankSms(TEST_SMS_TEMPLATES[1].smsText);
   assert(amazonRes.success === true, 'Amazon SMS should parse successfully');
   assert(amazonRes.amount === 149900, 'Amazon amount should be 149900 paise (₹1,499.00)');
   assert(amazonRes.type === 'EXPENSE', 'Amazon should be EXPENSE');
@@ -37,7 +58,7 @@ export function runSmsParserTests(): { passed: number; failed: number } {
   assert(amazonRes.detectedAccountType === 'CREDIT_CARD', 'Amazon account type should be CREDIT_CARD');
 
   // 3. Uber ride test with available balance
-  const uberRes = parseBankSms(SAMPLE_SMS_TEMPLATES[2].smsText);
+  const uberRes = parseBankSms(TEST_SMS_TEMPLATES[2].smsText);
   assert(uberRes.success === true, 'Uber SMS should parse successfully');
   assert(uberRes.amount === 32000, 'Uber amount should be 32000 paise (₹320.00)');
   assert(uberRes.type === 'EXPENSE', 'Uber should be EXPENSE');

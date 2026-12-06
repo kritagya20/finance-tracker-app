@@ -31,6 +31,7 @@ import {
 } from '@/domain/engine/splitUtils';
 import { getAvatarColor } from '../common/TransactionItem';
 import { useTheme } from '../../context/ThemeContext';
+import { useReferenceData } from '../../context/ReferenceDataContext';
 
 export type SplitMode = 'EQUAL' | 'EXACT' | 'SHARES' | 'PERCENT';
 
@@ -128,11 +129,16 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
   onAddContact,
 }) => {
   const { colors, isDark } = useTheme();
+  const { getOptions } = useReferenceData();
+  const splitModeTabs = getOptions('split_mode').map((o) => ({
+    key: o.value,
+    label: o.label,
+  }));
 
   const defaultFlatmateId =
     contacts.find((c) => c.isDefaultFlatmate)?.id ||
     contacts[0]?.id ||
-    'contact_flatmate';
+    '';
 
   const [mode, setMode] = useState<SplitMode>(initialConfig?.mode || 'EQUAL');
   const [paidById, setPaidById] = useState<string>(
@@ -141,7 +147,9 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
   const [checkedIds, setCheckedIds] = useState<string[]>(
     initialConfig?.checkedIds && initialConfig.checkedIds.length > 0
       ? initialConfig.checkedIds
-      : [SELF_PARTICIPANT_ID, defaultFlatmateId]
+      : defaultFlatmateId
+      ? [SELF_PARTICIPANT_ID, defaultFlatmateId]
+      : [SELF_PARTICIPANT_ID]
   );
   const [showPayerPicker, setShowPayerPicker] = useState(false);
 
@@ -181,12 +189,11 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
   const [isApplying, setIsApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
 
-  // Ensure initial default contacts if list had none
   const allParticipants = useMemo(() => {
-    const friendList: Array<{ id: string; name: string; isSelf?: boolean }> =
-      contacts.length > 0
-        ? contacts.map((c) => ({ id: c.id, name: c.name }))
-        : [{ id: 'contact_flatmate', name: 'Flatmate' }];
+    const friendList: Array<{ id: string; name: string; isSelf?: boolean }> = contacts.map((c) => ({
+      id: c.id,
+      name: c.name,
+    }));
     return [{ id: SELF_PARTICIPANT_ID, name: 'You', isSelf: true }, ...friendList];
   }, [contacts]);
 
@@ -255,43 +262,17 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
     setPercentTextById(nextPct);
   }, []);
 
-  // Replace placeholder 'contact_flatmate' once real backend contacts arrive
+  // When contacts load from backend, include default peer if only SELF is selected initially
   useEffect(() => {
     if (contacts.length === 0) return;
     const realDefaultId =
       contacts.find((c) => c.isDefaultFlatmate)?.id || contacts[0].id;
-    if (!realDefaultId || realDefaultId === 'contact_flatmate') return;
-
-    const remapId = (id: string) => (id === 'contact_flatmate' ? realDefaultId : id);
-
-    setPaidById((prev) => remapId(prev));
+    if (!realDefaultId) return;
     setCheckedIds((prev) => {
-      if (!prev.includes('contact_flatmate')) return prev;
-      return Array.from(new Set(prev.map(remapId)));
-    });
-    setPinnedIds((prev) =>
-      prev.includes('contact_flatmate') ? Array.from(new Set(prev.map(remapId))) : prev
-    );
-    setExactRupeesById((prev) => {
-      if (!('contact_flatmate' in prev)) return prev;
-      const next = { ...prev };
-      if (!next[realDefaultId]) next[realDefaultId] = next['contact_flatmate'];
-      delete next['contact_flatmate'];
-      return next;
-    });
-    setSharesById((prev) => {
-      if (!('contact_flatmate' in prev)) return prev;
-      const next = { ...prev };
-      if (next[realDefaultId] === undefined) next[realDefaultId] = next['contact_flatmate'];
-      delete next['contact_flatmate'];
-      return next;
-    });
-    setPercentTextById((prev) => {
-      if (!('contact_flatmate' in prev)) return prev;
-      const next = { ...prev };
-      if (!next[realDefaultId]) next[realDefaultId] = next['contact_flatmate'];
-      delete next['contact_flatmate'];
-      return next;
+      if (prev.length === 1 && prev[0] === SELF_PARTICIPANT_ID) {
+        return [SELF_PARTICIPANT_ID, realDefaultId];
+      }
+      return prev;
     });
   }, [contacts]);
 
@@ -629,39 +610,9 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
         pctRecord[id] = parseFloat(percentTextById[id] || '0') || 0;
       });
 
-      // Ensure placeholder 'contact_flatmate' is backed by a real DB contact UUID before saving
-      const needsPlaceholderPersist =
-        resolvedPaidById === 'contact_flatmate' ||
-        resolvedCheckedIds.includes('contact_flatmate');
-
-      if (needsPlaceholderPersist) {
-        const existingReal =
-          contacts.find((c) => c.isDefaultFlatmate) || contacts[0] || null;
-        const realContact = existingReal || (await onAddContact('Flatmate'));
-        if (!realContact) {
-          setApplyError('Unable to create default split contact. Please add a person first.');
-          return;
-        }
-        const realId = realContact.id;
-        if (resolvedPaidById === 'contact_flatmate') {
-          resolvedPaidById = realId;
-        }
-        resolvedCheckedIds = Array.from(
-          new Set(resolvedCheckedIds.map((id) => (id === 'contact_flatmate' ? realId : id)))
-        );
-        if ('contact_flatmate' in resolvedAllocations) {
-          resolvedAllocations[realId] =
-            (resolvedAllocations[realId] || 0) + resolvedAllocations['contact_flatmate'];
-          delete resolvedAllocations['contact_flatmate'];
-        }
-        if ('contact_flatmate' in resolvedShares) {
-          resolvedShares[realId] = resolvedShares['contact_flatmate'];
-          delete resolvedShares['contact_flatmate'];
-        }
-        if ('contact_flatmate' in pctRecord) {
-          pctRecord[realId] = pctRecord['contact_flatmate'];
-          delete pctRecord['contact_flatmate'];
-        }
+      if (resolvedCheckedIds.filter((id) => id !== SELF_PARTICIPANT_ID).length === 0) {
+        setApplyError('Please add or select at least one split contact first.');
+        return;
       }
 
       await onApply({
@@ -810,12 +761,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
             showIcons={false}
             activeTab={mode}
             onTabChange={(key) => handleModeSwitch(key as SplitMode)}
-            tabs={[
-              { key: 'EQUAL', label: 'Equal' },
-              { key: 'EXACT', label: 'Amount' },
-              { key: 'SHARES', label: 'Shares' },
-              { key: 'PERCENT', label: 'Percent' },
-            ]}
+            tabs={splitModeTabs}
           />
         </View>
 

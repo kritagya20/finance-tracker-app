@@ -12,7 +12,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import * as SecureStore from 'expo-secure-store';
 import {
   Pencil,
   ChevronRight,
@@ -42,14 +41,11 @@ import { EditAccountDetailsDrawer } from '../../../components/profile/EditAccoun
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { useTheme } from '../../../context/ThemeContext';
 import { usePrivacy } from '../../../context/PrivacyContext';
+import { useReferenceData } from '../../../context/ReferenceDataContext';
 import { FinanceService } from '@/services/FinanceService';
 import { AuthService } from '@/services/AuthService';
 import { UserProfile } from '@/domain/models/types';
-import {
-  getActiveCurrencyCode,
-  getActiveCurrencySymbol,
-  getActiveNumberingSystem,
-} from '@/domain/engine/moneyUtils';
+import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 
 interface CarouselSlide {
   id: string;
@@ -66,76 +62,61 @@ export default function ProfileMainScreen() {
   const initialCarouselWidth = Math.min(screenWidth, 500) - 32; // 16px padding on each side
   const [carouselWidth, setCarouselWidth] = useState(initialCarouselWidth);
 
-  // User Profile State
   const [profile, setProfile] = useState<UserProfile>({
-    id: 'user-default',
+    id: '',
     name: '',
     email: '',
     mobile: '',
     currency: 'INR',
     currencySymbol: '₹',
-    monthlyIncome: 8500000,
+    monthlyIncome: 0,
     primaryGoal: 'SAVINGS_INVESTING',
     employmentType: 'SALARIED',
     savingsTargetPercent: 20,
+    targetNeedsPercent: 50,
+    targetWantsPercent: 30,
     budgetStartDay: 1,
-    onboardingCompleted: true,
-    createdAt: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString(),
-    updatedAt: new Date().toISOString(),
+    onboardingCompleted: false,
+    autoDetectSms: true,
+    autoBackupEnabled: false,
+    createdAt: '',
+    updatedAt: '',
   });
 
-  // Theme & Privacy from central contexts
-  const { isDark: isDarkMode, toggleTheme, colors } = useTheme();
-  const { hideBalances, setPrivacyMode } = usePrivacy();
-  const [autoDetectSms, setAutoDetectSms] = useState(true);
-  const [isVaultBackedUp, setIsVaultBackedUp] = useState(true);
-  const [currencySubtitle, setCurrencySubtitle] = useState('INR (₹) • Lakhs & Crores');
+  const { isDark: isDarkMode, toggleTheme, colors, applyServerTheme } = useTheme();
+  const { hideBalances, setPrivacyMode, applyServerPrivacy } = usePrivacy();
+  const { getOptions, getAppMeta } = useReferenceData();
+  const appMeta = getAppMeta();
+
+  const repo = useMemo(() => FinanceService.getRepo(), []);
 
   useFocusEffect(
     useCallback(() => {
       let isMounted = true;
       (async () => {
         try {
-          let curr: string | null = null;
-          let num: string | null = null;
-          if (Platform.OS === 'web') {
-            curr = (typeof localStorage !== 'undefined' ? localStorage.getItem('app_currency_code') : null) || getActiveCurrencyCode();
-            num = (typeof localStorage !== 'undefined' ? localStorage.getItem('app_numbering_system') : null) || getActiveNumberingSystem();
-          } else {
-            curr = (await SecureStore.getItemAsync('app_currency_code')) || getActiveCurrencyCode();
-            num = (await SecureStore.getItemAsync('app_numbering_system')) || getActiveNumberingSystem();
-          }
-          const savedUser = await AuthService.getSavedUser().catch(() => null);
-          if (isMounted && savedUser) {
-            setProfile((prev) => ({
-              ...prev,
-              name: prev.name || savedUser.displayName || '',
-              email: prev.email || savedUser.email || '',
-              mobile: prev.mobile || savedUser.mobile || '',
-            }));
-          }
-          const remoteProfile = await FinanceService.getRepo().getProfile().catch(() => null);
+          const remoteProfile = await repo.getProfile();
           if (isMounted && remoteProfile) {
-            setProfile((prev) => ({
-              ...prev,
-              ...remoteProfile,
-            }));
-          }
-          if (isMounted) {
-            const sym = getActiveCurrencySymbol();
-            const sysLabel = num === 'international' ? 'Millions & Billions' : 'Lakhs & Crores';
-            setCurrencySubtitle(`${curr} (${sym}) • ${sysLabel}`);
+            setProfile(remoteProfile);
+            applyServerTheme(remoteProfile.themePreference);
+            applyServerPrivacy(remoteProfile.privacyHideBalances);
           }
         } catch {
-          // fallback
+          // ignore offline error
         }
       })();
 
       return () => {
         isMounted = false;
       };
-    }, [])
+    }, [repo, applyServerTheme, applyServerPrivacy])
   );
+
+  const autoDetectSms = profile.autoDetectSms !== false;
+  const isVaultBackedUp = Boolean(profile.lastBackupAt);
+  const currencySubtitle = `${profile.currency || 'INR'} (${profile.currencySymbol || '₹'}) • ${
+    profile.numberingSystem === 'international' ? 'Millions & Billions' : 'Lakhs & Crores'
+  }`;
 
   // Carousel State & Auto-Scroll (stops permanently on any manual swipe or dot click)
   const carouselScrollRef = useRef<ScrollView>(null);
@@ -161,42 +142,44 @@ export default function ProfileMainScreen() {
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  // Top 3 highest-priority profile management highlights without duplicating lists below
-  const slides: CarouselSlide[] = useMemo(() => [
-    {
-      id: 'baseline',
-      icon: (
-        <View className="size-9 items-center justify-center rounded-xl bg-sky-500/15 border border-sky-500/30">
-          <SlidersHorizontal size={17} color="#38bdf8" />
-        </View>
-      ),
-      title: 'Financial Baseline',
-      subtitle: 'Income, Savings Target & Goals',
-      action: () => router.push('/(auth)/profile-setup'),
-    },
-    {
-      id: 'security',
-      icon: (
-        <View className="size-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30">
-          <ShieldCheck size={17} color="#34d399" />
-        </View>
-      ),
-      title: 'Security & MPIN',
-      subtitle: '6-Digit MPIN & Account Protection',
-      action: () => router.push('/(tabs)/profile/security'),
-    },
-    {
-      id: 'reports',
-      icon: (
-        <View className="size-9 items-center justify-center rounded-xl bg-violet-500/15 border border-violet-500/30">
-          <Download size={17} color="#a78bfa" />
-        </View>
-      ),
-      title: 'Download Report',
-      subtitle: 'Export Excel & PDF Statements',
-      action: () => router.push('/(tabs)/profile/reports'),
-    },
-  ], [router]);
+  // Highlight slides fetched from backend ref_dropdown_options (profile_highlight_slide)
+  const slides: CarouselSlide[] = useMemo(() => {
+    const rawSlides = getOptions('profile_highlight_slide');
+    const needs = String(profile.targetNeedsPercent ?? 50);
+    const wants = String(profile.targetWantsPercent ?? 30);
+    const savings = String(profile.savingsTargetPercent ?? 20);
+
+    return rawSlides.map((s) => {
+      const routePath = String(s.metadata?.route || '/(tabs)/profile');
+      const subtitle = (s.description || '')
+        .replace('{needs}', needs)
+        .replace('{wants}', wants)
+        .replace('{savings}', savings);
+
+      const icon =
+        s.value === 'baseline' ? (
+          <View className="size-9 items-center justify-center rounded-xl bg-sky-500/15 border border-sky-500/30">
+            <SlidersHorizontal size={17} color="#38bdf8" />
+          </View>
+        ) : s.value === 'security' ? (
+          <View className="size-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30">
+            <ShieldCheck size={17} color="#34d399" />
+          </View>
+        ) : (
+          <View className="size-9 items-center justify-center rounded-xl bg-violet-500/15 border border-violet-500/30">
+            <Cloud size={17} color="#a78bfa" />
+          </View>
+        );
+
+      return {
+        id: s.value,
+        icon,
+        title: s.label,
+        subtitle,
+        action: () => router.push(routePath as any),
+      };
+    });
+  }, [getOptions, profile.targetNeedsPercent, profile.targetWantsPercent, profile.savingsTargetPercent, router]);
 
   const stopAutoScroll = useCallback(() => {
     setIsAutoScrollActive(false);
@@ -343,7 +326,7 @@ export default function ProfileMainScreen() {
                   {profile.name}
                 </Text>
                 <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                  Member since Sep 2026
+                  {profile.createdAt ? `Member since ${formatDateDDMMYYYY(profile.createdAt)}` : (profile.email || '')}
                 </Text>
               </View>
             </View>
@@ -610,7 +593,15 @@ export default function ProfileMainScreen() {
                 </View>
                 <ToggleSwitch
                   value={autoDetectSms}
-                  onValueChange={(val) => setAutoDetectSms(val)}
+                  onValueChange={async (val) => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                    setProfile((prev) => ({ ...prev, autoDetectSms: val }));
+                    try {
+                      await repo.updateProfile({ autoDetectSms: val });
+                    } catch {
+                      showToast('Failed to update SMS setting on backend');
+                    }
+                  }}
                   accessibilityLabel="Toggle SMS and Bank Detection"
                 />
               </View>
@@ -772,7 +763,7 @@ export default function ProfileMainScreen() {
                       About Finance Tracker
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Version 1.0.0 • Developer & App Info
+                      {appMeta.version ? `Version ${appMeta.version} • Developer & App Info` : 'Developer & App Info'}
                     </Text>
                   </View>
                 </View>
@@ -876,8 +867,13 @@ export default function ProfileMainScreen() {
         onClose={() => setIsEditAccountOpen(false)}
         profile={profile}
         onSave={async (updates) => {
-          setProfile((prev) => ({ ...prev, ...updates }));
-          showToast('Account details updated successfully');
+          try {
+            const updated = await repo.updateProfile({ name: updates.name });
+            setProfile((prev) => ({ ...prev, ...updated, name: updated.name || updates.name || prev.name }));
+            showToast('Account details updated on server');
+          } catch {
+            showToast('Failed to save account details');
+          }
         }}
       />
 

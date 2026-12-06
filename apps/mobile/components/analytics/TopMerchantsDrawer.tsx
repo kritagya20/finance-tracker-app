@@ -1,11 +1,10 @@
 import React from 'react';
 import { View, Text, Modal, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { Store } from '../icons';
-import { Transaction } from '@/domain/models/types';
+import { Category, Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { getEffectiveExpenseAmount, getEffectiveIncomeAmount } from '@/domain/engine/splitUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
-import { getCategoryById } from '@/domain/engine/categories';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
@@ -16,6 +15,7 @@ interface TopMerchantsDrawerProps {
   merchantName: string | null;
   isIncome?: boolean;
   transactions: Transaction[];
+  categories?: Category[];
   onSelectTransaction?: (tx: Transaction) => void;
 }
 
@@ -25,10 +25,16 @@ export const TopMerchantsDrawer: React.FC<TopMerchantsDrawerProps> = ({
   merchantName,
   isIncome = false,
   transactions,
+  categories = [],
   onSelectTransaction,
 }) => {
   const { colors } = useTheme();
   const { hideBalances } = usePrivacy();
+  const categoryNameMap = React.useMemo(() => {
+    const map = new Map<string, string>();
+    categories.forEach((c) => map.set(c.id, c.name));
+    return map;
+  }, [categories]);
   const matchingTxList = React.useMemo(() => {
     if (!visible || !merchantName) return [];
     const target = merchantName.trim().toLowerCase();
@@ -110,7 +116,7 @@ export const TopMerchantsDrawer: React.FC<TopMerchantsDrawerProps> = ({
                       {tx.merchantName}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      {formatDateDDMMYYYY(tx.date)} • {getCategoryById(tx.categoryId).name}
+                      {formatDateDDMMYYYY(tx.date)} • {categoryNameMap.get(tx.categoryId) || 'Category'}
                     </Text>
                   </View>
                   <Text

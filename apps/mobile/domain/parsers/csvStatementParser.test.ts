@@ -1,6 +1,12 @@
 import assert from 'assert';
-import { parseBankStatementCsv, parseStatementDate, splitCsvLine } from './csvStatementParser';
+import { hydrateCsvBankSignatures, parseBankStatementCsv, parseStatementDate, splitCsvLine } from './csvStatementParser';
 import { Transaction } from '../models/types';
+
+hydrateCsvBankSignatures([
+  { bank_code: 'HDFC', display_name: 'HDFC Bank', sms_regex: '', csv_preset_enabled: true, csv_header_keywords: ['narration', 'withdrawal amt'], sort_order: 1 },
+  { bank_code: 'ICICI', display_name: 'ICICI Bank', sms_regex: '', csv_preset_enabled: true, csv_header_keywords: ['transaction remarks'], sort_order: 2 },
+  { bank_code: 'SBI', display_name: 'SBI Bank', sms_regex: '', csv_preset_enabled: true, csv_header_keywords: ['txn date', 'description'], sort_order: 3 },
+]);
 
 function runCsvParserTests() {
   let passed = 0;

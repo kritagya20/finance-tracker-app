@@ -4,7 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { X, Pencil, Trash2, Tag, Building2, Calendar, FileText, Users, CheckCircle2, ArrowLeft } from '../icons';
 import { Transaction, Category, Account, SplitContact } from '@/domain/models/types';
 import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
-import { getCategoryById } from '@/domain/engine/categories';
+import { formatCurrency } from '@/domain/engine/moneyUtils';
 import {
   buildEqualPeerSplit,
   buildMultiPeerSplitPayload,
@@ -89,15 +89,8 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
 
   const activeTx = localTx || transaction;
 
-  const primaryContact: SplitContact = useMemo(
-    () =>
-      contacts.find((c) => c.isDefaultFlatmate) ||
-      contacts[0] || {
-        id: 'contact_flatmate',
-        name: 'Flatmate',
-        isDefaultFlatmate: true,
-        createdAt: Date.now(),
-      },
+  const primaryContact: SplitContact | null = useMemo(
+    () => contacts.find((c) => c.isDefaultFlatmate) || contacts[0] || null,
     [contacts]
   );
 
@@ -179,16 +172,10 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
     setIsApplyingSplit(true);
     try {
       const repo = FinanceService.getRepo();
-      let targetContact = primaryContact;
-      if (targetContact.id === 'contact_flatmate') {
-        const created = await repo.addSplitContact({
-          name: 'Flatmate',
-          isDefaultFlatmate: true,
-        });
-        const nextContacts = [...contactsRef.current, created];
-        contactsRef.current = nextContacts;
-        setContacts(nextContacts);
-        targetContact = created;
+      const targetContact = primaryContact;
+      if (!targetContact) {
+        setSplitError('Add a split contact first using Custom Split.');
+        return;
       }
       const built = buildEqualPeerSplit(activeTx.amount, targetContact, false);
       const updated = await repo.updateTransaction(activeTx.id, {
@@ -229,51 +216,26 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
   };
 
   const formatRupees = (paise: number) => {
-    return `₹${(paise / 100).toLocaleString('en-IN', {
-      minimumFractionDigits: 2,
-    })}`;
+    return formatCurrency(paise, undefined, true);
   };
 
   const getCategoryName = () => {
     const matched = categories.find((c) => c.id === activeTx.categoryId);
-    if (matched) return matched.name;
-    const fromDomain = getCategoryById(activeTx.categoryId);
-    if (fromDomain && fromDomain.name && fromDomain.id !== 'cat_other') return fromDomain.name;
-    // Fallback format from id e.g. cat_fuel -> Fuel & Transport
-    const raw = activeTx.categoryId || '';
-    if (raw.toLowerCase().includes('fuel')) return 'Fuel & Transport';
-    if (raw.toLowerCase().includes('food') || raw.toLowerCase().includes('dining')) return 'Food & Dining';
-    if (raw.toLowerCase().includes('groc')) return 'Groceries';
-    if (raw.toLowerCase().includes('shop')) return 'Shopping';
-    if (raw.toLowerCase().includes('sal')) return 'Salary';
-    return raw.replace(/^cat_/, '').replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()) || 'General';
+    return matched?.name || 'Uncategorized';
   };
 
   const getAccountName = () => {
     if (activeTx.paidByContactId) {
-      return `Paid by ${activeTx.peerSplit?.contactName || 'Flatmate'}`;
+      return `Paid by ${activeTx.peerSplit?.contactName || 'Contact'}`;
     }
     const matched = accounts.find((a) => a.id === activeTx.accountId);
-    if (matched) return matched.name;
-    // Fallback format from id e.g. acc_hdfc -> HDFC Bank
-    const raw = activeTx.accountId || '';
-    if (raw.toLowerCase().includes('hdfc')) return 'HDFC Bank';
-    if (raw.toLowerCase().includes('icici')) return 'ICICI Bank';
-    if (raw.toLowerCase().includes('sbi')) return 'State Bank of India';
-    if (raw.toLowerCase().includes('axis')) return 'Axis Bank';
-    return raw.replace(/^acc_/, '').replace(/_/g, ' ').toUpperCase() || 'Primary Account';
+    return matched?.name || 'Account';
   };
 
   const getDestinationAccountName = () => {
     if (!activeTx.destinationAccountId) return null;
     const matched = accounts.find((a) => a.id === activeTx.destinationAccountId);
-    if (matched) return matched.name;
-    const raw = activeTx.destinationAccountId || '';
-    if (raw.toLowerCase().includes('hdfc')) return 'HDFC Bank';
-    if (raw.toLowerCase().includes('icici')) return 'ICICI Bank';
-    if (raw.toLowerCase().includes('sbi')) return 'State Bank of India';
-    if (raw.toLowerCase().includes('axis')) return 'Axis Bank';
-    return raw.replace(/^acc_/, '').replace(/_/g, ' ').toUpperCase() || 'Target Account';
+    return matched?.name || 'Target Account';
   };
 
   return (
@@ -541,11 +503,14 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                           Shared Expense?
                         </Text>
                         <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
-                          Split 50/50 with {primaryContact.name} or customize by amount, %, or pie shares.
+                          {primaryContact
+                            ? `Split 50/50 with ${primaryContact.name} or customize by amount, %, or pie shares.`
+                            : 'Customize shared expense split by amount, %, or shares.'}
                         </Text>
                       </View>
                     </View>
                     <View className="flex-row gap-x-2">
+                      {primaryContact && (
                       <Pressable
                         onPress={handleQuickHalfSplit}
                         disabled={isApplyingSplit}
@@ -560,6 +525,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                           </Text>
                         )}
                       </Pressable>
+                      )}
                       <Pressable
                         onPress={() => {
                           setSplitError(null);

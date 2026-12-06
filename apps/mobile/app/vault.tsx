@@ -1,50 +1,57 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, SafeAreaView, Pressable, ScrollView, Alert } from 'react-native';
-import { ArrowLeft, Shield, CheckCircle2, Lock } from '../components/icons';
+import { ArrowLeft, Shield, Lock } from '../components/icons';
 import { router } from 'expo-router';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { FinanceService } from '@/services/FinanceService';
+import { ApiFinanceRepository } from '@/services/ApiFinanceRepository';
+import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
 
 export default function VaultScreen() {
   const [isExporting, setIsExporting] = useState(false);
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
+  const [lastChecksum, setLastChecksum] = useState<string | null>(null);
   const repo = React.useMemo(() => FinanceService.getRepo(), []);
+
+  useEffect(() => {
+    repo.getProfile().then((p) => {
+      if (p.lastBackupAt) setLastBackupAt(p.lastBackupAt);
+      if (p.lastBackupChecksum) setLastChecksum(p.lastBackupChecksum);
+    }).catch(() => {});
+  }, [repo]);
 
   const handleExportBackup = async () => {
     setIsExporting(true);
     try {
-      const [txs, cats, bdgts, accs] = await Promise.all([
-        repo.getTransactions(),
-        repo.getCategories(),
-        repo.getBudgets(),
-        repo.getAccounts(),
-      ]);
-
-      const backupData = {
-        version: '1.0.0',
-        exportedAt: new Date().toISOString(),
-        payloadHash: `sha256_${Date.now()}`,
-        data: {
-          transactions: txs,
-          categories: cats,
-          budgets: bdgts,
-          accounts: accs,
-        },
-      };
+      const backupData =
+        repo instanceof ApiFinanceRepository
+          ? await repo.exportBackup()
+          : {
+              exported_at: new Date().toISOString(),
+              transactions: await repo.getTransactions(),
+              categories: await repo.getCategories(),
+              budgets: await repo.getBudgets(),
+              accounts: await repo.getAccounts(),
+            };
 
       const fileUri = `${FileSystem.documentDirectory}finance_tracker_backup_${Date.now()}.json`;
       await FileSystem.writeAsStringAsync(fileUri, JSON.stringify(backupData, null, 2));
 
+      const refreshedProfile = await repo.getProfile().catch(() => null);
+      if (refreshedProfile?.lastBackupAt) setLastBackupAt(refreshedProfile.lastBackupAt);
+      if (refreshedProfile?.lastBackupChecksum) setLastChecksum(refreshedProfile.lastBackupChecksum);
+
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(fileUri, {
           mimeType: 'application/json',
-          dialogTitle: 'Export Secure Financial Backup',
+          dialogTitle: 'Export Financial Backup',
         });
       } else {
         Alert.alert('Backup Saved', `Saved to ${fileUri}`);
       }
     } catch {
-      Alert.alert('Export Error', 'Failed to generate encrypted backup snapshot.');
+      Alert.alert('Export Error', 'Failed to generate backup snapshot from backend.');
     } finally {
       setIsExporting(false);
     }
@@ -77,16 +84,17 @@ export default function VaultScreen() {
           <View className="flex-row items-center gap-x-2 bg-emerald-500/10 border border-emerald-500/30 px-3 py-1.5 rounded-full self-start mb-3">
             <View className="size-2.5 rounded-full bg-emerald-400" />
             <Text className="text-emerald-300 font-mono text-xs font-semibold whitespace-nowrap">
-              Cloud Snapshot: Synced
+              {lastBackupAt ? `Last Export: ${formatDateTimeDDMMYYYY(lastBackupAt)}` : 'PostgreSQL Live Synced'}
             </Text>
           </View>
 
           <Text className="text-white text-xl font-bold font-sans mb-2">
-            Zero-Knowledge Local Storage
+            Backend Snapshot Export
           </Text>
 
           <Text className="text-slate-400 text-xs font-sans leading-relaxed mb-6">
-            Your financial transaction history, custom categories, and budgets are encrypted locally on this device.
+            Export your authoritative PostgreSQL ledger, categories, budgets, and accounts as a portable JSON snapshot.
+            {lastChecksum ? ` SHA-256: ${lastChecksum.slice(0, 16)}...` : ''}
           </Text>
 
           <Pressable

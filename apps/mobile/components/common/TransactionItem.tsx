@@ -19,7 +19,6 @@ import {
   IconComponent,
 } from '../icons';
 import { Transaction, Category } from '@/domain/models/types';
-import { getCategoryById } from '@/domain/engine/categories';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import {
   getEffectiveExpenseAmount,
@@ -42,20 +41,10 @@ const CATEGORY_ICON_MAP: Record<string, IconComponent> = {
   ArrowLeftRight: ArrowLeftRight,
 };
 
-const CATEGORY_COLOR_MAP: Record<string, { bg: string; text: string; border: string }> = {
-  cat_dining: { bg: 'rgba(245, 158, 11, 0.15)', text: '#f59e0b', border: 'rgba(245, 158, 11, 0.3)' },
-  cat_groceries: { bg: 'rgba(16, 185, 129, 0.15)', text: '#10b981', border: 'rgba(16, 185, 129, 0.3)' },
-  cat_fuel: { bg: 'rgba(56, 189, 248, 0.15)', text: '#38bdf8', border: 'rgba(56, 189, 248, 0.3)' },
-  cat_bills: { bg: 'rgba(168, 85, 247, 0.15)', text: '#a855f7', border: 'rgba(168, 85, 247, 0.3)' },
-  cat_entertainment: { bg: 'rgba(236, 72, 153, 0.15)', text: '#ec4899', border: 'rgba(236, 72, 153, 0.3)' },
-  cat_shopping: { bg: 'rgba(249, 115, 22, 0.15)', text: '#f97316', border: 'rgba(249, 115, 22, 0.3)' },
-  cat_salary: { bg: 'rgba(16, 185, 129, 0.15)', text: '#10b981', border: 'rgba(16, 185, 129, 0.3)' },
-  cat_transfer: { bg: 'rgba(99, 102, 241, 0.15)', text: '#818cf8', border: 'rgba(99, 102, 241, 0.3)' },
-};
-
 export interface TransactionItemProps {
   transaction: Transaction;
   category?: Category;
+  categories?: Category[];
   hideBalances?: boolean;
   variant?: 'activity' | 'home' | 'compact';
   showCategory?: boolean;
@@ -125,6 +114,7 @@ export function formatGPayDate(dateStr: string): string {
 export const TransactionItem: React.FC<TransactionItemProps> = ({
   transaction: tx,
   category: propCategory,
+  categories = [],
   hideBalances = false,
   variant = 'activity',
   showCategory = true,
@@ -137,19 +127,20 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
 }) => {
   const { colors } = useTheme();
   const [isAccordionOpen, setIsAccordionOpen] = useState(false);
-  const category = propCategory || getCategoryById(tx.categoryId);
+  const category = propCategory || categories.find((c) => c.id === tx.categoryId);
   const isIncome = tx.type === 'INCOME';
   const isGPay = variant === 'activity';
   const itemBg = containerBg || (isGPay ? colors.bgApp : colors.bgCard);
-  const avatarLetter = (tx.merchantName.trim().charAt(0) || '₹').toUpperCase();
+  const avatarLetter = (tx.merchantName.trim().charAt(0) || '?').toUpperCase();
   const gpayAvatarBg = getAvatarColor(tx.merchantName);
   const gpayDateStr = formatGPayDate(tx.date);
 
   const IconComp = (category?.iconName && CATEGORY_ICON_MAP[category.iconName]) || CircleDollarSign;
-  const colorScheme = (category?.id && CATEGORY_COLOR_MAP[category.id]) || {
-    bg: 'rgba(139, 92, 246, 0.15)',
-    text: '#a78bfa',
-    border: 'rgba(139, 92, 246, 0.25)',
+  const catColor = category?.colorHex || '#a78bfa';
+  const colorScheme = {
+    bg: `${catColor}26`,
+    text: catColor,
+    border: `${catColor}4D`,
   };
 
   const timestampStr = formatTimestamp(tx.date, showTimeOrDate, variant);
@@ -465,7 +456,7 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
                 <Text style={styles.splitHeaderLabel}>Allocated</Text>
               </View>
               {tx.splits.map((s, idx) => {
-                const cat = getCategoryById(s.categoryId);
+                const cat = categories.find((c) => c.id === s.categoryId);
                 const CatIcon = (cat?.iconName && CATEGORY_ICON_MAP[cat.iconName]) || CircleDollarSign;
                 return (
                   <View key={`${s.categoryId}-${idx}`} style={styles.splitItemRow}>

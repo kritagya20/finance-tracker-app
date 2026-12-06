@@ -1,6 +1,22 @@
-import { IntegerMoney, Transaction, TransactionType } from '../models/types';
+import { IntegerMoney, RefBankParser, Transaction, TransactionType } from '../models/types';
 
-export type CsvBankPreset = 'AUTO' | 'HDFC' | 'ICICI' | 'SBI' | 'CUSTOM';
+export type CsvBankPreset = 'AUTO' | 'HDFC' | 'ICICI' | 'SBI' | 'CUSTOM' | string;
+
+interface RuntimeCsvSignature {
+  bankCode: string;
+  keywords: string[];
+}
+
+let runtimeCsvSignatures: RuntimeCsvSignature[] = [];
+
+export function hydrateCsvBankSignatures(bankParsers: RefBankParser[]): void {
+  runtimeCsvSignatures = (bankParsers || [])
+    .filter((b) => b.csv_preset_enabled && Array.isArray(b.csv_header_keywords) && b.csv_header_keywords.length > 0)
+    .map((b) => ({
+      bankCode: b.bank_code,
+      keywords: b.csv_header_keywords.map((k) => k.toLowerCase()),
+    }));
+}
 
 export interface CsvColumnMapping {
   dateIndex: number;
@@ -180,12 +196,11 @@ export function detectHeadersAndMapping(
   let detectedBank: Exclude<CsvBankPreset, 'AUTO'> = preset === 'AUTO' ? 'CUSTOM' : preset;
   if (preset === 'AUTO') {
     const joined = norm.join(' ');
-    if (joined.includes('narration') && joined.includes('withdrawal amt')) {
-      detectedBank = 'HDFC';
-    } else if (joined.includes('transaction remarks')) {
-      detectedBank = 'ICICI';
-    } else if (joined.includes('txn date') && joined.includes('description')) {
-      detectedBank = 'SBI';
+    for (const sig of runtimeCsvSignatures) {
+      if (sig.keywords.some((kw) => joined.includes(kw))) {
+        detectedBank = sig.bankCode;
+        break;
+      }
     }
   }
 

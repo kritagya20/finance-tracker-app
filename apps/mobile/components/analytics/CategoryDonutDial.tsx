@@ -111,7 +111,7 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
   categorySpending,
   totalExpense,
   transactions = [],
-  periodLabel = 'Sep 2026',
+  periodLabel = '',
   hideBalances = false,
   categoryDeltas,
   selectedCategoryId,

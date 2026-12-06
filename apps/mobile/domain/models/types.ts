@@ -191,10 +191,69 @@ export interface UserProfile {
   savingsTargetPercent: number;
   budgetStartDay: number;
   onboardingCompleted: boolean;
+  themePreference?: 'system' | 'dark' | 'light';
+  privacyHideBalances?: boolean;
+  numberingSystem?: 'indian' | 'international' | string;
+  decimalMode?: 'auto' | 'always' | string;
+  targetNeedsPercent?: number;
+  targetWantsPercent?: number;
+  autoDetectSms?: boolean;
+  autoBackupEnabled?: boolean;
+  lastBackupAt?: string;
+  lastBackupChecksum?: string;
+  lastBackupSizeBytes?: number;
   createdAt: string;
   updatedAt: string;
   created_at?: string;
   updated_at?: string;
+}
+
+export interface RefCurrency {
+  code: string;
+  symbol: string;
+  name: string;
+  region: string;
+  locale: string;
+  decimal_places: number;
+  default_numbering_system: 'indian' | 'international' | string;
+  is_enabled: boolean;
+  status_tag?: string;
+  sort_order: number;
+}
+
+export interface RefDropdownOption {
+  group_key: string;
+  value: string;
+  label: string;
+  description?: string;
+  sort_order: number;
+  metadata?: Record<string, any>;
+}
+
+export interface RefBankParser {
+  bank_code: string;
+  display_name: string;
+  sms_regex: string;
+  csv_preset_enabled: boolean;
+  csv_preset_label?: string;
+  csv_header_keywords: string[];
+  sort_order: number;
+}
+
+export interface RefSupportContent {
+  id: string;
+  content_type: 'FAQ' | 'APP_META' | 'FEATURE_HIGHLIGHT' | 'SMS_TEMPLATE' | 'SMS_CATEGORY_RULE' | string;
+  title: string;
+  body: string;
+  metadata?: Record<string, any>;
+  sort_order: number;
+}
+
+export interface ReferenceBootstrap {
+  currencies: RefCurrency[];
+  dropdown_options: Record<string, RefDropdownOption[]>;
+  bank_parsers: RefBankParser[];
+  support_content: RefSupportContent[];
 }
 
 export interface FinancialInsightItem {

@@ -20,17 +20,17 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onToggleHideBalances,
   onProfileClick,
   onNotificationsClick,
-  unreadCount = 2,
+  unreadCount = 0,
 }) => {
   const router = useRouter();
   const { colors } = useTheme();
 
   const formattedUserName = userName.trim()
     ? userName.trim().replace(/\b\w/g, (char) => char.toUpperCase())
-    : 'User';
+    : '';
 
-  const displayFirstName = formattedUserName.split(/\s+/)[0] || 'User';
-  const initial = displayFirstName.charAt(0).toUpperCase();
+  const displayFirstName = formattedUserName.split(/\s+/)[0] || '';
+  const initial = displayFirstName ? displayFirstName.charAt(0).toUpperCase() : '';
 
   const handleProfilePress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });

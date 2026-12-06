@@ -20,6 +20,12 @@ import {
   UserProfile,
 } from '@/domain/models/types';
 
+import {
+  setActiveCurrencyCode,
+  setActiveDecimalMode,
+  setActiveNumberingSystem,
+} from '@/domain/engine/moneyUtils';
+
 function mapClassificationToCategoryType(cls?: string): CategoryType | null {
   switch (cls) {
     case 'NEEDS':
@@ -182,22 +188,34 @@ export function mapSplitContactFromApi(raw: any): SplitContact {
 export function mapProfileFromApi(raw: any): UserProfile {
   return {
     id: raw.user_id || raw.id || '',
-    name: raw.name || 'User',
+    name: raw.name || '',
     email: raw.email || '',
     mobile: raw.mobile ?? undefined,
     phone: raw.mobile ?? undefined,
     is_active: raw.is_active,
     is_verified: raw.is_verified,
-    currency: 'INR',
-    currencySymbol: '₹',
+    currency: raw.currency || 'INR',
+    currencySymbol: raw.currency_symbol || '₹',
     monthlyIncome: Number(raw.monthly_income ?? 0),
     primaryGoal: raw.primary_goal || 'SAVINGS_INVESTING',
     employmentType: raw.employment_type || 'SALARIED',
     savingsTargetPercent: Number(raw.savings_target_percent ?? 20),
     budgetStartDay: Number(raw.budget_start_day ?? 1),
     onboardingCompleted: Boolean(raw.onboarding_completed),
-    createdAt: raw.created_at || new Date().toISOString(),
-    updatedAt: raw.updated_at || new Date().toISOString(),
+    themePreference: (raw.theme_preference as UserProfile['themePreference']) || 'dark',
+    privacyHideBalances: Boolean(raw.privacy_hide_balances),
+    numberingSystem: raw.numbering_system || 'indian',
+    decimalMode: raw.decimal_mode || 'auto',
+    targetNeedsPercent: Number(raw.target_needs_percent ?? 50),
+    targetWantsPercent: Number(raw.target_wants_percent ?? 30),
+    autoDetectSms: raw.auto_detect_sms !== undefined ? Boolean(raw.auto_detect_sms) : true,
+    autoBackupEnabled: Boolean(raw.auto_backup_enabled),
+    lastBackupAt: raw.last_backup_at ?? undefined,
+    lastBackupChecksum: raw.last_backup_checksum ?? undefined,
+    lastBackupSizeBytes:
+      raw.last_backup_size_bytes != null ? Number(raw.last_backup_size_bytes) : undefined,
+    createdAt: raw.created_at || '',
+    updatedAt: raw.updated_at || '',
   };
 }
 
@@ -528,31 +546,59 @@ export class ApiFinanceRepository implements IFinanceRepository {
       this.client.request<any>('/api/v1/profile'),
       this.client.request<any>('/api/v1/auth/me').catch(() => null),
     ]);
-    return mapProfileFromApi({
+    const mapped = mapProfileFromApi({
       ...(finProfile || {}),
-      ...(userMe ? { name: userMe.name, email: userMe.email, mobile: userMe.mobile, is_active: userMe.is_active, is_verified: userMe.is_verified } : {}),
+      ...(userMe
+        ? {
+            name: userMe.name || finProfile?.name,
+            email: userMe.email || finProfile?.email,
+            mobile: userMe.mobile || finProfile?.mobile,
+            is_active: userMe.is_active,
+            is_verified: userMe.is_verified,
+          }
+        : {}),
     });
+    setActiveCurrencyCode(mapped.currency, mapped.currencySymbol);
+    if (mapped.numberingSystem) setActiveNumberingSystem(mapped.numberingSystem);
+    if (mapped.decimalMode) setActiveDecimalMode(mapped.decimalMode);
+    return mapped;
   }
 
   async updateProfile(updates: Partial<UserProfile>): Promise<UserProfile> {
-    const current = await this.getProfile();
+    const body: Record<string, any> = {};
+    if (updates.name !== undefined) body.name = updates.name;
+    if (updates.currency !== undefined) body.currency = updates.currency;
+    if (updates.currencySymbol !== undefined) body.currency_symbol = updates.currencySymbol;
+    if (updates.monthlyIncome !== undefined) body.monthly_income = updates.monthlyIncome;
+    if (updates.primaryGoal !== undefined) body.primary_goal = updates.primaryGoal;
+    if (updates.employmentType !== undefined) body.employment_type = updates.employmentType;
+    if (updates.savingsTargetPercent !== undefined)
+      body.savings_target_percent = updates.savingsTargetPercent;
+    if (updates.budgetStartDay !== undefined) body.budget_start_day = updates.budgetStartDay;
+    if (updates.onboardingCompleted !== undefined)
+      body.onboarding_completed = updates.onboardingCompleted;
+    if (updates.themePreference !== undefined) body.theme_preference = updates.themePreference;
+    if (updates.privacyHideBalances !== undefined)
+      body.privacy_hide_balances = updates.privacyHideBalances;
+    if (updates.numberingSystem !== undefined) body.numbering_system = updates.numberingSystem;
+    if (updates.decimalMode !== undefined) body.decimal_mode = updates.decimalMode;
+    if (updates.targetNeedsPercent !== undefined)
+      body.target_needs_percent = updates.targetNeedsPercent;
+    if (updates.targetWantsPercent !== undefined)
+      body.target_wants_percent = updates.targetWantsPercent;
+    if (updates.autoDetectSms !== undefined) body.auto_detect_sms = updates.autoDetectSms;
+    if (updates.autoBackupEnabled !== undefined)
+      body.auto_backup_enabled = updates.autoBackupEnabled;
+
     const raw = await this.client.request<any>('/api/v1/profile', {
       method: 'PUT',
-      body: {
-        currency: 'INR',
-        currency_symbol: '₹',
-        monthly_income: updates.monthlyIncome ?? current.monthlyIncome,
-        primary_goal: updates.primaryGoal ?? current.primaryGoal,
-        employment_type: updates.employmentType ?? current.employmentType,
-        savings_target_percent: updates.savingsTargetPercent ?? current.savingsTargetPercent,
-        budget_start_day: updates.budgetStartDay ?? current.budgetStartDay,
-        onboarding_completed: updates.onboardingCompleted ?? current.onboardingCompleted,
-      },
+      body,
     });
-    return {
-      ...current,
-      ...mapProfileFromApi(raw),
-    };
+    const mapped = mapProfileFromApi(raw);
+    setActiveCurrencyCode(mapped.currency, mapped.currencySymbol);
+    if (mapped.numberingSystem) setActiveNumberingSystem(mapped.numberingSystem);
+    if (mapped.decimalMode) setActiveDecimalMode(mapped.decimalMode);
+    return mapped;
   }
 
   async getSplitContacts(): Promise<SplitContact[]> {

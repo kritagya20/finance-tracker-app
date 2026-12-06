@@ -2,6 +2,13 @@ declare const process: any;
 
 import { SqliteFinanceRepository } from './SqliteFinanceRepository';
 import { NotificationService } from './NotificationService';
+import { hydrateSmsParserCatalog } from '@/domain/parsers/smsParser';
+
+hydrateSmsParserCatalog([
+  { bank_code: 'HDFC', display_name: 'HDFC Bank', sms_regex: '\\bhdfc(?:\\s*bank)?\\b', csv_preset_enabled: true, csv_header_keywords: [], sort_order: 1 },
+  { bank_code: 'ICICI', display_name: 'ICICI Bank', sms_regex: '\\bicici(?:\\s*bank)?\\b', csv_preset_enabled: true, csv_header_keywords: [], sort_order: 2 },
+  { bank_code: 'AXIS', display_name: 'Axis Bank', sms_regex: '\\baxis(?:\\s*bank)?\\b', csv_preset_enabled: false, csv_header_keywords: [], sort_order: 3 },
+]);
 
 export async function runBalanceReconciliationTests(): Promise<{ passed: number; failed: number }> {
   let passed = 0;

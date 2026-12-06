@@ -36,7 +36,7 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
   categoryColor = '#8b5cf6',
   totalSpent,
   budgetLimit,
-  periodLabel = 'Sep 2026',
+  periodLabel = '',
   transactions,
   hideBalances: hideBalancesProp,
   onSelectTransaction,

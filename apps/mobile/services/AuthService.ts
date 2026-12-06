@@ -2,7 +2,6 @@ import {
   apiClient,
   AUTH_ACCESS_TOKEN_KEY,
   AUTH_REFRESH_TOKEN_KEY,
-  AUTH_USER_KEY,
 } from '@/lib/apiClient';
 import { getSecureItem } from '@/lib/secureStorage';
 
@@ -80,13 +79,6 @@ export const AuthService = {
     await apiClient.storeSessionTokens({
       access_token: res.tokens.access_token,
       refresh_token: res.tokens.refresh_token,
-      user: {
-        id: res.user.id,
-        identifier: res.user.email || res.user.mobile,
-        displayName: res.user.name,
-        email: res.user.email,
-        mobile: res.user.mobile,
-      },
     });
     return res;
   },
@@ -107,13 +99,6 @@ export const AuthService = {
     await apiClient.storeSessionTokens({
       access_token: res.tokens.access_token,
       refresh_token: res.tokens.refresh_token,
-      user: {
-        id: res.user.id,
-        identifier: res.user.email || res.user.mobile || trimmed,
-        displayName: res.user.name,
-        email: res.user.email,
-        mobile: res.user.mobile,
-      },
     });
     return res;
   },
@@ -197,21 +182,6 @@ export const AuthService = {
       return true;
     } catch {
       return false;
-    }
-  },
-
-  async getSavedUser(): Promise<{
-    id?: string;
-    identifier: string;
-    displayName: string;
-    email?: string;
-    mobile?: string;
-  } | null> {
-    try {
-      const raw = await getSecureItem(AUTH_USER_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
     }
   },
 };

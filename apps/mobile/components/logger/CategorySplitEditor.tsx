@@ -20,7 +20,8 @@ export const CategorySplitEditor: React.FC<CategorySplitEditorProps> = ({
   const remainingPaise = totalAmountPaise - allocatedPaise;
 
   const handleAddSplit = () => {
-    const firstCat = categories[0]?.id || 'cat_groceries';
+    const firstCat = categories[0]?.id;
+    if (!firstCat) return;
     const newSplit: SplitItem = {
       id: `split-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       categoryId: firstCat,

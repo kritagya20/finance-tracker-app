@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, Text, Pressable, ScrollView, RefreshControl, SafeAreaView, StatusBar, StyleSheet } from 'react-native';
+import { View, ScrollView, RefreshControl, SafeAreaView, StatusBar, StyleSheet } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
-import * as SecureStore from 'expo-secure-store';
 import { TopHeader } from '../../components/dashboard/TopHeader';
 import { BalanceCard } from '../../components/dashboard/BalanceCard';
 import { BudgetProgressBar } from '../../components/dashboard/BudgetProgressBar';
@@ -13,18 +12,18 @@ import { SplitsLedgerDrawer } from '../../components/splits/SplitsLedgerDrawer';
 import { ReconcileAccountModal } from '../../components/profile/ReconcileAccountModal';
 import { Users, ArrowRight } from '../../components/icons';
 import { FinanceService } from '@/services/FinanceService';
-import { AuthService } from '@/services/AuthService';
 import { NotificationService } from '../../services/NotificationService';
 import { Transaction, Category, Account, SplitContact } from '@/domain/models/types';
 import { computeContactLedgers, computeTotalCreditCardDues } from '@/domain/engine/splitUtils';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
+import { Pressable, Text } from 'react-native';
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { colors, isDark } = useTheme();
-  const { hideBalances, togglePrivacyMode: toggleHideBalances } = usePrivacy();
+  const { colors, isDark, applyServerTheme } = useTheme();
+  const { hideBalances, togglePrivacyMode: toggleHideBalances, applyServerPrivacy } = usePrivacy();
   const [refreshing, setRefreshing] = useState(false);
 
   // Modal / Drawer states
@@ -44,12 +43,12 @@ export default function HomeScreen() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [splitContacts, setSplitContacts] = useState<SplitContact[]>([]);
   const [userName, setUserName] = useState<string>('');
-  const [unreadCount, setUnreadCount] = useState(2);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [summary, setSummary] = useState({
-    totalBalance: 14285000,
-    monthlyIncome: 8500000,
-    monthlySpent: 3245000,
-    monthlyBudgetLimit: 5000000,
+    totalBalance: 0,
+    monthlyIncome: 0,
+    monthlySpent: 0,
+    monthlyBudgetLimit: 0,
     isBalanceCalibrated: true,
     totalOwedToYou: 0,
     totalYouOwe: 0,
@@ -74,14 +73,6 @@ export default function HomeScreen() {
 
   const loadData = useCallback(async () => {
     try {
-      AuthService.getSavedUser()
-        .then((saved) => {
-          if (saved?.displayName) {
-            setUserName((prev) => prev || saved.displayName);
-          }
-        })
-        .catch(() => {});
-
       const [sumData, txs, cats, accs, contacts, profile] = await Promise.all([
         repo.getSummary(),
         repo.getTransactions(),
@@ -90,8 +81,10 @@ export default function HomeScreen() {
         repo.getSplitContacts(),
         repo.getProfile().catch(() => null),
       ]);
-      if (profile?.name) {
-        setUserName(profile.name);
+      if (profile) {
+        if (profile.name) setUserName(profile.name);
+        applyServerTheme(profile.themePreference);
+        applyServerPrivacy(profile.privacyHideBalances);
       }
 
       if (sumData) {
@@ -99,7 +92,7 @@ export default function HomeScreen() {
           totalBalance: sumData.totalBalance,
           monthlyIncome: sumData.monthlyIncome,
           monthlySpent: sumData.monthlySpent,
-          monthlyBudgetLimit: sumData.monthlyBudgetLimit || 5000000,
+          monthlyBudgetLimit: sumData.monthlyBudgetLimit || 0,
           isBalanceCalibrated: sumData.isBalanceCalibrated !== false,
           totalOwedToYou: sumData.totalOwedToYou ?? 0,
           totalYouOwe: sumData.totalYouOwe ?? 0,
@@ -109,19 +102,19 @@ export default function HomeScreen() {
       if (txs) {
         setTransactions(txs);
       }
-      if (cats && cats.length > 0) {
+      if (cats) {
         setCategories(cats);
       }
-      if (accs && accs.length > 0) {
+      if (accs) {
         setAccounts(accs);
       }
       if (contacts) {
         setSplitContacts(contacts);
       }
     } catch {
-      // fallback
+      // ignore load failure
     }
-  }, [repo]);
+  }, [repo, applyServerTheme, applyServerPrivacy]);
 
   useEffect(() => {
     loadData();
@@ -321,6 +314,7 @@ export default function HomeScreen() {
           )}
           <RecentActivity
             transactions={transactions}
+            categories={categories}
             hideBalances={hideBalances}
             onSeeAll={() => router.push('/(tabs)/activity')}
             onSelectTransaction={(tx) => {

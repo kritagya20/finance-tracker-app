@@ -7,6 +7,7 @@ import { JetBrainsMono_400Regular, JetBrainsMono_500Medium, JetBrainsMono_700Bol
 import * as SplashScreen from 'expo-splash-screen';
 import { ThemeProvider, useTheme } from '../context/ThemeContext';
 import { PrivacyProvider } from '../context/PrivacyContext';
+import { ReferenceDataProvider } from '../context/ReferenceDataContext';
 import { apiClient } from '../lib/apiClient';
 import '../global.css';
 
@@ -122,11 +123,13 @@ export default function RootLayout() {
   }
 
   return (
-    <ThemeProvider>
-      <PrivacyProvider>
-        <RootLayoutNav />
-      </PrivacyProvider>
-    </ThemeProvider>
+    <ReferenceDataProvider>
+      <ThemeProvider>
+        <PrivacyProvider>
+          <RootLayoutNav />
+        </PrivacyProvider>
+      </ThemeProvider>
+    </ReferenceDataProvider>
   );
 }
 

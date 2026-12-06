@@ -9,11 +9,10 @@ import {
   Platform,
 } from 'react-native';
 import { Calendar } from '../icons';
-import { Transaction } from '@/domain/models/types';
+import { Category, Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { getEffectiveExpenseAmount, getEffectiveIncomeAmount } from '@/domain/engine/splitUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
-import { getCategoryById } from '@/domain/engine/categories';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
@@ -23,6 +22,7 @@ interface DateSpendDrawerProps {
   onClose: () => void;
   dateStr: string | null;
   transactions: Transaction[];
+  categories?: Category[];
   onSelectTransaction?: (tx: Transaction) => void;
 }
 
@@ -31,10 +31,16 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
   onClose,
   dateStr,
   transactions,
+  categories = [],
   onSelectTransaction,
 }) => {
   const { colors } = useTheme();
   const { hideBalances } = usePrivacy();
+  const categoryNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    categories.forEach((c) => map.set(c.id, c.name));
+    return map;
+  }, [categories]);
   const dayTransactions = useMemo(() => {
     if (!visible || !dateStr) return [];
     const targetYMD = dateStr.slice(0, 10);
@@ -128,7 +134,7 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
                         {tx.merchantName}
                       </Text>
                       <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                        {getCategoryById(tx.categoryId).name} • {tx.source || 'MANUAL'}
+                        {(categoryNameMap.get(tx.categoryId) || 'Category')}{tx.source ? ` • ${tx.source}` : ''}
                       </Text>
                     </View>
                     <View className="items-end">
@@ -148,7 +154,7 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
                             )}
                       </Text>
                       <Text style={{ color: colors.textMuted }} className="text-[10px] font-mono mt-0.5">
-                        {tx.date.slice(11, 16) || '12:00'}
+                        {tx.date.length >= 16 ? tx.date.slice(11, 16) : ''}
                       </Text>
                     </View>
                   </Pressable>

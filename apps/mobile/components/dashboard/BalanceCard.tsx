@@ -39,9 +39,9 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
   const isCalibrated = summary?.isBalanceCalibrated !== false;
   const [activeTab, setActiveTab] = useState<'spend' | 'balance'>(isCalibrated ? 'balance' : 'spend');
 
-  const total = totalBalancePaise !== undefined ? totalBalancePaise : (summary?.totalBalance ?? 14285000);
-  const income = monthlyIncomePaise !== undefined ? monthlyIncomePaise : (summary?.monthlyIncome ?? 8500000);
-  const spent = monthlyExpensesPaise !== undefined ? monthlyExpensesPaise : (summary?.monthlySpent ?? 3215000);
+  const total = totalBalancePaise !== undefined ? totalBalancePaise : (summary?.totalBalance ?? 0);
+  const income = monthlyIncomePaise !== undefined ? monthlyIncomePaise : (summary?.monthlyIncome ?? 0);
+  const spent = monthlyExpensesPaise !== undefined ? monthlyExpensesPaise : (summary?.monthlySpent ?? 0);
   const owedToYou = summary?.totalOwedToYou ?? 0;
   const youOwe = summary?.totalYouOwe ?? 0;
   const cardDues = summary?.totalCreditCardDues ?? 0;
@@ -53,10 +53,10 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
   const netSavings = Math.max(0, income - spent);
 
   const safeAvailableFormatted = formatAdaptiveCardCurrency(safeAvailableBalance, false);
-  const bankCompact = formatCurrency(total, 'INR', 'auto');
-  const owedToYouCompact = formatCurrency(owedToYou, 'INR', 'auto');
-  const youOweCompact = formatCurrency(youOwe, 'INR', 'auto');
-  const cardDuesCompact = formatCurrency(cardDues, 'INR', 'auto');
+  const bankCompact = formatCurrency(total, undefined, 'auto');
+  const owedToYouCompact = formatCurrency(owedToYou, undefined, 'auto');
+  const youOweCompact = formatCurrency(youOwe, undefined, 'auto');
+  const cardDuesCompact = formatCurrency(cardDues, undefined, 'auto');
   const incomeFormatted = formatAdaptiveCardCurrency(income, true);
   const spentFormatted = formatAdaptiveCardCurrency(spent, false);
   const netSavingsFormatted = formatAdaptiveCardCurrency(netSavings, true);

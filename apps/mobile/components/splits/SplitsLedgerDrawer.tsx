@@ -38,6 +38,7 @@ import {
 import { SettleContactPayload } from '@/services/contracts/IFinanceRepository';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
+import { useReferenceData } from '../../context/ReferenceDataContext';
 
 interface SplitsLedgerDrawerProps {
   visible: boolean;
@@ -66,6 +67,8 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
 }) => {
   const { colors, isDark } = useTheme();
   const { hideBalances } = usePrivacy();
+  const { getOptions } = useReferenceData();
+  const ledgerTabs = getOptions('splits_ledger_tab');
 
   const ledgers = useMemo(() => {
     const computed = computeContactLedgers(transactions, contacts);
@@ -184,14 +187,14 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
   const handleConfirmSettle = async () => {
     if (!activeLedger || !canConfirmSettle) return;
     const targetAccountId = settleAccountId || activeAccounts[0]?.id;
-    if (!targetAccountId && Math.abs(activeLedger.netBalance) > 0) return;
+    if (!targetAccountId) return;
 
     setIsSubmittingSettle(true);
     try {
       await onSettle({
         contactId: activeLedger.contact.id,
         amountPaise: settleAmountPaise,
-        accountId: targetAccountId || 'acc_hdfc',
+        accountId: targetAccountId,
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       setIsSettlingMode(false);
@@ -728,10 +731,11 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
             showIcons={false}
             activeTab={activeTab}
             onTabChange={(key) => setActiveTab(key as 'OPEN' | 'HISTORY')}
-            tabs={[
-              { key: 'OPEN', label: 'Open', badge: activeLedger.unsettledCount },
-              { key: 'HISTORY', label: 'Settled', badge: historyCount },
-            ]}
+            tabs={ledgerTabs.map((t) => ({
+              key: t.value,
+              label: t.value === 'OPEN' ? 'Open' : t.label,
+              badge: t.value === 'OPEN' ? activeLedger.unsettledCount : historyCount,
+            }))}
           />
 
           {/* Open / Settled Records */}

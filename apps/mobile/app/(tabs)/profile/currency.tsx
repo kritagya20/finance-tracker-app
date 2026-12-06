@@ -11,9 +11,10 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { getSecureItem, setSecureItem } from '@/lib/secureStorage';
-import { ArrowLeft, Check, Search, X } from '../../../components/icons';
+import { Check, Search, X } from '../../../components/icons';
 import { useTheme } from '../../../context/ThemeContext';
+import { useReferenceData } from '../../../context/ReferenceDataContext';
+import { FinanceService } from '@/services/FinanceService';
 import {
   setActiveCurrencyCode,
   setActiveNumberingSystem,
@@ -21,60 +22,38 @@ import {
   getActiveNumberingSystem,
 } from '@/domain/engine/moneyUtils';
 
-const CURRENCIES = [
-  { code: 'INR', symbol: '₹', name: 'Indian Rupee' },
-  { code: 'USD', symbol: '$', name: 'US Dollar' },
-  { code: 'EUR', symbol: '€', name: 'Euro' },
-  { code: 'GBP', symbol: '£', name: 'British Pound' },
-  { code: 'AED', symbol: 'AED', name: 'UAE Dirham' },
-  { code: 'SGD', symbol: 'S$', name: 'Singapore Dollar' },
-  { code: 'CAD', symbol: 'C$', name: 'Canadian Dollar' },
-  { code: 'AUD', symbol: 'A$', name: 'Australian Dollar' },
-  { code: 'JPY', symbol: '¥', name: 'Japanese Yen' },
-];
-
 type NumberingSystem = 'indian' | 'international';
-
-const STORAGE_KEY_CURRENCY = 'app_currency_code';
-const STORAGE_KEY_NUMBERING = 'app_numbering_system';
 
 export default function CurrencyScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const { currencies, getOptions } = useReferenceData();
+  const numberingOptions = getOptions('numbering_system');
 
-  const [selectedCurrency, setSelectedCurrency] = useState('INR');
-  const [numberingSystem, setNumberingSystem] = useState<NumberingSystem>('indian');
+  const [selectedCurrency, setSelectedCurrency] = useState(() => getActiveCurrencyCode());
+  const [numberingSystem, setNumberingSystem] = useState<NumberingSystem>(
+    () => (getActiveNumberingSystem() as NumberingSystem) || 'indian'
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Load saved preferences on mount
   useEffect(() => {
     let isMounted = true;
     (async () => {
       try {
-        const savedCurr = await getSecureItem(STORAGE_KEY_CURRENCY);
-        const savedNum = await getSecureItem(STORAGE_KEY_NUMBERING);
+        const profile = await FinanceService.getRepo().getProfile();
+        if (!isMounted || !profile) return;
+        const curr = profile.currency || getActiveCurrencyCode();
+        setSelectedCurrency(curr);
+        setActiveCurrencyCode(curr, profile.currencySymbol);
 
-        if (isMounted) {
-          if (savedCurr) {
-            setSelectedCurrency(savedCurr);
-            setActiveCurrencyCode(savedCurr);
-          } else {
-            setSelectedCurrency(getActiveCurrencyCode());
-          }
-
-          if (savedNum === 'indian' || savedNum === 'international') {
-            setNumberingSystem(savedNum as NumberingSystem);
-            setActiveNumberingSystem(savedNum);
-          } else {
-            const active = getActiveNumberingSystem();
-            if (active === 'indian' || active === 'international') {
-              setNumberingSystem(active as NumberingSystem);
-            }
-          }
+        const num = profile.numberingSystem;
+        if (num === 'indian' || num === 'international') {
+          setNumberingSystem(num);
+          setActiveNumberingSystem(num);
         }
       } catch {
-        // Fallback to active in-memory defaults
+        // Unauthenticated or unreachable
       }
     })();
 
@@ -89,43 +68,48 @@ export default function CurrencyScreen() {
   };
 
   const filteredCurrencies = useMemo(() => {
-    if (!searchQuery.trim()) return CURRENCIES;
+    if (!searchQuery.trim()) return currencies;
     const q = searchQuery.toLowerCase().trim();
-    return CURRENCIES.filter(
+    return currencies.filter(
       (c) => c.code.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)
     );
-  }, [searchQuery]);
+  }, [currencies, searchQuery]);
 
   const handleSelectCurrency = async (code: string) => {
-    Haptics.selectionAsync().catch(() => { });
-    if (code !== 'INR') {
-      showToast('Phase 1 (v1.0) supports INR (₹) only. Multi-currency FX arrives in v2.0.');
+    Haptics.selectionAsync().catch(() => {});
+    const target = currencies.find((c) => c.code === code);
+    if (target && !target.is_enabled) {
+      showToast(`${target.name} (${target.code}): ${target.status_tag || 'Coming in v2.0'}`);
       return;
     }
-    setSelectedCurrency('INR');
-    setActiveCurrencyCode('INR');
+    const sym = target?.symbol || '₹';
+    setSelectedCurrency(code);
+    setActiveCurrencyCode(code, sym);
 
     try {
-      await setSecureItem(STORAGE_KEY_CURRENCY, 'INR');
+      await FinanceService.getRepo().updateProfile({
+        currency: code,
+        currencySymbol: sym,
+      });
+      showToast(`Currency saved (${code} ${sym})`);
     } catch {
-      // Storage fallback
+      showToast('Failed to save currency preference to server');
     }
-
-    showToast('Currency locked to Indian Rupee (₹) for Phase 1');
   };
 
   const handleSelectNumbering = async (sys: NumberingSystem) => {
-    Haptics.selectionAsync().catch(() => { });
+    Haptics.selectionAsync().catch(() => {});
     setNumberingSystem(sys);
     setActiveNumberingSystem(sys);
 
     try {
-      await setSecureItem(STORAGE_KEY_NUMBERING, sys);
+      await FinanceService.getRepo().updateProfile({
+        numberingSystem: sys,
+      });
+      showToast(`Numbering set to ${sys === 'indian' ? 'Indian (Lakhs & Crores)' : 'International (Millions & Billions)'}`);
     } catch {
-      // Storage fallback
+      showToast('Failed to save numbering format to server');
     }
-
-    showToast(`Numbering set to ${sys === 'indian' ? 'Indian (Lakhs & Crores)' : 'International (Millions & Billions)'}`);
   };
 
   return (
@@ -150,56 +134,37 @@ export default function CurrencyScreen() {
             </Text>
 
             <View style={[styles.cardGroup, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
-              {/* Indian System */}
-              <Pressable
-                onPress={() => handleSelectNumbering('indian')}
-                accessibilityRole="button"
-                accessibilityLabel="Indian System (Lakhs & Crores)"
-                style={[
-                  styles.optionRow,
-                  { borderBottomColor: colors.borderDivider, borderBottomWidth: 1 },
-                  numberingSystem === 'indian' && { backgroundColor: colors.primaryBg },
-                ]}
-              >
-                <View style={styles.optionTextCol}>
-                  <Text style={[styles.optionTitle, { color: colors.textPrimary }]}>
-                    Indian System (Lakhs & Crores)
-                  </Text>
-                  <Text style={[styles.optionExample, { color: colors.textSecondary }]}>
-                    Example: ₹ 1,42,850.00
-                  </Text>
-                </View>
-                {numberingSystem === 'indian' && (
-                  <View style={[styles.checkBadge, { backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }]}>
-                    <Check size={14} color={colors.primaryLight} strokeWidth={2.4} />
-                  </View>
-                )}
-              </Pressable>
-
-              {/* International System */}
-              <Pressable
-                onPress={() => handleSelectNumbering('international')}
-                accessibilityRole="button"
-                accessibilityLabel="International System (Millions & Billions)"
-                style={[
-                  styles.optionRow,
-                  numberingSystem === 'international' && { backgroundColor: colors.primaryBg },
-                ]}
-              >
-                <View style={styles.optionTextCol}>
-                  <Text style={[styles.optionTitle, { color: colors.textPrimary }]}>
-                    International System (Millions & Billions)
-                  </Text>
-                  <Text style={[styles.optionExample, { color: colors.textSecondary }]}>
-                    Example: ₹ 142,850.00
-                  </Text>
-                </View>
-                {numberingSystem === 'international' && (
-                  <View style={[styles.checkBadge, { backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }]}>
-                    <Check size={14} color={colors.primaryLight} strokeWidth={2.4} />
-                  </View>
-                )}
-              </Pressable>
+              {numberingOptions.map((opt, idx) => {
+                const isSelected = numberingSystem === opt.value;
+                const isLast = idx === numberingOptions.length - 1;
+                return (
+                  <Pressable
+                    key={opt.value}
+                    onPress={() => handleSelectNumbering(opt.value as NumberingSystem)}
+                    accessibilityRole="button"
+                    accessibilityLabel={opt.label}
+                    style={[
+                      styles.optionRow,
+                      !isLast && { borderBottomColor: colors.borderDivider, borderBottomWidth: 1 },
+                      isSelected && { backgroundColor: colors.primaryBg },
+                    ]}
+                  >
+                    <View style={styles.optionTextCol}>
+                      <Text style={[styles.optionTitle, { color: colors.textPrimary }]}>
+                        {opt.label}
+                      </Text>
+                      <Text style={[styles.optionExample, { color: colors.textSecondary }]}>
+                        {opt.description}
+                      </Text>
+                    </View>
+                    {isSelected && (
+                      <View style={[styles.checkBadge, { backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }]}>
+                        <Check size={14} color={colors.primaryLight} strokeWidth={2.4} />
+                      </View>
+                    )}
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
 
@@ -236,7 +201,7 @@ export default function CurrencyScreen() {
             <View style={[styles.cardGroup, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
               {filteredCurrencies.map((c, idx) => {
                 const isSelected = selectedCurrency === c.code;
-                const isSupported = c.code === 'INR';
+                const isSupported = c.is_enabled;
                 const isLast = idx === filteredCurrencies.length - 1;
 
                 return (
@@ -276,7 +241,7 @@ export default function CurrencyScreen() {
                           {c.name}
                         </Text>
                         <Text style={[styles.currencyCode, { color: colors.textSecondary }]}>
-                          {c.code}{!isSupported ? ' • Coming in v2.0' : ''}
+                          {c.code}{c.status_tag && !isSupported ? ` • ${c.status_tag}` : ''}
                         </Text>
                       </View>
                     </View>

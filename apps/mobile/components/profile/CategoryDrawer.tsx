@@ -4,7 +4,9 @@ import * as Haptics from 'expo-haptics';
 import { Trash2, Tag, Lock } from '../icons';
 import { Category, Budget, CategoryType } from '@/domain/models/types';
 import { useTheme } from '../../context/ThemeContext';
+import { useReferenceData } from '../../context/ReferenceDataContext';
 import { LockedInputField } from '../ui/LockedInputField';
+import { getActiveCurrencySymbol } from '@/domain/engine/moneyUtils';
 
 export interface CategoryDrawerProps {
   visible: boolean;
@@ -15,13 +17,6 @@ export interface CategoryDrawerProps {
   onDeleteCategory?: (id: string) => Promise<void> | void;
 }
 
-const BUDGET_PRESETS = [
-  { label: '₹2,000', value: 2000 },
-  { label: '₹5,000', value: 5000 },
-  { label: '₹10,000', value: 10000 },
-  { label: '₹25,000', value: 25000 },
-];
-
 export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
   visible,
   onClose,
@@ -31,21 +26,12 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
   onDeleteCategory,
 }) => {
   const { colors } = useTheme();
+  const { getOptions } = useReferenceData();
+  const budgetPresets = getOptions('budget_preset');
+  const classifications = getOptions('category_classification');
+
   const isEditing = !!category;
-  const isDefaultCategory = Boolean(
-    category &&
-      (category.isDefault ||
-        [
-          'cat_dining',
-          'cat_groceries',
-          'cat_fuel',
-          'cat_bills',
-          'cat_entertainment',
-          'cat_shopping',
-          'cat_salary',
-          'cat_freelance',
-        ].includes(category.id))
-  );
+  const isDefaultCategory = Boolean(category?.isDefault);
 
   const [name, setName] = useState('');
   const [isIncome, setIsIncome] = useState(false);
@@ -239,28 +225,26 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
                       { backgroundColor: colors.bgApp, borderColor: colors.border },
                     ]}
                   >
-                    {(['NEED', 'WANT', 'SAVING'] as const).map((t) => {
+                    {classifications.map((cls) => {
+                      const t = cls.value as CategoryType;
                       const isSelected = categoryType === t;
-                      let activeBg = 'rgba(14, 165, 233, 0.15)'; // Need
+                      let activeBg = 'rgba(14, 165, 233, 0.15)';
                       let activeBorder = 'rgba(14, 165, 233, 0.4)';
                       let activeText = '#38bdf8';
-                      let label = 'Need';
 
                       if (t === 'WANT') {
                         activeBg = 'rgba(139, 92, 246, 0.15)';
                         activeBorder = 'rgba(139, 92, 246, 0.4)';
                         activeText = '#a78bfa';
-                        label = 'Want';
                       } else if (t === 'SAVING') {
                         activeBg = 'rgba(16, 185, 129, 0.15)';
                         activeBorder = 'rgba(16, 185, 129, 0.4)';
                         activeText = '#34d399';
-                        label = 'Saving';
                       }
 
                       return (
                         <Pressable
-                          key={t}
+                          key={cls.value}
                           onPress={() => {
                             Haptics.selectionAsync().catch(() => {});
                             setCategoryType(t);
@@ -283,7 +267,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
                               },
                             ]}
                           >
-                            {label}
+                            {cls.label}
                           </Text>
                         </Pressable>
                       );
@@ -296,12 +280,12 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
             {/* Monthly Budget Limit */}
             <View className="mb-2">
               <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                Monthly Budget Limit (₹)
+                Monthly Budget Limit ({getActiveCurrencySymbol()})
               </Text>
               <TextInput
                 value={budgetInput}
                 onChangeText={setBudgetInput}
-                placeholder="5000"
+                placeholder="Enter monthly limit"
                 placeholderTextColor={colors.textMuted}
                 keyboardType="decimal-pad"
                 style={[{ backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary }, Platform.select({ web: { outlineStyle: 'none' } as any })]}
@@ -310,34 +294,37 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
 
               {/* Quick Preset Badges */}
               <View className="flex-row flex-wrap gap-2 mt-2">
-                {BUDGET_PRESETS.map((p) => (
-                  <Pressable
-                    key={p.value}
-                    onPress={() => {
-                      Haptics.selectionAsync().catch(() => {});
-                      setBudgetInput(p.value.toString());
-                    }}
-                    style={[
-                      {
-                        backgroundColor:
-                          budgetInput === p.value.toString() ? 'rgba(124, 58, 237, 0.2)' : colors.bgApp,
-                        borderColor:
-                          budgetInput === p.value.toString() ? colors.primary : colors.border,
-                      },
-                    ]}
-                    className="px-2.5 py-1 rounded-lg border"
-                  >
-                    <Text
-                      style={{
-                        color:
-                          budgetInput === p.value.toString() ? colors.primaryLight : colors.textSecondary,
+                {budgetPresets.map((p) => {
+                  const valStr = String(p.metadata?.amountRupees ?? p.value);
+                  return (
+                    <Pressable
+                      key={p.value}
+                      onPress={() => {
+                        Haptics.selectionAsync().catch(() => {});
+                        setBudgetInput(valStr);
                       }}
-                      className="text-xs font-mono"
+                      style={[
+                        {
+                          backgroundColor:
+                            budgetInput === valStr ? 'rgba(124, 58, 237, 0.2)' : colors.bgApp,
+                          borderColor:
+                            budgetInput === valStr ? colors.primary : colors.border,
+                        },
+                      ]}
+                      className="px-2.5 py-1 rounded-lg border"
                     >
-                      {p.label}
-                    </Text>
-                  </Pressable>
-                ))}
+                      <Text
+                        style={{
+                          color:
+                            budgetInput === valStr ? colors.primaryLight : colors.textSecondary,
+                        }}
+                        className="text-xs font-mono"
+                      >
+                        {p.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             </View>
           </ScrollView>

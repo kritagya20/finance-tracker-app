@@ -17,7 +17,7 @@ export default function IngestDeepLinkScreen() {
   }>();
 
   const rawBody = String(params.body || params.text || '');
-  const sender = String(params.sender || 'BANK-SMS');
+  const sender = params.sender ? String(params.sender) : '';
   const parsed = useMemo(() => SmsService.parseSms(rawBody), [rawBody]);
 
   const [isSaving, setIsSaving] = useState(false);

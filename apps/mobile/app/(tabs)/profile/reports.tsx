@@ -22,6 +22,7 @@ import {
 } from '../../../components/icons';
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { useTheme } from '../../../context/ThemeContext';
+import { useReferenceData } from '../../../context/ReferenceDataContext';
 import { Account, TransactionType } from '../../../domain/models/types';
 import { formatDateDDMMYYYY, parseDDMMYYYYToYMD } from '../../../domain/engine/dateUtils';
 import { FinanceService } from '../../../services/FinanceService';
@@ -105,6 +106,8 @@ export default function DownloadReportScreen() {
     q?: string;
   }>();
   const { colors, isDark } = useTheme();
+  const { getOptions } = useReferenceData();
+  const exportFormatOptions = getOptions('export_format');
 
   const initialPreset: DatePresetKey | null =
     params.startDate && params.endDate
@@ -339,26 +342,19 @@ export default function DownloadReportScreen() {
                 { backgroundColor: colors.bgCard, borderColor: colors.border, padding: 0 },
               ]}
             >
-              {(
-                [
-                  {
-                    key: 'xlsx' as StatementFormat,
-                    title: 'Excel (.xlsx)',
-                    meta: 'Up to 25,000 rows',
-                    icon: FileSpreadsheet,
-                    accent: colors.income,
-                    accentBg: colors.incomeBg,
-                  },
-                  {
-                    key: 'pdf' as StatementFormat,
-                    title: 'PDF Statement (.pdf)',
-                    meta: 'Up to 2,500 rows',
-                    icon: FileText,
-                    accent: colors.primaryLight,
-                    accentBg: colors.primaryBg,
-                  },
-                ] as const
-              ).map((item, idx) => {
+              {exportFormatOptions
+                .map((opt) => ({
+                  key: opt.value as StatementFormat,
+                  title: opt.label,
+                  meta:
+                    opt.value === 'xlsx'
+                      ? `Up to ${(preview?.max_xlsx_rows ?? 25000).toLocaleString()} rows`
+                      : `Up to ${(preview?.max_pdf_rows ?? 2500).toLocaleString()} rows`,
+                  icon: opt.value === 'xlsx' ? FileSpreadsheet : FileText,
+                  accent: opt.value === 'xlsx' ? colors.income : colors.primaryLight,
+                  accentBg: opt.value === 'xlsx' ? colors.incomeBg : colors.primaryBg,
+                }))
+                .map((item, idx) => {
                 const active = format === item.key;
                 const Icon = item.icon;
                 return (

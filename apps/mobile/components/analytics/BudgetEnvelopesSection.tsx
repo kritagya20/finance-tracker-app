@@ -35,7 +35,7 @@ export const BudgetEnvelopesSection: React.FC<BudgetEnvelopesSectionProps> = ({
   categories,
   budgets,
   transactions,
-  periodLabel = 'Sep 2026',
+  periodLabel = '',
   hideBalances = false,
   categoryDeltas,
   onSelectTransaction,

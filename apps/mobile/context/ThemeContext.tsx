@@ -1,8 +1,9 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { Appearance, ColorSchemeName, Platform } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
 import { useColorScheme as useNativeWindColorScheme } from 'nativewind';
 import { ThemeColors, darkTheme, lightTheme } from '../constants/theme';
+import { apiClient, AUTH_ACCESS_TOKEN_KEY } from '@/lib/apiClient';
+import { getSecureItem } from '@/lib/secureStorage';
 
 export type ThemePreference = 'system' | 'dark' | 'light';
 export type EffectiveTheme = 'dark' | 'light';
@@ -14,11 +15,11 @@ interface ThemeContextType {
   colors: ThemeColors;
   setThemePreference: (pref: ThemePreference) => Promise<void>;
   toggleTheme: () => Promise<void>;
+  syncFromBackend: () => Promise<void>;
+  applyServerTheme: (pref?: ThemePreference) => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
-
-const THEME_STORAGE_KEY = 'app_theme_preference';
 
 function resolveEffectiveTheme(pref: ThemePreference, systemScheme: ColorSchemeName): EffectiveTheme {
   if (pref === 'system') {
@@ -28,54 +29,42 @@ function resolveEffectiveTheme(pref: ThemePreference, systemScheme: ColorSchemeN
 }
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [themePreference, setThemePreferenceState] = useState<ThemePreference>(() => {
-    if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
-      try {
-        const stored = localStorage.getItem(THEME_STORAGE_KEY);
-        if (stored === 'system' || stored === 'dark' || stored === 'light') {
-          return stored as ThemePreference;
-        }
-      } catch {}
-    }
-    return 'dark';
-  });
+  const [themePreference, setThemePreferenceState] = useState<ThemePreference>('dark');
   const [systemScheme, setSystemScheme] = useState<ColorSchemeName>(() => Appearance.getColorScheme() || 'dark');
-  const [isLoaded, setIsLoaded] = useState(false);
 
   const nativeWind = useNativeWindColorScheme();
 
-  // Load persisted theme on mount
-  useEffect(() => {
-    let isMounted = true;
-    (async () => {
-      try {
-        let stored: string | null = null;
-        if (Platform.OS === 'web') {
-          stored = typeof localStorage !== 'undefined' ? localStorage.getItem(THEME_STORAGE_KEY) : null;
-        } else {
-          stored = await SecureStore.getItemAsync(THEME_STORAGE_KEY);
-        }
+  const applyServerTheme = useCallback((pref?: ThemePreference) => {
+    if (pref === 'system' || pref === 'dark' || pref === 'light') {
+      setThemePreferenceState(pref);
+    }
+  }, []);
 
-        if (isMounted && stored && (stored === 'system' || stored === 'dark' || stored === 'light')) {
-          setThemePreferenceState(stored as ThemePreference);
-        }
-      } catch {
-        // Fallback to default
-      } finally {
-        if (isMounted) setIsLoaded(true);
+  const syncFromBackend = useCallback(async () => {
+    try {
+      const token = await getSecureItem(AUTH_ACCESS_TOKEN_KEY);
+      if (!token) return;
+      const profile = await apiClient.request<{ theme_preference?: string }>('/api/v1/profile');
+      const pref = profile?.theme_preference;
+      if (pref === 'system' || pref === 'dark' || pref === 'light') {
+        setThemePreferenceState(pref);
       }
-    })();
+    } catch {
+      // Unauthenticated or unreachable; keep current state
+    }
+  }, []);
 
-    // Listen to system OS appearance changes
+  useEffect(() => {
+    syncFromBackend();
+
     const subscription = Appearance.addChangeListener(({ colorScheme }) => {
       setSystemScheme(colorScheme || 'dark');
     });
 
     return () => {
-      isMounted = false;
       subscription.remove();
     };
-  }, []);
+  }, [syncFromBackend]);
 
   const effectiveTheme: EffectiveTheme = useMemo(
     () => resolveEffectiveTheme(themePreference, systemScheme),
@@ -84,7 +73,6 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const isDark = effectiveTheme === 'dark';
 
-  // Sync effectiveTheme to NativeWind and Web document
   useEffect(() => {
     try {
       nativeWind.setColorScheme(effectiveTheme);
@@ -113,15 +101,15 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const setThemePreference = useCallback(async (pref: ThemePreference) => {
     setThemePreferenceState(pref);
     try {
-      if (Platform.OS === 'web') {
-        if (typeof localStorage !== 'undefined') {
-          localStorage.setItem(THEME_STORAGE_KEY, pref);
-        }
-      } else {
-        await SecureStore.setItemAsync(THEME_STORAGE_KEY, pref);
+      const token = await getSecureItem(AUTH_ACCESS_TOKEN_KEY);
+      if (token) {
+        await apiClient.request('/api/v1/profile', {
+          method: 'PUT',
+          body: { theme_preference: pref },
+        });
       }
     } catch (e) {
-      console.warn('Failed to save theme preference:', e);
+      console.warn('Failed to persist theme preference to backend:', e);
     }
   }, []);
 
@@ -143,8 +131,10 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       colors,
       setThemePreference,
       toggleTheme,
+      syncFromBackend,
+      applyServerTheme,
     }),
-    [themePreference, effectiveTheme, isDark, colors, setThemePreference, toggleTheme]
+    [themePreference, effectiveTheme, isDark, colors, setThemePreference, toggleTheme, syncFromBackend, applyServerTheme]
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

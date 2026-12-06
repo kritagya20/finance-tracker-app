@@ -3,13 +3,14 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Receipt } from '../icons';
-import { Transaction } from '@/domain/models/types';
+import { Category, Transaction } from '@/domain/models/types';
 import { TransactionItem } from '../common/TransactionItem';
 import { EmptyState } from '../common/EmptyState';
 import { useTheme } from '../../context/ThemeContext';
 
 interface RecentActivityProps {
   transactions?: Transaction[];
+  categories?: Category[];
   hideBalances: boolean;
   onSeeAll?: () => void;
   onSelectTransaction?: (tx: Transaction) => void;
@@ -18,6 +19,7 @@ interface RecentActivityProps {
 
 export const RecentActivity: React.FC<RecentActivityProps> = ({
   transactions = [],
+  categories = [],
   hideBalances,
   onSeeAll,
   onSelectTransaction,
@@ -75,6 +77,8 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({
             <TransactionItem
               key={tx.id}
               transaction={tx}
+              category={categories.find((c) => c.id === tx.categoryId)}
+              categories={categories}
               variant="activity"
               hideBalances={hideBalances}
               onClick={handleSelect}

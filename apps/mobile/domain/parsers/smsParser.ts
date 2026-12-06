@@ -1,4 +1,10 @@
-import type { IntegerMoney, TransactionType, AccountType } from '../models/types';
+import type {
+  IntegerMoney,
+  TransactionType,
+  AccountType,
+  RefBankParser,
+  RefSupportContent,
+} from '../models/types';
 
 export interface ParsedSmsResult {
   success: boolean;
@@ -27,28 +33,61 @@ export interface SmsTemplate {
   smsText: string;
 }
 
-export const SAMPLE_SMS_TEMPLATES: SmsTemplate[] = [
-  {
-    label: 'Swiggy Food Delivery (₹480)',
-    smsText: 'Sent Rs.480.00 from HDFC Bank A/C **4102 to SWIGGY on 17-Sep-26. UPI Ref: 6291048821.',
-  },
-  {
-    label: 'Amazon Shopping (₹1,499)',
-    smsText: 'Debited Rs.1,499.00 from ICICI Card **8819 at AMAZON INDIA on 17-Sep-26. Avl Lmt: Rs.83,501.',
-  },
-  {
-    label: 'Uber Ride (₹320)',
-    smsText: 'Debited Rs.320.00 from HDFC Bank A/C **4102 at UBER INDIA on 18-Sep-26. Avl Bal: Rs.94,650.',
-  },
-  {
-    label: 'Salary Credit (₹85,000)',
-    smsText: 'INR 85,000.00 credited to HDFC Bank A/C **4102 on 01-Sep-26 by TECHCORP SOLUTIONS PAYROLL. Ref: SAL7721.',
-  },
-  {
-    label: 'Electricity Utility Bill (₹2,150)',
-    smsText: 'Paid Rs.2,150.00 from HDFC Bank A/C **4102 to BESCOM ELECTRICITY on 15-Sep-26. Transaction Successful.',
-  },
-];
+export interface SmsCategoryRule {
+  categoryId: string;
+  categoryName: string;
+  keywords: string[];
+}
+
+let runtimeInstitutions: { name: string; regex: RegExp }[] = [];
+let runtimeSmsTemplates: SmsTemplate[] = [];
+let runtimeCategoryRules: SmsCategoryRule[] = [];
+
+export function getSampleSmsTemplates(): SmsTemplate[] {
+  return [...runtimeSmsTemplates];
+}
+
+export function hydrateSmsParserCatalog(
+  bankParsers: RefBankParser[],
+  supportContent: RefSupportContent[] = []
+): void {
+  const nextInstitutions: { name: string; regex: RegExp }[] = [];
+  for (const bank of bankParsers || []) {
+    if (!bank?.sms_regex) continue;
+    try {
+      nextInstitutions.push({
+        name: bank.display_name,
+        regex: new RegExp(bank.sms_regex, 'i'),
+      });
+    } catch {
+      // Skip invalid regex from DB safely
+    }
+  }
+  runtimeInstitutions = nextInstitutions;
+
+  const templates: SmsTemplate[] = [];
+  const rules: SmsCategoryRule[] = [];
+  for (const item of supportContent || []) {
+    if (item.content_type === 'SMS_TEMPLATE') {
+      templates.push({ label: item.title, smsText: item.body });
+    } else if (item.content_type === 'SMS_CATEGORY_RULE') {
+      const catId = String(item.metadata?.categoryId || '').trim();
+      const keywords = item.body
+        .split(',')
+        .map((k) => k.trim().toLowerCase())
+        .filter(Boolean);
+      if (catId && keywords.length > 0) {
+        rules.push({
+          categoryId: catId,
+          categoryName: item.title,
+          keywords,
+        });
+      }
+    }
+  }
+  runtimeSmsTemplates = templates;
+  runtimeCategoryRules = rules;
+}
 
 // Precompiled regular expressions for runtime performance and memory efficiency
 const REGEX_OTP_OR_AUTH = /\b(?:otp|one\s*time\s*password|verification\s*code|cvv|do\s+not\s+share)\b/i;
@@ -78,27 +117,6 @@ const REGEX_MERCHANT_PRIMARY =
   /(?:to|at|towards|by|from)\s+([A-Za-z0-9\s&'._-]+?)(?:\s+(?:on|via|ref|upi|avl|bal|credited|debited|\.|$))/i;
 const REGEX_MERCHANT_SECONDARY = /(?:at|to|towards)\s+([A-Za-z0-9\s&'._-]+?)(?:\s+(?:on|via|ref|avl|\.|$))/i;
 
-const KNOWN_INSTITUTIONS: { name: string; regex: RegExp }[] = [
-  { name: 'HDFC Bank', regex: /\bhdfc(?:\s*bank)?\b/i },
-  { name: 'ICICI Bank', regex: /\bicici(?:\s*bank)?\b/i },
-  { name: 'SBI', regex: /\b(?:sbi|state\s*bank\s*of\s*india)\b/i },
-  { name: 'Axis Bank', regex: /\baxis(?:\s*bank)?\b/i },
-  { name: 'Kotak Bank', regex: /\bkotak(?:\s*bank)?\b/i },
-  { name: 'IndusInd Bank', regex: /\bindusind(?:\s*bank)?\b/i },
-  { name: 'Bank of Baroda', regex: /\b(?:bob|bank\s*of\s*baroda)\b/i },
-  { name: 'Punjab National Bank', regex: /\b(?:pnb|punjab\s*national\s*bank)\b/i },
-  { name: 'Citibank', regex: /\bciti(?:bank)?\b/i },
-  { name: 'Standard Chartered', regex: /\b(?:stan\s*chart|standard\s*chartered)\b/i },
-  { name: 'AMEX', regex: /\b(?:amex|american\s*express)\b/i },
-  { name: 'HSBC', regex: /\bhsbc\b/i },
-  { name: 'RBL Bank', regex: /\brbl(?:\s*bank)?\b/i },
-  { name: 'IDFC First', regex: /\bidfc(?:\s*first)?\b/i },
-  { name: 'Yes Bank', regex: /\byes\s*bank\b/i },
-  { name: 'Canara Bank', regex: /\bcanara(?:\s*bank)?\b/i },
-  { name: 'Union Bank', regex: /\bunion\s*bank\b/i },
-  { name: 'Federal Bank', regex: /\bfederal\s*bank\b/i },
-];
-
 function rejectedResult(rawSmsText: string, reason: string): ParsedSmsResult {
   return {
     success: false,
@@ -106,8 +124,8 @@ function rejectedResult(rawSmsText: string, reason: string): ParsedSmsResult {
     amount: 0,
     type: 'EXPENSE',
     merchantName: 'Ignored Alert',
-    suggestedCategoryId: 'cat_other',
-    suggestedCategoryName: 'Other',
+    suggestedCategoryId: '',
+    suggestedCategoryName: '',
     rawSmsText,
   };
 }
@@ -211,9 +229,9 @@ export function parseBankSms(text: string): ParsedSmsResult {
     }
   }
 
-  // 6. Detect Bank / Financial Institution
+  // 6. Detect Bank / Financial Institution (catalog hydrated from backend ref_bank_parsers)
   let detectedInstitution: string | undefined;
-  for (const inst of KNOWN_INSTITUTIONS) {
+  for (const inst of runtimeInstitutions) {
     if (inst.regex.test(trimmed)) {
       detectedInstitution = inst.name;
       break;
@@ -242,7 +260,7 @@ export function parseBankSms(text: string): ParsedSmsResult {
       }
     }
 
-    if (merchantName.toLowerCase().startsWith('hdfc') || merchantName.toLowerCase().startsWith('icici')) {
+    if (runtimeInstitutions.some((i) => merchantName.toLowerCase().startsWith(i.name.split(' ')[0].toLowerCase()))) {
       const secondaryMatch = trimmed.match(REGEX_MERCHANT_SECONDARY);
       if (secondaryMatch && secondaryMatch[1]) {
         merchantName = secondaryMatch[1].trim();
@@ -256,37 +274,23 @@ export function parseBankSms(text: string): ParsedSmsResult {
       .join(' ');
   }
 
-  // 8. Category heuristics
-  let suggestedCategoryId = 'cat_other';
-  let suggestedCategoryName = 'Other';
+  // 8. Category heuristics hydrated from backend ref_support_content (SMS_CATEGORY_RULE)
+  let suggestedCategoryId = '';
+  let suggestedCategoryName = '';
 
   const lower = trimmed.toLowerCase();
   if (type === 'TRANSFER') {
-    suggestedCategoryId = 'cat_transfer';
-    suggestedCategoryName = 'Transfer';
-  } else if (isRefund) {
-    if (lower.includes('amazon') || lower.includes('flipkart') || lower.includes('myntra')) {
-      suggestedCategoryId = 'cat_shopping';
-      suggestedCategoryName = 'Shopping';
-    } else if (lower.includes('swiggy') || lower.includes('zomato')) {
-      suggestedCategoryId = 'cat_dining';
-      suggestedCategoryName = 'Dining';
+    const transferRule = runtimeCategoryRules.find((r) => r.categoryName.toLowerCase() === 'transfer');
+    suggestedCategoryId = transferRule?.categoryId || '';
+    suggestedCategoryName = transferRule?.categoryName || 'Transfer';
+  } else {
+    for (const rule of runtimeCategoryRules) {
+      if (rule.keywords.some((kw) => lower.includes(kw))) {
+        suggestedCategoryId = rule.categoryId;
+        suggestedCategoryName = rule.categoryName;
+        break;
+      }
     }
-  } else if (isCreditMsg || lower.includes('salary') || lower.includes('payroll')) {
-    suggestedCategoryId = 'cat_salary';
-    suggestedCategoryName = 'Salary';
-  } else if (lower.includes('swiggy') || lower.includes('zomato') || lower.includes('starbucks') || lower.includes('cafe') || lower.includes('food')) {
-    suggestedCategoryId = 'cat_dining';
-    suggestedCategoryName = 'Dining';
-  } else if (lower.includes('uber') || lower.includes('ola') || lower.includes('metro') || lower.includes('fuel') || lower.includes('petrol')) {
-    suggestedCategoryId = 'cat_fuel';
-    suggestedCategoryName = 'Fuel/Travel';
-  } else if (lower.includes('amazon') || lower.includes('flipkart') || lower.includes('myntra') || lower.includes('shopping') || lower.includes('zara')) {
-    suggestedCategoryId = 'cat_shopping';
-    suggestedCategoryName = 'Shopping';
-  } else if (lower.includes('bescom') || lower.includes('electricity') || lower.includes('airtel') || lower.includes('jio') || lower.includes('bill')) {
-    suggestedCategoryId = 'cat_bills';
-    suggestedCategoryName = 'Bills';
   }
 
   return {
@@ -294,7 +298,7 @@ export function parseBankSms(text: string): ParsedSmsResult {
     amount: amountPaise,
     type,
     merchantName: merchantName || (isCreditMsg ? 'Income Deposit' : 'Card Transaction'),
-    accountMask: accountMask || '4102',
+    accountMask,
     targetCardMask,
     suggestedCategoryId,
     suggestedCategoryName,

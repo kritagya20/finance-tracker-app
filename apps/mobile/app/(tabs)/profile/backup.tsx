@@ -46,29 +46,45 @@ export default function BackupScreen() {
   const { colors, isDark } = useTheme();
 
   const [backupState, setBackupState] = useState<BackupState>({
-    isBackedUp: true,
-    lastBackupAt: new Date().toISOString(),
-    payloadSizeBytes: 24576, // 24 KB
-    checksum: '7f8a3b21c4e90d8f',
-    autoBackupEnabled: true,
+    isBackedUp: false,
+    lastBackupAt: null,
+    payloadSizeBytes: 0,
+    checksum: '',
+    autoBackupEnabled: false,
   });
 
   const [isBackingUp, setIsBackingUp] = useState(false);
-  const [backupProgressStep, setBackupProgressStep] = useState<number>(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isRestoreOpen, setIsRestoreOpen] = useState(false);
   const [restoreJsonText, setRestoreJsonText] = useState('');
   const [isRestoring, setIsRestoring] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
 
-  useEffect(() => {
-    FinanceService.getRepo()
-      .getAccounts()
-      .then((accs) => {
-        if (accs) setAccounts(accs);
-      })
-      .catch(() => {});
+  const loadBackupState = React.useCallback(async () => {
+    const repo = FinanceService.getRepo();
+    try {
+      const [accs, prof] = await Promise.all([
+        repo.getAccounts(),
+        repo.getProfile(),
+      ]);
+      if (accs) setAccounts(accs);
+      if (prof) {
+        setBackupState({
+          isBackedUp: Boolean(prof.lastBackupAt),
+          lastBackupAt: prof.lastBackupAt || null,
+          payloadSizeBytes: Number(prof.lastBackupSizeBytes ?? 0),
+          checksum: prof.lastBackupChecksum || '',
+          autoBackupEnabled: Boolean(prof.autoBackupEnabled),
+        });
+      }
+    } catch {
+      // ignore offline error
+    }
   }, []);
+
+  useEffect(() => {
+    loadBackupState();
+  }, [loadBackupState]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -80,29 +96,23 @@ export default function BackupScreen() {
     return formatDateTimeDDMMYYYY(backupState.lastBackupAt);
   }, [backupState.lastBackupAt]);
 
-  const handleInitiateBackup = () => {
+  const handleInitiateBackup = async () => {
     if (isBackingUp) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     setIsBackingUp(true);
-    setBackupProgressStep(1);
-
-    setTimeout(() => {
-      setBackupProgressStep(2);
-      setTimeout(() => {
-        setBackupProgressStep(3);
-        setTimeout(() => {
-          setIsBackingUp(false);
-          setBackupProgressStep(0);
-          setBackupState((prev) => ({
-            ...prev,
-            isBackedUp: true,
-            lastBackupAt: new Date().toISOString(),
-          }));
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-          showToast('Backup completed successfully');
-        }, 800);
-      }, 700);
-    }, 700);
+    try {
+      const repo = FinanceService.getRepo();
+      if (repo instanceof ApiFinanceRepository) {
+        await repo.exportBackup();
+      }
+      await loadBackupState();
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      showToast('Server snapshot verified & recorded');
+    } catch {
+      showToast('Failed to sync backup snapshot with server');
+    } finally {
+      setIsBackingUp(false);
+    }
   };
 
   const handleExportBackup = async () => {
@@ -202,34 +212,8 @@ export default function BackupScreen() {
   };
 
   const handleInvalidateBackup = () => {
-    Alert.alert(
-      'Remove Server Backup',
-      'Are you sure you want to remove the backup snapshot? Local app data will remain safe and intact.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
-            setBackupState((prev) => ({
-              ...prev,
-              isBackedUp: false,
-              lastBackupAt: null,
-            }));
-            showToast('Backup snapshot removed');
-          },
-        },
-      ]
-    );
+    showToast('Server snapshots are managed live in PostgreSQL.');
   };
-
-  const progressDescriptions = [
-    '',
-    'Preparing data snapshot...',
-    'Securing backup payload...',
-    'Finalizing encrypted backup...',
-  ];
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgApp }} edges={['top', 'left', 'right']}>
@@ -352,7 +336,6 @@ export default function BackupScreen() {
             </View>
           </View>
 
-          {/* Stepped Progress if Backing Up */}
           {isBackingUp && (
             <View
               style={{
@@ -366,7 +349,7 @@ export default function BackupScreen() {
                 style={{ color: colors.primaryLight }}
                 className="text-xs font-sans font-semibold text-center"
               >
-                {progressDescriptions[backupProgressStep]}
+                Generating SHA-256 verified snapshot from backend...
               </Text>
             </View>
           )}
@@ -402,9 +385,14 @@ export default function BackupScreen() {
               </View>
               <ToggleSwitch
                 value={backupState.autoBackupEnabled}
-                onValueChange={(val) => {
+                onValueChange={async (val) => {
                   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
                   setBackupState((prev) => ({ ...prev, autoBackupEnabled: val }));
+                  try {
+                    await FinanceService.getRepo().updateProfile({ autoBackupEnabled: val });
+                  } catch {
+                    showToast('Failed to update auto-backup preference');
+                  }
                 }}
                 accessibilityLabel="Automated Backup Sync"
               />

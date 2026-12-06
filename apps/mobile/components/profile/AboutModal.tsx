@@ -23,6 +23,7 @@ import {
   CheckCircle2,
 } from '../icons';
 import { useTheme } from '../../context/ThemeContext';
+import { useReferenceData } from '../../context/ReferenceDataContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
 
 interface AboutModalProps {
@@ -32,6 +33,9 @@ interface AboutModalProps {
 
 export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
   const { colors, isDark } = useTheme();
+  const { getAppMeta, getFeatureHighlights } = useReferenceData();
+  const appMeta = getAppMeta();
+  const highlights = getFeatureHighlights();
 
   const handleOpenLink = (url: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -110,44 +114,53 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                 style={{ fontFamily: 'Inter-Bold', color: colors.textPrimary }}
                 className="text-lg font-bold"
               >
-                Finance Tracker
+                {appMeta.title || 'Finance Tracker'}
               </Text>
 
-              <View className="flex-row items-center gap-x-2 mt-2">
-                <View
-                  style={{
-                    backgroundColor: colors.primaryBg,
-                    borderColor: colors.primaryBorder,
-                  }}
-                  className="px-2.5 py-0.5 rounded-full border"
+              {(appMeta.version || appMeta.badge) && (
+                <View className="flex-row items-center gap-x-2 mt-2">
+                  {!!appMeta.version && (
+                    <View
+                      style={{
+                        backgroundColor: colors.primaryBg,
+                        borderColor: colors.primaryBorder,
+                      }}
+                      className="px-2.5 py-0.5 rounded-full border"
+                    >
+                      <Text
+                        style={{ fontFamily: 'JetBrainsMono-Medium', color: colors.primaryLight }}
+                        className="text-[11px]"
+                      >
+                        {`v${appMeta.version}${appMeta.release ? ` (${appMeta.release})` : ''}`}
+                      </Text>
+                    </View>
+                  )}
+                  {!!appMeta.badge && (
+                    <View className="flex-row items-center gap-x-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30">
+                      <View className="size-1.5 rounded-full bg-emerald-400" />
+                      <Text
+                        style={{ fontFamily: 'Inter-Medium' }}
+                        className="text-emerald-400 text-[11px]"
+                      >
+                        {appMeta.badge}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {!!appMeta.description && (
+                <Text
+                  style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
+                  className="text-xs text-center mt-3 leading-relaxed max-w-[320px]"
                 >
-                  <Text
-                    style={{ fontFamily: 'JetBrainsMono-Medium', color: colors.primaryLight }}
-                    className="text-[11px]"
-                  >
-                    v1.0.0 (Release 52)
-                  </Text>
-                </View>
-                <View className="flex-row items-center gap-x-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30">
-                  <View className="size-1.5 rounded-full bg-emerald-400" />
-                  <Text
-                    style={{ fontFamily: 'Inter-Medium' }}
-                    className="text-emerald-400 text-[11px]"
-                  >
-                    100% Private & Local
-                  </Text>
-                </View>
-              </View>
-
-              <Text
-                style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
-                className="text-xs text-center mt-3 leading-relaxed max-w-[320px]"
-              >
-                Built for complete financial sovereignty. Track income, expenses, and account balances seamlessly on your device without third-party bank connections.
-              </Text>
+                  {appMeta.description}
+                </Text>
+              )}
             </View>
 
-            {/* Developer Profile Section (Extracted from https://kritagya20.github.io/portfolio-website-react/) */}
+            {/* Developer Profile Section loaded from backend ref_support_content */}
+            {!!appMeta.developerName && (
             <View className="gap-y-2.5">
               <Text
                 style={{ fontFamily: 'Inter-Bold', color: colors.textSecondary }}
@@ -160,7 +173,6 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                 style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
                 className="p-4 rounded-3xl border gap-y-3.5"
               >
-                {/* Developer Info Row */}
                 <View className="flex-row items-center gap-x-3.5">
                   <View
                     style={{
@@ -176,7 +188,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                       }}
                       className="font-bold text-base"
                     >
-                      KC
+                      {appMeta.developerInitials}
                     </Text>
                   </View>
                   <View className="flex-1">
@@ -184,177 +196,152 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                       style={{ color: colors.textPrimary }}
                       className="text-sm font-bold font-sans"
                     >
-                      Kritagya Singh Chouhan
+                      {appMeta.developerName}
                     </Text>
-                    <Text
-                      style={{ color: colors.primaryLight }}
-                      className="text-xs font-semibold font-sans mt-0.5"
-                    >
-                      Software Engineer
-                    </Text>
-                    <Text
-                      style={{ color: colors.textSecondary }}
-                      className="text-[11px] font-sans mt-0.5"
-                    >
-                      Backend Systems & Reliability • India
-                    </Text>
+                    {!!appMeta.developerRole && (
+                      <Text
+                        style={{ color: colors.primaryLight }}
+                        className="text-xs font-semibold font-sans mt-0.5"
+                      >
+                        {appMeta.developerRole}
+                      </Text>
+                    )}
+                    {!!appMeta.developerSubtitle && (
+                      <Text
+                        style={{ color: colors.textSecondary }}
+                        className="text-[11px] font-sans mt-0.5"
+                      >
+                        {appMeta.developerSubtitle}
+                      </Text>
+                    )}
                   </View>
                 </View>
 
-                {/* Social & Portfolio Links Grid */}
                 <View className="flex-row flex-wrap gap-2 pt-1">
-                  <TouchableOpacity
-                    onPress={() => handleOpenLink('https://kritagya20.github.io/portfolio-website-react/')}
-                    activeOpacity={0.8}
-                    style={{
-                      backgroundColor: colors.bgApp,
-                      borderColor: colors.border,
-                    }}
-                    className="flex-1 min-w-[130px] p-2.5 rounded-xl border flex-row items-center justify-between"
-                  >
-                    <View className="flex-row items-center gap-x-2">
-                      <Globe size={15} color="#8b5cf6" />
-                      <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold font-sans">
-                        Portfolio
-                      </Text>
-                    </View>
-                    <ArrowUpRight size={13} color={colors.textSecondary} />
-                  </TouchableOpacity>
+                  {!!appMeta.portfolioUrl && (
+                    <TouchableOpacity
+                      onPress={() => handleOpenLink(appMeta.portfolioUrl)}
+                      activeOpacity={0.8}
+                      style={{ backgroundColor: colors.bgApp, borderColor: colors.border }}
+                      className="flex-1 min-w-[130px] p-2.5 rounded-xl border flex-row items-center justify-between"
+                    >
+                      <View className="flex-row items-center gap-x-2">
+                        <Globe size={15} color="#8b5cf6" />
+                        <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold font-sans">
+                          Portfolio
+                        </Text>
+                      </View>
+                      <ArrowUpRight size={13} color={colors.textSecondary} />
+                    </TouchableOpacity>
+                  )}
 
-                  <TouchableOpacity
-                    onPress={() => handleOpenLink('https://github.com/kritagya20')}
-                    activeOpacity={0.8}
-                    style={{
-                      backgroundColor: colors.bgApp,
-                      borderColor: colors.border,
-                    }}
-                    className="flex-1 min-w-[130px] p-2.5 rounded-xl border flex-row items-center justify-between"
-                  >
-                    <View className="flex-row items-center gap-x-2">
-                      <Briefcase size={15} color="#38bdf8" />
-                      <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold font-sans">
-                        GitHub
-                      </Text>
-                    </View>
-                    <ArrowUpRight size={13} color={colors.textSecondary} />
-                  </TouchableOpacity>
+                  {!!appMeta.githubUrl && (
+                    <TouchableOpacity
+                      onPress={() => handleOpenLink(appMeta.githubUrl)}
+                      activeOpacity={0.8}
+                      style={{ backgroundColor: colors.bgApp, borderColor: colors.border }}
+                      className="flex-1 min-w-[130px] p-2.5 rounded-xl border flex-row items-center justify-between"
+                    >
+                      <View className="flex-row items-center gap-x-2">
+                        <Briefcase size={15} color="#38bdf8" />
+                        <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold font-sans">
+                          GitHub
+                        </Text>
+                      </View>
+                      <ArrowUpRight size={13} color={colors.textSecondary} />
+                    </TouchableOpacity>
+                  )}
 
-                  <TouchableOpacity
-                    onPress={() => handleOpenLink('https://www.linkedin.com/in/kritagyachouhan/')}
-                    activeOpacity={0.8}
-                    style={{
-                      backgroundColor: colors.bgApp,
-                      borderColor: colors.border,
-                    }}
-                    className="flex-1 min-w-[130px] p-2.5 rounded-xl border flex-row items-center justify-between"
-                  >
-                    <View className="flex-row items-center gap-x-2">
-                      <User size={15} color="#34d399" />
-                      <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold font-sans">
-                        LinkedIn
-                      </Text>
-                    </View>
-                    <ArrowUpRight size={13} color={colors.textSecondary} />
-                  </TouchableOpacity>
+                  {!!appMeta.linkedinUrl && (
+                    <TouchableOpacity
+                      onPress={() => handleOpenLink(appMeta.linkedinUrl)}
+                      activeOpacity={0.8}
+                      style={{ backgroundColor: colors.bgApp, borderColor: colors.border }}
+                      className="flex-1 min-w-[130px] p-2.5 rounded-xl border flex-row items-center justify-between"
+                    >
+                      <View className="flex-row items-center gap-x-2">
+                        <User size={15} color="#34d399" />
+                        <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold font-sans">
+                          LinkedIn
+                        </Text>
+                      </View>
+                      <ArrowUpRight size={13} color={colors.textSecondary} />
+                    </TouchableOpacity>
+                  )}
 
-                  <TouchableOpacity
-                    onPress={() => handleOpenLink('mailto:kritagya2022@gmail.com')}
-                    activeOpacity={0.8}
-                    style={{
-                      backgroundColor: colors.bgApp,
-                      borderColor: colors.border,
-                    }}
-                    className="flex-1 min-w-[130px] p-2.5 rounded-xl border flex-row items-center justify-between"
-                  >
-                    <View className="flex-row items-center gap-x-2">
-                      <Mail size={15} color="#f43f5e" />
-                      <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold font-sans">
-                        Email
-                      </Text>
-                    </View>
-                    <ArrowUpRight size={13} color={colors.textSecondary} />
-                  </TouchableOpacity>
+                  {!!appMeta.supportEmail && (
+                    <TouchableOpacity
+                      onPress={() => handleOpenLink(`mailto:${appMeta.supportEmail}`)}
+                      activeOpacity={0.8}
+                      style={{ backgroundColor: colors.bgApp, borderColor: colors.border }}
+                      className="flex-1 min-w-[130px] p-2.5 rounded-xl border flex-row items-center justify-between"
+                    >
+                      <View className="flex-row items-center gap-x-2">
+                        <Mail size={15} color="#f43f5e" />
+                        <Text style={{ color: colors.textPrimary }} className="text-xs font-semibold font-sans">
+                          Email
+                        </Text>
+                      </View>
+                      <ArrowUpRight size={13} color={colors.textSecondary} />
+                    </TouchableOpacity>
+                  )}
                 </View>
               </View>
             </View>
+            )}
 
-            {/* Core Privacy & Feature Highlights (Zero Technical Jargon) */}
-            <View className="gap-y-2.5">
-              <Text
-                style={{ fontFamily: 'Inter-Bold', color: colors.textSecondary }}
-                className="text-[10px] uppercase tracking-wider px-1 font-bold"
-              >
-                Privacy & Capabilities
-              </Text>
+            {/* Core Privacy & Feature Highlights fetched from ref_support_content */}
+            {highlights.length > 0 && (
+              <View className="gap-y-2.5">
+                <Text
+                  style={{ fontFamily: 'Inter-Bold', color: colors.textSecondary }}
+                  className="text-[10px] uppercase tracking-wider px-1 font-bold"
+                >
+                  Privacy & Capabilities
+                </Text>
 
-              <View
-                style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
-                className="rounded-2xl border divide-y overflow-hidden"
-              >
-                <View style={{ borderBottomColor: colors.borderDivider }} className="flex-row items-start gap-x-3 p-3.5 border-b">
-                  <View className="size-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 items-center justify-center mt-0.5">
-                    <Lock size={15} color="#34d399" />
-                  </View>
-                  <View className="flex-1">
-                    <Text
-                      style={{ fontFamily: 'Inter-SemiBold', color: colors.textPrimary }}
-                      className="text-xs font-semibold"
-                    >
-                      On-Device Privacy
-                    </Text>
-                    <Text
-                      style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
-                      className="text-[11px] mt-0.5 leading-relaxed"
-                    >
-                      All transaction ledgers and account balances stay strictly stored on your personal device.
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={{ borderBottomColor: colors.borderDivider }} className="flex-row items-start gap-x-3 p-3.5 border-b">
-                  <View className="size-8 rounded-xl bg-sky-500/15 border border-sky-500/30 items-center justify-center mt-0.5">
-                    <Sparkles size={15} color="#38bdf8" />
-                  </View>
-                  <View className="flex-1">
-                    <Text
-                      style={{ fontFamily: 'Inter-SemiBold', color: colors.textPrimary }}
-                      className="text-xs font-semibold"
-                    >
-                      Smart Bank SMS Parsing
-                    </Text>
-                    <Text
-                      style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
-                      className="text-[11px] mt-0.5 leading-relaxed"
-                    >
-                      Effortlessly logs expenses and income from your bank alerts with zero cloud sharing.
-                    </Text>
-                  </View>
-                </View>
-
-                <View className="flex-row items-start gap-x-3 p-3.5">
-                  <View
-                    style={{ backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }}
-                    className="size-8 rounded-xl border items-center justify-center mt-0.5"
-                  >
-                    <CheckCircle2 size={15} color={colors.primaryLight} />
-                  </View>
-                  <View className="flex-1">
-                    <Text
-                      style={{ fontFamily: 'Inter-SemiBold', color: colors.textPrimary }}
-                      className="text-xs font-semibold"
-                    >
-                      Visual Analytics & Insights
-                    </Text>
-                    <Text
-                      style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
-                      className="text-[11px] mt-0.5 leading-relaxed"
-                    >
-                      Dynamic spending velocity curves, category budget envelopes, and cash-flow trajectories.
-                    </Text>
-                  </View>
+                <View
+                  style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
+                  className="rounded-2xl border divide-y overflow-hidden"
+                >
+                  {highlights.map((item, idx) => {
+                    const iconName = String(item.metadata?.icon || 'CheckCircle2');
+                    const IconComp =
+                      iconName === 'Lock' ? Lock : iconName === 'Sparkles' ? Sparkles : CheckCircle2;
+                    const color = String(item.metadata?.color || colors.primaryLight);
+                    const isLast = idx === highlights.length - 1;
+                    return (
+                      <View
+                        key={item.id}
+                        style={!isLast ? { borderBottomColor: colors.borderDivider } : undefined}
+                        className={`flex-row items-start gap-x-3 p-3.5 ${!isLast ? 'border-b' : ''}`}
+                      >
+                        <View
+                          style={{ backgroundColor: `${color}22`, borderColor: `${color}4D` }}
+                          className="size-8 rounded-xl border items-center justify-center mt-0.5"
+                        >
+                          <IconComp size={15} color={color} />
+                        </View>
+                        <View className="flex-1">
+                          <Text
+                            style={{ fontFamily: 'Inter-SemiBold', color: colors.textPrimary }}
+                            className="text-xs font-semibold"
+                          >
+                            {item.title}
+                          </Text>
+                          <Text
+                            style={{ fontFamily: 'Inter-Regular', color: colors.textSecondary }}
+                            className="text-[11px] mt-0.5 leading-relaxed"
+                          >
+                            {item.body}
+                          </Text>
+                        </View>
+                      </View>
+                    );
+                  })}
                 </View>
               </View>
-            </View>
+            )}
 
             {/* Dismiss CTA */}
             <Pressable

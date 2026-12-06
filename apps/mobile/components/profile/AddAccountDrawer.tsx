@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
-import { CreditCard, Building2, Wallet } from '../icons';
+import { CreditCard, Building2, Wallet, TrendingUp } from '../icons';
 import { Account, AccountType } from '@/domain/models/types';
-import { parseKeypadToPaise } from '@/domain/engine/moneyUtils';
+import { getActiveCurrencyCode, parseKeypadToPaise } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
+import { useReferenceData } from '../../context/ReferenceDataContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
 
 interface AddAccountDrawerProps {
@@ -12,18 +13,17 @@ interface AddAccountDrawerProps {
   onAddAccount: (account: Partial<Account>) => void;
 }
 
-const ACCOUNT_TYPES: { type: AccountType; label: string; icon: any }[] = [
-  { type: 'SAVINGS', label: 'Savings Account', icon: Building2 },
-  { type: 'CREDIT_CARD', label: 'Credit Card', icon: CreditCard },
-  { type: 'CASH', label: 'Cash Wallet', icon: Wallet },
-];
-
 export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
   visible,
   onClose,
   onAddAccount,
 }) => {
   const { colors } = useTheme();
+  const { getOptions } = useReferenceData();
+  const accountTypes = getOptions('account_type').filter((o) =>
+    ['SAVINGS', 'CREDIT_CARD', 'CASH'].includes(o.value)
+  );
+
   const [name, setName] = useState('');
   const [type, setType] = useState<AccountType>('SAVINGS');
   const [balanceInput, setBalanceInput] = useState('');
@@ -43,7 +43,7 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
     onAddAccount({
       name: name.trim(),
       type,
-      currency: 'INR',
+      currency: getActiveCurrencyCode(),
       currentBalance,
       initialBalance: hasInitialBalance ? currentBalance : undefined,
       isBalanceCalibrated: hasInitialBalance,
@@ -86,12 +86,13 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
                 Account Type <Text className="text-rose-500">*</Text>
               </Text>
               <View className="flex-row gap-x-2">
-                {ACCOUNT_TYPES.map((t) => {
-                  const isSelected = type === t.type;
+                {accountTypes.map((t) => {
+                  const accType = t.value as AccountType;
+                  const isSelected = type === accType;
                   return (
                     <Pressable
-                      key={t.type}
-                      onPress={() => setType(t.type)}
+                      key={t.value}
+                      onPress={() => setType(accType)}
                       style={[
                         {
                           backgroundColor: isSelected ? 'rgba(124, 58, 237, 0.2)' : colors.bgApp,

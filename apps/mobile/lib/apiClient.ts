@@ -2,7 +2,6 @@ import { deleteSecureItem, getSecureItem, setSecureItem } from './secureStorage'
 
 export const AUTH_ACCESS_TOKEN_KEY = 'auth_access_token';
 export const AUTH_REFRESH_TOKEN_KEY = 'auth_refresh_token';
-export const AUTH_USER_KEY = 'ledger_last_user';
 export const AUTH_FLAG_KEY = 'is_authenticated';
 
 export interface ApiEnvelope<T> {
@@ -91,14 +90,10 @@ export class ApiClient {
   public async storeSessionTokens(tokens: {
     access_token: string;
     refresh_token?: string;
-    user?: unknown;
   }): Promise<void> {
     await this.setItem(AUTH_ACCESS_TOKEN_KEY, tokens.access_token);
     if (tokens.refresh_token) {
       await this.setItem(AUTH_REFRESH_TOKEN_KEY, tokens.refresh_token);
-    }
-    if (tokens.user) {
-      await this.setItem(AUTH_USER_KEY, JSON.stringify(tokens.user));
     }
     await this.setItem(AUTH_FLAG_KEY, 'true');
   }

@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Upload, X, CheckCircle2, AlertTriangle } from '../icons';
 import { useTheme } from '../../context/ThemeContext';
+import { useReferenceData } from '../../context/ReferenceDataContext';
 import {
   Account,
   Category,
@@ -35,14 +36,6 @@ interface CsvImportModalProps {
   onImported: () => void;
 }
 
-const PRESETS: Array<{ label: string; value: CsvBankPreset }> = [
-  { label: 'Auto-Detect', value: 'AUTO' },
-  { label: 'HDFC', value: 'HDFC' },
-  { label: 'ICICI', value: 'ICICI' },
-  { label: 'SBI', value: 'SBI' },
-  { label: 'Custom', value: 'CUSTOM' },
-];
-
 export const CsvImportModal: React.FC<CsvImportModalProps> = ({
   visible,
   onClose,
@@ -52,6 +45,19 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
   onImported,
 }) => {
   const { colors, isDark } = useTheme();
+  const { bankParsers, getOptions } = useReferenceData();
+  const presets = useMemo(
+    () =>
+      bankParsers
+        .filter((b) => b.csv_preset_enabled)
+        .map((b) => ({
+          label: b.csv_preset_label || b.display_name,
+          value: b.bank_code as CsvBankPreset,
+        })),
+    [bankParsers]
+  );
+  const columnFields = getOptions('csv_column_field');
+
   const [csvText, setCsvText] = useState('');
   const [preset, setPreset] = useState<CsvBankPreset>('AUTO');
   const [selectedAccountId, setSelectedAccountId] = useState<string>(accounts[0]?.id || '');
@@ -236,7 +242,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                 Statement Format Preset
               </Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                {PRESETS.map((p) => {
+                {presets.map((p) => {
                   const active = preset === p.value;
                   return (
                     <Pressable
@@ -304,15 +310,9 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                   Tap column chips to cycle CSV header mapping:
                 </Text>
                 <View className="flex-row flex-wrap gap-2">
-                  {(
-                    [
-                      ['Date', 'dateIndex', false],
-                      ['Narration', 'narrationIndex', false],
-                      ['Debit', 'debitIndex', true],
-                      ['Credit', 'creditIndex', true],
-                      ['Ref/UTR', 'refIndex', true],
-                    ] as const
-                  ).map(([label, key, allowNeg]) => {
+                  {columnFields.map((col) => {
+                    const key = col.value as keyof CsvColumnMapping;
+                    const allowNeg = Boolean(col.metadata?.optional);
                     const idx = activeMapping[key] ?? -1;
                     const colName = idx >= 0 ? parsed.headers[idx] || `#${idx + 1}` : 'None';
                     return (
@@ -323,7 +323,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                         className="px-2.5 py-1.5 rounded-lg border"
                       >
                         <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans">
-                          {label}: <Text style={{ color: colors.primaryLight }} className="font-semibold">{colName}</Text>
+                          {col.label}: <Text style={{ color: colors.primaryLight }} className="font-semibold">{colName}</Text>
                         </Text>
                       </Pressable>
                     );

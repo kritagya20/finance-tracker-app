@@ -25,23 +25,13 @@ import { ConfirmDeleteModal } from '../../../components/common/ConfirmDeleteModa
 import { EmptyState } from '../../../components/common/EmptyState';
 import { Category, Budget } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
-import { DEFAULT_CATEGORIES } from '@/domain/engine/categories';
 import { useTheme } from '../../../context/ThemeContext';
+import { useReferenceData } from '../../../context/ReferenceDataContext';
 
 export type CategoryFilter = 'ALL' | 'EXPENSE' | 'INCOME' | 'INVESTMENT';
 
 export function getCategoryKind(cat: Category): 'EXPENSE' | 'INCOME' | 'INVESTMENT' {
-  if (cat.isInvestment || (cat as any).kind === 'INVESTMENT') return 'INVESTMENT';
-  const n = (cat.name || '').toLowerCase();
-  if (
-    n.includes('invest') ||
-    n.includes('mutual') ||
-    n.includes('stock') ||
-    n.includes('crypto') ||
-    n.includes('gold') ||
-    n.includes('sip') ||
-    n.includes('equity')
-  ) {
+  if (cat.isInvestment || cat.categoryType === 'SAVING' || (cat as any).kind === 'INVESTMENT') {
     return 'INVESTMENT';
   }
   if (cat.isIncome) return 'INCOME';
@@ -51,7 +41,13 @@ export function getCategoryKind(cat: Category): 'EXPENSE' | 'INCOME' | 'INVESTME
 export default function CategoriesScreen() {
   const router = useRouter();
   const { colors, isDark } = useTheme();
-  const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
+  const { getOptions } = useReferenceData();
+  const filterTabs = useMemo(
+    () => getOptions('category_filter_tab').map((o) => ({ id: o.value as CategoryFilter, label: o.label })),
+    [getOptions]
+  );
+
+  const [categories, setCategories] = useState<Category[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [filter, setFilter] = useState<CategoryFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -69,10 +65,10 @@ export default function CategoriesScreen() {
         repo.getCategories(),
         repo.getBudgets(),
       ]);
-      if (cats && cats.length > 0) setCategories(cats);
-      if (bdgts && bdgts.length > 0) setBudgets(bdgts);
+      setCategories(cats || []);
+      setBudgets(bdgts || []);
     } catch {
-      // fallback
+      // ignore offline error
     }
   }, [repo]);
 
@@ -97,12 +93,8 @@ export default function CategoriesScreen() {
   }, [categories, filter, searchQuery]);
 
   const handleAddCategory = async (newCat: Partial<Category>) => {
-    try {
-      await repo.addCategory(newCat as any);
-      await loadData();
-    } catch {
-      setCategories((prev) => [...prev, { ...newCat, id: `cat-${Date.now()}` } as Category]);
-    }
+    await repo.addCategory(newCat as any);
+    await loadData();
     setIsAddDrawerOpen(false);
   };
 
@@ -113,21 +105,10 @@ export default function CategoriesScreen() {
 
   const handleConfirmDelete = async () => {
     if (!categoryToDelete || categoryToDelete.isDefault) return;
-    try {
-      await repo.deleteCategory(categoryToDelete.id);
-      await loadData();
-    } catch {
-      setCategories((prev) => prev.filter((c) => c.id !== categoryToDelete.id));
-    }
+    await repo.deleteCategory(categoryToDelete.id);
+    await loadData();
     setCategoryToDelete(null);
   };
-
-  const filterTabs: { id: CategoryFilter; label: string }[] = [
-    { id: 'ALL', label: 'All' },
-    { id: 'EXPENSE', label: 'Expenses' },
-    { id: 'INCOME', label: 'Income' },
-    { id: 'INVESTMENT', label: 'Investments' },
-  ];
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bgApp }]}>

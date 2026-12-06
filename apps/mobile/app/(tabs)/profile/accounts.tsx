@@ -19,13 +19,7 @@ import { Account } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../../context/ThemeContext';
 import { usePrivacy } from '../../../context/PrivacyContext';
-
-const DEFAULT_ACCOUNTS: Account[] = [
-  { id: 'acc-1', name: 'HDFC Savings Account', type: 'SAVINGS', currency: 'INR', maskNumber: '4102', currentBalance: 11245000, isActive: true, isBalanceCalibrated: true },
-  { id: 'acc-2', name: 'ICICI Salary Account', type: 'CHECKING', currency: 'INR', maskNumber: '8890', currentBalance: 2450000, isActive: true, isBalanceCalibrated: true },
-  { id: 'acc-3', name: 'Cash Wallet', type: 'CASH', currency: 'INR', maskNumber: '7721', currentBalance: 59000, isActive: true, isBalanceCalibrated: true },
-  { id: 'acc-4', name: 'Axis Credit Card', type: 'CREDIT_CARD', currency: 'INR', maskNumber: '1094', currentBalance: 0, isActive: true, isBalanceCalibrated: false },
-];
+import { useReferenceData } from '../../../context/ReferenceDataContext';
 
 type InstrumentFilter = 'ALL' | 'BANK' | 'CARD' | 'WALLET';
 
@@ -33,7 +27,13 @@ export default function AccountsScreen() {
   const router = useRouter();
   const { colors, isDark } = useTheme();
   const { hideBalances } = usePrivacy();
-  const [accounts, setAccounts] = useState<Account[]>(DEFAULT_ACCOUNTS);
+  const { getOptions } = useReferenceData();
+  const filterTabs = useMemo(
+    () => getOptions('account_filter_tab').map((o) => ({ id: o.value as InstrumentFilter, label: o.label })),
+    [getOptions]
+  );
+
+  const [accounts, setAccounts] = useState<Account[]>([]);
   const [filter, setFilter] = useState<InstrumentFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
@@ -44,11 +44,9 @@ export default function AccountsScreen() {
   const loadAccounts = useCallback(async () => {
     try {
       const data = await repo.getAccounts();
-      if (data && data.length > 0) {
-        setAccounts(data);
-      }
+      setAccounts(data || []);
     } catch {
-      // fallback
+      // Leave current state untouched if backend unreachable
     }
   }, [repo]);
 
@@ -118,70 +116,34 @@ export default function AccountsScreen() {
 
   const isDefaultAccount = (acc: Account) => {
     const t = acc.type?.toUpperCase() || '';
-    return t === 'CASH' || acc.id === 'acc_cash' || acc.name.toLowerCase().trim() === 'cash wallet';
+    return t === 'CASH';
   };
 
   const handleAddAccount = async (newAcc: Partial<Account>) => {
-    try {
-      await repo.addAccount(newAcc as any);
-      await loadAccounts();
-    } catch {
-      setAccounts((prev) => [...prev, { ...newAcc, id: `acc-${Date.now()}` } as Account]);
-    }
+    await repo.addAccount(newAcc as any);
+    await loadAccounts();
     setIsAddDrawerOpen(false);
   };
 
   const handleDeleteAccount = async (accountId: string) => {
     const acc = accounts.find((a) => a.id === accountId);
     if (!acc || isDefaultAccount(acc)) return;
-    try {
-      await repo.deleteAccount(accountId);
-      await loadAccounts();
-    } catch {
-      setAccounts((prev) => prev.filter((a) => a.id !== accountId));
-    }
+    await repo.deleteAccount(accountId);
+    await loadAccounts();
     setAccountToReconcile(null);
   };
 
   const handleReconcile = async (accountId: string, amountPaise: number, notes?: string) => {
-    try {
-      await repo.reconcileAccountBalance(accountId, amountPaise, notes);
-      await loadAccounts();
-    } catch {
-      setAccounts((prev) =>
-        prev.map((a) =>
-          a.id === accountId
-            ? {
-                ...a,
-                currentBalance: amountPaise,
-                isBalanceCalibrated: true,
-                lastReconciledAt: Date.now(),
-              }
-            : a
-        )
-      );
-    }
+    await repo.reconcileAccountBalance(accountId, amountPaise, notes);
+    await loadAccounts();
     setAccountToReconcile(null);
   };
 
   const handleSetTrackingOnly = async (accountId: string) => {
-    try {
-      await repo.updateAccount(accountId, { isBalanceCalibrated: false });
-      await loadAccounts();
-    } catch {
-      setAccounts((prev) =>
-        prev.map((a) => (a.id === accountId ? { ...a, isBalanceCalibrated: false } : a))
-      );
-    }
+    await repo.updateAccount(accountId, { isBalanceCalibrated: false });
+    await loadAccounts();
     setAccountToReconcile(null);
   };
-
-  const filterTabs: { id: InstrumentFilter; label: string }[] = [
-    { id: 'ALL', label: 'All' },
-    { id: 'BANK', label: 'Banks' },
-    { id: 'CARD', label: 'Cards' },
-    { id: 'WALLET', label: 'Wallets' },
-  ];
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgApp }}>

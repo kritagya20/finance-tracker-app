@@ -55,11 +55,13 @@ export default function NotificationsScreen() {
     await NotificationService.clearAll();
   };
 
-  const handleToggleRead = (id: string) => {
+  const handleToggleRead = async (id: string) => {
     Haptics.selectionAsync().catch(() => {});
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read: !n.read } : n))
-    );
+    try {
+      await NotificationService.markAsRead(id);
+    } catch {
+      // ignore offline error
+    }
   };
 
   return (

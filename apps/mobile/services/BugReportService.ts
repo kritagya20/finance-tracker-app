@@ -1,7 +1,6 @@
 import { Platform, Dimensions } from 'react-native';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
-import * as SecureStore from 'expo-secure-store';
 import { apiClient } from '@/lib/apiClient';
 
 export interface DeviceDiagnostics {
@@ -48,34 +47,6 @@ export interface BugReportResult {
   deviceInfo: DeviceDiagnostics;
 }
 
-const STORAGE_BACKUP_KEY = 'financetracker_diagnostic_reports_backup';
-const inMemoryReports: DiagnosticReport[] = [];
-
-let dbInstance: any = null;
-
-function getDb(): any {
-  if (dbInstance) return dbInstance;
-  try {
-    if (Platform.OS !== 'web') {
-      const SQLite = require('expo-sqlite');
-      dbInstance = SQLite.openDatabaseSync('financetracker.db');
-      dbInstance.execSync(`
-        CREATE TABLE IF NOT EXISTS diagnostic_reports (
-          id TEXT PRIMARY KEY NOT NULL,
-          featureName TEXT NOT NULL,
-          remarks TEXT NOT NULL,
-          status TEXT NOT NULL DEFAULT 'SUBMITTED',
-          deviceInfo TEXT NOT NULL,
-          createdAt INTEGER NOT NULL
-        );
-      `);
-    }
-  } catch (err) {
-    console.warn('SQLite init for diagnostic_reports warning:', err);
-  }
-  return dbInstance;
-}
-
 export function getDeviceDiagnostics(): DeviceDiagnostics {
   const window = Dimensions.get('window');
   let timezone = 'UTC';
@@ -111,7 +82,7 @@ export function getDeviceDiagnostics(): DeviceDiagnostics {
     manufacturer: Device.manufacturer || (Platform.OS === 'ios' ? 'Apple' : null),
     deviceType: Device.deviceType ? String(Device.deviceType) : 'HANDSET',
     isDevice: Device.isDevice ?? true,
-    appVersion: Constants.expoConfig?.version || '1.0.0 (Release 52)',
+    appVersion: Constants.expoConfig?.version || '1.0.0',
     screenResolution: {
       width: Math.round(window.width),
       height: Math.round(window.height),
@@ -126,101 +97,40 @@ export function getDeviceDiagnostics(): DeviceDiagnostics {
 }
 
 export async function submitBugReport(payload: BugReportPayload): Promise<BugReportResult> {
-  const reportId = `BUG-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
-  const now = Date.now();
   const deviceInfo = getDeviceDiagnostics();
 
-  const report: DiagnosticReport = {
-    id: reportId,
-    featureName: payload.featureName,
-    remarks: payload.remarks,
-    status: 'SUBMITTED',
-    deviceInfo,
-    createdAt: now,
-  };
+  const serverRes = await apiClient.request<{ id?: string }>('/api/v1/support/bug-reports', {
+    method: 'POST',
+    body: {
+      title: payload.featureName,
+      description: payload.remarks,
+      platform: Platform.OS,
+      app_version: deviceInfo.appVersion,
+      metadata: deviceInfo,
+    },
+  });
 
-  // 1. Save directly into SQLite database (on native devices)
-  try {
-    const db = getDb();
-    if (db) {
-      await db.runAsync(
-        `INSERT INTO diagnostic_reports (
-          id, featureName, remarks, status, deviceInfo, createdAt
-        ) VALUES (?, ?, ?, ?, ?, ?)`,
-        [
-          report.id,
-          report.featureName,
-          report.remarks,
-          report.status,
-          JSON.stringify(report.deviceInfo),
-          report.createdAt,
-        ]
-      );
-    }
-  } catch (dbErr) {
-    console.warn('Failed saving diagnostic report to SQLite:', dbErr);
-  }
-
-  // 2. Persistent backup in memory & storage
-  inMemoryReports.unshift(report);
-  try {
-    if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
-      const existing = localStorage.getItem(STORAGE_BACKUP_KEY);
-      const list = existing ? JSON.parse(existing) : [];
-      list.unshift(report);
-      localStorage.setItem(STORAGE_BACKUP_KEY, JSON.stringify(list.slice(0, 50)));
-    } else {
-      const existing = await SecureStore.getItemAsync(STORAGE_BACKUP_KEY);
-      const list = existing ? JSON.parse(existing) : [];
-      list.unshift(report);
-      await SecureStore.setItemAsync(STORAGE_BACKUP_KEY, JSON.stringify(list.slice(0, 50)));
-    }
-  } catch {}
-
-  // 3. Submit to Go API server (POST /api/v1/support/bug-reports) with server-side PII redaction
-  let serverReportId = reportId;
-  try {
-    const serverRes = await apiClient.request<{ id?: string }>('/api/v1/support/bug-reports', {
-      method: 'POST',
-      body: {
-        title: payload.featureName,
-        description: payload.remarks,
-        platform: Platform.OS,
-        app_version: deviceInfo.appVersion,
-        metadata: deviceInfo,
-      },
-    });
-    if (serverRes?.id) {
-      serverReportId = serverRes.id;
-    }
-  } catch (err) {
-    console.warn('Bug report server submission failed (kept local copy):', err);
+  if (!serverRes?.id) {
+    throw new Error('Failed to record bug report on backend');
   }
 
   return {
     success: true,
-    message: 'Diagnostic report recorded.',
-    reportId: serverReportId,
+    message: 'Diagnostic report recorded on backend.',
+    reportId: serverRes.id,
     deviceInfo,
   };
 }
 
 export async function getDiagnosticReports(): Promise<DiagnosticReport[]> {
-  const db = getDb();
-  if (db) {
-    try {
-      const rows = await db.getAllAsync('SELECT * FROM diagnostic_reports ORDER BY createdAt DESC');
-      return rows.map((r: any) => ({
-        id: r.id,
-        featureName: r.featureName,
-        remarks: r.remarks,
-        status: r.status,
-        deviceInfo: JSON.parse(r.deviceInfo),
-        createdAt: r.createdAt,
-      }));
-    } catch (err) {
-      console.warn('Querying diagnostic reports from SQLite failed:', err);
-    }
-  }
-  return [...inMemoryReports];
+  const rows = await apiClient.request<any[]>('/api/v1/support/bug-reports');
+  if (!Array.isArray(rows)) return [];
+  return rows.map((r) => ({
+    id: r.id,
+    featureName: r.title,
+    remarks: r.description,
+    status: (r.status as DiagnosticReport['status']) || 'SUBMITTED',
+    deviceInfo: (r.metadata || {}) as DeviceDiagnostics,
+    createdAt: r.created_at ? Date.parse(r.created_at) : Date.now(),
+  }));
 }

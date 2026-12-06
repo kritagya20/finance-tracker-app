@@ -22,7 +22,7 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
   categories,
   budgets,
   transactions,
-  periodLabel = 'Sep 2026',
+  periodLabel = '',
   onSelectCategory,
 }) => {
   const { colors } = useTheme();

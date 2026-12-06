@@ -40,7 +40,7 @@ import {
   mergeTransactionPages,
 } from '@/domain/engine/feedUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
-import { getCategoryById } from '@/domain/engine/categories';
+import { useReferenceData } from '../../context/ReferenceDataContext';
 import { TransactionItem } from '../../components/common/TransactionItem';
 import { SplitsLedgerDrawer } from '../../components/splits/SplitsLedgerDrawer';
 import {
@@ -74,6 +74,7 @@ const ACTIVITY_PAGE_SIZE = 25;
 export default function ActivityScreen() {
   const { colors, isDark } = useTheme();
   const { hideBalances } = usePrivacy();
+  const { getOptions } = useReferenceData();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [monthlyTotals, setMonthlyTotals] = useState<MonthlyTransactionTotal[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -304,39 +305,31 @@ export default function ActivityScreen() {
   }, [categoryFilter, categories]);
 
   const dateChipLabel = useMemo(() => {
-    if (dateFilter === 'LAST_30_DAYS') return 'Last 30 days';
-    if (dateFilter === 'LAST_3_MONTHS') return 'Last 3 months';
-    if (dateFilter === 'LAST_6_MONTHS') return 'Last 6 months';
-    if (dateFilter === 'THIS_MONTH') return 'This Month';
-    if (dateFilter === 'THIS_YEAR') return 'This Year';
-    return 'Date';
-  }, [dateFilter]);
+    if (dateFilter === 'ALL') return 'Date';
+    const opt = getOptions('date_filter_preset').find((o) => o.value === dateFilter);
+    return opt?.label || 'Date';
+  }, [dateFilter, getOptions]);
 
   const amountChipLabel = useMemo(() => {
     if (amountBuckets.length === 0) return 'Amount';
     if (amountBuckets.length === 1) {
-      if (amountBuckets[0] === 'UP_TO_200') return 'Up to ₹200';
-      if (amountBuckets[0] === '200_TO_500') return '₹200 - ₹500';
-      if (amountBuckets[0] === '500_TO_2000') return '₹500 - ₹2,000';
-      if (amountBuckets[0] === '2000_TO_5000') return '₹2,000 - ₹5,000';
-      if (amountBuckets[0] === 'ABOVE_5000') return 'Above ₹5,000';
+      const opt = getOptions('amount_filter_bucket').find((o) => o.value === amountBuckets[0]);
+      if (opt) return opt.label;
     }
     return `Amount (${amountBuckets.length})`;
-  }, [amountBuckets]);
+  }, [amountBuckets, getOptions]);
 
   const paymentTypeChipLabel = useMemo(() => {
-    if (paymentTypeFilter === 'MONEY_SENT') return 'Money sent';
-    if (paymentTypeFilter === 'MONEY_RECEIVED') return 'Money received';
-    if (paymentTypeFilter === 'INVESTMENT') return 'Investment';
-    if (paymentTypeFilter === 'SELF_TRANSFER') return 'Self transfer';
-    return 'Payment type';
-  }, [paymentTypeFilter]);
+    if (paymentTypeFilter === 'ALL') return 'Payment type';
+    const opt = getOptions('payment_type_filter').find((o) => o.value === paymentTypeFilter);
+    return opt?.label || 'Payment type';
+  }, [paymentTypeFilter, getOptions]);
 
   const sourceChipLabel = useMemo(() => {
-    if (sourceFilter === 'AUTO_SMS') return 'SMS Auto';
-    if (sourceFilter === 'MANUAL') return 'Manual';
-    return 'Source';
-  }, [sourceFilter]);
+    if (sourceFilter === 'ALL') return 'Source';
+    const opt = getOptions('transaction_source_filter').find((o) => o.value === sourceFilter);
+    return String(opt?.metadata?.shortLabel || opt?.label || 'Source');
+  }, [sourceFilter, getOptions]);
 
   const totalFilteredExpense = useMemo(() => {
     if (monthlyTotals.length > 0) {
@@ -770,14 +763,8 @@ export default function ActivityScreen() {
                   {hideBalances
                     ? '••••••'
                     : section.isSurplus
-                      ? `+ ₹${(section.displayAmount / 100).toLocaleString('en-IN', {
-                        minimumFractionDigits: section.displayAmount % 100 !== 0 ? 2 : 0,
-                        maximumFractionDigits: 2,
-                      })}`
-                      : `₹${(section.displayAmount / 100).toLocaleString('en-IN', {
-                        minimumFractionDigits: section.displayAmount % 100 !== 0 ? 2 : 0,
-                        maximumFractionDigits: 2,
-                      })}`}
+                      ? `+ ${formatCurrency(section.displayAmount, undefined, 'auto')}`
+                      : formatCurrency(section.displayAmount, undefined, 'auto')}
                 </Text>
               </View>
             </View>
