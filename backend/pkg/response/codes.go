@@ -24,6 +24,8 @@ const (
 	CodeInvalidExportFormat  = "INVALID_EXPORT_FORMAT"
 	CodeInvalidCursor        = "INVALID_CURSOR"
 	CodeInvalidSmsPayload    = "INVALID_SMS_PAYLOAD"
+	CodeSmsAutoDetectDisabled = "SMS_AUTO_DETECT_DISABLED"
+	CodeInvalidPushToken     = "INVALID_PUSH_TOKEN"
 	CodeInvalidNotification  = "INVALID_NOTIFICATION"
 	CodeInvalidMultipart     = "INVALID_MULTIPART"
 	CodeMissingFile          = "MISSING_FILE"

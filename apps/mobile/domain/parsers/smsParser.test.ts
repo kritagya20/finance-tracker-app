@@ -1,6 +1,6 @@
 declare const process: any;
 
-import { hydrateSmsParserCatalog, parseBankSms } from './smsParser';
+import { hydrateSmsParserCatalog, parseBankSms, parseRupeesToPaise } from './smsParser';
 
 const TEST_SMS_TEMPLATES = [
   {
@@ -121,6 +121,23 @@ export function runSmsParserTests(): { passed: number; failed: number } {
   assert(atmRes.type === 'TRANSFER', 'ATM withdrawal must classify as TRANSFER');
   assert(atmRes.isAtmWithdrawal === true, 'Should flag isAtmWithdrawal');
   assert(atmRes.availableBalance === 4000000, 'Should capture remaining bank cash balance');
+
+  // 10. Unicode ₹ currency, exact integer paise rounding, and ReDoS 100KB bound
+  assert(parseRupeesToPaise('19.99') === 1999, '19.99 should parse without float drift (1999 paise)');
+  assert(parseRupeesToPaise('1.005') === 101, '1.005 half-up should round to 101 paise');
+  assert(parseRupeesToPaise('1.004') === 100, '1.004 should round to 100 paise');
+  assert(parseRupeesToPaise('1.2.3') === 0, 'Malformed multi-dot amount must reject safely');
+
+  const rupeeRes = parseBankSms('Paid ₹499.50 from A/C **4102 to BigBasket Ref: BB9901');
+  assert(rupeeRes.success === true, 'Unicode ₹ amount should parse cleanly');
+  assert(rupeeRes.amount === 49950, '₹499.50 must convert to 49950 paise');
+
+  const hugeStart = Date.now();
+  const hugePayload = 'Paid Rs. 100 at ' + 'A'.repeat(100_000) + ' credit card ';
+  const hugeRes = parseBankSms(hugePayload);
+  const elapsedMs = Date.now() - hugeStart;
+  assert(hugeRes.rawSmsText.length <= 1000, 'Parser must bound SMS length to 1000 chars');
+  assert(elapsedMs < 50, `Parser ReDoS protection exceeded time budget (${elapsedMs}ms)`);
 
   console.log(`SmsParser Tests Completed: ${passed} passed, ${failed} failed.`);
   return { passed, failed };

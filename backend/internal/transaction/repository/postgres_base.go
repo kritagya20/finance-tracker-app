@@ -27,6 +27,7 @@ type PostgresRepositories struct {
 	AnalyticsRepo    domain.AnalyticsRepository
 	ProfileRepo      domain.ProfileRepository
 	NotificationRepo domain.NotificationRepository
+	PushTokenRepo    domain.PushTokenRepository
 	SplitContactRepo domain.SplitContactRepository
 	BugReportRepo    domain.BugReportRepository
 	ReferenceRepo    domain.ReferenceRepository
@@ -45,6 +46,7 @@ func NewPostgresRepositories(pool *pgxpool.Pool) *PostgresRepositories {
 		AnalyticsRepo:    NewPostgresAnalyticsRepository(pool),
 		ProfileRepo:      NewPostgresProfileRepository(pool),
 		NotificationRepo: NewPostgresNotificationRepository(pool),
+		PushTokenRepo:    NewPostgresPushTokenRepository(pool),
 		SplitContactRepo: NewPostgresSplitContactRepository(pool),
 		BugReportRepo:    NewPostgresBugReportRepository(pool),
 		ReferenceRepo:    NewPostgresReferenceRepository(pool),
@@ -73,6 +75,7 @@ func (u *PostgresUnitOfWork) WithinTransaction(ctx context.Context, fn func(scop
 		CategoryRepo:     NewPostgresCategoryRepository(tx),
 		BudgetRepo:       NewPostgresBudgetRepository(tx),
 		ProfileRepo:      NewPostgresProfileRepository(tx),
+		NotificationRepo: NewPostgresNotificationRepository(tx),
 		SplitContactRepo: NewPostgresSplitContactRepository(tx),
 		RecurringRepo:    NewPostgresRecurringRepository(tx),
 	}

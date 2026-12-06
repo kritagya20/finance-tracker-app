@@ -12,13 +12,48 @@ const noopProxy = new Proxy({}, { get: () => () => null });
 Module._load = function patchedLoad(request, parent, isMain) {
   if (request === 'react-native') {
     return {
-      Platform: { OS: 'ios', select: (obj) => obj.ios ?? obj.default },
+      Platform: { OS: 'ios', Version: 0, select: (obj) => obj.ios ?? obj.default },
       Touchable: { Mixin: {} },
-      Linking: { canOpenURL: async () => true, openURL: async () => {} },
+      Linking: { canOpenURL: async () => true, openURL: async () => {}, openSettings: async () => {} },
+      PermissionsAndroid: {
+        PERMISSIONS: {
+          RECEIVE_SMS: 'android.permission.RECEIVE_SMS',
+          POST_NOTIFICATIONS: 'android.permission.POST_NOTIFICATIONS',
+        },
+        RESULTS: {
+          GRANTED: 'granted',
+          DENIED: 'denied',
+          NEVER_ASK_AGAIN: 'never_ask_again',
+        },
+        check: async () => false,
+        request: async () => 'denied',
+      },
+      NativeModules: {},
       processColor: () => 0,
     };
   }
-  if (request === 'react-native-svg' || request === 'lucide-react-native') {
+  if (request === 'react-native-svg' || request === 'lucide-react-native' || request === 'react-native-safe-area-context') {
+    return noopProxy;
+  }
+  if (request === 'expo-notifications') {
+    return {
+      SchedulableTriggerInputTypes: { DATE: 'date' },
+      getPermissionsAsync: async () => ({ status: 'granted', canAskAgain: true }),
+      requestPermissionsAsync: async () => ({ status: 'granted', canAskAgain: true }),
+      setNotificationChannelAsync: async () => {},
+      scheduleNotificationAsync: async () => 'stub-notif-id',
+      cancelScheduledNotificationAsync: async () => {},
+      getAllScheduledNotificationsAsync: async () => [],
+      setNotificationHandler: () => {},
+    };
+  }
+  if (request === 'expo-clipboard') {
+    return {
+      getStringAsync: async () => '',
+      setStringAsync: async () => {},
+    };
+  }
+  if (request === 'expo-document-picker' || request === 'expo-intent-launcher' || request === 'expo-file-system') {
     return noopProxy;
   }
   if (request.startsWith('expo-')) {
@@ -52,7 +87,21 @@ async function main() {
   if (recRes.failed > 0) process.exit(1);
 
   require(path.join(projectRoot, 'services/reportExportService.test.ts'));
-  require(path.join(projectRoot, 'services/smsService.test.ts'));
+  const smsSvcRes = await require(path.join(projectRoot, 'services/smsService.test.ts')).runSmsServiceTests();
+  if (smsSvcRes.failed > 0) process.exit(1);
+
+  const permRes = await require(path.join(projectRoot, 'services/PermissionService.test.ts')).runPermissionServiceTests();
+  if (permRes.failed > 0) process.exit(1);
+
+  const schedRes = await require(path.join(projectRoot, 'services/NotificationSchedulerService.test.ts')).runNotificationSchedulerTests();
+  if (schedRes.failed > 0) process.exit(1);
+
+  const bridgeRes = await require(path.join(projectRoot, 'services/SmsBackgroundBridge.test.ts')).runSmsBackgroundBridgeTests();
+  if (bridgeRes.failed > 0) process.exit(1);
+
+  const e2eRes = await require(path.join(projectRoot, 'services/smsPipelineE2E.test.ts')).runSmsPipelineE2ETests();
+  if (e2eRes.failed > 0) process.exit(1);
+
   require(path.join(projectRoot, 'lib/apiClient.test.ts'));
 
   const debounceRes = require(path.join(projectRoot, 'lib/debounce.test.ts')).runDebounceTests();

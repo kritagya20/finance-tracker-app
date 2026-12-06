@@ -119,16 +119,19 @@ func main() {
 	var userRepo domain.UserRepository
 	var tokenRepo domain.TokenRepository
 	var otpRepo domain.OTPRepository
+	var ingestKeyRepo domain.IngestKeyRepository
 
 	if pgPool != nil {
 		userRepo = repository.NewPostgresUserRepository(pgPool)
 		tokenRepo = repository.NewPostgresTokenRepository(pgPool)
 		otpRepo = repository.NewPostgresOTPRepository(pgPool)
+		ingestKeyRepo = repository.NewPostgresIngestKeyRepository(pgPool)
 		log.Println("✅ Storage: Backed by PostgreSQL Database")
 	} else {
 		userRepo = memStore
 		tokenRepo = memStore
 		otpRepo = memStore
+		ingestKeyRepo = memStore
 		log.Println("🚀 Storage: Using High-Speed In-Memory Store (Instant testing mode without DB setup)")
 	}
 
@@ -160,7 +163,7 @@ func main() {
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   cfg.CORSAllowedOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
-		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token", idempotency.HeaderKey, logger.HeaderCorrelationID, logger.HeaderRequestID},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token", "X-Ingest-Key", idempotency.HeaderKey, logger.HeaderCorrelationID, logger.HeaderRequestID},
 		ExposedHeaders:   []string{"Link", "Set-Cookie", "Content-Disposition", "X-Export-Row-Count", idempotency.HeaderReplay, logger.HeaderCorrelationID},
 		AllowCredentials: true,
 		MaxAge:           300,
@@ -233,6 +236,7 @@ func main() {
 		anaRepoIF  txDomain.AnalyticsRepository
 		profRepoIF txDomain.ProfileRepository
 		notRepoIF  txDomain.NotificationRepository
+		pushRepoIF txDomain.PushTokenRepository
 		splitRepIF txDomain.SplitContactRepository
 		bugRepIF   txDomain.BugReportRepository
 		refRepIF   txDomain.ReferenceRepository
@@ -248,6 +252,7 @@ func main() {
 		anaRepoIF = pgRepos.AnalyticsRepo
 		profRepoIF = pgRepos.ProfileRepo
 		notRepoIF = pgRepos.NotificationRepo
+		pushRepoIF = pgRepos.PushTokenRepo
 		splitRepIF = pgRepos.SplitContactRepo
 		bugRepIF = pgRepos.BugReportRepo
 		refRepIF = pgRepos.ReferenceRepo
@@ -263,6 +268,7 @@ func main() {
 		anaRepoIF = memRepos.AnalyticsRepo
 		profRepoIF = memRepos.ProfileRepo
 		notRepoIF = memRepos.NotificationRepo
+		pushRepoIF = memRepos.PushTokenRepo
 		splitRepIF = memRepos.SplitContactRepo
 		bugRepIF = memRepos.BugReportRepo
 		refRepIF = memRepos.ReferenceRepo
@@ -274,6 +280,7 @@ func main() {
 	txUC := txUsecase.NewTransactionUseCase(txRepoIF, accRepoIF, catRepoIF)
 	txUC.SetUnitOfWork(uowIF)
 	txUC.SetRecurringRepository(recRepIF)
+	txUC.SetNotificationDependencies(budRepoIF, notRepoIF)
 	accountUC := txUsecase.NewAccountUseCase(accRepoIF)
 	categoryUC := txUsecase.NewCategoryUseCase(catRepoIF)
 	budgetUC := txUsecase.NewBudgetUseCase(budRepoIF, catRepoIF)
@@ -281,6 +288,10 @@ func main() {
 	analyticsUC.SetReferenceRepository(refRepIF)
 	smsUC := txUsecase.NewSmsIngestUseCase(txRepoIF, accRepoIF, catRepoIF)
 	smsUC.SetRecurringRepository(recRepIF)
+	smsUC.SetUnitOfWork(uowIF)
+	smsUC.SetProfileRepository(profRepoIF)
+	smsUC.SetBudgetRepository(budRepoIF)
+	smsUC.SetNotificationRepository(notRepoIF)
 	splitUC := txUsecase.NewSplitUseCase(splitRepIF, txRepoIF, accRepoIF, uowIF)
 	complianceUC := txUsecase.NewComplianceUseCase(txRepoIF, accRepoIF, catRepoIF, budRepoIF, profRepoIF, splitRepIF, bugRepIF, uowIF)
 	reportExportUC := txUsecase.NewReportExportUseCase(txRepoIF, accRepoIF, catRepoIF, splitRepIF, userRepo)
@@ -295,6 +306,9 @@ func main() {
 	txHandler.SetStatementImportUseCase(statementImportUC)
 	txHandler.SetRateLimiter(limiter)
 	txHandler.SetIdempotencyStore(idemStore)
+	txHandler.SetIngestKeyRepository(ingestKeyRepo)
+	txHandler.SetUserRepository(userRepo)
+	txHandler.SetPushTokenRepository(pushRepoIF)
 	txHttp.RegisterTransactionRoutes(r, txHandler, tokenService, sessionCache)
 
 	// 9. Start HTTP Server

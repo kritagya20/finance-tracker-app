@@ -10,6 +10,22 @@ import (
 // ₹100.50 is represented as 10050. Eliminates floating-point drift.
 type IntegerMoney int64
 
+// Fixed system default category UUIDs seeded by migrations 000003 & 000004.
+var (
+	CatDiningID        = uuid.MustParse("00000000-0000-0000-0001-000000000001")
+	CatGroceriesID     = uuid.MustParse("00000000-0000-0000-0001-000000000002")
+	CatFuelID          = uuid.MustParse("00000000-0000-0000-0001-000000000003")
+	CatBillsID         = uuid.MustParse("00000000-0000-0000-0001-000000000004")
+	CatEntertainmentID = uuid.MustParse("00000000-0000-0000-0001-000000000005")
+	CatShoppingID      = uuid.MustParse("00000000-0000-0000-0001-000000000006")
+	CatSalaryID        = uuid.MustParse("00000000-0000-0000-0001-000000000007")
+	CatFreelanceID     = uuid.MustParse("00000000-0000-0000-0001-000000000008")
+	CatOtherID         = uuid.MustParse("00000000-0000-0000-0001-000000000009")
+	CatHealthcareID    = uuid.MustParse("00000000-0000-0000-0001-000000000010")
+	CatInvestmentID    = uuid.MustParse("00000000-0000-0000-0001-000000000011")
+	CatTransferID      = uuid.MustParse("00000000-0000-0000-0001-000000000012")
+)
+
 type TransactionType string
 
 const (
@@ -150,7 +166,7 @@ type Transaction struct {
 	Notes                *string               `json:"notes,omitempty"`
 	IsSplit              bool                  `json:"is_split"`
 	Splits               []SplitItem           `json:"splits,omitempty"`
-	RawSmsText           *string               `json:"raw_sms_text,omitempty"`
+	RawSmsText           *string               `json:"-"`
 	SmsReferenceID       *string               `json:"sms_reference_id,omitempty"`
 	PersonalShareAmount  *IntegerMoney         `json:"personal_share_amount,omitempty"`
 	PaidByContactID      *uuid.UUID            `json:"paid_by_contact_id,omitempty"`
@@ -362,8 +378,19 @@ type Notification struct {
 	Message       string     `json:"message"`
 	TransactionID *uuid.UUID `json:"transaction_id,omitempty"`
 	Metadata      any        `json:"metadata,omitempty"`
+	DedupeKey     *string    `json:"-"`
 	IsRead        bool       `json:"is_read"`
 	CreatedAt     time.Time  `json:"created_at"`
+}
+
+type DevicePushToken struct {
+	ID            uuid.UUID `json:"id"`
+	UserID        uuid.UUID `json:"user_id"`
+	ExpoPushToken string    `json:"expo_push_token"`
+	Platform      string    `json:"platform"`
+	IsActive      bool      `json:"is_active"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 type BugReport struct {

@@ -4,7 +4,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,6 +11,9 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
 import {
   AlertCircle,
@@ -107,7 +109,7 @@ export default function UploadStatementScreen() {
   const [editingFieldKey, setEditingFieldKey] = useState<keyof StatementColumnMapping | null>(null);
   const [isMappingExpanded, setIsMappingExpanded] = useState(false);
   const [csvText, setCsvText] = useState('');
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFile, setSelectedFile] = useState<any | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [serverParsed, setServerParsed] = useState<ParsedStatementResult | null>(null);
   const [isParsingFile, setIsParsingFile] = useState(false);
@@ -259,29 +261,97 @@ export default function UploadStatementScreen() {
     }
   }, [preset, serverParsed?.detectedBank]);
 
-  const handlePickWebFile = () => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept =
-      '.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/plain';
-    input.onchange = async (e: any) => {
-      const file: File | undefined = e?.target?.files?.[0];
-      if (!file) return;
+  const inferMimeType = (name: string): string => {
+    const lower = name.toLowerCase();
+    if (lower.endsWith('.xlsx')) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    if (lower.endsWith('.xls')) return 'application/vnd.ms-excel';
+    if (lower.endsWith('.csv')) return 'text/csv';
+    return 'text/plain';
+  };
+
+  const handlePickStatementFile = async () => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept =
+        '.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/plain';
+      input.onchange = async (e: any) => {
+        const file: File | undefined = e?.target?.files?.[0];
+        if (!file) return;
+
+        setParseError(null);
+        setFileName(file.name);
+        setSelectedSheet('ALL');
+        setCustomMapping(undefined);
+
+        if (file.size === 0) {
+          setSelectedFile(null);
+          setServerParsed(null);
+          setCsvText('');
+          setParseError(COPY.profile.importScreen.errors.emptyFile);
+          return;
+        }
+        if (file.size > MAX_UPLOAD_BYTES) {
+          setSelectedFile(null);
+          setServerParsed(null);
+          setCsvText('');
+          setParseError(COPY.profile.importScreen.errors.fileTooLarge);
+          return;
+        }
+
+        if (repo instanceof ApiFinanceRepository) {
+          setCsvText('');
+          setServerParsed(null);
+          setSelectedFile(file);
+          return;
+        }
+
+        const lowerName = file.name.toLowerCase();
+        if (lowerName.endsWith('.csv') || lowerName.endsWith('.txt')) {
+          const text = await file.text();
+          setSelectedFile(null);
+          setServerParsed(null);
+          setCsvText(text);
+        } else {
+          setSelectedFile(null);
+          setServerParsed(null);
+          setParseError(COPY.profile.importScreen.errors.serverSessionRequired);
+        }
+      };
+      input.click();
+      return;
+    }
+
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: [
+          'text/csv',
+          'text/plain',
+          'text/comma-separated-values',
+          'application/vnd.ms-excel',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          '*/*',
+        ],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (result.canceled || !result.assets?.length) return;
+      const asset = result.assets[0];
+      const pickedName = asset.name || 'statement.csv';
 
       setParseError(null);
-      setFileName(file.name);
+      setFileName(pickedName);
       setSelectedSheet('ALL');
       setCustomMapping(undefined);
 
-      if (file.size === 0) {
+      if (asset.size === 0) {
         setSelectedFile(null);
         setServerParsed(null);
         setCsvText('');
         setParseError(COPY.profile.importScreen.errors.emptyFile);
         return;
       }
-      if (file.size > MAX_UPLOAD_BYTES) {
+      if (typeof asset.size === 'number' && asset.size > MAX_UPLOAD_BYTES) {
         setSelectedFile(null);
         setServerParsed(null);
         setCsvText('');
@@ -292,14 +362,17 @@ export default function UploadStatementScreen() {
       if (repo instanceof ApiFinanceRepository) {
         setCsvText('');
         setServerParsed(null);
-        setSelectedFile(file);
+        setSelectedFile({
+          uri: asset.uri,
+          name: pickedName,
+          type: asset.mimeType || inferMimeType(pickedName),
+        });
         return;
       }
 
-      // Offline/Mock fallback supports CSV client parsing directly
-      const lowerName = file.name.toLowerCase();
+      const lowerName = pickedName.toLowerCase();
       if (lowerName.endsWith('.csv') || lowerName.endsWith('.txt')) {
-        const text = await file.text();
+        const text = await FileSystem.readAsStringAsync(asset.uri);
         setSelectedFile(null);
         setServerParsed(null);
         setCsvText(text);
@@ -308,8 +381,9 @@ export default function UploadStatementScreen() {
         setServerParsed(null);
         setParseError(COPY.profile.importScreen.errors.serverSessionRequired);
       }
-    };
-    input.click();
+    } catch {
+      setParseError(COPY.profile.importScreen.errors.parseFallback);
+    }
   };
 
   const handleClear = () => {
@@ -506,34 +580,32 @@ export default function UploadStatementScreen() {
 
               {/* File Upload & Text Input */}
               <View className="gap-y-2.5">
-                {Platform.OS === 'web' && (
-                  <Pressable
-                    onPress={handlePickWebFile}
-                    style={{
-                      backgroundColor: colors.bgCard,
-                      borderColor: fileName ? colors.primaryBorder : colors.borderSubtle,
-                      borderStyle: 'dashed',
-                    }}
-                    className="py-5 px-4 rounded-2xl border items-center justify-center gap-y-1.5 active:opacity-80"
+                <Pressable
+                  onPress={() => void handlePickStatementFile()}
+                  style={{
+                    backgroundColor: colors.bgCard,
+                    borderColor: fileName ? colors.primaryBorder : colors.borderSubtle,
+                    borderStyle: 'dashed',
+                  }}
+                  className="py-5 px-4 rounded-2xl border items-center justify-center gap-y-1.5 active:opacity-80"
+                >
+                  <View
+                    style={{ backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }}
+                    className="size-10 rounded-full border items-center justify-center mb-1"
                   >
-                    <View
-                      style={{ backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }}
-                      className="size-10 rounded-full border items-center justify-center mb-1"
-                    >
-                      {isParsingFile ? (
-                        <ActivityIndicator size="small" color={colors.primaryLight} />
-                      ) : (
-                        <FileSpreadsheet size={18} color={colors.primaryLight} />
-                      )}
-                    </View>
-                    <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }} className="text-sm">
-                      {isParsingFile ? COPY.profile.importScreen.readingStatement : fileName || COPY.profile.importScreen.chooseFile}
-                    </Text>
-                    <Text style={{ color: colors.textMuted, fontFamily: 'Inter-Regular' }} className="text-[11px]">
-                      {COPY.profile.importScreen.maxFileSize}
-                    </Text>
-                  </Pressable>
-                )}
+                    {isParsingFile ? (
+                      <ActivityIndicator size="small" color={colors.primaryLight} />
+                    ) : (
+                      <FileSpreadsheet size={18} color={colors.primaryLight} />
+                    )}
+                  </View>
+                  <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }} className="text-sm">
+                    {isParsingFile ? COPY.profile.importScreen.readingStatement : fileName || COPY.profile.importScreen.chooseFile}
+                  </Text>
+                  <Text style={{ color: colors.textMuted, fontFamily: 'Inter-Regular' }} className="text-[11px]">
+                    {COPY.profile.importScreen.maxFileSize}
+                  </Text>
+                </Pressable>
 
                 {parseError ? (
                   <View

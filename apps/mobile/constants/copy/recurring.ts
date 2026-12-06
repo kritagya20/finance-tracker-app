@@ -54,6 +54,7 @@ export const recurringCopy = {
       accountLabel: 'Account',
       groupMonthlyToggle: 'Group monthly in Activity',
       linkHistoryToggle: 'Link matching history',
+      remindDueToggle: 'Remind me on due date',
     },
     validation: {
       nameRequired: 'Enter a series name',
@@ -63,6 +64,7 @@ export const recurringCopy = {
       saveFailed: 'Unable to save series',
       removed: (title: string) => `Removed "${title}"`,
       deleteFailed: 'Unable to delete series',
+      reminderPermissionDenied: 'Saved rule — enable notifications in Settings for due reminders',
     },
     deleteModal: {
       title: (title?: string) => `Delete "${title || 'Series'}"?`,

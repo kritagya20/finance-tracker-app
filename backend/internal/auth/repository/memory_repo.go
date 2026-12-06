@@ -2,6 +2,10 @@ package repository
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +26,7 @@ type MemoryStore struct {
 	otps            map[string]*domain.OTPVerification
 	blacklistedJTIs map[string]time.Time
 	stringsKV       map[string]string
+	ingestKeys      map[string]*domain.IngestKey // key_hash -> record
 }
 
 func NewMemoryStore() *MemoryStore {
@@ -35,6 +40,7 @@ func NewMemoryStore() *MemoryStore {
 		otps:            make(map[string]*domain.OTPVerification),
 		blacklistedJTIs: make(map[string]time.Time),
 		stringsKV:       make(map[string]string),
+		ingestKeys:      make(map[string]*domain.IngestKey),
 	}
 }
 
@@ -334,4 +340,107 @@ func (m *MemoryStore) GetString(ctx context.Context, key string) (string, error)
 		return "", nil
 	}
 	return val, nil
+}
+
+// ---------------------------------------------------------------------
+// IngestKeyRepository Implementation
+// ---------------------------------------------------------------------
+
+func (m *MemoryStore) CreateOrRotate(ctx context.Context, userID uuid.UUID, platform string) (*domain.IngestKey, string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	normPlatform := strings.ToUpper(strings.TrimSpace(platform))
+	if normPlatform != "IOS_SHORTCUT" {
+		normPlatform = "ANDROID_BG"
+	}
+
+	now := time.Now().UTC()
+	for _, k := range m.ingestKeys {
+		if k.UserID == userID && k.RevokedAt == nil {
+			t := now
+			k.RevokedAt = &t
+		}
+	}
+
+	rawBytes := make([]byte, 32)
+	if _, err := rand.Read(rawBytes); err != nil {
+		return nil, "", err
+	}
+	rawKey := "ft_ing_" + base64.RawURLEncoding.EncodeToString(rawBytes)
+	sum := sha256.Sum256([]byte(rawKey))
+	keyHash := hex.EncodeToString(sum[:])
+
+	rec := &domain.IngestKey{
+		ID:        uuid.New(),
+		UserID:    userID,
+		KeyHash:   keyHash,
+		KeyPrefix: rawKey[:14],
+		Platform:  normPlatform,
+		CreatedAt: now,
+	}
+	m.ingestKeys[keyHash] = rec
+	copied := *rec
+	return &copied, rawKey, nil
+}
+
+func (m *MemoryStore) FindActiveByHash(ctx context.Context, keyHash string) (*domain.IngestKey, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	k, ok := m.ingestKeys[keyHash]
+	if !ok || k.RevokedAt != nil {
+		return nil, domain.ErrInvalidToken
+	}
+	copied := *k
+	return &copied, nil
+}
+
+func (m *MemoryStore) GetStatusByUser(ctx context.Context, userID uuid.UUID) (*domain.IngestKeyStatus, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var latest *domain.IngestKey
+	for _, k := range m.ingestKeys {
+		if k.UserID == userID && k.RevokedAt == nil {
+			if latest == nil || k.CreatedAt.After(latest.CreatedAt) {
+				latest = k
+			}
+		}
+	}
+	if latest == nil {
+		return &domain.IngestKeyStatus{Active: false}, nil
+	}
+	return &domain.IngestKeyStatus{
+		Active:     true,
+		KeyPrefix:  latest.KeyPrefix,
+		Platform:   latest.Platform,
+		LastUsedAt: latest.LastUsedAt,
+		CreatedAt:  &latest.CreatedAt,
+	}, nil
+}
+
+func (m *MemoryStore) RevokeByUser(ctx context.Context, userID uuid.UUID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now().UTC()
+	for _, k := range m.ingestKeys {
+		if k.UserID == userID && k.RevokedAt == nil {
+			t := now
+			k.RevokedAt = &t
+		}
+	}
+	return nil
+}
+
+func (m *MemoryStore) TouchLastUsed(ctx context.Context, id uuid.UUID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now().UTC()
+	for _, k := range m.ingestKeys {
+		if k.ID == id {
+			t := now
+			k.LastUsedAt = &t
+			return nil
+		}
+	}
+	return nil
 }

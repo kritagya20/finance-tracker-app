@@ -1,13 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
-  SafeAreaView,
-  ScrollView,
+  FlatList,
   Pressable,
   StyleSheet,
   Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import {
   Bell,
@@ -17,26 +17,74 @@ import {
   AlertTriangle,
   CheckCircle2,
   CreditCard,
-  TrendingUp,
   Sparkles,
-  ShieldCheck,
   Landmark,
 } from '../components/icons';
 import { useTheme } from '../context/ThemeContext';
+import { useToast } from '../context/ToastContext';
+import { useGuardedMutation } from '../hooks/useGuardedMutation';
 import { NotificationService, NotificationItem } from '../services/NotificationService';
 import { ConfirmDeleteModal } from '../components/common/ConfirmDeleteModal';
 import { COPY } from '@/constants/copy';
 
+function resolveNotificationVisuals(item: NotificationItem) {
+  if (item.apiType === 'BILL_DUE_REMINDER') {
+    return {
+      Icon: BellRing,
+      color: '#f59e0b',
+      bgColor: 'rgba(245, 158, 11, 0.14)',
+    };
+  }
+  if (item.type === 'ALERT') {
+    return {
+      Icon: AlertTriangle,
+      color: '#f59e0b',
+      bgColor: 'rgba(245, 158, 11, 0.14)',
+    };
+  }
+  if (item.apiType === 'SALARY_CREDITED') {
+    return {
+      Icon: CheckCircle2,
+      color: '#10b981',
+      bgColor: 'rgba(16, 185, 129, 0.14)',
+    };
+  }
+  if (item.apiType === 'NEW_ACCOUNT') {
+    return {
+      Icon: Landmark,
+      color: '#38bdf8',
+      bgColor: 'rgba(56, 189, 248, 0.14)',
+    };
+  }
+  if (item.type === 'TRANSACTION' || item.apiType === 'NEW_CARD') {
+    return {
+      Icon: CreditCard,
+      color: '#f43f5e',
+      bgColor: 'rgba(244, 63, 94, 0.14)',
+    };
+  }
+  return {
+    Icon: Sparkles,
+    color: '#8b5cf6',
+    bgColor: 'rgba(139, 92, 246, 0.14)',
+  };
+}
+
 export default function NotificationsScreen() {
   const { colors, isDark } = useTheme();
+  const toast = useToast();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isClearConfirmOpen, setIsClearConfirmOpen] = useState(false);
 
   useEffect(() => {
     let mounted = true;
     const fetchNotifs = async () => {
-      const list = await NotificationService.getNotifications();
-      if (mounted) setNotifications(list);
+      try {
+        const list = await NotificationService.getNotifications();
+        if (mounted) setNotifications(list);
+      } catch {
+        // Keep current cached state when offline
+      }
     };
     fetchNotifs();
     const unsubscribe = NotificationService.subscribe(fetchNotifs);
@@ -48,27 +96,35 @@ export default function NotificationsScreen() {
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  const handleMarkAllAsRead = async () => {
+  const { execute: runMarkAllAsRead, isSubmitting: isMarkingAll } = useGuardedMutation(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    await NotificationService.markAllAsRead();
-  };
+    try {
+      await NotificationService.markAllAsRead();
+    } catch (err) {
+      toast.fromError(err);
+    }
+  });
 
-  const handleClearAll = async () => {
+  const { execute: runClearAll, isSubmitting: isClearingAll } = useGuardedMutation(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    await NotificationService.clearAll();
-  };
+    try {
+      await NotificationService.clearAll();
+    } catch (err) {
+      toast.fromError(err);
+    }
+  });
 
-  const handleToggleRead = async (id: string) => {
+  const handleToggleRead = useCallback(async (id: string) => {
     Haptics.selectionAsync().catch(() => {});
     try {
       await NotificationService.markAsRead(id);
     } catch {
-      // ignore offline error
+      // ignore offline error; service already rolled back optimistically
     }
-  };
+  }, []);
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bgApp }]}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bgApp }]} edges={['top', 'left', 'right']}>
       {/* Header Bar without Back Button */}
       <View style={[styles.header, { borderBottomColor: colors.borderDivider || colors.border }]}>
         <View style={styles.headerLeft}>
@@ -85,8 +141,9 @@ export default function NotificationsScreen() {
         <View style={styles.headerActions}>
           {unreadCount > 0 && (
             <Pressable
-              onPress={handleMarkAllAsRead}
-              style={[styles.actionBtn, { backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }]}
+              onPress={() => void runMarkAllAsRead()}
+              disabled={isMarkingAll}
+              style={[styles.actionBtn, { backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder, opacity: isMarkingAll ? 0.6 : 1 }]}
               className="active:scale-95"
               hitSlop={6}
             >
@@ -100,6 +157,7 @@ export default function NotificationsScreen() {
           {notifications.length > 0 && (
             <Pressable
               onPress={() => setIsClearConfirmOpen(true)}
+              disabled={isClearingAll}
               style={[styles.iconActionBtn, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
               className="active:scale-95"
               hitSlop={6}
@@ -112,12 +170,12 @@ export default function NotificationsScreen() {
         </View>
       </View>
 
-      {/* Notifications List (Direct list without filter chips bar) */}
-      <ScrollView
-        contentContainerStyle={styles.listContainer}
+      <FlatList
+        data={notifications}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={[styles.listContainer, notifications.length === 0 ? { flexGrow: 1 } : null]}
         showsVerticalScrollIndicator={false}
-      >
-        {notifications.length === 0 ? (
+        ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <View style={[styles.emptyIconCircle, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
               <Bell size={32} color={colors.textMuted} />
@@ -127,58 +185,56 @@ export default function NotificationsScreen() {
               {COPY.activity.notifications.emptyBody}
             </Text>
           </View>
-        ) : (
-          notifications.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Pressable
-                key={item.id}
-                onPress={() => handleToggleRead(item.id)}
-                style={[
-                  styles.card,
-                  {
-                    backgroundColor: item.read ? colors.bgCard : (isDark ? '#141d33' : '#f0f4ff'),
-                    borderColor: item.read ? colors.border : (isDark ? '#2a3b60' : '#c7d7fe'),
-                  },
-                ]}
-                className="active:opacity-85"
-              >
-                <View style={[styles.iconBox, { backgroundColor: item.bgColor }]}>
-                  <Icon size={20} color={item.color} />
-                </View>
+        }
+        renderItem={({ item }) => {
+          const { Icon, color, bgColor } = resolveNotificationVisuals(item);
+          return (
+            <Pressable
+              onPress={() => void handleToggleRead(item.id)}
+              style={[
+                styles.card,
+                {
+                  backgroundColor: item.read ? colors.bgCard : (isDark ? '#141d33' : '#f0f4ff'),
+                  borderColor: item.read ? colors.border : (isDark ? '#2a3b60' : '#c7d7fe'),
+                },
+              ]}
+              className="active:opacity-85"
+            >
+              <View style={[styles.iconBox, { backgroundColor: bgColor }]}>
+                <Icon size={20} color={color} />
+              </View>
 
-                <View style={styles.contentCol}>
-                  <View style={styles.cardHeaderRow}>
-                    <Text
-                      style={[
-                        styles.cardTitle,
-                        { color: colors.textPrimary, fontWeight: item.read ? '600' : '700' },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {item.title}
-                    </Text>
-                    <Text style={[styles.timeText, { color: colors.textMuted }]}>
-                      {item.time}
-                    </Text>
-                  </View>
-
+              <View style={styles.contentCol}>
+                <View style={styles.cardHeaderRow}>
                   <Text
-                    style={[styles.messageText, { color: colors.textSecondary }]}
-                    numberOfLines={2}
+                    style={[
+                      styles.cardTitle,
+                      { color: colors.textPrimary, fontWeight: item.read ? '600' : '700' },
+                    ]}
+                    numberOfLines={1}
                   >
-                    {item.message}
+                    {item.title}
+                  </Text>
+                  <Text style={[styles.timeText, { color: colors.textMuted }]}>
+                    {item.time}
                   </Text>
                 </View>
 
-                {!item.read && (
-                  <View style={[styles.unreadDot, { backgroundColor: colors.primary }]} />
-                )}
-              </Pressable>
-            );
-          })
-        )}
-      </ScrollView>
+                <Text
+                  style={[styles.messageText, { color: colors.textSecondary }]}
+                  numberOfLines={2}
+                >
+                  {item.message}
+                </Text>
+              </View>
+
+              {!item.read && (
+                <View style={[styles.unreadDot, { backgroundColor: colors.primary }]} />
+              )}
+            </Pressable>
+          );
+        }}
+      />
 
       <ConfirmDeleteModal
         visible={isClearConfirmOpen}
@@ -187,7 +243,7 @@ export default function NotificationsScreen() {
         confirmLabel={COPY.activity.notifications.clearModalConfirm}
         onConfirm={async () => {
           setIsClearConfirmOpen(false);
-          await handleClearAll();
+          await runClearAll();
         }}
         onCancel={() => setIsClearConfirmOpen(false)}
       />

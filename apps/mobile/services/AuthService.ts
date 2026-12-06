@@ -4,6 +4,18 @@ import {
   AUTH_REFRESH_TOKEN_KEY,
 } from '@/lib/apiClient';
 import { getSecureItem } from '@/lib/secureStorage';
+import { NotificationService } from './NotificationService';
+import { NotificationSchedulerService } from './NotificationSchedulerService';
+import { SmsBackgroundBridge } from './SmsBackgroundBridge';
+
+async function purgeClientSecurityState(): Promise<void> {
+  NotificationService.clearCache();
+  await Promise.all([
+    NotificationSchedulerService.cancelAllScheduledReminders().catch(() => {}),
+    SmsBackgroundBridge.disableBackgroundCapture().catch(() => {}),
+  ]);
+  await apiClient.clearSession();
+}
 
 export interface AuthUserSummary {
   id: string;
@@ -150,6 +162,10 @@ export const AuthService = {
 
   async logout(): Promise<void> {
     try {
+      await apiClient.request('/api/v1/sms/ingest-key', {
+        method: 'DELETE',
+        skipRefresh: true,
+      }).catch(() => {});
       await apiClient.request('/api/v1/auth/logout', {
         method: 'POST',
         skipRefresh: true,
@@ -157,7 +173,7 @@ export const AuthService = {
     } catch {
       // Clear local session regardless of server reachability during signout
     } finally {
-      await apiClient.clearSession();
+      await purgeClientSecurityState();
     }
   },
 
@@ -166,7 +182,7 @@ export const AuthService = {
       method: 'DELETE',
       body: { mpin: mpin.trim() },
     });
-    await apiClient.clearSession();
+    await purgeClientSecurityState();
   },
 
   async getMe(): Promise<AuthUserSummary> {

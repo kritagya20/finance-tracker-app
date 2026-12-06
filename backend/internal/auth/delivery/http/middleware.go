@@ -2,6 +2,8 @@ package http
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"net/http"
@@ -17,8 +19,14 @@ import (
 type contextKey string
 
 const (
-	UserClaimsContextKey contextKey = "user_claims"
-	UserIDContextKey     contextKey = "user_id"
+	UserClaimsContextKey     contextKey = "user_claims"
+	UserIDContextKey         contextKey = "user_id"
+	IngestAuthModeContextKey contextKey = "ingest_auth_mode"
+)
+
+const (
+	IngestAuthModeJWT       = "jwt"
+	IngestAuthModeIngestKey = "ingest_key"
 )
 
 // AuthMiddleware extracts and validates the Bearer JWT token from Authorization header.
@@ -56,8 +64,59 @@ func AuthMiddleware(tokenService domain.TokenService, sessionCache domain.Sessio
 			// Inject claims into request context and bind user_id to logger metadata
 			ctx := context.WithValue(r.Context(), UserClaimsContextKey, claims)
 			ctx = context.WithValue(ctx, UserIDContextKey, claims.UserID)
+			ctx = context.WithValue(ctx, IngestAuthModeContextKey, IngestAuthModeJWT)
 			ctx = logger.SetContextUserID(ctx, claims.UserID)
 
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+// SmsIngestAuthMiddleware permits Bearer JWT OR scoped X-Ingest-Key authentication
+// strictly for SMS ingestion endpoints (cannot access any other ledger API route).
+func SmsIngestAuthMiddleware(
+	tokenService domain.TokenService,
+	sessionCache domain.SessionCache,
+	ingestKeyRepo domain.IngestKeyRepository,
+	userRepo domain.UserRepository,
+) func(http.Handler) http.Handler {
+	jwtMw := AuthMiddleware(tokenService, sessionCache)
+	return func(next http.Handler) http.Handler {
+		jwtWrapped := jwtMw(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.TrimSpace(r.Header.Get("Authorization")) != "" {
+				jwtWrapped.ServeHTTP(w, r)
+				return
+			}
+
+			rawIngestKey := strings.TrimSpace(r.Header.Get("X-Ingest-Key"))
+			if rawIngestKey == "" || ingestKeyRepo == nil || !strings.HasPrefix(rawIngestKey, "ft_ing_") || len(rawIngestKey) < 20 || len(rawIngestKey) > 128 {
+				response.Unauthorized(w)
+				return
+			}
+
+			sum := sha256.Sum256([]byte(rawIngestKey))
+			keyHash := hex.EncodeToString(sum[:])
+
+			rec, err := ingestKeyRepo.FindActiveByHash(r.Context(), keyHash)
+			if err != nil || rec == nil {
+				response.Unauthorized(w)
+				return
+			}
+
+			if userRepo != nil {
+				user, uErr := userRepo.FindByID(r.Context(), rec.UserID)
+				if uErr != nil || user == nil || !user.IsActive {
+					response.Unauthorized(w)
+					return
+				}
+			}
+
+			_ = ingestKeyRepo.TouchLastUsed(r.Context(), rec.ID)
+
+			ctx := context.WithValue(r.Context(), UserIDContextKey, rec.UserID)
+			ctx = context.WithValue(ctx, IngestAuthModeContextKey, IngestAuthModeIngestKey)
+			ctx = logger.SetContextUserID(ctx, rec.UserID)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
@@ -136,6 +195,12 @@ func GetUserClaimsFromContext(ctx context.Context) (*domain.Claims, bool) {
 func GetUserIDFromContext(ctx context.Context) (uuid.UUID, bool) {
 	id, ok := ctx.Value(UserIDContextKey).(uuid.UUID)
 	return id, ok
+}
+
+// GetIngestAuthModeFromContext returns "jwt" or "ingest_key" when set by middleware.
+func GetIngestAuthModeFromContext(ctx context.Context) string {
+	mode, _ := ctx.Value(IngestAuthModeContextKey).(string)
+	return mode
 }
 
 // ExtractClientIP extracts real client IP from forward headers or remote address.

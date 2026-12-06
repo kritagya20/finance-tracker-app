@@ -62,6 +62,13 @@ export function runCopyTests() {
     assert.strictEqual(resolveCopyErrorMessage(null, 'Fallback msg'), 'Fallback msg');
   });
 
+  check('SMS automation and bill reminder copy slices are complete and non-empty', () => {
+    assert.ok(COPY.profile.hub.rows.smsAutomation.android.smsPermLabel.length > 5);
+    assert.ok(COPY.profile.hub.rows.smsAutomation.ios.generateKeyCta.length > 5);
+    assert.strictEqual(COPY.recurring.ruleDrawer.fields.remindDueToggle, 'Remind me on due date');
+    assert.ok(COPY.profile.hub.rows.smsAutomation.ios.activeKeyPrefix('ft_ing_abc').includes('ft_ing_abc'));
+  });
+
   console.log(`Copy Tests Completed: ${passed} passed, ${failed} failed.`);
   return { passed, failed };
 }

@@ -3,7 +3,7 @@ import { FinanceService } from './FinanceService';
 import { MockFinanceRepository } from './adapters/MockFinanceRepository';
 import { SmsService } from './SmsService';
 
-async function runSmsServiceTests() {
+export async function runSmsServiceTests(): Promise<{ passed: number; failed: number }> {
   let passed = 0;
   let failed = 0;
 
@@ -49,7 +49,11 @@ async function runSmsServiceTests() {
   });
 
   console.log(`SmsService Tests Completed: ${passed} passed, ${failed} failed.`);
-  if (failed > 0) process.exit(1);
+  return { passed, failed };
 }
 
-runSmsServiceTests();
+if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
+  runSmsServiceTests().then((res) => {
+    if (res.failed > 0) process.exit(1);
+  });
+}

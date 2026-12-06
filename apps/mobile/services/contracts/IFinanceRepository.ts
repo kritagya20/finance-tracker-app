@@ -103,6 +103,21 @@ export interface UpdateRecurringSeriesPayload {
   status?: RecurringStatus;
 }
 
+export type SmsIngestKeyPlatform = 'ANDROID_BG' | 'IOS_SHORTCUT';
+
+export interface SmsIngestKeyStatus {
+  active: boolean;
+  keyPrefix?: string;
+  platform?: SmsIngestKeyPlatform;
+  lastUsedAt?: string;
+  createdAt?: string;
+}
+
+export interface CreatedSmsIngestKey {
+  ingestKey: string;
+  status: SmsIngestKeyStatus;
+}
+
 export interface IFinanceRepository {
   getSummary(options?: ReadOptions): Promise<FinanceSummary>;
   getTransactions(filter?: TransactionFilter, options?: ReadOptions): Promise<Transaction[]>;
@@ -173,5 +188,17 @@ export interface IFinanceRepository {
     linkedCount: number;
     detail: RecurringSeriesDetail;
   }>;
+  // SMS Auto-Capture & Push Notifications
+  ingestSms?(
+    sender: string,
+    body: string,
+    timestamp?: string,
+    options?: MutationOptions & { mode?: 'auto' | 'manual' }
+  ): Promise<Transaction>;
+  getSmsIngestKeyStatus?(): Promise<SmsIngestKeyStatus>;
+  createSmsIngestKey?(platform: SmsIngestKeyPlatform): Promise<CreatedSmsIngestKey>;
+  revokeSmsIngestKey?(): Promise<void>;
+  registerPushToken?(expoPushToken: string, platform: 'android' | 'ios'): Promise<void>;
+  unregisterPushToken?(expoPushToken: string): Promise<void>;
 }
 

@@ -23,6 +23,22 @@ func RegisterTransactionRoutes(
 		public.Get("/api/v1/reference/bootstrap", handler.HandleGetReferenceBootstrap)
 	})
 
+	// Scoped SMS ingestion route: accepts Bearer JWT OR scoped X-Ingest-Key header
+	// (strictly limited to POST /api/v1/sms/ingest; X-Ingest-Key cannot access any other route).
+	r.Group(func(smsIngest chi.Router) {
+		smsIngest.Use(authHttp.SecurityHeadersMiddleware)
+		smsIngest.Use(authHttp.SmsIngestAuthMiddleware(tokenService, sessionCache, handler.ingestKeyRepo, handler.userRepo))
+
+		smsIdemMw := idempotency.Middleware(handler.idempotencyStore, func(r *http.Request) string {
+			if userID, ok := authHttp.GetUserIDFromContext(r.Context()); ok {
+				return "user:" + userID.String()
+			}
+			return "ip:" + authHttp.ExtractClientIP(r)
+		})
+		smsRateLimit := authHttp.UserRateLimitMiddleware(handler.rateLimiter, 60, time.Minute, "sms_ingest")
+		smsIngest.With(smsRateLimit, smsIdemMw).Post("/api/v1/sms/ingest", handler.HandleIngestSMS)
+	})
+
 	// Protected subrouter wrapping all endpoints with JWT auth
 	r.Group(func(protected chi.Router) {
 		protected.Use(authHttp.SecurityHeadersMiddleware)
@@ -95,7 +111,7 @@ func RegisterTransactionRoutes(
 			supRouter.With(idemMw).Post("/bug-reports", handler.HandleSubmitBugReport)
 		})
 
-		// 7. Notifications
+		// 7. Notifications & Push Tokens
 		protected.Route("/api/v1/notifications", func(notifRouter chi.Router) {
 			notifRouter.Get("/", handler.HandleListNotifications)
 			notifRouter.With(idemMw).Post("/", handler.HandleCreateNotification)
@@ -103,11 +119,15 @@ func RegisterTransactionRoutes(
 			notifRouter.Put("/read-all", handler.HandleMarkAllNotificationsRead)
 			notifRouter.Delete("/{id}", handler.HandleDeleteNotification)
 			notifRouter.Delete("/", handler.HandleClearAllNotifications)
+			notifRouter.Post("/push-token", handler.HandleRegisterPushToken)
+			notifRouter.Delete("/push-token", handler.HandleUnregisterPushToken)
 		})
 
-		// 8. SMS Ingestion
-		protected.Route("/api/v1/sms", func(smsRouter chi.Router) {
-			smsRouter.With(idemMw).Post("/ingest", handler.HandleIngestSMS)
+		// 8. Scoped SMS Ingest Key Management (strictly JWT-only)
+		protected.Route("/api/v1/sms/ingest-key", func(keyRouter chi.Router) {
+			keyRouter.Get("/status", handler.HandleGetIngestKeyStatus)
+			keyRouter.Post("/", handler.HandleCreateIngestKey)
+			keyRouter.Delete("/", handler.HandleRevokeIngestKey)
 		})
 
 		// 9. Peer Splits & Settlements

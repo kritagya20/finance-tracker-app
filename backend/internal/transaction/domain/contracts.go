@@ -118,6 +118,12 @@ type NotificationRepository interface {
 	ClearAll(ctx context.Context, userID uuid.UUID) error
 }
 
+type PushTokenRepository interface {
+	Upsert(ctx context.Context, token *DevicePushToken) error
+	DeleteByToken(ctx context.Context, userID uuid.UUID, expoToken string) error
+	ListActiveByUser(ctx context.Context, userID uuid.UUID) ([]DevicePushToken, error)
+}
+
 type SplitContactRepository interface {
 	CreateContact(ctx context.Context, contact *SplitContact) error
 	GetContactByID(ctx context.Context, userID, id uuid.UUID) (*SplitContact, error)
@@ -158,6 +164,7 @@ type TxScope struct {
 	CategoryRepo     CategoryRepository
 	BudgetRepo       BudgetRepository
 	ProfileRepo      ProfileRepository
+	NotificationRepo NotificationRepository
 	SplitContactRepo SplitContactRepository
 	RecurringRepo    RecurringRepository
 }

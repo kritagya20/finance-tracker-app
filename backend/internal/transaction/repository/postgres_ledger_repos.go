@@ -595,9 +595,10 @@ func (r *PostgresNotificationRepository) Create(ctx context.Context, n *domain.N
 		metaJSON = b
 	}
 	_, err := r.db.Exec(ctx,
-		`INSERT INTO notifications (id, user_id, type, title, message, transaction_id, metadata, is_read, created_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-		n.ID, n.UserID, n.Type, n.Title, n.Message, n.TransactionID, metaJSON, n.IsRead, n.CreatedAt,
+		`INSERT INTO notifications (id, user_id, type, title, message, transaction_id, metadata, dedupe_key, is_read, created_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		 ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`,
+		n.ID, n.UserID, n.Type, n.Title, n.Message, n.TransactionID, metaJSON, n.DedupeKey, n.IsRead, n.CreatedAt,
 	)
 	if err != nil {
 		return fmt.Errorf("create notification: %w", err)
@@ -608,6 +609,8 @@ func (r *PostgresNotificationRepository) Create(ctx context.Context, n *domain.N
 func (r *PostgresNotificationRepository) List(ctx context.Context, userID uuid.UUID, unreadOnly bool, limit int) ([]domain.Notification, error) {
 	if limit <= 0 {
 		limit = 50
+	} else if limit > 200 {
+		limit = 200
 	}
 	query := `
 		SELECT id, user_id, type, title, message, transaction_id, metadata, is_read, created_at
@@ -923,4 +926,75 @@ func (r *PostgresBugReportRepository) ListByUser(ctx context.Context, userID uui
 		result = append(result, rep)
 	}
 	return result, rows.Err()
+}
+
+// =====================================================================
+// PushTokenRepository
+// =====================================================================
+
+type PostgresPushTokenRepository struct {
+	db DBTX
+}
+
+func NewPostgresPushTokenRepository(db DBTX) *PostgresPushTokenRepository {
+	return &PostgresPushTokenRepository{db: db}
+}
+
+func (r *PostgresPushTokenRepository) Upsert(ctx context.Context, tok *domain.DevicePushToken) error {
+	if tok.ID == uuid.Nil {
+		tok.ID = uuid.New()
+	}
+	now := time.Now().UTC()
+	tok.UpdatedAt = now
+	if tok.CreatedAt.IsZero() {
+		tok.CreatedAt = now
+	}
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO device_push_tokens (id, user_id, expo_push_token, platform, is_active, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, TRUE, $5, $6)
+		ON CONFLICT (expo_push_token) DO UPDATE SET
+			user_id = EXCLUDED.user_id,
+			platform = EXCLUDED.platform,
+			is_active = TRUE,
+			updated_at = EXCLUDED.updated_at
+	`, tok.ID, tok.UserID, tok.ExpoPushToken, tok.Platform, tok.CreatedAt, tok.UpdatedAt)
+	if err != nil {
+		return fmt.Errorf("upsert push token: %w", err)
+	}
+	return nil
+}
+
+func (r *PostgresPushTokenRepository) DeleteByToken(ctx context.Context, userID uuid.UUID, expoToken string) error {
+	_, err := r.db.Exec(ctx,
+		`DELETE FROM device_push_tokens WHERE user_id = $1 AND expo_push_token = $2`,
+		userID, expoToken,
+	)
+	if err != nil {
+		return fmt.Errorf("delete push token: %w", err)
+	}
+	return nil
+}
+
+func (r *PostgresPushTokenRepository) ListActiveByUser(ctx context.Context, userID uuid.UUID) ([]domain.DevicePushToken, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT id, user_id, expo_push_token, platform, is_active, created_at, updated_at
+		FROM device_push_tokens
+		WHERE user_id = $1 AND is_active = TRUE
+		ORDER BY updated_at DESC
+		LIMIT 10
+	`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list push tokens: %w", err)
+	}
+	defer rows.Close()
+
+	var tokens []domain.DevicePushToken
+	for rows.Next() {
+		var t domain.DevicePushToken
+		if err := rows.Scan(&t.ID, &t.UserID, &t.ExpoPushToken, &t.Platform, &t.IsActive, &t.CreatedAt, &t.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("scan push token: %w", err)
+		}
+		tokens = append(tokens, t)
+	}
+	return tokens, rows.Err()
 }

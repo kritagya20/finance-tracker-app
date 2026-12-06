@@ -20,6 +20,7 @@ import (
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/export"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/idempotency"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/importer"
+	"github.com/kritagyasingh/finance-tracker-backend/pkg/notify"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/response"
 )
 
@@ -35,6 +36,9 @@ type TransactionHandler struct {
 	reportExportUC    *usecase.ReportExportUseCase
 	recurringUC       *usecase.RecurringUseCase
 	statementImportUC *usecase.StatementImportUseCase
+	ingestKeyRepo     authDomain.IngestKeyRepository
+	userRepo          authDomain.UserRepository
+	pushTokenRepo     domain.PushTokenRepository
 	rateLimiter       authDomain.RateLimiter
 	idempotencyStore  idempotency.Store
 }
@@ -83,6 +87,18 @@ func (h *TransactionHandler) SetRateLimiter(limiter authDomain.RateLimiter) {
 
 func (h *TransactionHandler) SetIdempotencyStore(store idempotency.Store) {
 	h.idempotencyStore = store
+}
+
+func (h *TransactionHandler) SetIngestKeyRepository(repo authDomain.IngestKeyRepository) {
+	h.ingestKeyRepo = repo
+}
+
+func (h *TransactionHandler) SetUserRepository(repo authDomain.UserRepository) {
+	h.userRepo = repo
+}
+
+func (h *TransactionHandler) SetPushTokenRepository(repo domain.PushTokenRepository) {
+	h.pushTokenRepo = repo
 }
 
 func (h *TransactionHandler) getUserID(r *http.Request) (uuid.UUID, bool) {
@@ -159,6 +175,10 @@ func (h *TransactionHandler) respondDomainError(w http.ResponseWriter, err error
 		response.Error(w, http.StatusUnprocessableEntity, response.CodeStatementParseFailed, err.Error(), nil)
 	case errors.Is(err, domain.ErrInvalidSmsPayload):
 		response.Error(w, http.StatusBadRequest, response.CodeInvalidSmsPayload, err.Error(), nil)
+	case errors.Is(err, domain.ErrSmsAutoDetectDisabled):
+		response.Error(w, http.StatusForbidden, response.CodeSmsAutoDetectDisabled, err.Error(), nil)
+	case errors.Is(err, domain.ErrInvalidPushToken):
+		response.Error(w, http.StatusUnprocessableEntity, response.CodeInvalidPushToken, err.Error(), nil)
 	default:
 		slog.Error("unhandled_domain_error",
 			slog.String("correlation_id", strings.TrimSpace(w.Header().Get("X-Correlation-ID"))),
@@ -1066,6 +1086,10 @@ func (h *TransactionHandler) HandleUpdateProfile(w http.ResponseWriter, r *http.
 		return
 	}
 
+	if req.AutoDetectSms != nil && !*req.AutoDetectSms && h.ingestKeyRepo != nil {
+		_ = h.ingestKeyRepo.RevokeByUser(r.Context(), userID)
+	}
+
 	response.JSON(w, http.StatusOK, "User profile updated successfully", p, nil)
 }
 
@@ -1202,9 +1226,139 @@ func (h *TransactionHandler) HandleClearAllNotifications(w http.ResponseWriter, 
 	response.JSON(w, http.StatusOK, "All notifications cleared successfully", nil, nil)
 }
 
+func (h *TransactionHandler) HandleRegisterPushToken(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Unauthorized(w)
+		return
+	}
+	if h.pushTokenRepo == nil {
+		response.Error(w, http.StatusServiceUnavailable, response.CodeNotReady, response.MsgServiceNotReady, nil)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4*1024)
+	var req RegisterPushTokenRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.InvalidJSON(w, response.CodeInvalidJSON)
+		return
+	}
+	platform := strings.ToLower(strings.TrimSpace(req.Platform))
+	if !notify.IsValidExpoPushToken(req.ExpoPushToken) || (platform != "android" && platform != "ios") {
+		h.respondDomainError(w, domain.ErrInvalidPushToken)
+		return
+	}
+	tok := &domain.DevicePushToken{
+		UserID:        userID,
+		ExpoPushToken: strings.TrimSpace(req.ExpoPushToken),
+		Platform:      platform,
+	}
+	if err := h.pushTokenRepo.Upsert(r.Context(), tok); err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Push token registered successfully", tok, nil)
+}
+
+func (h *TransactionHandler) HandleUnregisterPushToken(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Unauthorized(w)
+		return
+	}
+	if h.pushTokenRepo == nil {
+		response.JSON(w, http.StatusOK, "Push token removed", nil, nil)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4*1024)
+	var req struct {
+		ExpoPushToken string `json:"expo_push_token"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.InvalidJSON(w, response.CodeInvalidJSON)
+		return
+	}
+	if err := h.pushTokenRepo.DeleteByToken(r.Context(), userID, strings.TrimSpace(req.ExpoPushToken)); err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Push token removed successfully", nil, nil)
+}
+
 // =====================================================================
-// SMS Ingest Handler
+// SMS Ingest Handler & Scoped Ingest Key Management
 // =====================================================================
+
+func (h *TransactionHandler) HandleGetIngestKeyStatus(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Unauthorized(w)
+		return
+	}
+	if h.ingestKeyRepo == nil {
+		response.JSON(w, http.StatusOK, "Ingest key status fetched", &CreateIngestKeyStatusDTO{Active: false}, nil)
+		return
+	}
+	status, err := h.ingestKeyRepo.GetStatusByUser(r.Context(), userID)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	dto := &CreateIngestKeyStatusDTO{
+		Active:     status.Active,
+		KeyPrefix:  status.KeyPrefix,
+		Platform:   status.Platform,
+		LastUsedAt: status.LastUsedAt,
+		CreatedAt:  status.CreatedAt,
+	}
+	response.JSON(w, http.StatusOK, "Ingest key status fetched", dto, nil)
+}
+
+func (h *TransactionHandler) HandleCreateIngestKey(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Unauthorized(w)
+		return
+	}
+	if h.ingestKeyRepo == nil {
+		response.Error(w, http.StatusServiceUnavailable, response.CodeNotReady, response.MsgServiceNotReady, nil)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4*1024)
+	var req CreateIngestKeyRequestDTO
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		response.InvalidJSON(w, response.CodeInvalidJSON)
+		return
+	}
+	rec, rawKey, err := h.ingestKeyRepo.CreateOrRotate(r.Context(), userID, req.Platform)
+	if err != nil {
+		h.respondDomainError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusCreated, "Scoped SMS ingest key generated", CreateIngestKeyResponseDTO{
+		IngestKey: rawKey,
+		Status: &CreateIngestKeyStatusDTO{
+			Active:    true,
+			KeyPrefix: rec.KeyPrefix,
+			Platform:  rec.Platform,
+			CreatedAt: &rec.CreatedAt,
+		},
+	}, nil)
+}
+
+func (h *TransactionHandler) HandleRevokeIngestKey(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.getUserID(r)
+	if !ok {
+		response.Unauthorized(w)
+		return
+	}
+	if h.ingestKeyRepo != nil {
+		if err := h.ingestKeyRepo.RevokeByUser(r.Context(), userID); err != nil {
+			h.respondDomainError(w, err)
+			return
+		}
+	}
+	response.JSON(w, http.StatusOK, "Scoped SMS ingest key revoked", nil, nil)
+}
 
 func (h *TransactionHandler) HandleIngestSMS(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.getUserID(r)
@@ -1213,6 +1367,7 @@ func (h *TransactionHandler) HandleIngestSMS(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
 	var req IngestSmsRequestDTO
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.InvalidJSON(w, response.CodeInvalidJSON)
@@ -1224,10 +1379,14 @@ func (h *TransactionHandler) HandleIngestSMS(w http.ResponseWriter, r *http.Requ
 		ts = *req.Timestamp
 	}
 
+	isAutoCapture := authHttp.GetIngestAuthModeFromContext(r.Context()) == authHttp.IngestAuthModeIngestKey ||
+		strings.EqualFold(strings.TrimSpace(req.Mode), "auto")
+
 	tx, err := h.smsUC.IngestSMS(r.Context(), userID, usecase.IngestSmsRequest{
-		Sender:    req.Sender,
-		Body:      req.Body,
-		Timestamp: ts,
+		Sender:        req.Sender,
+		Body:          req.Body,
+		Timestamp:     ts,
+		IsAutoCapture: isAutoCapture,
 	})
 	if err != nil {
 		h.respondDomainError(w, err)

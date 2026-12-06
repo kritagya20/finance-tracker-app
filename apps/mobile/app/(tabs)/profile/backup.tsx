@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
+import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import {
@@ -176,21 +177,40 @@ export default function BackupScreen() {
 
   const handleRestoreFromJson = (rawText: string) => runRestoreFromJson(rawText);
 
-  const handlePickWebFileAndRestore = () => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') {
-      setIsRestoreOpen(true);
+  const handlePickFileAndRestore = async () => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'application/json,.json';
+      input.onchange = async (e: any) => {
+        const file = e?.target?.files?.[0];
+        if (!file) return;
+        const text = await file.text();
+        await handleRestoreFromJson(text);
+      };
+      input.click();
       return;
     }
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'application/json,.json';
-    input.onchange = async (e: any) => {
-      const file = e?.target?.files?.[0];
-      if (!file) return;
-      const text = await file.text();
+
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/json', 'text/plain', '*/*'],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (result.canceled || !result.assets?.length) {
+        return;
+      }
+      const asset = result.assets[0];
+      if (!asset?.uri) {
+        setIsRestoreOpen(true);
+        return;
+      }
+      const text = await FileSystem.readAsStringAsync(asset.uri);
       await handleRestoreFromJson(text);
-    };
-    input.click();
+    } catch {
+      setIsRestoreOpen(true);
+    }
   };
 
   return (
@@ -426,7 +446,7 @@ export default function BackupScreen() {
 
             {/* Import / Restore JSON Backup */}
             <Pressable
-              onPress={handlePickWebFileAndRestore}
+              onPress={() => void handlePickFileAndRestore()}
               onLongPress={() => setIsRestoreOpen(true)}
               disabled={isRestoring}
               accessibilityRole="button"

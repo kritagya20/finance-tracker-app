@@ -125,6 +125,29 @@ type IngestSmsRequestDTO struct {
 	Sender    string     `json:"sender"`
 	Body      string     `json:"body"`
 	Timestamp *time.Time `json:"timestamp,omitempty"`
+	Mode      string     `json:"mode,omitempty"` // "auto" | "manual"
+}
+
+type CreateIngestKeyRequestDTO struct {
+	Platform string `json:"platform"` // "ANDROID_BG" | "IOS_SHORTCUT"
+}
+
+type CreateIngestKeyResponseDTO struct {
+	IngestKey string                    `json:"ingest_key"`
+	Status    *CreateIngestKeyStatusDTO `json:"status,omitempty"`
+}
+
+type CreateIngestKeyStatusDTO struct {
+	Active     bool       `json:"active"`
+	KeyPrefix  string     `json:"key_prefix,omitempty"`
+	Platform   string     `json:"platform,omitempty"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	CreatedAt  *time.Time `json:"created_at,omitempty"`
+}
+
+type RegisterPushTokenRequestDTO struct {
+	ExpoPushToken string `json:"expo_push_token"`
+	Platform      string `json:"platform"` // "android" | "ios"
 }
 
 // Profile DTO (partial update safe)

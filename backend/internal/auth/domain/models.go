@@ -88,3 +88,24 @@ type Claims struct {
 	Role   string    `json:"role"`
 	JTI    string    `json:"jti"`
 }
+
+// IngestKey represents a revocable, least-privilege token scoped exclusively to POST /api/v1/sms/ingest.
+type IngestKey struct {
+	ID         uuid.UUID  `json:"id"`
+	UserID     uuid.UUID  `json:"user_id"`
+	KeyHash    string     `json:"-"`
+	KeyPrefix  string     `json:"key_prefix"`
+	Platform   string     `json:"platform"` // ANDROID_BG | IOS_SHORTCUT
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	RevokedAt  *time.Time `json:"revoked_at,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+}
+
+// IngestKeyStatus summarizes whether the user currently has an active scoped ingest key.
+type IngestKeyStatus struct {
+	Active     bool       `json:"active"`
+	KeyPrefix  string     `json:"key_prefix,omitempty"`
+	Platform   string     `json:"platform,omitempty"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	CreatedAt  *time.Time `json:"created_at,omitempty"`
+}

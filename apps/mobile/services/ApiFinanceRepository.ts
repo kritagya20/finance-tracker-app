@@ -985,15 +985,78 @@ export class ApiFinanceRepository implements IFinanceRepository {
     sender: string,
     body: string,
     timestamp?: string,
-    options?: MutationOptions
+    options?: MutationOptions & { mode?: 'auto' | 'manual' }
   ): Promise<Transaction> {
     const raw = await this.client.request<any>('/api/v1/sms/ingest', {
       method: 'POST',
       idempotencyKey: options?.idempotencyKey,
-      body: { sender, body, timestamp },
+      body: { sender, body, timestamp, mode: options?.mode },
     });
     this.cache.invalidateTags('transactions', 'summary', 'analytics', 'accounts', 'recurring');
     return mapTransactionFromApi(raw);
+  }
+
+  async getSmsIngestKeyStatus(): Promise<{
+    active: boolean;
+    keyPrefix?: string;
+    platform?: 'ANDROID_BG' | 'IOS_SHORTCUT';
+    lastUsedAt?: string;
+    createdAt?: string;
+  }> {
+    const raw = await this.client.request<any>('/api/v1/sms/ingest-key/status');
+    return {
+      active: Boolean(raw?.active),
+      keyPrefix: raw?.key_prefix,
+      platform: raw?.platform,
+      lastUsedAt: raw?.last_used_at,
+      createdAt: raw?.created_at,
+    };
+  }
+
+  async createSmsIngestKey(platform: 'ANDROID_BG' | 'IOS_SHORTCUT'): Promise<{
+    ingestKey: string;
+    status: {
+      active: boolean;
+      keyPrefix?: string;
+      platform?: 'ANDROID_BG' | 'IOS_SHORTCUT';
+      lastUsedAt?: string;
+      createdAt?: string;
+    };
+  }> {
+    const raw = await this.client.request<any>('/api/v1/sms/ingest-key', {
+      method: 'POST',
+      body: { platform },
+    });
+    return {
+      ingestKey: String(raw?.ingest_key || ''),
+      status: {
+        active: Boolean(raw?.status?.active ?? true),
+        keyPrefix: raw?.status?.key_prefix,
+        platform: raw?.status?.platform || platform,
+        lastUsedAt: raw?.status?.last_used_at,
+        createdAt: raw?.status?.created_at,
+      },
+    };
+  }
+
+  async revokeSmsIngestKey(): Promise<void> {
+    await this.client.request('/api/v1/sms/ingest-key', {
+      method: 'DELETE',
+    });
+  }
+
+  async registerPushToken(expoPushToken: string, platform: 'android' | 'ios'): Promise<void> {
+    await this.client.request('/api/v1/notifications/push-token', {
+      method: 'POST',
+      body: { expo_push_token: expoPushToken, platform },
+    });
+  }
+
+  async unregisterPushToken(expoPushToken: string): Promise<void> {
+    await this.client.request('/api/v1/notifications/push-token', {
+      method: 'DELETE',
+      body: { expo_push_token: expoPushToken },
+    });
   }
 
   async exportBackup(): Promise<any> {

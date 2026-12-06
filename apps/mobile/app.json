@@ -14,7 +14,10 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.financetracker.app",
-      "buildNumber": "1"
+      "buildNumber": "1",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -25,7 +28,8 @@
       "versionCode": 1,
       "permissions": [
         "RECEIVE_SMS",
-        "READ_SMS"
+        "POST_NOTIFICATIONS",
+        "RECEIVE_BOOT_COMPLETED"
       ]
     },
     "web": {
@@ -41,7 +45,8 @@
         }
       ],
       "expo-font",
-      "expo-sqlite",
+      "expo-notifications",
+      "./plugins/withAndroidSmsAutoCapture",
       [
         "expo-secure-store",
         {

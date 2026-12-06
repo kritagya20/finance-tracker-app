@@ -33,6 +33,7 @@ import {
   Transaction,
 } from '@/domain/models/types';
 import { FinanceService } from '@/services/FinanceService';
+import { NotificationSchedulerService } from '@/services/NotificationSchedulerService';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { computeMonthOverMonthDiff } from '@/domain/engine/recurringUtils';
 import { useTheme } from '../../../context/ThemeContext';
@@ -119,17 +120,23 @@ export default function RecurringSeriesScreen() {
   );
 
   const handleSaveRule = async (payload: any, id?: string, opts?: { idempotencyKey?: string }) => {
+    let savedDetail: RecurringSeriesDetail;
     if (id) {
-      const updated = await repo.updateRecurringSeries(id, payload);
-      setActiveDetail(updated);
+      savedDetail = await repo.updateRecurringSeries(id, payload);
+      setActiveDetail(savedDetail);
     } else {
-      await repo.createRecurringSeries(payload, opts);
+      savedDetail = await repo.createRecurringSeries(payload, opts);
+    }
+    const syncRes = await NotificationSchedulerService.syncBillReminder(savedDetail.series);
+    if (syncRes.permissionDenied) {
+      toast.info(COPY.recurring.ruleDrawer.toasts.reminderPermissionDenied, COPY.recurring.screen.scopeTitle);
     }
     await loadData();
   };
 
   const handleDeleteSeries = async (id: string) => {
     await repo.deleteRecurringSeries(id, true);
+    await NotificationSchedulerService.cancelBillReminder(id);
     setActiveDetail(null);
     await loadData();
   };

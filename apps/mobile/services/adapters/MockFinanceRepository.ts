@@ -585,4 +585,34 @@ export class MockFinanceRepository implements IFinanceRepository {
   ): Promise<{ linkedCount: number; detail: RecurringSeriesDetail }> {
     return { linkedCount: 0, detail: await this.getRecurringSeriesDetail(id) };
   }
+
+  async ingestSms(
+    sender: string,
+    body: string,
+    timestamp?: string,
+    _options?: { idempotencyKey?: string; mode?: 'auto' | 'manual' }
+  ): Promise<Transaction> {
+    const parsed = parseBankSms(body);
+    if (!parsed.success) {
+      throw new Error(parsed.rejectedReason || 'Invalid transaction SMS');
+    }
+    const accounts = await this.getAccounts();
+    const targetAcc =
+      (parsed.accountMask
+        ? accounts.find((a) => a.maskNumber?.replace(/\*/g, '') === parsed.accountMask)
+        : undefined) || accounts.find((a) => a.isActive) || accounts[0];
+
+    return this.addTransaction({
+      accountId: targetAcc?.id || 'acc-1',
+      categoryId: parsed.suggestedCategoryId || 'cat_other',
+      amount: parsed.amount,
+      type: parsed.type,
+      currency: targetAcc?.currency || 'INR',
+      merchantName: parsed.merchantName,
+      date: timestamp || new Date().toISOString(),
+      source: 'AUTO_SMS',
+      rawSmsText: parsed.rawSmsText,
+      notes: sender ? `Captured from ${sender}` : undefined,
+    });
+  }
 }

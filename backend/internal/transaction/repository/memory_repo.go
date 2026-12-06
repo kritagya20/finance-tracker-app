@@ -27,34 +27,36 @@ type MemoryStore struct {
 	splitContacts   map[uuid.UUID]*domain.SplitContact
 	allocations     map[uuid.UUID]*domain.PeerSplitAllocation
 	recurringSeries map[uuid.UUID]*domain.RecurringSeries
+	pushTokens      map[string]*domain.DevicePushToken
 	bugReports      []domain.BugReport
 }
 
-// Fixed system category UUIDs for seamless foreign-key integrity
+// Fixed system category UUIDs for backward compatibility (canonical definitions live in domain).
 var (
-	CatDiningID        = uuid.MustParse("00000000-0000-0000-0001-000000000001")
-	CatGroceriesID     = uuid.MustParse("00000000-0000-0000-0001-000000000002")
-	CatFuelID          = uuid.MustParse("00000000-0000-0000-0001-000000000003")
-	CatBillsID         = uuid.MustParse("00000000-0000-0000-0001-000000000004")
-	CatEntertainmentID = uuid.MustParse("00000000-0000-0000-0001-000000000005")
-	CatShoppingID      = uuid.MustParse("00000000-0000-0000-0001-000000000006")
-	CatSalaryID        = uuid.MustParse("00000000-0000-0000-0001-000000000007")
-	CatFreelanceID     = uuid.MustParse("00000000-0000-0000-0001-000000000008")
-	CatOtherID         = uuid.MustParse("00000000-0000-0000-0001-000000000009")
+	CatDiningID        = domain.CatDiningID
+	CatGroceriesID     = domain.CatGroceriesID
+	CatFuelID          = domain.CatFuelID
+	CatBillsID         = domain.CatBillsID
+	CatEntertainmentID = domain.CatEntertainmentID
+	CatShoppingID      = domain.CatShoppingID
+	CatSalaryID        = domain.CatSalaryID
+	CatFreelanceID     = domain.CatFreelanceID
+	CatOtherID         = domain.CatOtherID
 )
 
 func NewMemoryStore() *MemoryStore {
 	store := &MemoryStore{
-		transactions:  make(map[uuid.UUID]*domain.Transaction),
-		accounts:      make(map[uuid.UUID]*domain.Account),
-		categories:    make(map[uuid.UUID]*domain.Category),
-		budgets:       make(map[string]*domain.Budget),
-		profiles:      make(map[uuid.UUID]*domain.UserFinancialProfile),
-		notifications: make(map[uuid.UUID]*domain.Notification),
-		editLogs:      make(map[uuid.UUID][]domain.TransactionEditLog),
+		transactions:    make(map[uuid.UUID]*domain.Transaction),
+		accounts:        make(map[uuid.UUID]*domain.Account),
+		categories:      make(map[uuid.UUID]*domain.Category),
+		budgets:         make(map[string]*domain.Budget),
+		profiles:        make(map[uuid.UUID]*domain.UserFinancialProfile),
+		notifications:   make(map[uuid.UUID]*domain.Notification),
+		editLogs:        make(map[uuid.UUID][]domain.TransactionEditLog),
 		splitContacts:   make(map[uuid.UUID]*domain.SplitContact),
 		allocations:     make(map[uuid.UUID]*domain.PeerSplitAllocation),
 		recurringSeries: make(map[uuid.UUID]*domain.RecurringSeries),
+		pushTokens:      make(map[string]*domain.DevicePushToken),
 	}
 	store.seedDefaults()
 	return store
@@ -93,6 +95,7 @@ type MemoryRepositories struct {
 	BugReportRepo    domain.BugReportRepository
 	ReferenceRepo    domain.ReferenceRepository
 	RecurringRepo    domain.RecurringRepository
+	PushTokenRepo    domain.PushTokenRepository
 	UnitOfWork       domain.UnitOfWork
 }
 
@@ -103,9 +106,11 @@ func NewMemoryRepositories() *MemoryRepositories {
 	catRepo := NewMemoryCategoryRepository(store)
 	budRepo := NewMemoryBudgetRepository(store)
 	profRepo := NewMemoryProfileRepository(store)
+	notifRepo := NewMemoryNotificationRepository(store)
 	splitRepo := NewMemorySplitContactRepository(store)
 	bugRepo := NewMemoryBugReportRepository(store)
 	recRepo := NewMemoryRecurringRepository(store)
+	pushRepo := NewMemoryPushTokenRepository(store)
 	return &MemoryRepositories{
 		Store:            store,
 		TransactionRepo:  txRepo,
@@ -114,11 +119,12 @@ func NewMemoryRepositories() *MemoryRepositories {
 		BudgetRepo:       budRepo,
 		AnalyticsRepo:    NewMemoryAnalyticsRepository(store),
 		ProfileRepo:      profRepo,
-		NotificationRepo: NewMemoryNotificationRepository(store),
+		NotificationRepo: notifRepo,
 		SplitContactRepo: splitRepo,
 		BugReportRepo:    bugRepo,
 		ReferenceRepo:    NewMemoryReferenceRepository(),
 		RecurringRepo:    recRepo,
+		PushTokenRepo:    pushRepo,
 		UnitOfWork: &MemoryUnitOfWork{
 			store: store,
 			scope: domain.TxScope{
@@ -127,6 +133,7 @@ func NewMemoryRepositories() *MemoryRepositories {
 				CategoryRepo:     catRepo,
 				BudgetRepo:       budRepo,
 				ProfileRepo:      profRepo,
+				NotificationRepo: notifRepo,
 				SplitContactRepo: splitRepo,
 				RecurringRepo:    recRepo,
 			},
@@ -142,7 +149,40 @@ type MemoryUnitOfWork struct {
 func (u *MemoryUnitOfWork) WithinTransaction(ctx context.Context, fn func(scope domain.TxScope) error) error {
 	u.store.uowMu.Lock()
 	defer u.store.uowMu.Unlock()
-	return fn(u.scope)
+
+	u.store.mu.Lock()
+	accSnap := make(map[uuid.UUID]*domain.Account, len(u.store.accounts))
+	for k, v := range u.store.accounts {
+		c := *v
+		accSnap[k] = &c
+	}
+	txSnap := make(map[uuid.UUID]*domain.Transaction, len(u.store.transactions))
+	for k, v := range u.store.transactions {
+		c := *v
+		txSnap[k] = &c
+	}
+	notifSnap := make(map[uuid.UUID]*domain.Notification, len(u.store.notifications))
+	for k, v := range u.store.notifications {
+		c := *v
+		notifSnap[k] = &c
+	}
+	allocSnap := make(map[uuid.UUID]*domain.PeerSplitAllocation, len(u.store.allocations))
+	for k, v := range u.store.allocations {
+		c := *v
+		allocSnap[k] = &c
+	}
+	u.store.mu.Unlock()
+
+	if err := fn(u.scope); err != nil {
+		u.store.mu.Lock()
+		u.store.accounts = accSnap
+		u.store.transactions = txSnap
+		u.store.notifications = notifSnap
+		u.store.allocations = allocSnap
+		u.store.mu.Unlock()
+		return err
+	}
+	return nil
 }
 
 // =====================================================================
@@ -1212,6 +1252,15 @@ func (r *MemoryNotificationRepository) Create(ctx context.Context, notification 
 	r.store.mu.Lock()
 	defer r.store.mu.Unlock()
 
+	if notification.DedupeKey != nil && strings.TrimSpace(*notification.DedupeKey) != "" {
+		dk := strings.TrimSpace(*notification.DedupeKey)
+		for _, existing := range r.store.notifications {
+			if existing.UserID == notification.UserID && existing.DedupeKey != nil && *existing.DedupeKey == dk {
+				return nil
+			}
+		}
+	}
+
 	if notification.ID == uuid.Nil {
 		notification.ID = uuid.New()
 	}
@@ -1780,4 +1829,54 @@ func (r *MemoryRecurringRepository) FindAutoMatchSeriesID(
 		}
 	}
 	return bestID, nil
+}
+
+// =====================================================================
+// PushTokenRepository Implementation
+// =====================================================================
+
+type MemoryPushTokenRepository struct {
+	store *MemoryStore
+}
+
+func NewMemoryPushTokenRepository(store *MemoryStore) *MemoryPushTokenRepository {
+	return &MemoryPushTokenRepository{store: store}
+}
+
+func (r *MemoryPushTokenRepository) Upsert(ctx context.Context, tok *domain.DevicePushToken) error {
+	r.store.mu.Lock()
+	defer r.store.mu.Unlock()
+	if tok.ID == uuid.Nil {
+		tok.ID = uuid.New()
+	}
+	now := time.Now().UTC()
+	if tok.CreatedAt.IsZero() {
+		tok.CreatedAt = now
+	}
+	tok.UpdatedAt = now
+	tok.IsActive = true
+	c := *tok
+	r.store.pushTokens[tok.ExpoPushToken] = &c
+	return nil
+}
+
+func (r *MemoryPushTokenRepository) DeleteByToken(ctx context.Context, userID uuid.UUID, expoToken string) error {
+	r.store.mu.Lock()
+	defer r.store.mu.Unlock()
+	if existing, ok := r.store.pushTokens[expoToken]; ok && existing.UserID == userID {
+		delete(r.store.pushTokens, expoToken)
+	}
+	return nil
+}
+
+func (r *MemoryPushTokenRepository) ListActiveByUser(ctx context.Context, userID uuid.UUID) ([]domain.DevicePushToken, error) {
+	r.store.mu.RLock()
+	defer r.store.mu.RUnlock()
+	var out []domain.DevicePushToken
+	for _, tok := range r.store.pushTokens {
+		if tok.UserID == userID && tok.IsActive {
+			out = append(out, *tok)
+		}
+	}
+	return out, nil
 }

@@ -78,6 +78,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
   const [groupInFeed, setGroupInFeed] = useState(true);
   const [frequency, setFrequency] = useState<RecurringFrequency>('MONTHLY');
   const [dayOfMonthStr, setDayOfMonthStr] = useState('');
+  const [remindWhenDue, setRemindWhenDue] = useState(false);
   const [autoBackfill, setAutoBackfill] = useState(true);
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -103,6 +104,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
       setGroupInFeed(editingSeries.groupInFeed);
       setFrequency(editingSeries.frequency || 'MONTHLY');
       setDayOfMonthStr(editingSeries.dayOfMonth ? String(editingSeries.dayOfMonth) : '');
+      setRemindWhenDue(Boolean(editingSeries.remindWhenDue));
       setAutoBackfill(false);
     } else {
       setTitle('');
@@ -115,6 +117,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
       setGroupInFeed(true);
       setFrequency('MONTHLY');
       setDayOfMonthStr('');
+      setRemindWhenDue(false);
       setAutoBackfill(true);
     }
     setShowDeleteConfirm(false);
@@ -167,6 +170,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
       groupInFeed: editingSeries.groupInFeed,
       frequency: editingSeries.frequency || 'MONTHLY',
       dayOfMonth: editingSeries.dayOfMonth ? String(editingSeries.dayOfMonth) : '',
+      remindWhenDue: Boolean(editingSeries.remindWhenDue),
     };
   }, [editingSeries]);
 
@@ -182,6 +186,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
       groupInFeed,
       frequency,
       dayOfMonth: dayOfMonthStr.trim(),
+      remindWhenDue,
     }),
     [
       title,
@@ -194,6 +199,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
       groupInFeed,
       frequency,
       dayOfMonthStr,
+      remindWhenDue,
     ]
   );
 
@@ -233,6 +239,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
             groupInFeed,
             frequency: seriesKind === 'SCHEDULED_BILL' ? frequency : undefined,
             dayOfMonth,
+            remindWhenDue: seriesKind === 'SCHEDULED_BILL' ? remindWhenDue : false,
           };
           await onSave(updates, editingSeries.id);
         } else {
@@ -247,6 +254,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
             groupInFeed,
             frequency: seriesKind === 'SCHEDULED_BILL' ? frequency : undefined,
             dayOfMonth,
+            remindWhenDue: seriesKind === 'SCHEDULED_BILL' ? remindWhenDue : false,
             autoBackfill: autoBackfill && parsedKeywords.length > 0,
           };
           await onSave(payload, undefined, { idempotencyKey });
@@ -694,6 +702,24 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
               accessibilityLabel={COPY.recurring.ruleDrawer.fields.groupMonthlyToggle}
             />
           </View>
+
+          {seriesKind === 'SCHEDULED_BILL' ? (
+            <View
+              style={{ borderTopColor: colors.borderDivider }}
+              className="px-3.5 py-2.5 border-t flex-row items-center justify-between"
+            >
+              <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }} className="text-xs">
+                {COPY.recurring.ruleDrawer.fields.remindDueToggle}
+              </Text>
+              <ToggleSwitch
+                value={remindWhenDue}
+                onValueChange={setRemindWhenDue}
+                inactiveTrackColor={colors.borderSubtle}
+                inactiveBorderColor={colors.border}
+                accessibilityLabel={COPY.recurring.ruleDrawer.fields.remindDueToggle}
+              />
+            </View>
+          ) : null}
 
           {!editingSeries && parsedKeywords.length > 0 ? (
             <View

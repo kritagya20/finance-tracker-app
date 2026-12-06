@@ -58,6 +58,8 @@ type TransactionUseCase struct {
 	txRepo        domain.TransactionRepository
 	accountRepo   domain.AccountRepository
 	categoryRepo  domain.CategoryRepository
+	budgetRepo    domain.BudgetRepository
+	notifRepo     domain.NotificationRepository
 	recurringRepo domain.RecurringRepository
 	uow           domain.UnitOfWork
 }
@@ -81,6 +83,11 @@ func (uc *TransactionUseCase) SetUnitOfWork(uow domain.UnitOfWork) {
 
 func (uc *TransactionUseCase) SetRecurringRepository(repo domain.RecurringRepository) {
 	uc.recurringRepo = repo
+}
+
+func (uc *TransactionUseCase) SetNotificationDependencies(budgetRepo domain.BudgetRepository, notifRepo domain.NotificationRepository) {
+	uc.budgetRepo = budgetRepo
+	uc.notifRepo = notifRepo
 }
 
 func (uc *TransactionUseCase) resolveRecurringRepo(scope domain.TxScope) domain.RecurringRepository {
@@ -260,6 +267,18 @@ func (uc *TransactionUseCase) CreateTransaction(ctx context.Context, userID uuid
 					return err
 				}
 			}
+		}
+
+		if tx.Type == domain.TypeExpense && !tx.IsSettlement {
+			budR := uc.budgetRepo
+			if scope.BudgetRepo != nil {
+				budR = scope.BudgetRepo
+			}
+			notR := uc.notifRepo
+			if scope.NotificationRepo != nil {
+				notR = scope.NotificationRepo
+			}
+			_ = checkAndEmitBudgetAlerts(ctx, userID, tx.CategoryID, tx.Date, &tx.ID, scope.TransactionRepo, budR, scope.CategoryRepo, notR)
 		}
 
 		createdTx = tx

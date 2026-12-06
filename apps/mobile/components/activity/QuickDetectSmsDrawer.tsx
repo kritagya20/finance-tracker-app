@@ -42,11 +42,18 @@ export const QuickDetectSmsSheetContent: React.FC<QuickDetectSmsSheetContentProp
   const [fromClipboard, setFromClipboard] = useState(false);
 
   const tryReadClipboard = async (onlyIfEmpty: boolean) => {
-    if (Platform.OS !== 'web' || typeof navigator === 'undefined' || !navigator.clipboard?.readText) {
-      return;
-    }
     try {
-      const clipText = await navigator.clipboard.readText();
+      let clipText = '';
+      if (Platform.OS === 'web') {
+        if (typeof navigator === 'undefined' || !navigator.clipboard?.readText) return;
+        clipText = await navigator.clipboard.readText();
+      } else {
+        // On iOS 16+/Android 12+, only read OS clipboard on explicit user tap (never unprompted on mount)
+        if (onlyIfEmpty) return;
+        const Clipboard = require('expo-clipboard');
+        if (typeof Clipboard.getStringAsync !== 'function') return;
+        clipText = await Clipboard.getStringAsync();
+      }
       if (!clipText || clipText.trim().length < 15) return;
       if (onlyIfEmpty && smsText.trim().length > 0) return;
       const testParse = SmsService.parseSms(clipText);
@@ -113,9 +120,8 @@ export const QuickDetectSmsSheetContent: React.FC<QuickDetectSmsSheetContentProp
   };
 
   const canPasteClipboard =
-    Platform.OS === 'web' &&
-    typeof navigator !== 'undefined' &&
-    Boolean(navigator.clipboard?.readText);
+    Platform.OS !== 'web' ||
+    (typeof navigator !== 'undefined' && Boolean(navigator.clipboard?.readText));
 
   return (
     <View style={styles.container}>

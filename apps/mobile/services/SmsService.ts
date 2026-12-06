@@ -1,7 +1,6 @@
 import { Platform } from 'react-native';
 import { parseBankSms, ParsedSmsResult } from '@/domain/parsers/smsParser';
 import { FinanceService } from './FinanceService';
-import { ApiFinanceRepository } from './ApiFinanceRepository';
 import { Transaction } from '@/domain/models/types';
 
 export interface SmsCaptureInput {
@@ -36,20 +35,27 @@ export class SmsService {
   }
 
   /**
-   * Reads clipboard text on Web (gracefully returns null when permission/platform unavailable).
+   * Reads clipboard text on Web or native OS (returns null gracefully when permission/platform unavailable).
    */
   static async detectClipboardSms(): Promise<ParsedSmsResult | null> {
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
-      try {
-        const text = await navigator.clipboard.readText();
-        if (!text || text.trim().length < 15) return null;
-        const parsed = parseBankSms(text);
-        return parsed.success ? parsed : null;
-      } catch {
-        return null;
+    try {
+      let text = '';
+      if (Platform.OS === 'web') {
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+          text = await navigator.clipboard.readText();
+        }
+      } else {
+        const Clipboard = require('expo-clipboard');
+        if (typeof Clipboard.getStringAsync === 'function') {
+          text = await Clipboard.getStringAsync();
+        }
       }
+      if (!text || text.trim().length < 15) return null;
+      const parsed = parseBankSms(text);
+      return parsed.success ? parsed : null;
+    } catch {
+      return null;
     }
-    return null;
   }
 
   /**
@@ -76,7 +82,7 @@ export class SmsService {
     }
 
     const repo = FinanceService.getRepo();
-    if (repo instanceof ApiFinanceRepository) {
+    if (typeof repo.ingestSms === 'function') {
       const tx = await repo.ingestSms(
         input.sender || 'SMS-CAPTURE',
         input.body,

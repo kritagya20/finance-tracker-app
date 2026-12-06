@@ -21,6 +21,8 @@ func TestErrorCodeConstantsNonEmpty(t *testing.T) {
 		CodeInvalidExportFormat,
 		CodeInvalidCursor,
 		CodeInvalidSmsPayload,
+		CodeSmsAutoDetectDisabled,
+		CodeInvalidPushToken,
 		CodeInvalidNotification,
 		CodeInvalidMultipart,
 		CodeMissingFile,

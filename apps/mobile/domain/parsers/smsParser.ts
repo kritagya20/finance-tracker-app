@@ -89,33 +89,57 @@ export function hydrateSmsParserCatalog(
   runtimeCategoryRules = rules;
 }
 
+const MAX_SMS_LENGTH = 1000;
+
+export function parseRupeesToPaise(raw: string): number {
+  const clean = raw.replace(/,/g, '').trim();
+  if (!clean || !/^[0-9]+(?:\.[0-9]+)?$/.test(clean)) {
+    return 0;
+  }
+  const parts = clean.split('.');
+  const rupees = parseInt(parts[0], 10);
+  if (!Number.isFinite(rupees) || rupees < 0 || rupees > 1_000_000_000) {
+    return 0;
+  }
+  let paise = 0;
+  if (parts.length > 1) {
+    const frac = parts[1];
+    const two = frac.length >= 2 ? frac.slice(0, 2) : frac.padEnd(2, '0');
+    paise = parseInt(two, 10) || 0;
+    if (frac.length > 2 && frac[2] >= '5') {
+      paise += 1;
+    }
+  }
+  return rupees * 100 + paise;
+}
+
 // Precompiled regular expressions for runtime performance and memory efficiency
 const REGEX_OTP_OR_AUTH = /\b(?:otp|one\s*time\s*password|verification\s*code|cvv|do\s+not\s+share)\b/i;
 const REGEX_DUE_OR_MANDATE =
-  /\b(?:bill\s+due|payment\s+due|due\s+on|minimum\s+due|total\s+due|will\s+be\s+debited|auto\s*-?\s*pay\s+reminder|upcoming\s+mandate|collect\s+request|requested\s+(?:rs\.?|inr))\b/i;
+  /\b(?:bill\s+due|payment\s+due|due\s+on|minimum\s+due|total\s+due|will\s+be\s+debited|auto\s*-?\s*pay\s+reminder|upcoming\s+mandate|collect\s+request|requested\s+(?:rs\.?|inr|₹))\b/i;
 const REGEX_FAILED_TX =
   /\b(?:failed|declined|unsuccessful|could\s+not\s+be\s+processed|insufficient\s+(?:funds|balance)|rejected)\b/i;
 
 const REGEX_REFUND = /\b(?:refund|refunded|reversal|reversed|chargeback|order\s+cancelled)\b/i;
 const REGEX_CC_BILL_PAYMENT =
-  /\b(?:cred|credit\s*card\s*(?:bill|payment|due)?|cc\s*(?:bill|payment)|card\s*bill|billpay\s*(?:cc|card)|payment\s+(?:of\s+.*?\s+)?received\s+(?:on|towards)\s+(?:your\s+)?(?:.*?credit\s*card|.*?card))\b/i;
+  /\b(?:cred|credit\s*card\s*(?:bill|payment|due)?|cc\s*(?:bill|payment)|card\s*bill|billpay\s*(?:cc|card)|payment\s+(?:of\s+[^\n]{1,32}\s+)?received\s+(?:on|towards)\s+[^\n]{0,40}card)\b/i;
 const REGEX_ATM_WITHDRAWAL = /\b(?:atm|cash\s*wdl|cash\s*withdrawal|withdrawn\s+at)\b/i;
 const REGEX_SELF_TRANSFER =
   /\b(?:self\s*transfer|own\s*account|upi\s*lite|wallet\s*load)\b/i;
 
 const REGEX_CREDIT = /\b(?:credited|deposited|received|refund|refunded|reversed)\b/i;
 const REGEX_DEBIT = /\b(?:debited|spent|paid|sent|withdrawn|deducted)\b/i;
-const REGEX_AMOUNT = /(?:Rs\.?|INR)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i;
+const REGEX_AMOUNT = /(?:Rs\.?|INR|₹)\s*([0-9,]+(?:\.[0-9]{1,4})?)/i;
 const REGEX_ACCOUNT_MASK = /(?:\*{2}|ending\s+|A\/C\s*(?:ending\s*|[\*xX]*)?|Card\s*(?:ending\s*|[\*xX]*)?)([0-9]{4})/i;
-const REGEX_TARGET_CARD_MASK = /(?:to|towards|for|on)\s+[^\n.]*?(?:card|cc)\s*(?:ending\s*|\*{2}|[xX]{2,})?\s*([0-9]{4})/i;
-const REGEX_SMS_REF = /(?:upi\s*ref(?:\s*no)?|ref(?:\s*no|\.?)|rrn|txn\s*id)[:\s#-]*([a-zA-Z0-9]{4,})/i;
+const REGEX_TARGET_CARD_MASK = /(?:to|towards|for|on)\s+[^\n.]{0,40}?(?:card|cc)\s*(?:ending\s*|\*{2}|[xX]{2,})?\s*([0-9]{4})/i;
+const REGEX_SMS_REF = /(?:upi\s*ref(?:\s*no)?|ref(?:\s*no|\.?)|rrn|txn\s*id)[:\s#-]*([a-zA-Z0-9]{4,40})/i;
 const REGEX_AVAILABLE_LIMIT =
-  /(?:avl\s*lmt|avail\s*lmt|available\s*limit|credit\s*limit)(?:\s*(?:is|:|\/|-))?\s*(?:Rs\.?|INR)?\s*([0-9,]+(?:\.[0-9]{1,2})?)/i;
+  /(?:avl\s*lmt|avail\s*lmt|available\s*limit|credit\s*limit)(?:\s*(?:is|:|\/|-))?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]{1,2})?)/i;
 const REGEX_AVAILABLE_BALANCE =
-  /(?:avl\s*bal(?:ance)?|avail\s*bal(?:ance)?|available\s*balance|total\s*bal(?:ance)?|bal(?:ance)?)(?:\s*(?:is|:|\/|-))?\s*(?:Rs\.?|INR)?\s*([0-9,]+(?:\.[0-9]{1,2})?)/i;
+  /(?:avl\s*bal(?:ance)?|avail\s*bal(?:ance)?|available\s*balance|total\s*bal(?:ance)?|bal(?:ance)?)(?:\s*(?:is|:|\/|-))?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]{1,2})?)/i;
 const REGEX_MERCHANT_PRIMARY =
-  /(?:to|at|towards|by|from)\s+([A-Za-z0-9\s&'._-]+?)(?:\s+(?:on|via|ref|upi|avl|bal|credited|debited|\.|$))/i;
-const REGEX_MERCHANT_SECONDARY = /(?:at|to|towards)\s+([A-Za-z0-9\s&'._-]+?)(?:\s+(?:on|via|ref|avl|\.|$))/i;
+  /(?:to|at|towards|by|from)\s+([A-Za-z0-9\s&'._-]{1,45}?)(?:\s+(?:on|via|ref|upi|avl|bal|credited|debited|\.|$))/i;
+const REGEX_MERCHANT_SECONDARY = /(?:at|to|towards)\s+([A-Za-z0-9\s&'._-]{1,45}?)(?:\s+(?:on|via|ref|avl|\.|$))/i;
 
 function rejectedResult(rawSmsText: string, reason: string): ParsedSmsResult {
   return {
@@ -131,7 +155,8 @@ function rejectedResult(rawSmsText: string, reason: string): ParsedSmsResult {
 }
 
 export function parseBankSms(text: string): ParsedSmsResult {
-  const trimmed = text.trim();
+  const safeInput = typeof text === 'string' ? text : '';
+  const trimmed = safeInput.slice(0, MAX_SMS_LENGTH).trim();
   if (!trimmed) {
     return rejectedResult(trimmed, 'Empty SMS body');
   }
@@ -148,14 +173,11 @@ export function parseBankSms(text: string): ParsedSmsResult {
     return rejectedResult(trimmed, 'Failed or declined payment ignored');
   }
 
-  // 1. Extract Amount
+  // 1. Extract Amount safely in integer paise
   let amountPaise = 0;
   const amountMatch = trimmed.match(REGEX_AMOUNT);
   if (amountMatch && amountMatch[1]) {
-    const rawVal = parseFloat(amountMatch[1].replace(/,/g, ''));
-    if (!isNaN(rawVal)) {
-      amountPaise = Math.round(rawVal * 100);
-    }
+    amountPaise = parseRupeesToPaise(amountMatch[1]);
   }
   if (amountPaise <= 0) {
     return rejectedResult(trimmed, 'No positive currency amount found');
@@ -212,9 +234,9 @@ export function parseBankSms(text: string): ParsedSmsResult {
   let availableCreditLimit: IntegerMoney | undefined;
   const lmtMatch = trimmed.match(REGEX_AVAILABLE_LIMIT);
   if (lmtMatch && lmtMatch[1]) {
-    const rawLmt = parseFloat(lmtMatch[1].replace(/,/g, ''));
-    if (!isNaN(rawLmt)) {
-      availableCreditLimit = Math.round(rawLmt * 100);
+    const parsedLmt = parseRupeesToPaise(lmtMatch[1]);
+    if (parsedLmt > 0) {
+      availableCreditLimit = parsedLmt;
     }
   }
 
@@ -222,9 +244,9 @@ export function parseBankSms(text: string): ParsedSmsResult {
   if (detectedAccountType !== 'CREDIT_CARD') {
     const balMatch = trimmed.match(REGEX_AVAILABLE_BALANCE);
     if (balMatch && balMatch[1]) {
-      const rawBal = parseFloat(balMatch[1].replace(/,/g, ''));
-      if (!isNaN(rawBal)) {
-        availableBalance = Math.round(rawBal * 100);
+      const parsedBal = parseRupeesToPaise(balMatch[1]);
+      if (parsedBal >= 0) {
+        availableBalance = parsedBal;
       }
     }
   }

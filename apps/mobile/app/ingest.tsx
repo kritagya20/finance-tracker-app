@@ -1,12 +1,21 @@
-import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, SafeAreaView, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, CheckCircle2, ShieldAlert } from '../components/icons';
 import { useTheme } from '../context/ThemeContext';
 import { SmsService } from '../services/SmsService';
 import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
-import { COPY } from '@/constants/copy';
+import { COPY, resolveCopyErrorMessage } from '@/constants/copy';
+import { AUTH_ACCESS_TOKEN_KEY, AUTH_REFRESH_TOKEN_KEY } from '@/lib/apiClient';
+import { getSecureItem } from '@/lib/secureStorage';
+
+function normalizeParamString(val: string | string[] | undefined, maxLen: number): string {
+  const first = Array.isArray(val) ? val[0] : val;
+  if (typeof first !== 'string') return '';
+  return first.slice(0, maxLen).trim();
+}
 
 export default function IngestDeepLinkScreen() {
   const router = useRouter();
@@ -18,22 +27,47 @@ export default function IngestDeepLinkScreen() {
     timestamp?: string;
   }>();
 
-  const rawBody = String(params.body || params.text || '');
-  const sender = params.sender ? String(params.sender) : '';
+  const rawBody = normalizeParamString(params.body || params.text, 1000);
+  const sender = normalizeParamString(params.sender, 40).replace(/[\r\n\t]+/g, ' ');
+  const safeTimestamp = useMemo(() => {
+    const rawTs = normalizeParamString(params.timestamp, 40);
+    if (!rawTs) return undefined;
+    const ms = Date.parse(rawTs);
+    return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined;
+  }, [params.timestamp]);
   const parsed = useMemo(() => SmsService.parseSms(rawBody), [rawBody]);
 
   const [savedDone, setSavedDone] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      getSecureItem(AUTH_ACCESS_TOKEN_KEY),
+      getSecureItem(AUTH_REFRESH_TOKEN_KEY),
+    ]).then(([acc, ref]) => {
+      if (!active) return;
+      if (!acc && !ref) {
+        router.replace('/(auth)');
+        return;
+      }
+      setAuthChecked(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   const { execute: runIngest, isSubmitting: isSaving } = useGuardedMutation(
     async ({ idempotencyKey }) => {
-      if (!parsed.success) return;
+      if (!parsed.success || !authChecked) return;
       setErrorMsg(null);
       try {
         const outcome = await SmsService.captureSmsAlert({
-          sender,
+          sender: sender || 'SMS-CAPTURE',
           body: rawBody,
-          timestamp: params.timestamp ? String(params.timestamp) : undefined,
+          timestamp: safeTimestamp,
           idempotencyKey,
         });
         if (!outcome.ingested) {
@@ -42,7 +76,7 @@ export default function IngestDeepLinkScreen() {
           setSavedDone(true);
         }
       } catch (err: any) {
-        setErrorMsg(err?.message || COPY.activity.ingest.saveServerFailedFallback);
+        setErrorMsg(resolveCopyErrorMessage(err, COPY.activity.ingest.saveServerFailedFallback));
         throw err;
       }
     },
@@ -54,11 +88,11 @@ export default function IngestDeepLinkScreen() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgApp }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgApp }} edges={['top', 'left', 'right']}>
       <View style={{ flex: 1, maxWidth: 480, width: '100%', alignSelf: 'center', padding: 20 }}>
         <View className="flex-row items-center gap-x-3 mb-6">
           <Pressable
-            onPress={() => router.replace('/(tabs)/activity')}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/activity'))}
             style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
             className="size-10 rounded-full border items-center justify-center"
           >

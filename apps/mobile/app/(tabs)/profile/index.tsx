@@ -40,6 +40,7 @@ import { ReportBugDrawer } from '../../../components/profile/ReportBugDrawer';
 import { AboutModal } from '../../../components/profile/AboutModal';
 import { SupportModal } from '../../../components/profile/SupportModal';
 import { EditAccountDetailsDrawer } from '../../../components/profile/EditAccountDetailsDrawer';
+import { SmsAutomationDrawer } from '../../../components/profile/SmsAutomationDrawer';
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { useTheme } from '../../../context/ThemeContext';
 import { usePrivacy } from '../../../context/PrivacyContext';
@@ -139,6 +140,7 @@ export default function ProfileMainScreen() {
   // Modal / Drawer States
   const [isEditAccountOpen, setIsEditAccountOpen] = useState(false);
   const [isMpinDrawerOpen, setIsMpinDrawerOpen] = useState(false);
+  const [isSmsDrawerOpen, setIsSmsDrawerOpen] = useState(false);
   const [isBugDrawerOpen, setIsBugDrawerOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [isSupportOpen, setIsSupportOpen] = useState(false);
@@ -604,12 +606,21 @@ export default function ProfileMainScreen() {
               </View>
 
               {/* SMS & Bank Detection */}
-              <View style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }} className="flex-row items-center justify-between p-4">
-                <View className="flex-row items-center gap-x-3">
+              <Pressable
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setIsSmsDrawerOpen(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={COPY.profile.hub.rows.smsDetection.a11y}
+                style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
+                className="flex-row items-center justify-between p-4"
+              >
+                <View className="flex-row items-center gap-x-3 flex-1 mr-2">
                   <View className="size-9 rounded-xl bg-teal-500/15 border border-teal-500/30 items-center justify-center">
                     <BellRing size={18} color="#2dd4bf" />
                   </View>
-                  <View>
+                  <View className="flex-1">
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
                       {COPY.profile.hub.rows.smsDetection.title}
                     </Text>
@@ -618,20 +629,24 @@ export default function ProfileMainScreen() {
                     </Text>
                   </View>
                 </View>
-                <ToggleSwitch
-                  value={autoDetectSms}
-                  onValueChange={async (val) => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                    setProfile((prev) => ({ ...prev, autoDetectSms: val }));
-                    try {
-                      await repo.updateProfile({ autoDetectSms: val });
-                    } catch (err) {
-                      toast.fromError(err, COPY.profile.hub.rows.smsDetection.updateFailed);
-                    }
-                  }}
-                  accessibilityLabel={COPY.profile.hub.rows.smsDetection.a11y}
-                />
-              </View>
+                <View className="flex-row items-center gap-x-2">
+                  <View
+                    style={{
+                      backgroundColor: autoDetectSms ? colors.incomeBg : colors.bgCardSubtle,
+                      borderColor: autoDetectSms ? colors.incomeBorder : colors.border,
+                    }}
+                    className="px-2 py-0.5 rounded-full border"
+                  >
+                    <Text
+                      style={{ color: autoDetectSms ? colors.income : colors.textMuted, fontFamily: 'Inter-SemiBold' }}
+                      className="text-[10px]"
+                    >
+                      {autoDetectSms ? COPY.profile.hub.rows.smsDetection.statusActive : COPY.profile.hub.rows.smsDetection.statusOff}
+                    </Text>
+                  </View>
+                  <ChevronRight size={16} color={colors.textMuted} />
+                </View>
+              </Pressable>
 
               {/* Currency & Numbering */}
               <Pressable
@@ -931,6 +946,15 @@ export default function ProfileMainScreen() {
           setIsMpinDrawerOpen(false);
           router.replace('/(auth)');
         }}
+      />
+
+      <SmsAutomationDrawer
+        visible={isSmsDrawerOpen}
+        autoDetectSms={autoDetectSms}
+        onClose={() => setIsSmsDrawerOpen(false)}
+        onAutoDetectChanged={(nextVal) =>
+          setProfile((prev) => ({ ...prev, autoDetectSms: nextVal }))
+        }
       />
 
       <ReportBugDrawer

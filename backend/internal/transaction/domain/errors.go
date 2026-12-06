@@ -38,4 +38,6 @@ var (
 	ErrStatementTooLarge           = errors.New("Statement file exceeds the 5 MB limit")
 	ErrUnsupportedStatementFormat  = errors.New("Unsupported statement format; upload Excel (.xlsx/.xls) or CSV")
 	ErrStatementNoRows             = errors.New("No valid transaction rows found in this statement")
+	ErrSmsAutoDetectDisabled       = errors.New("Automatic SMS detection is disabled in profile settings")
+	ErrInvalidPushToken            = errors.New("Invalid push notification token or platform")
 )
