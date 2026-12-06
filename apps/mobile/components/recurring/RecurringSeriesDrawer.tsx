@@ -29,6 +29,7 @@ import {
 import { getEffectiveExpenseAmount } from '@/domain/engine/splitUtils';
 import { useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
+import { COPY } from '@/constants/copy';
 
 export interface RecurringSeriesDrawerProps {
   visible: boolean;
@@ -73,7 +74,7 @@ export const RecurringSeriesDrawer: React.FC<RecurringSeriesDrawerProps> = ({
     : null;
 
   const maskOrFmt = (paise: number) =>
-    hideBalances ? '••••••' : formatCurrency(paise, 'INR', 'auto');
+    hideBalances ? COPY.common.privacy.maskedAmount : formatCurrency(paise, 'INR', 'auto');
 
   const handleBackfillPress = async () => {
     if (!series || isBackfilling) return;
@@ -82,7 +83,7 @@ export const RecurringSeriesDrawer: React.FC<RecurringSeriesDrawerProps> = ({
       await onBackfill(series.id);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (err: any) {
-      toast.error(err?.message || 'Unable to link entries', 'Recurring Series');
+      toast.error(err?.message || COPY.recurring.seriesDrawer.toasts.linkFailed, COPY.recurring.screen.scopeTitle);
     } finally {
       setIsBackfilling(false);
     }
@@ -94,19 +95,17 @@ export const RecurringSeriesDrawer: React.FC<RecurringSeriesDrawerProps> = ({
     try {
       await onDeleteSeries(series.id);
       setShowDeleteModal(false);
-      toast.success(`Deleted "${series.title}"`, 'Recurring Series');
+      toast.success(COPY.recurring.seriesDrawer.toasts.deleted(series.title), COPY.recurring.screen.scopeTitle);
       onClose();
     } catch (err: any) {
-      toast.error(err?.message || 'Unable to delete series', 'Recurring Series');
+      toast.error(err?.message || COPY.recurring.seriesDrawer.toasts.deleteFailed, COPY.recurring.screen.scopeTitle);
     } finally {
       setIsDeleting(false);
     }
   };
 
   const subtitle = series
-    ? `${series.allTimeCount} ${series.allTimeCount === 1 ? 'entry' : 'entries'} • Avg ${maskOrFmt(
-        series.averageAmount
-      )}`
+    ? COPY.recurring.seriesDrawer.headerSubtitle(series.allTimeCount, maskOrFmt(series.averageAmount))
     : undefined;
 
   return (
@@ -116,7 +115,7 @@ export const RecurringSeriesDrawer: React.FC<RecurringSeriesDrawerProps> = ({
       height="82%"
       header={
         <DrawerHeader
-          title={series?.title || 'Series'}
+          title={series?.title || COPY.recurring.seriesDrawer.titleFallback}
           subtitle={subtitle}
           showBack={showBack}
           onBack={onBack}
@@ -130,7 +129,7 @@ export const RecurringSeriesDrawer: React.FC<RecurringSeriesDrawerProps> = ({
                     style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
                     className="size-8 rounded-full border items-center justify-center active:opacity-75"
                     accessibilityRole="button"
-                    accessibilityLabel="Edit rule"
+                    accessibilityLabel={COPY.recurring.seriesDrawer.editRuleA11y}
                   >
                     <Pencil size={13} color={colors.textSecondary} />
                   </Pressable>
@@ -144,7 +143,7 @@ export const RecurringSeriesDrawer: React.FC<RecurringSeriesDrawerProps> = ({
                     }}
                     className="size-8 rounded-full border items-center justify-center active:opacity-75"
                     accessibilityRole="button"
-                    accessibilityLabel="Delete series"
+                    accessibilityLabel={COPY.recurring.seriesDrawer.deleteSeriesA11y}
                   >
                     <Trash2 size={13} color="#fb7185" />
                   </Pressable>
@@ -171,7 +170,7 @@ export const RecurringSeriesDrawer: React.FC<RecurringSeriesDrawerProps> = ({
                 style={{ color: colors.textMuted, fontFamily: 'Inter-Medium' }}
                 className="text-[11px] uppercase tracking-wider"
               >
-                This Month
+                {COPY.recurring.seriesDrawer.thisMonthLabel}
               </Text>
               <View className="flex-row items-center gap-x-2 mt-0.5">
                 <Text
@@ -212,7 +211,9 @@ export const RecurringSeriesDrawer: React.FC<RecurringSeriesDrawerProps> = ({
                 style={{ color: colors.textMuted, fontFamily: 'Inter-Medium' }}
                 className="text-[11px] uppercase tracking-wider"
               >
-                {series.referenceAmount && series.referenceAmount > 0 ? `Base ${maskOrFmt(series.referenceAmount)}` : 'All-Time'}
+                {series.referenceAmount && series.referenceAmount > 0
+                  ? COPY.recurring.seriesDrawer.basePrefix(maskOrFmt(series.referenceAmount))
+                  : COPY.recurring.seriesDrawer.allTimeLabel}
               </Text>
               <Text
                 style={{ color: colors.primaryLight, fontFamily: 'JetBrainsMono-Bold' }}
@@ -237,14 +238,17 @@ export const RecurringSeriesDrawer: React.FC<RecurringSeriesDrawerProps> = ({
               <View className="flex-row items-center gap-x-2 flex-1 mr-2">
                 <Sparkles size={13} color={colors.primaryLight} />
                 <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }} className="text-xs">
-                  {detail.unlinkedMatchCount} unlinked past entries ({maskOrFmt(detail.unlinkedMatchTotal)})
+                  {COPY.recurring.seriesDrawer.backfillBanner(
+                    detail.unlinkedMatchCount,
+                    maskOrFmt(detail.unlinkedMatchTotal)
+                  )}
                 </Text>
               </View>
               {isBackfilling ? (
                 <ActivityIndicator size="small" color={colors.primaryLight} />
               ) : (
                 <Text style={{ color: colors.primaryLight, fontFamily: 'Inter-Bold' }} className="text-xs">
-                  Link
+                  {COPY.recurring.seriesDrawer.linkCta}
                 </Text>
               )}
             </Pressable>
@@ -255,7 +259,7 @@ export const RecurringSeriesDrawer: React.FC<RecurringSeriesDrawerProps> = ({
             <View className="py-10 items-center gap-y-2">
               <Repeat size={22} color={colors.textMuted} />
               <Text style={{ color: colors.textMuted, fontFamily: 'Inter-Medium' }} className="text-xs">
-                No entries yet
+                {COPY.recurring.seriesDrawer.empty}
               </Text>
             </View>
           ) : (
@@ -332,9 +336,9 @@ export const RecurringSeriesDrawer: React.FC<RecurringSeriesDrawerProps> = ({
 
       <ConfirmDeleteModal
         visible={showDeleteModal}
-        title={`Delete "${series?.title || 'Series'}"?`}
-        description="Transactions and balances stay intact."
-        confirmLabel="Delete"
+        title={COPY.recurring.seriesDrawer.deleteModal.title(series?.title)}
+        description={COPY.recurring.seriesDrawer.deleteModal.description}
+        confirmLabel={COPY.recurring.seriesDrawer.deleteModal.confirmLabel}
         isLoading={isDeleting}
         onCancel={() => setShowDeleteModal(false)}
         onConfirm={handleDeleteConfirm}

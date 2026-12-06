@@ -4,6 +4,7 @@ import { PieChart } from '../icons';
 import { IntegerMoney } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 
 interface NeedsWantsCapsuleProps {
   needsAmount?: IntegerMoney;
@@ -71,59 +72,59 @@ export const NeedsWantsCapsule: React.FC<NeedsWantsCapsuleProps> = ({
   const rows = [
     {
       key: 'needs',
-      label: 'Needs',
+      label: COPY.analytics.needsWants.needsLabel,
       dotColor: needsColor,
       actualAmount: needsAmount,
       actualPct: needsPct,
       targetAmount: setNeedsAmount,
       targetPct: targetNeedsPct,
-      targetWord: 'Target',
+      targetWord: COPY.analytics.needsWants.targetWord,
       barColor: needsDiff > 0 ? warnColor : needsColor,
       verdictText: hideBalances
         ? needsPct <= targetNeedsPct
-          ? `${targetNeedsPct - needsPct}% under`
-          : `${needsPct - targetNeedsPct}% over`
+          ? COPY.analytics.needsWants.pctUnder(targetNeedsPct - needsPct)
+          : COPY.analytics.needsWants.pctOver(needsPct - targetNeedsPct)
         : needsDiff <= 0
-        ? `${formatWholeCurrency(Math.abs(needsDiff))} left`
-        : `${formatWholeCurrency(needsDiff)} over`,
+        ? COPY.analytics.needsWants.amtLeft(formatWholeCurrency(Math.abs(needsDiff)))
+        : COPY.analytics.needsWants.amtOver(formatWholeCurrency(needsDiff)),
       verdictColor: needsDiff <= 0 ? goodColor : warnColor,
     },
     {
       key: 'wants',
-      label: 'Wants',
+      label: COPY.analytics.needsWants.wantsLabel,
       dotColor: wantsColor,
       actualAmount: wantsAmount,
       actualPct: wantsPct,
       targetAmount: setWantsAmount,
       targetPct: targetWantsPct,
-      targetWord: 'Limit',
+      targetWord: COPY.analytics.needsWants.limitWord,
       barColor: wantsDiff > 0 ? overColor : wantsColor,
       verdictText: hideBalances
         ? wantsPct <= targetWantsPct
-          ? `${targetWantsPct - wantsPct}% left`
-          : `${wantsPct - targetWantsPct}% over`
+          ? COPY.analytics.needsWants.pctLeft(targetWantsPct - wantsPct)
+          : COPY.analytics.needsWants.pctOver(wantsPct - targetWantsPct)
         : wantsDiff <= 0
-        ? `${formatWholeCurrency(Math.abs(wantsDiff))} left`
-        : `${formatWholeCurrency(wantsDiff)} over`,
+        ? COPY.analytics.needsWants.amtLeft(formatWholeCurrency(Math.abs(wantsDiff)))
+        : COPY.analytics.needsWants.amtOver(formatWholeCurrency(wantsDiff)),
       verdictColor: wantsDiff <= 0 ? goodColor : overColor,
     },
     {
       key: 'savings',
-      label: 'Savings',
+      label: COPY.analytics.needsWants.savingsLabel,
       dotColor: savingsColor,
       actualAmount: savingsAmount,
       actualPct: savingsPct,
       targetAmount: setSavingsAmount,
       targetPct: targetSavingsPct,
-      targetWord: 'Goal',
+      targetWord: COPY.analytics.needsWants.goalWord,
       barColor: savingsDiff >= 0 ? savingsColor : warnColor,
       verdictText: hideBalances
         ? savingsPct >= targetSavingsPct
-          ? 'Goal met ✓'
-          : `${targetSavingsPct - savingsPct}% short`
+          ? COPY.analytics.needsWants.goalMetCheck
+          : COPY.analytics.needsWants.pctShort(targetSavingsPct - savingsPct)
         : savingsDiff >= 0
-        ? `Goal met • +${formatWholeCurrency(savingsDiff)}`
-        : `${formatWholeCurrency(Math.abs(savingsDiff))} short`,
+        ? COPY.analytics.needsWants.goalMetPlus(formatWholeCurrency(savingsDiff))
+        : COPY.analytics.needsWants.amtShort(formatWholeCurrency(Math.abs(savingsDiff))),
       verdictColor: savingsDiff >= 0 ? goodColor : warnColor,
     },
   ];
@@ -137,7 +138,7 @@ export const NeedsWantsCapsule: React.FC<NeedsWantsCapsuleProps> = ({
             <PieChart size={16} color={colors.income} />
           </View>
           <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
-            Needs, Wants & Savings
+            {COPY.analytics.needsWants.title}
           </Text>
         </View>
         <Text style={[styles.goalSummaryText, { color: colors.textMuted }]}>

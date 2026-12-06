@@ -6,6 +6,7 @@ import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { CategorySpendItem } from './CategoryDonutDial';
 import { CategorySpendDrawer } from './CategorySpendDrawer';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 
 export interface BudgetEnvelopesSectionProps {
   categorySpending: CategorySpendItem[];
@@ -104,7 +105,7 @@ export const BudgetEnvelopesSection: React.FC<BudgetEnvelopesSectionProps> = ({
 
   return (
     <View style={styles.container}>
-      <Text style={[styles.sectionHeader, { color: colors.textPrimary }]}>Budget Envelopes</Text>
+      <Text style={[styles.sectionHeader, { color: colors.textPrimary }]}>{COPY.analytics.budgetEnvelopes.title}</Text>
 
       <View style={styles.envelopesList}>
         {envelopes.map((env) => {
@@ -119,15 +120,15 @@ export const BudgetEnvelopesSection: React.FC<BudgetEnvelopesSectionProps> = ({
           if (isOver) {
             statusColor = colors.expense;
             statusBg = colors.expenseBg;
-            statusText = `Over by ${env.percent - 100}%`;
+            statusText = COPY.analytics.budgetEnvelopes.overBy(env.percent - 100);
           } else if (isNear) {
             statusColor = colors.investment;
             statusBg = colors.investmentBg;
-            statusText = `${env.percent}% Near`;
+            statusText = COPY.analytics.budgetEnvelopes.nearPct(env.percent);
           } else if (isUnset) {
             statusColor = colors.textMuted;
             statusBg = colors.bgApp;
-            statusText = 'Unbudgeted';
+            statusText = COPY.analytics.budgetEnvelopes.unbudgeted;
           }
 
           return (
@@ -164,7 +165,7 @@ export const BudgetEnvelopesSection: React.FC<BudgetEnvelopesSectionProps> = ({
                   </Text>
                   {env.limit > 0 && (
                     <Text style={[styles.limitAmount, { color: colors.textSecondary }]}>
-                      {hideBalances ? ' / 100%' : ` / ${formatCurrency(env.limit)}`}
+                      {hideBalances ? COPY.analytics.budgetEnvelopes.hiddenLimitSuffix : ` / ${formatCurrency(env.limit)}`}
                     </Text>
                   )}
                   <ChevronRight size={14} color={colors.textMuted} style={{ marginLeft: 4 }} />
@@ -191,8 +192,8 @@ export const BudgetEnvelopesSection: React.FC<BudgetEnvelopesSectionProps> = ({
                 <View style={styles.cardFooter}>
                   <Text style={[styles.footerRemainingText, { color: colors.textSecondary }]}>
                     {isOver
-                      ? `Exceeded by ${formatCurrency(env.overAmount)}`
-                      : `${formatCurrency(env.limit - env.spent)} remaining`}
+                      ? COPY.analytics.budgetEnvelopes.exceededBy(formatCurrency(env.overAmount))
+                      : COPY.analytics.budgetEnvelopes.remainingAmt(formatCurrency(env.limit - env.spent))}
                   </Text>
                 </View>
               )}

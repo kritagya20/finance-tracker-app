@@ -38,6 +38,7 @@ import { computeMonthOverMonthDiff } from '@/domain/engine/recurringUtils';
 import { useTheme } from '../../../context/ThemeContext';
 import { useToast } from '../../../context/ToastContext';
 import { usePrivacy } from '../../../context/PrivacyContext';
+import { COPY } from '@/constants/copy';
 
 type KindFilter = 'ALL' | RecurringSeriesKind;
 
@@ -92,7 +93,7 @@ export default function RecurringSeriesScreen() {
       const d = await repo.getRecurringSeriesDetail(id);
       setActiveDetail(d);
     } catch {
-      toast.error('Unable to load series details', 'Recurring Series');
+      toast.error(COPY.recurring.screen.toasts.loadDetailsFailed, COPY.recurring.screen.scopeTitle);
       setDetailDrawerOpen(false);
     } finally {
       setDetailLoading(false);
@@ -137,8 +138,8 @@ export default function RecurringSeriesScreen() {
     const res = await repo.backfillRecurringSeries(id);
     setActiveDetail(res.detail);
     toast.success(
-      `Linked ${res.linkedCount} matching ${res.linkedCount === 1 ? 'entry' : 'entries'}`,
-      'Recurring Series'
+      COPY.recurring.screen.toasts.linkedEntries(res.linkedCount),
+      COPY.recurring.screen.scopeTitle
     );
     await loadData();
   };
@@ -152,14 +153,13 @@ export default function RecurringSeriesScreen() {
           className="px-4 py-3 border-b"
         >
           <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-Bold' }} className="text-lg">
-            Recurring Series
+            {COPY.recurring.screen.scopeTitle}
           </Text>
           <Text style={{ color: colors.textSecondary, fontFamily: 'Inter-Regular' }} className="text-xs mt-0.5">
-            {seriesList.length} active •{' '}
-            <Text style={{ fontFamily: 'JetBrainsMono-Medium', color: colors.textSecondary }}>
-              {hideBalances ? '••••' : formatCurrency(totalThisMonth, 'INR', 'auto')}
-            </Text>{' '}
-            this month
+            {COPY.recurring.screen.subtitle(
+              seriesList.length,
+              hideBalances ? COPY.common.privacy.maskedShort : formatCurrency(totalThisMonth, 'INR', 'auto')
+            )}
           </Text>
         </View>
 
@@ -173,7 +173,7 @@ export default function RecurringSeriesScreen() {
             <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
-              placeholder="Search series..."
+              placeholder={COPY.recurring.screen.searchPlaceholder}
               placeholderTextColor={colors.textMuted}
               autoComplete="off"
               style={[
@@ -192,9 +192,9 @@ export default function RecurringSeriesScreen() {
             contentContainerStyle={{ flexDirection: 'row', alignItems: 'center', paddingBottom: 4 }}
           >
             {[
-              { id: 'ALL' as KindFilter, label: 'All' },
-              { id: 'TRACKED_GROUP' as KindFilter, label: 'Frequent' },
-              { id: 'SCHEDULED_BILL' as KindFilter, label: 'Bills' },
+              { id: 'ALL' as KindFilter, label: COPY.recurring.screen.filters.all },
+              { id: 'TRACKED_GROUP' as KindFilter, label: COPY.recurring.screen.filters.frequent },
+              { id: 'SCHEDULED_BILL' as KindFilter, label: COPY.recurring.screen.filters.bills },
             ].map((tab) => {
               const active = filterKind === tab.id;
               return (
@@ -240,9 +240,9 @@ export default function RecurringSeriesScreen() {
           ) : filteredSeries.length === 0 ? (
             <EmptyState
               icon={Repeat}
-              title="No Series Yet"
-              description="No recurring series match your filter."
-              actionLabel="Add Series"
+              title={COPY.recurring.screen.emptyTitle}
+              description={COPY.recurring.screen.emptyDescription}
+              actionLabel={COPY.recurring.screen.addSeriesCta}
               onAction={() => {
                 setEditingSeries(null);
                 setIsRuleDrawerOpen(true);
@@ -292,13 +292,10 @@ export default function RecurringSeriesScreen() {
                           style={{ color: colors.textSecondary, fontFamily: 'Inter-Medium' }}
                           className="text-[11px] mt-0.5"
                         >
-                          <Text style={{ fontFamily: 'JetBrainsMono-Medium', color: colors.textSecondary }}>
-                            {s.allTimeCount}
-                          </Text>{' '}
-                          {s.allTimeCount === 1 ? 'entry' : 'entries'} • All-time{' '}
-                          <Text style={{ fontFamily: 'JetBrainsMono-Medium', color: colors.textSecondary }}>
-                            {hideBalances ? '••••' : formatCurrency(s.allTimeAmount, 'INR', 'auto')}
-                          </Text>
+                          {COPY.recurring.screen.cardSubtitle(
+                            s.allTimeCount,
+                            hideBalances ? COPY.common.privacy.maskedShort : formatCurrency(s.allTimeAmount, 'INR', 'auto')
+                          )}
                         </Text>
                       </View>
                     </View>
@@ -309,7 +306,7 @@ export default function RecurringSeriesScreen() {
                           style={{ color: colors.textPrimary, fontFamily: 'JetBrainsMono-Bold' }}
                           className="text-sm"
                         >
-                          {hideBalances ? '••••••' : formatCurrency(s.thisMonthAmount, 'INR', 'auto')}
+                          {hideBalances ? COPY.common.privacy.maskedAmount : formatCurrency(s.thisMonthAmount, 'INR', 'auto')}
                         </Text>
                         <ChevronRight size={13} color={colors.textMuted} />
                       </View>
@@ -361,7 +358,7 @@ export default function RecurringSeriesScreen() {
           >
             <Plus size={18} color="#ffffff" />
             <Text style={{ color: '#ffffff', fontFamily: 'Inter-Bold' }} className="text-sm">
-              Add Series
+              {COPY.recurring.screen.addSeriesCta}
             </Text>
           </Pressable>
         </View>

@@ -39,6 +39,7 @@ import { SettleContactPayload } from '@/services/contracts/IFinanceRepository';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { useReferenceData } from '../../context/ReferenceDataContext';
+import { COPY } from '@/constants/copy';
 
 interface SplitsLedgerDrawerProps {
   visible: boolean;
@@ -236,28 +237,35 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
   const listSubtitle = useMemo(() => {
     if (totalOpenPositive > 0 && totalOpenNegative > 0) {
       return hideBalances
-        ? 'Owed •••••• • You owe ••••••'
-        : `Owed ${formatCurrency(totalOpenPositive, 'INR', 'auto')} • You owe ${formatCurrency(totalOpenNegative, 'INR', 'auto')}`;
+        ? COPY.splits.ledger.listSubtitle.hiddenBoth
+        : COPY.splits.ledger.listSubtitle.both(
+            formatCurrency(totalOpenPositive, 'INR', 'auto'),
+            formatCurrency(totalOpenNegative, 'INR', 'auto')
+          );
     }
     if (totalOpenPositive > 0) {
-      return `Owed to you: ${hideBalances ? '••••••' : formatCurrency(totalOpenPositive, 'INR', 'auto')}`;
+      return COPY.splits.ledger.listSubtitle.owedOnly(
+        hideBalances ? COPY.common.privacy.maskedAmount : formatCurrency(totalOpenPositive, 'INR', 'auto')
+      );
     }
     if (totalOpenNegative > 0) {
-      return `You owe: ${hideBalances ? '••••••' : formatCurrency(totalOpenNegative, 'INR', 'auto')}`;
+      return COPY.splits.ledger.listSubtitle.youOweOnly(
+        hideBalances ? COPY.common.privacy.maskedAmount : formatCurrency(totalOpenNegative, 'INR', 'auto')
+      );
     }
-    return `${ledgers.length} ${ledgers.length === 1 ? 'person' : 'people'} • All settled`;
+    return COPY.splits.ledger.listSubtitle.allSettled(ledgers.length);
   }, [totalOpenPositive, totalOpenNegative, hideBalances, ledgers.length]);
 
   const detailSubtitle = useMemo(() => {
     if (!activeLedger) return '';
-    if (activeLedger.unsettledCount === 0) return 'All splits settled';
+    if (activeLedger.unsettledCount === 0) return COPY.splits.ledger.allSplitsSettled;
     const status =
       activeLedger.netBalance > 0
-        ? 'Owes you'
+        ? COPY.splits.ledger.owesYouStatus
         : activeLedger.netBalance < 0
-        ? 'You owe'
-        : 'Two-way balanced';
-    return `${activeLedger.unsettledCount} open • ${status}`;
+        ? COPY.splits.ledger.youOweStatus
+        : COPY.splits.ledger.twoWayBalancedStatus;
+    return COPY.splits.ledger.rowStatus.openWithStatus(activeLedger.unsettledCount, status);
   }, [activeLedger]);
 
   const isDetailView = viewMode === 'DETAIL' && Boolean(activeLedger);
@@ -266,7 +274,7 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
     : 0;
 
   const formatBalanceText = (amountPaise: number) => {
-    if (hideBalances) return '••••••';
+    if (hideBalances) return COPY.common.privacy.maskedAmount;
     if (amountPaise === 0) return formatCurrency(0, 'INR', 'auto');
     return `${amountPaise > 0 ? '+' : '−'}${formatCurrency(Math.abs(amountPaise), 'INR', 'auto')}`;
   };
@@ -282,7 +290,7 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
             className="flex-1 h-11 rounded-xl border items-center justify-center active:opacity-80"
           >
             <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
-              Cancel
+              {COPY.common.actions.cancel}
             </Text>
           </Pressable>
           <Pressable
@@ -298,7 +306,7 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
               <ActivityIndicator color="#ffffff" size="small" />
             ) : (
               <Text className="text-white text-xs font-bold font-sans">
-                Confirm Settlement
+                {COPY.splits.ledger.confirmSettlementCta}
               </Text>
             )}
           </Pressable>
@@ -311,7 +319,9 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
         >
           <CheckCircle2 size={16} color="#ffffff" />
           <Text className="text-white text-sm font-bold font-sans">
-            {activeLedger.netBalance === 0 ? 'Cross-Cancel ₹0' : 'Settle Up'}
+            {activeLedger.netBalance === 0
+              ? COPY.splits.ledger.crossCancelCta
+              : COPY.splits.ledger.settleUpCta}
           </Text>
         </Pressable>
       )
@@ -329,7 +339,7 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
           className="flex-1 h-11 rounded-xl border items-center justify-center active:opacity-80"
         >
           <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
-            Cancel
+            {COPY.common.actions.cancel}
           </Text>
         </Pressable>
         <Pressable
@@ -341,7 +351,7 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
           }}
           className="flex-[2] h-11 rounded-xl items-center justify-center active:scale-[0.98]"
         >
-          <Text className="text-white text-xs font-bold font-sans">Save Person</Text>
+          <Text className="text-white text-xs font-bold font-sans">{COPY.splits.ledger.savePersonCta}</Text>
         </Pressable>
       </View>
     ) : (
@@ -353,10 +363,10 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
         style={{ backgroundColor: colors.primary }}
         className="h-12 rounded-2xl flex-row items-center justify-center gap-x-2 active:scale-[0.98]"
         accessibilityRole="button"
-        accessibilityLabel="Add person"
+        accessibilityLabel={COPY.splits.ledger.addPersonA11y}
       >
         <Plus size={16} color="#ffffff" />
-        <Text className="text-white text-sm font-bold font-sans">Add Person</Text>
+        <Text className="text-white text-sm font-bold font-sans">{COPY.splits.ledger.addPersonCta}</Text>
       </Pressable>
     )
   ) : undefined;
@@ -397,7 +407,7 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
                 style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
                 className="size-8 rounded-full border items-center justify-center active:opacity-75"
                 accessibilityRole="button"
-                accessibilityLabel={`Rename ${activeLedger.contact.name}`}
+                accessibilityLabel={COPY.splits.ledger.renameA11y(activeLedger.contact.name)}
               >
                 <Pencil size={13} color={colors.textSecondary} />
               </Pressable>
@@ -405,7 +415,7 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
           />
         ) : (
           <DrawerHeader
-            title="Shared Splits"
+            title={COPY.splits.ledger.title}
             subtitle={listSubtitle}
             onClose={onClose}
           />
@@ -420,7 +430,7 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
             <TextInput
               value={newContactName}
               onChangeText={setNewContactName}
-              placeholder="Enter person or flatmate name..."
+              placeholder={COPY.splits.ledger.addPersonPlaceholder}
               placeholderTextColor={colors.textMuted}
               autoComplete="off"
               returnKeyType="done"
@@ -453,10 +463,10 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
                 <Users size={20} color={colors.primaryLight} />
               </View>
               <Text style={{ color: colors.textPrimary }} className="text-sm font-bold font-sans">
-                No Shared Splits Yet
+                {COPY.splits.ledger.emptyTitle}
               </Text>
               <Text style={{ color: colors.textSecondary }} className="text-xs font-sans text-center mt-1 leading-relaxed">
-                Add a friend or split any expense to track balances here.
+                {COPY.splits.ledger.emptyDescription}
               </Text>
             </View>
           ) : (
@@ -468,14 +478,15 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
                 const avatarColor = getAvatarColor(l.contact.name);
                 const statusText =
                   l.unsettledCount === 0
-                    ? 'Settled'
-                    : `${l.unsettledCount} open • ${
+                    ? COPY.splits.ledger.settledLabel
+                    : COPY.splits.ledger.rowStatus.openWithStatus(
+                        l.unsettledCount,
                         l.netBalance > 0
-                          ? 'Owes you'
+                          ? COPY.splits.ledger.owesYouStatus
                           : l.netBalance < 0
-                          ? 'You owe'
-                          : 'Balanced'
-                      }`;
+                          ? COPY.splits.ledger.youOweStatus
+                          : COPY.splits.ledger.balancedStatus
+                      );
                 const balanceColor =
                   l.netBalance > 0
                     ? colors.income
@@ -500,7 +511,7 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
                     ]}
                     className="px-4 py-3.5 flex-row items-center justify-between"
                     accessibilityRole="button"
-                    accessibilityLabel={`Open splits for ${l.contact.name}`}
+                    accessibilityLabel={COPY.splits.ledger.openSplitsA11y(l.contact.name)}
                   >
                     <View className="flex-row items-center gap-x-3 flex-1 min-w-0 mr-3">
                       <View
@@ -600,10 +611,10 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
                 className="text-[11px] font-sans font-medium uppercase tracking-wider"
               >
                 {activeLedger.netBalance > 0
-                  ? 'Owes You'
+                  ? COPY.splits.ledger.summaryLabels.owesYou
                   : activeLedger.netBalance < 0
-                  ? 'You Owe'
-                  : 'Net Balance'}
+                  ? COPY.splits.ledger.summaryLabels.youOwe
+                  : COPY.splits.ledger.summaryLabels.netBalance}
               </Text>
               <Text
                 style={{
@@ -623,10 +634,14 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
             {activeLedger.owedToYouOpen > 0 && activeLedger.youOweOpen > 0 ? (
               <View className="items-end gap-y-0.5">
                 <Text style={{ color: colors.income }} className="text-xs font-mono font-semibold">
-                  Owed {hideBalances ? '••••' : formatCurrency(activeLedger.owedToYouOpen, 'INR', 'auto')}
+                  {COPY.splits.ledger.rowStatus.owedToYouLine(
+                    hideBalances ? COPY.common.privacy.maskedShort : formatCurrency(activeLedger.owedToYouOpen, 'INR', 'auto')
+                  )}
                 </Text>
                 <Text style={{ color: colors.expense }} className="text-xs font-mono font-semibold">
-                  You owe {hideBalances ? '••••' : formatCurrency(activeLedger.youOweOpen, 'INR', 'auto')}
+                  {COPY.splits.ledger.rowStatus.youOweLine(
+                    hideBalances ? COPY.common.privacy.maskedShort : formatCurrency(activeLedger.youOweOpen, 'INR', 'auto')
+                  )}
                 </Text>
               </View>
             ) : (
@@ -647,8 +662,8 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
                   className="text-xs font-mono font-semibold"
                 >
                   {activeLedger.unsettledCount === 0
-                    ? 'Settled ✓'
-                    : `${activeLedger.unsettledCount} open`}
+                    ? COPY.splits.ledger.settledCheck
+                    : COPY.splits.ledger.rowStatus.openCount(activeLedger.unsettledCount)}
                 </Text>
               </View>
             )}
@@ -665,8 +680,8 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
             >
               <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
                 {activeLedger.netBalance >= 0
-                  ? `Receive Settlement from ${activeLedger.contact.name}`
-                  : `Pay Settlement to ${activeLedger.contact.name}`}
+                  ? COPY.splits.ledger.receiveFromHeader(activeLedger.contact.name)
+                  : COPY.splits.ledger.payToHeader(activeLedger.contact.name)}
               </Text>
 
               <View
@@ -693,7 +708,7 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
               {settleAmountPaise > 0 && activeAccounts.length > 0 && (
                 <View>
                   <Text style={{ color: colors.textSecondary }} className="text-[11px] font-medium font-sans mb-1.5">
-                    {activeLedger.netBalance >= 0 ? 'Into Account' : 'From Account'}
+                    {activeLedger.netBalance >= 0 ? COPY.splits.ledger.intoAccount : COPY.splits.ledger.fromAccount}
                   </Text>
                   <View
                     style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
@@ -736,7 +751,7 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
             onTabChange={(key) => setActiveTab(key as 'OPEN' | 'HISTORY')}
             tabs={ledgerTabs.map((t) => ({
               key: t.value,
-              label: t.value === 'OPEN' ? 'Open' : t.label,
+              label: t.value === 'OPEN' ? COPY.splits.ledger.openTabFallback : t.label,
               badge: t.value === 'OPEN' ? activeLedger.unsettledCount : historyCount,
             }))}
           />
@@ -750,10 +765,10 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
               >
                 <CheckCircle2 size={24} color={colors.income} />
                 <Text style={{ color: colors.textPrimary }} className="text-sm font-bold font-sans mt-2.5">
-                  All Caught Up
+                  {COPY.splits.ledger.openEmptyTitle}
                 </Text>
                 <Text style={{ color: colors.textSecondary }} className="text-xs font-sans text-center mt-1">
-                  No open splits with {activeLedger.contact.name}.
+                  {COPY.splits.ledger.openEmptyDesc(activeLedger.contact.name)}
                 </Text>
               </View>
             ) : (
@@ -775,20 +790,25 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
                   const subParts = [
                     formatDateDDMMYYYY(tx.date),
                     isYouOwe
-                      ? `${activeLedger.contact.name} paid ${
-                          hideBalances ? '••••' : formatCurrency(tx.amount, tx.currency, 'auto')
-                        }`
-                      : `Bill ${
-                          hideBalances ? '••••' : formatCurrency(tx.amount, tx.currency, 'auto')
-                        }`,
+                      ? COPY.splits.ledger.openItem.paidBy(
+                          activeLedger.contact.name,
+                          hideBalances ? COPY.common.privacy.maskedShort : formatCurrency(tx.amount, tx.currency, 'auto')
+                        )
+                      : COPY.splits.ledger.openItem.bill(
+                          hideBalances ? COPY.common.privacy.maskedShort : formatCurrency(tx.amount, tx.currency, 'auto')
+                        ),
                   ];
                   if (!isYouOwe && myShare > 0) {
                     subParts.push(
-                      `Your share ${hideBalances ? '••••' : formatCurrency(myShare, tx.currency, 'auto')}`
+                      COPY.splits.ledger.openItem.yourShare(
+                        hideBalances ? COPY.common.privacy.maskedShort : formatCurrency(myShare, tx.currency, 'auto')
+                      )
                     );
                   }
                   if (isPartial && !hideBalances) {
-                    subParts.push(`${formatCurrency(split.settledAmount, tx.currency, 'auto')} paid`);
+                    subParts.push(
+                      COPY.splits.ledger.openItem.paidAmt(formatCurrency(split.settledAmount, tx.currency, 'auto'))
+                    );
                   }
 
                   return (
@@ -864,10 +884,10 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
             >
               <ArrowLeftRight size={22} color={colors.textMuted} />
               <Text style={{ color: colors.textPrimary }} className="text-sm font-bold font-sans mt-2.5">
-                No Settled History
+                {COPY.splits.ledger.historyEmptyTitle}
               </Text>
               <Text style={{ color: colors.textSecondary }} className="text-xs font-sans text-center mt-1">
-                Completed settlements with {activeLedger.contact.name} will appear here.
+                {COPY.splits.ledger.historyEmptyDesc(activeLedger.contact.name)}
               </Text>
             </View>
           ) : (
@@ -928,8 +948,10 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
                         {accountName
                           ? ` • ${accountName}`
                           : kind === 'SPLIT'
-                          ? ` • Bill ${hideBalances ? '••••' : formatCurrency(tx.amount, tx.currency, 'auto')}`
-                          : ' • Settlement'}
+                          ? COPY.splits.ledger.billPrefix(
+                              hideBalances ? COPY.common.privacy.maskedShort : formatCurrency(tx.amount, tx.currency, 'auto')
+                            )
+                          : COPY.splits.ledger.settlementSuffix}
                       </Text>
                     </View>
                     <View className="flex-row items-center gap-x-1.5">
@@ -937,7 +959,7 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
                         style={{ color: kind === 'SETTLEMENT' ? colors.income : colors.textPrimary }}
                         className="text-sm font-bold font-mono"
                       >
-                        {hideBalances ? '••••' : formatCurrency(displayAmt, tx.currency, 'auto')}
+                        {hideBalances ? COPY.common.privacy.maskedShort : formatCurrency(displayAmt, tx.currency, 'auto')}
                       </Text>
                       {onSelectTransaction && (
                         <ChevronRight size={15} color={colors.textMuted} />

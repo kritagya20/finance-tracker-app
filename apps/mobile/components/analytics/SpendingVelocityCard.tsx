@@ -8,6 +8,7 @@ import { getEffectiveExpenseAmount } from '@/domain/engine/splitUtils';
 import { formatDateDDMMYYYY, toLocalYMD } from '@/domain/engine/dateUtils';
 import { VelocitySpendDrawer } from './VelocitySpendDrawer';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 
 interface SpendingVelocityCardProps {
   transactions: Transaction[];
@@ -435,16 +436,16 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.cardTitle, { color: colors.textPrimary }]} numberOfLines={1}>
-              Spending Velocity
+              {COPY.analytics.velocityCard.title}
             </Text>
             <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-              {timePrefix} (Running total spend from day 1)
+              {COPY.analytics.velocityCard.subtitle(timePrefix)}
             </Text>
           </View>
         </View>
 
         <Text style={[styles.headerAmount, { color: colors.textPrimary }]}>
-          {hideBalances ? '••••••' : formatAdaptiveCardCurrency(totalExpense, true, undefined, true)}
+          {hideBalances ? COPY.common.privacy.maskedAmount : formatAdaptiveCardCurrency(totalExpense, true, undefined, true)}
         </Text>
       </View>
 
@@ -553,14 +554,17 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
               </Text>
               <Text style={{ color: colors.textSecondary, fontSize: 11, fontFamily: 'Inter-Regular', marginTop: 1 }} numberOfLines={1}>
                 {hideBalances
-                  ? 'Tap to view daily & running spend'
-                  : `Day: ${formatCurrency(selectedPoint.daily)} • Total: ${formatCurrency(selectedPoint.cumulative)}`}
+                  ? COPY.analytics.velocityCard.bannerTapHint
+                  : COPY.analytics.velocityCard.bannerSummary(
+                      formatCurrency(selectedPoint.daily),
+                      formatCurrency(selectedPoint.cumulative)
+                    )}
               </Text>
             </View>
           </View>
 
           <View style={styles.bannerRight}>
-            <Text style={[styles.bannerActionText, { color: colors.primaryLight || colors.primary }]}>View Details</Text>
+            <Text style={[styles.bannerActionText, { color: colors.primaryLight || colors.primary }]}>{COPY.analytics.velocityCard.viewDetailsCta}</Text>
             <ChevronRight size={14} color={colors.primaryLight || colors.primary} />
           </View>
         </Pressable>

@@ -28,6 +28,7 @@ import {
 } from '@/services/contracts/IFinanceRepository';
 import { useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
+import { COPY } from '@/constants/copy';
 
 export interface RecurringRuleDrawerProps {
   visible: boolean;
@@ -45,10 +46,10 @@ export interface RecurringRuleDrawerProps {
 }
 
 const FREQUENCIES: Array<{ id: RecurringFrequency; label: string }> = [
-  { id: 'MONTHLY', label: 'Monthly' },
-  { id: 'WEEKLY', label: 'Weekly' },
-  { id: 'QUARTERLY', label: 'Quarterly' },
-  { id: 'YEARLY', label: 'Yearly' },
+  { id: 'MONTHLY', label: COPY.recurring.ruleDrawer.frequencies.monthly },
+  { id: 'WEEKLY', label: COPY.recurring.ruleDrawer.frequencies.weekly },
+  { id: 'QUARTERLY', label: COPY.recurring.ruleDrawer.frequencies.quarterly },
+  { id: 'YEARLY', label: COPY.recurring.ruleDrawer.frequencies.yearly },
 ];
 
 export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
@@ -150,7 +151,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
   const handleSubmit = async () => {
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
-      setTitleError('Enter a series name');
+      setTitleError(COPY.recurring.ruleDrawer.validation.nameRequired);
       return;
     }
     setTitleError('');
@@ -163,7 +164,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
     if (seriesKind === 'SCHEDULED_BILL' && dayOfMonthStr.trim()) {
       const parsedDay = parseInt(dayOfMonthStr.trim(), 10);
       if (!Number.isFinite(parsedDay) || parsedDay < 1 || parsedDay > 31) {
-        setDayError('Day must be 1–31');
+        setDayError(COPY.recurring.ruleDrawer.validation.dayRange);
         return;
       }
       dayOfMonth = parsedDay;
@@ -204,7 +205,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
       }
       onClose();
     } catch (err: any) {
-      toast.error(err?.message || 'Unable to save series', 'Recurring Series');
+      toast.error(err?.message || COPY.recurring.ruleDrawer.toasts.saveFailed, COPY.recurring.screen.scopeTitle);
     } finally {
       setIsSaving(false);
     }
@@ -216,10 +217,10 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
     try {
       await onDelete(editingSeries.id);
       setShowDeleteConfirm(false);
-      toast.success(`Removed "${editingSeries.title}"`, 'Recurring Series');
+      toast.success(COPY.recurring.ruleDrawer.toasts.removed(editingSeries.title), COPY.recurring.screen.scopeTitle);
       onClose();
     } catch (err: any) {
-      toast.error(err?.message || 'Unable to delete series', 'Recurring Series');
+      toast.error(err?.message || COPY.recurring.ruleDrawer.toasts.deleteFailed, COPY.recurring.screen.scopeTitle);
     } finally {
       setIsDeleting(false);
     }
@@ -232,7 +233,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
       height="82%"
       header={
         <DrawerHeader
-          title={editingSeries ? 'Edit Series' : 'New Series'}
+          title={editingSeries ? COPY.recurring.ruleDrawer.editTitle : COPY.recurring.ruleDrawer.newTitle}
           showBack={showBack}
           onBack={onBack}
           onClose={onClose}
@@ -246,7 +247,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
                 }}
                 className="size-8 rounded-full border items-center justify-center active:opacity-75"
                 accessibilityRole="button"
-                accessibilityLabel="Delete series"
+                accessibilityLabel={COPY.recurring.ruleDrawer.deleteSeriesA11y}
               >
                 <Trash2 size={14} color="#fb7185" />
               </Pressable>
@@ -263,7 +264,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
             className="flex-1 h-11 rounded-2xl border items-center justify-center active:opacity-80"
           >
             <Text style={{ color: colors.textSecondary, fontFamily: 'Inter-SemiBold' }} className="text-sm">
-              Cancel
+              {COPY.common.actions.cancel}
             </Text>
           </Pressable>
           <Pressable
@@ -281,7 +282,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
               <>
                 <Check size={15} color="#ffffff" />
                 <Text style={{ color: '#ffffff', fontFamily: 'Inter-Bold' }} className="text-sm">
-                  {editingSeries ? 'Save' : 'Create'}
+                  {editingSeries ? COPY.common.actions.save : COPY.recurring.ruleDrawer.createCta}
                 </Text>
               </>
             )}
@@ -296,8 +297,8 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
           className="flex-row p-1 rounded-2xl border"
         >
           {[
-            { id: 'TRACKED_GROUP' as RecurringSeriesKind, label: 'Frequent Series' },
-            { id: 'SCHEDULED_BILL' as RecurringSeriesKind, label: 'Scheduled Bill' },
+            { id: 'TRACKED_GROUP' as RecurringSeriesKind, label: COPY.recurring.ruleDrawer.kinds.frequent },
+            { id: 'SCHEDULED_BILL' as RecurringSeriesKind, label: COPY.recurring.ruleDrawer.kinds.bill },
           ].map((item) => {
             const selected = seriesKind === item.id;
             return (
@@ -330,7 +331,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
             style={{ color: colors.textSecondary, fontFamily: 'Inter-SemiBold' }}
             className="text-xs mb-1.5"
           >
-            Name <Text style={{ color: '#f43f5e' }}>*</Text>
+            {COPY.recurring.ruleDrawer.fields.nameLabel} <Text style={{ color: '#f43f5e' }}>*</Text>
           </Text>
           <TextInput
             value={title}
@@ -338,7 +339,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
               setTitle(txt);
               if (titleError) setTitleError('');
             }}
-            placeholder="e.g. Daily Travel, Health Insurance"
+            placeholder={COPY.recurring.ruleDrawer.fields.namePlaceholder}
             placeholderTextColor={colors.textMuted}
             autoComplete="off"
             style={[
@@ -366,7 +367,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
               style={{ color: colors.textSecondary, fontFamily: 'Inter-SemiBold' }}
               className="text-xs mb-1.5"
             >
-              Type
+              {COPY.recurring.ruleDrawer.fields.typeLabel}
             </Text>
             <View
               style={{ backgroundColor: colors.bgInput, borderColor: colors.border }}
@@ -401,7 +402,9 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
                       }}
                       className="text-xs"
                     >
-                      {t === 'EXPENSE' ? 'Expense' : 'Income'}
+                      {t === 'EXPENSE'
+                        ? COPY.recurring.ruleDrawer.fields.expense
+                        : COPY.recurring.ruleDrawer.fields.income}
                     </Text>
                   </Pressable>
                 );
@@ -414,14 +417,14 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
               style={{ color: colors.textSecondary, fontFamily: 'Inter-SemiBold' }}
               className="text-xs mb-1.5"
             >
-              Baseline (₹)
+              {COPY.recurring.ruleDrawer.fields.baselineLabel}
             </Text>
             <TextInput
               value={referenceAmountStr}
               onChangeText={setReferenceAmountStr}
               keyboardType="decimal-pad"
               autoComplete="off"
-              placeholder="150"
+              placeholder={COPY.recurring.ruleDrawer.fields.baselinePlaceholder}
               placeholderTextColor={colors.textMuted}
               style={[
                 {
@@ -443,12 +446,12 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
             style={{ color: colors.textSecondary, fontFamily: 'Inter-SemiBold' }}
             className="text-xs mb-1.5"
           >
-            Keywords
+            {COPY.recurring.ruleDrawer.fields.keywordsLabel}
           </Text>
           <TextInput
             value={keywordsText}
             onChangeText={setKeywordsText}
-            placeholder="uber, rapido, metro"
+            placeholder={COPY.recurring.ruleDrawer.fields.keywordsPlaceholder}
             placeholderTextColor={colors.textMuted}
             autoCapitalize="none"
             autoComplete="off"
@@ -506,7 +509,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
                 }}
                 keyboardType="number-pad"
                 autoComplete="off"
-                placeholder="Day"
+                placeholder={COPY.recurring.ruleDrawer.fields.dayPlaceholder}
                 placeholderTextColor={colors.textMuted}
                 maxLength={2}
                 style={[
@@ -537,7 +540,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
             style={{ color: colors.textSecondary, fontFamily: 'Inter-SemiBold' }}
             className="text-xs mb-1.5"
           >
-            Category
+            {COPY.recurring.ruleDrawer.fields.categoryLabel}
           </Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <View className="flex-row gap-x-1.5">
@@ -579,7 +582,7 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
               style={{ color: colors.textSecondary, fontFamily: 'Inter-SemiBold' }}
               className="text-xs mb-1.5"
             >
-              Account
+              {COPY.recurring.ruleDrawer.fields.accountLabel}
             </Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               <View className="flex-row gap-x-1.5">
@@ -624,14 +627,14 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
         >
           <View className="px-3.5 py-2.5 flex-row items-center justify-between">
             <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }} className="text-xs">
-              Group monthly in Activity
+              {COPY.recurring.ruleDrawer.fields.groupMonthlyToggle}
             </Text>
             <ToggleSwitch
               value={groupInFeed}
               onValueChange={setGroupInFeed}
               inactiveTrackColor={colors.borderSubtle}
               inactiveBorderColor={colors.border}
-              accessibilityLabel="Group monthly in Activity"
+              accessibilityLabel={COPY.recurring.ruleDrawer.fields.groupMonthlyToggle}
             />
           </View>
 
@@ -641,14 +644,14 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
               className="px-3.5 py-2.5 border-t flex-row items-center justify-between"
             >
               <Text style={{ color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }} className="text-xs">
-                Link matching history
+                {COPY.recurring.ruleDrawer.fields.linkHistoryToggle}
               </Text>
               <ToggleSwitch
                 value={autoBackfill}
                 onValueChange={setAutoBackfill}
                 inactiveTrackColor={colors.borderSubtle}
                 inactiveBorderColor={colors.border}
-                accessibilityLabel="Link matching history"
+                accessibilityLabel={COPY.recurring.ruleDrawer.fields.linkHistoryToggle}
               />
             </View>
           ) : null}
@@ -657,9 +660,9 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
 
       <ConfirmDeleteModal
         visible={showDeleteConfirm}
-        title={`Delete "${editingSeries?.title || 'Series'}"?`}
-        description="Transactions and balances stay intact."
-        confirmLabel="Delete"
+        title={COPY.recurring.ruleDrawer.deleteModal.title(editingSeries?.title)}
+        description={COPY.recurring.ruleDrawer.deleteModal.description}
+        confirmLabel={COPY.recurring.ruleDrawer.deleteModal.confirmLabel}
         isLoading={isDeleting}
         onCancel={() => setShowDeleteConfirm(false)}
         onConfirm={handleConfirmDelete}

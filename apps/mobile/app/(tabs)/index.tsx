@@ -22,6 +22,7 @@ import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { useToast } from '../../context/ToastContext';
+import { COPY } from '@/constants/copy';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -192,10 +193,10 @@ export default function HomeScreen() {
       await repo.deleteTransaction(deletingTransaction.id);
       await loadData();
       setDeletingTransaction(null);
-      toast.success('Transaction deleted', 'Home');
+      toast.success(COPY.dashboard.screen.toasts.deleted, COPY.dashboard.screen.scopeTitle);
     } catch (err) {
       setDeletingTransaction(null);
-      toast.fromError(err, 'Unable to delete transaction');
+      toast.fromError(err, COPY.dashboard.screen.toasts.deleteFailed);
     } finally {
       setIsDeletingTx(false);
     }
@@ -209,7 +210,7 @@ export default function HomeScreen() {
       setEditingTx(null);
       setEditReturnTx(null);
     } catch (err) {
-      toast.fromError(err, 'Unable to update transaction');
+      toast.fromError(err, COPY.dashboard.screen.toasts.updateFailed);
     }
   };
 
@@ -218,7 +219,7 @@ export default function HomeScreen() {
       await repo.reconcileAccountBalance(accountId, amountPaise, notes);
       await loadData();
     } catch (err) {
-      toast.fromError(err, 'Unable to calibrate balance');
+      toast.fromError(err, COPY.dashboard.screen.toasts.calibrateFailed);
     }
   };
 
@@ -226,9 +227,9 @@ export default function HomeScreen() {
     try {
       await repo.updateAccount(accountId, { isBalanceCalibrated: false });
       await loadData();
-      toast.info('Account set to tracking only', 'Accounts');
+      toast.info(COPY.dashboard.screen.toasts.trackingOnlyInfo, COPY.dashboard.screen.accountsScopeTitle);
     } catch (err) {
-      toast.fromError(err, 'Unable to update account mode');
+      toast.fromError(err, COPY.dashboard.screen.toasts.updateAccountModeFailed);
     }
   };
 
@@ -314,24 +315,23 @@ export default function HomeScreen() {
                 <View className="flex-1">
                   <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
                     {primarySplitLedger.netBalance > 0
-                      ? `${primarySplitLedger.contact.name} owes you ${hideBalances
-                        ? '••••'
-                        : formatCurrency(primarySplitLedger.netBalance, 'INR', 'auto')
-                      }`
+                      ? COPY.dashboard.screen.splitCard.owesYou(
+                          primarySplitLedger.contact.name,
+                          hideBalances
+                            ? COPY.common.privacy.maskedShort
+                            : formatCurrency(primarySplitLedger.netBalance, 'INR', 'auto')
+                        )
                       : primarySplitLedger.netBalance < 0
-                        ? `You owe ${primarySplitLedger.contact.name} ${hideBalances
-                          ? '••••'
-                          : formatCurrency(
-                            Math.abs(primarySplitLedger.netBalance),
-                            'INR',
-                            'auto'
+                        ? COPY.dashboard.screen.splitCard.youOwe(
+                            primarySplitLedger.contact.name,
+                            hideBalances
+                              ? COPY.common.privacy.maskedShort
+                              : formatCurrency(Math.abs(primarySplitLedger.netBalance), 'INR', 'auto')
                           )
-                        }`
-                        : `Balanced with ${primarySplitLedger.contact.name}`}
+                        : COPY.dashboard.screen.splitCard.balanced(primarySplitLedger.contact.name)}
                   </Text>
                   <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
-                    {primarySplitLedger.unsettledCount} unsettled split
-                    {primarySplitLedger.unsettledCount === 1 ? '' : 's'} • Tap to review & settle
+                    {COPY.dashboard.screen.splitCard.unsettledSubtitle(primarySplitLedger.unsettledCount)}
                   </Text>
                 </View>
               </View>
@@ -418,9 +418,9 @@ export default function HomeScreen() {
             await repo.addTransaction(newTx as any);
             await loadData();
             setIsAddOpen(false);
-            toast.success('Transaction recorded', 'Home');
+            toast.success(COPY.dashboard.screen.toasts.recorded, COPY.dashboard.screen.scopeTitle);
           } catch (err) {
-            toast.fromError(err, 'Unable to add transaction');
+            toast.fromError(err, COPY.dashboard.screen.toasts.addFailed);
           }
         }}
       />
@@ -459,9 +459,9 @@ export default function HomeScreen() {
       {/* Centered Delete Confirmation Modal */}
       <ConfirmDeleteModal
         visible={!!deletingTransaction}
-        title="Delete Transaction"
-        description={`Are you sure you want to delete "${deletingTransaction?.merchantName}"? This action cannot be undone.`}
-        confirmLabel="Delete Transaction"
+        title={COPY.dashboard.screen.deleteModal.title}
+        description={COPY.dashboard.screen.deleteModal.description(deletingTransaction?.merchantName || '')}
+        confirmLabel={COPY.dashboard.screen.deleteModal.confirmLabel}
         isLoading={isDeletingTx}
         onConfirm={handleConfirmDelete}
         onCancel={() => {

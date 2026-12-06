@@ -4,6 +4,7 @@ import { Store, Wallet, ChevronRight } from '../icons';
 import { IntegerMoney } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 
 export interface MerchantSpendItem {
   name: string;
@@ -27,7 +28,8 @@ export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
   onSelectMerchant,
 }) => {
   const { colors, isDark } = useTheme();
-  const displayTitle = title || (isIncome ? 'Top Income Sources' : 'Top Spending Destinations');
+  const displayTitle =
+    title || (isIncome ? COPY.analytics.topMerchants.incomeTitle : COPY.analytics.topMerchants.expenseTitle);
   const HeaderIcon = isIncome ? Wallet : Store;
 
   const totalMerchantAmount = useMemo(() => {
@@ -52,8 +54,8 @@ export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
         </View>
         <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
           {isIncome
-            ? 'No income records found for this period.'
-            : 'No expense records found for this period.'}
+            ? COPY.analytics.topMerchants.emptyIncome
+            : COPY.analytics.topMerchants.emptyExpense}
         </Text>
       </View>
     );
@@ -76,7 +78,7 @@ export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
         </View>
         {merchants.length >= 2 ? (
           <Text style={[styles.badgeText, { backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textSecondary }]}>
-            Top {merchants.length}
+            {COPY.analytics.topMerchants.topBadge(merchants.length)}
           </Text>
         ) : null}
       </View>
@@ -130,7 +132,7 @@ export const TopMerchantsCard: React.FC<TopMerchantsCardProps> = ({
                     {m.name}
                   </Text>
                   <Text style={[styles.merchantCount, { color: colors.textSecondary }]}>
-                    {m.transactionCount} {m.transactionCount === 1 ? 'transaction' : 'transactions'}
+                    {COPY.analytics.topMerchants.transactionCount(m.transactionCount)}
                   </Text>
                 </View>
               </View>

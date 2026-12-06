@@ -3,6 +3,7 @@ import { View, Text, Pressable, StyleSheet, useWindowDimensions } from 'react-na
 import Svg, { Path, G, Circle, Rect } from 'react-native-svg';
 import { ChevronRight, PieChart } from '../icons';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 import { Transaction } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
 import { CategorySpendDrawer } from './CategorySpendDrawer';
@@ -206,7 +207,7 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
   const displayTotal = totalExpense > 0 ? totalExpense : chartTotal;
 
   const formattedTotal = hideBalances
-    ? '••••••'
+    ? COPY.common.privacy.maskedAmount
     : formatAdaptiveCardCurrency(displayTotal, true, undefined, true);
 
   if (categorySpending.length === 0 || totalExpense === 0) {
@@ -217,10 +218,10 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
             <View style={[styles.headerIconWrapper, { backgroundColor: colors.primaryBg }]}>
               <PieChart size={16} color={colors.primaryLight || colors.primary} />
             </View>
-            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Category Breakdown</Text>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{COPY.analytics.categoryDonut.title}</Text>
           </View>
         </View>
-        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No categorized expenses in this period.</Text>
+        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{COPY.analytics.categoryDonut.empty}</Text>
       </View>
     );
   }
@@ -240,7 +241,7 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
           <View style={[styles.headerIconWrapper, { backgroundColor: colors.primaryBg }]}>
             <PieChart size={16} color={colors.primaryLight || colors.primary} />
           </View>
-          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Category Breakdown</Text>
+          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{COPY.analytics.categoryDonut.title}</Text>
         </View>
         <Text style={[styles.headerBadge, { backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textSecondary }]}>
           {periodLabel}
@@ -305,10 +306,12 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
       >
         <View style={styles.outflowHeaderLeft}>
           <Text style={[styles.outflowHeadingTitle, { color: colors.textSecondary }]}>
-            TOTAL OUTFLOW
+            {COPY.analytics.categoryDonut.totalOutflowLabel}
           </Text>
           <Text style={[styles.outflowHeadingSubtitle, { color: colors.textMuted }]}>
-            {activeArc ? `${activeArc.name} • ${activeArc.percent}% of total` : `${arcs.length} categories`}
+            {activeArc
+              ? COPY.analytics.categoryDonut.activeSliceSummary(activeArc.name, activeArc.percent)
+              : COPY.analytics.categoryDonut.categoriesCount(arcs.length)}
           </Text>
         </View>
 
@@ -322,7 +325,7 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
             {hideBalances
               ? activeArc
                 ? `${activeArc.percent}%`
-                : '100% Outflow'
+                : COPY.analytics.categoryDonut.fullOutflowLabel
               : activeArc
                 ? formatAdaptiveCardCurrency(activeArc.total, true, undefined, true)
                 : formattedTotal}
@@ -363,7 +366,7 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
               {/* Right Column: Amount + Percent Pill + Chevron */}
               <View style={styles.categoryRight}>
                 <Text style={[styles.categoryRowAmount, { color: colors.textPrimary }]}>
-                  {hideBalances ? '••••••' : formatAdaptiveCardCurrency(arc.total, true, undefined, true)}
+                  {hideBalances ? COPY.common.privacy.maskedAmount : formatAdaptiveCardCurrency(arc.total, true, undefined, true)}
                 </Text>
                 <View style={[styles.percentagePill, { backgroundColor: colors.bgCard, borderColor: colors.border, borderWidth: 1 }]}>
                   <Text style={[styles.percentagePillText, { color: colors.textSecondary }]}>{arc.percent}%</Text>

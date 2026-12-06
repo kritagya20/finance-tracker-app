@@ -5,6 +5,7 @@ import { TrendingUp, TrendingDown, Info } from '../icons';
 import { IntegerMoney } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 
 interface SavingsRateRingProps {
   totalIncome: IntegerMoney;
@@ -37,9 +38,9 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
             <Info size={20} color={colors.primaryLight || colors.primary} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>Savings Rate</Text>
+            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>{COPY.analytics.savingsRate.title}</Text>
             <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-              Log income transactions for this period to see how much of your earnings you retained.
+              {COPY.analytics.savingsRate.emptySubtitle}
             </Text>
           </View>
         </View>
@@ -91,10 +92,10 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
     ? colors.incomeBorder
     : 'rgba(245, 158, 11, 0.3)';
   const statusLabel = isNetNegative
-    ? 'Deficit'
+    ? COPY.analytics.savingsRate.deficitBadge
     : isOnTrack
-    ? `On Track • ${targetPct}% goal`
-    : `Goal ${targetPct}%`;
+    ? COPY.analytics.savingsRate.onTrackBadge(targetPct)
+    : COPY.analytics.savingsRate.goalBadge(targetPct);
 
   const hasTrend = previousPeriodRate !== null && previousPeriodRate !== undefined;
   const trendDiff = hasTrend ? savingsRate - (previousPeriodRate as number) : 0;
@@ -115,7 +116,7 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
           <View style={[styles.headerIconWrapper, { backgroundColor: colors.incomeBg }]}>
             <TrendingUp size={16} color={colors.income} />
           </View>
-          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Savings Rate</Text>
+          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{COPY.analytics.savingsRate.title}</Text>
         </View>
         <View
           style={[
@@ -166,14 +167,14 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
             <Text style={[styles.ringPercentText, { color: ringStrokeColor }]}>
               {savingsRate}%
             </Text>
-            <Text style={[styles.ringSubText, { color: colors.textSecondary }]}>SAVED</Text>
+            <Text style={[styles.ringSubText, { color: colors.textSecondary }]}>{COPY.analytics.savingsRate.savedRingLabel}</Text>
           </View>
         </View>
 
         <View style={styles.summaryRow}>
           <View style={styles.netSavedCol}>
             <Text style={[styles.summaryKicker, { color: colors.textSecondary }]}>
-              {isNetNegative ? 'Net deficit' : 'Net saved'}
+              {isNetNegative ? COPY.analytics.savingsRate.netDeficit : COPY.analytics.savingsRate.netSaved}
             </Text>
             <Text
               style={[
@@ -189,13 +190,13 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
 
           <View style={styles.breakdownCol}>
             <Text style={[styles.formulaLine, { color: colors.textSecondary }]} numberOfLines={1}>
-              Income{' '}
+              {COPY.analytics.savingsRate.incomeLabel}{' '}
               <Text style={{ color: colors.textPrimary, fontFamily: 'JetBrainsMono-Bold' }}>
                 {formattedIncome}
               </Text>
             </Text>
             <Text style={[styles.formulaLine, { color: colors.textSecondary }]} numberOfLines={1}>
-              Spent{' '}
+              {COPY.analytics.savingsRate.spentLabel}{' '}
               <Text style={{ color: colors.textPrimary, fontFamily: 'JetBrainsMono-Bold' }}>
                 {formattedExpense}
               </Text>
@@ -212,10 +213,7 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
             <TrendingDown size={12} color={colors.expense} />
           )}
           <Text style={[styles.trendCaption, { color: colors.textSecondary }]}>
-            <Text style={{ color: isImproving ? statusTextColor : colors.expense, fontFamily: 'JetBrainsMono-Bold' }}>
-              {trendDiff > 0 ? `+${trendDiff}%` : `${trendDiff}%`}
-            </Text>{' '}
-            vs last period
+            {COPY.analytics.savingsRate.trendVsLast(trendDiff > 0 ? `+${trendDiff}%` : `${trendDiff}%`)}
           </Text>
         </View>
       )}
@@ -233,15 +231,15 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
         >
           <Text style={[styles.receivablesText, { color: isDark ? '#c4b5fd' : '#6d28d9' }]}>
             {hideBalances
-              ? 'Pending friend splits'
-              : `${formatWholeCurrency(pendingReceivables)} paid on friends' splits`}
+              ? COPY.analytics.savingsRate.pendingSplitsTitle
+              : COPY.analytics.savingsRate.paidOnFriendsSplits(formatWholeCurrency(pendingReceivables))}
           </Text>
           <Text style={[styles.receivablesText, { color: isDark ? '#c4b5fd' : '#6d28d9', textAlign: 'right' }]}>
             {hideBalances
-              ? `Cash in bank: ${actualCashPct}%`
-              : `Cash in bank: ${actualCashRetained >= 0 ? '+' : '-'}${formatWholeCurrency(
-                  Math.abs(actualCashRetained)
-                )}`}
+              ? COPY.analytics.savingsRate.cashInBankPct(actualCashPct)
+              : COPY.analytics.savingsRate.cashInBankAmt(
+                  `${actualCashRetained >= 0 ? '+' : '-'}${formatWholeCurrency(Math.abs(actualCashRetained))}`
+                )}
           </Text>
         </View>
       )}

@@ -45,6 +45,7 @@ import {
 import { formatDateDDMMYYYY, formatDateRangeDDMMYYYY } from '@/domain/engine/dateUtils';
 import { useFocusEffect } from 'expo-router';
 import { useReferenceData } from '../../context/ReferenceDataContext';
+import { COPY } from '@/constants/copy';
 
 export type AnalyticsTimeframe = 'MONTH' | 'QUARTER' | 'YEAR';
 export type DomainTab = 'spending' | 'income' | 'trends' | 'habits';
@@ -65,7 +66,7 @@ const TIMEFRAME_MODE_THEMES: Record<
 > = {
   MONTH: {
     light: {
-      modeWord: 'Monthly',
+      modeWord: COPY.analytics.screen.modes.monthly,
       accent: '#7c3aed',
       tabFill: '#7c3aed',
       glowOpacity: 0.08,
@@ -74,7 +75,7 @@ const TIMEFRAME_MODE_THEMES: Record<
       headerBorder: 'rgba(124, 58, 237, 0.25)',
     },
     dark: {
-      modeWord: 'Monthly',
+      modeWord: COPY.analytics.screen.modes.monthly,
       accent: '#a78bfa',
       tabFill: '#7c3aed',
       glowOpacity: 0.2,
@@ -85,7 +86,7 @@ const TIMEFRAME_MODE_THEMES: Record<
   },
   QUARTER: {
     light: {
-      modeWord: 'Quarterly',
+      modeWord: COPY.analytics.screen.modes.quarterly,
       accent: '#b45309',
       tabFill: '#b45309',
       glowOpacity: 0.09,
@@ -94,7 +95,7 @@ const TIMEFRAME_MODE_THEMES: Record<
       headerBorder: 'rgba(217, 119, 6, 0.28)',
     },
     dark: {
-      modeWord: 'Quarterly',
+      modeWord: COPY.analytics.screen.modes.quarterly,
       accent: '#fbbf24',
       tabFill: '#b45309',
       glowOpacity: 0.2,
@@ -105,7 +106,7 @@ const TIMEFRAME_MODE_THEMES: Record<
   },
   YEAR: {
     light: {
-      modeWord: 'Yearly',
+      modeWord: COPY.analytics.screen.modes.yearly,
       accent: '#4338ca',
       tabFill: '#4338ca',
       glowOpacity: 0.08,
@@ -114,7 +115,7 @@ const TIMEFRAME_MODE_THEMES: Record<
       headerBorder: 'rgba(67, 56, 202, 0.25)',
     },
     dark: {
-      modeWord: 'Yearly',
+      modeWord: COPY.analytics.screen.modes.yearly,
       accent: '#818cf8',
       tabFill: '#4338ca',
       glowOpacity: 0.2,
@@ -259,10 +260,10 @@ export default function AnalyticsScreen() {
       await repo.deleteTransaction(deletingTransaction.id);
       await loadData();
       setDeletingTransaction(null);
-      toast.success('Transaction deleted', 'Analytics');
+      toast.success(COPY.analytics.screen.toasts.deleted, COPY.analytics.screen.scopeTitle);
     } catch (err) {
       setDeletingTransaction(null);
-      toast.fromError(err, 'Unable to delete transaction');
+      toast.fromError(err, COPY.analytics.screen.toasts.deleteFailed);
     } finally {
       setIsDeletingTx(false);
     }
@@ -409,7 +410,7 @@ export default function AnalyticsScreen() {
       } else {
         list.push({
           id: 'unassigned',
-          name: 'Other',
+          name: COPY.analytics.screen.fallbackCategory,
           total: otherExpenseTotal,
           colorHex: '#94a3b8',
           isIncome: false,
@@ -530,7 +531,7 @@ export default function AnalyticsScreen() {
     for (const t of periodTransactions) {
       const effAmt = getEffectiveExpenseAmount(t);
       if (t.type !== 'EXPENSE' || effAmt <= 0) continue;
-      const rawName = (t.merchantName || 'Unnamed Expense').trim();
+      const rawName = (t.merchantName || COPY.analytics.screen.fallbackExpenseMerchant).trim();
       const current = merchantMap.get(rawName) || { amount: 0, count: 0 };
       current.amount += effAmt;
       current.count += 1;
@@ -554,7 +555,7 @@ export default function AnalyticsScreen() {
     for (const t of periodTransactions) {
       const effIncome = getEffectiveIncomeAmount(t);
       if (t.type !== 'INCOME' || effIncome <= 0) continue;
-      const rawName = (t.merchantName || 'Unnamed Income Source').trim();
+      const rawName = (t.merchantName || COPY.analytics.screen.fallbackIncomeSource).trim();
       const current = sourceMap.get(rawName) || { amount: 0, count: 0 };
       current.amount += effIncome;
       current.count += 1;
@@ -711,7 +712,7 @@ export default function AnalyticsScreen() {
                 adjustsFontSizeToFit
                 minimumFontScale={0.82}
               >
-                <Text style={{ color: modeTheme.accent }}>{modeTheme.modeWord}</Text> Analytics
+                <Text style={{ color: modeTheme.accent }}>{modeTheme.modeWord}</Text> {COPY.analytics.screen.scopeTitle}
               </Text>
             </View>
 
@@ -724,7 +725,7 @@ export default function AnalyticsScreen() {
                 activeOpacity={0.8}
                 style={[styles.timeframeButton, { backgroundColor: modeTheme.pillBg, borderColor: modeTheme.border }]}
                 accessibilityRole="button"
-                accessibilityLabel={`Select timeframe: currently ${modeTheme.modeWord} (${period.label})`}
+                accessibilityLabel={COPY.analytics.screen.timeframeA11y(modeTheme.modeWord, period.label)}
               >
                 <View style={[styles.modeDot, { backgroundColor: modeTheme.accent }]} />
                 <Text style={[styles.timeframeButtonText, { color: colors.textPrimary }]}>{period.label}</Text>
@@ -795,7 +796,7 @@ export default function AnalyticsScreen() {
                 onPress={() => setSelectedCategoryDialId(null)}
               >
                 <TopMerchantsCard
-                  title="Top Spending Destinations"
+                  title={COPY.analytics.screen.topSpendingTitle}
                   isIncome={false}
                   merchants={topMerchants}
                   hideBalances={hideBalances}
@@ -855,7 +856,7 @@ export default function AnalyticsScreen() {
 
               {/* 3. Top Income Sources */}
               <TopMerchantsCard
-                title="Top Income Sources"
+                title={COPY.analytics.screen.topIncomeTitle}
                 isIncome={true}
                 merchants={topIncomeSources}
                 hideBalances={hideBalances}
@@ -877,15 +878,15 @@ export default function AnalyticsScreen() {
                 hideBalances={hideBalances}
                 timeframeLabel={
                   timeframe === 'MONTH'
-                    ? 'Weekly Cash Flow'
-                    : 'Monthly Cash Flow'
+                    ? COPY.analytics.screen.weeklyCashFlowTitle
+                    : COPY.analytics.screen.monthlyCashFlowTitle
                 }
                 subtitle={
                   timeframe === 'MONTH'
-                    ? 'Inflow & Outflow by Week'
+                    ? COPY.analytics.screen.cashFlowSubtitleWeek
                     : timeframe === 'QUARTER'
-                      ? 'Inflow & Outflow across 3 months'
-                      : 'Inflow & Outflow by Month'
+                      ? COPY.analytics.screen.cashFlowSubtitleQuarter
+                      : COPY.analytics.screen.cashFlowSubtitleYear
                 }
               />
 
@@ -1022,7 +1023,7 @@ export default function AnalyticsScreen() {
             setEditReturnTx(null);
             setEditingTx(null);
           } catch (err) {
-            toast.fromError(err, 'Unable to update transaction');
+            toast.fromError(err, COPY.analytics.screen.toasts.updateFailed);
           }
         }}
       />
@@ -1039,7 +1040,7 @@ export default function AnalyticsScreen() {
             style={StyleSheet.absoluteFill}
             onPress={() => setIsTimeframeModalOpen(false)}
             accessibilityRole="button"
-            accessibilityLabel="Dismiss timeframe options"
+            accessibilityLabel={COPY.analytics.screen.dismissTimeframeA11y}
           />
 
           <View style={[styles.timeframeSheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
@@ -1048,7 +1049,7 @@ export default function AnalyticsScreen() {
 
             {/* Header */}
             <View style={[styles.modalHeaderRow, { borderBottomColor: colors.borderDivider || colors.border }]}>
-              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Select Timeframe</Text>
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>{COPY.analytics.screen.selectTimeframeTitle}</Text>
             </View>
 
             {/* Presets List from backend ref_dropdown_options */}
@@ -1146,9 +1147,9 @@ export default function AnalyticsScreen() {
       {/* Centered Delete Confirmation Modal */}
       <ConfirmDeleteModal
         visible={!!deletingTransaction}
-        title="Delete Transaction"
-        description={`Are you sure you want to delete "${deletingTransaction?.merchantName}"? This action cannot be undone.`}
-        confirmLabel="Delete Transaction"
+        title={COPY.analytics.screen.deleteModal.title}
+        description={COPY.analytics.screen.deleteModal.description(deletingTransaction?.merchantName || '')}
+        confirmLabel={COPY.analytics.screen.deleteModal.confirmLabel}
         isLoading={isDeletingTx}
         onConfirm={handleConfirmDelete}
         onCancel={() => {

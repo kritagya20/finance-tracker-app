@@ -16,6 +16,7 @@ import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
+import { COPY } from '@/constants/copy';
 
 interface DateSpendDrawerProps {
   visible: boolean;
@@ -78,7 +79,7 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
           {/* Clean Header Bar: No back icon and no cross icon */}
           <View style={{ borderBottomColor: colors.borderDivider }} className="px-5 py-3.5 border-b">
             <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-              Daily Activity
+              {COPY.analytics.dateSpendDrawer.title}
             </Text>
             <Text style={{ color: colors.textSecondary }} className="text-xs font-mono mt-0.5">
               {formattedDate}
@@ -89,15 +90,15 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
           {hasTransactions && (
             <View style={{ borderBottomColor: colors.borderDivider }} className="p-4 flex-row gap-x-3 border-b">
               <View className="flex-1 p-3 rounded-2xl bg-rose-500/10 border border-rose-500/20">
-                <Text className="text-rose-400 text-xs font-sans font-medium">Daily Outflow</Text>
+                <Text className="text-rose-400 text-xs font-sans font-medium">{COPY.analytics.dateSpendDrawer.outflowLabel}</Text>
                 <Text className="text-rose-400 font-mono text-lg font-bold mt-0.5">
-                  {hideBalances ? '••••••' : formatCurrency(totalExpense)}
+                  {hideBalances ? COPY.common.privacy.maskedAmount : formatCurrency(totalExpense)}
                 </Text>
               </View>
               <View className="flex-1 p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
-                <Text className="text-emerald-400 text-xs font-sans font-medium">Daily Inflow</Text>
+                <Text className="text-emerald-400 text-xs font-sans font-medium">{COPY.analytics.dateSpendDrawer.inflowLabel}</Text>
                 <Text className="text-emerald-400 font-mono text-lg font-bold mt-0.5">
-                  {hideBalances ? '••••••' : formatCurrency(totalIncome)}
+                  {hideBalances ? COPY.common.privacy.maskedAmount : formatCurrency(totalIncome)}
                 </Text>
               </View>
             </View>
@@ -117,7 +118,7 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
 
                 {/* Single Text Message */}
                 <Text style={{ color: colors.textSecondary }} className="text-sm font-sans text-center mt-3 font-medium">
-                  No entry logged for this date
+                  {COPY.analytics.dateSpendDrawer.empty}
                 </Text>
               </View>
             ) : (
@@ -134,7 +135,7 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
                         {tx.merchantName}
                       </Text>
                       <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                        {(categoryNameMap.get(tx.categoryId) || 'Category')}{tx.source ? ` • ${tx.source}` : ''}
+                        {(categoryNameMap.get(tx.categoryId) || COPY.analytics.dateSpendDrawer.fallbackCategory)}{tx.source ? ` • ${tx.source}` : ''}
                       </Text>
                     </View>
                     <View className="items-end">
@@ -145,7 +146,7 @@ export const DateSpendDrawer: React.FC<DateSpendDrawerProps> = ({
                         className="text-sm font-bold font-mono"
                       >
                         {hideBalances
-                          ? '••••••'
+                          ? COPY.common.privacy.maskedAmount
                           : (tx.type === 'INCOME' ? '+' : '') +
                             formatCurrency(
                               tx.type === 'EXPENSE' && tx.personalShareAmount !== undefined

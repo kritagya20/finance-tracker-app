@@ -5,6 +5,7 @@ import { ArrowDownLeft, ArrowUpRight, ChevronRight, SlidersHorizontal, Sparkles 
 import { FinanceSummary } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency, formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 
 interface BalanceCardProps {
   summary?: (FinanceSummary & { isBalanceCalibrated?: boolean }) | {
@@ -121,10 +122,10 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
               ]}
             >
               {activeTab === 'spend'
-                ? 'MONTHLY OUTFLOW'
+                ? COPY.dashboard.balanceCard.headers.monthlyOutflow
                 : hasDuesHeldBack && isCalibrated
-                  ? 'SAFE AVAILABLE CASH'
-                  : 'AVAILABLE IN BANK'}
+                  ? COPY.dashboard.balanceCard.headers.safeAvailableCash
+                  : COPY.dashboard.balanceCard.headers.availableInBank}
             </Text>
 
             {/* Spend vs Balance Mode Pill */}
@@ -156,7 +157,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                       : { color: isDark ? '#94a3b8' : colors.textSecondary },
                   ]}
                 >
-                  Spend
+                  {COPY.dashboard.balanceCard.modes.spend}
                 </Text>
               </Pressable>
 
@@ -179,7 +180,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                       : { color: isDark ? '#94a3b8' : colors.textSecondary },
                   ]}
                 >
-                  Balance
+                  {COPY.dashboard.balanceCard.modes.balance}
                 </Text>
               </Pressable>
             </View>
@@ -197,12 +198,14 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                 ]}
                 numberOfLines={1}
               >
-                {hideBalances ? '₹ ••••••' : spentFormatted}
+                {hideBalances ? COPY.dashboard.balanceCard.maskedHero : spentFormatted}
               </Text>
               <View style={styles.metaRow}>
                 <View style={styles.badgeSuccess}>
                   <Text style={styles.badgeSuccessText}>
-                    {hideBalances ? 'Spend Pacing' : `${spentRatio}% of Income Used`}
+                    {hideBalances
+                      ? COPY.dashboard.balanceCard.spendPacingHidden
+                      : COPY.dashboard.balanceCard.spendRatioOfIncome(spentRatio)}
                   </Text>
                 </View>
 
@@ -224,7 +227,9 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                         { color: isDark ? '#c4b5fd' : '#6d28d9' },
                       ]}
                     >
-                      {hideBalances ? '+•••• owed to you' : `+${owedToYouCompact} owed to you`}
+                      {hideBalances
+                        ? COPY.dashboard.balanceCard.owedToYouHidden
+                        : COPY.dashboard.balanceCard.owedToYouPill(owedToYouCompact)}
                     </Text>
                   </Pressable>
                 )}
@@ -241,7 +246,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                 ]}
                 numberOfLines={1}
               >
-                {hideBalances ? '₹ ••••••' : safeAvailableFormatted}
+                {hideBalances ? COPY.dashboard.balanceCard.maskedHero : safeAvailableFormatted}
               </Text>
 
               {hasBalancePills && (
@@ -262,7 +267,9 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                           { color: isDark ? '#cbd5e1' : colors.textSecondary },
                         ]}
                       >
-                        {hideBalances ? 'Bank ••••' : `Bank ${bankCompact}`}
+                        {hideBalances
+                          ? COPY.dashboard.balanceCard.bankHidden
+                          : COPY.dashboard.balanceCard.bankPill(bankCompact)}
                       </Text>
                     </View>
                   )}
@@ -283,7 +290,9 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                           { color: isDark ? '#fcd34d' : '#b45309' },
                         ]}
                       >
-                        {hideBalances ? '−•••• card' : `−${cardDuesCompact} card dues`}
+                        {hideBalances
+                          ? COPY.dashboard.balanceCard.cardDuesHidden
+                          : COPY.dashboard.balanceCard.cardDuesPill(cardDuesCompact)}
                       </Text>
                     </View>
                   )}
@@ -304,7 +313,9 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                           { color: isDark ? '#fda4af' : '#e11d48' },
                         ]}
                       >
-                        {hideBalances ? '−•••• owed' : `−${youOweCompact} you owe`}
+                        {hideBalances
+                          ? COPY.dashboard.balanceCard.youOweHidden
+                          : COPY.dashboard.balanceCard.youOwePill(youOweCompact)}
                       </Text>
                     </View>
                   )}
@@ -327,7 +338,9 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                           { color: isDark ? '#c4b5fd' : '#6d28d9' },
                         ]}
                       >
-                        {hideBalances ? '+•••• pending' : `+${owedToYouCompact} pending back`}
+                        {hideBalances
+                          ? COPY.dashboard.balanceCard.pendingBackHidden
+                          : COPY.dashboard.balanceCard.pendingBackPill(owedToYouCompact)}
                       </Text>
                       {onSplitsPress && (
                         <ChevronRight size={11} color={isDark ? '#c4b5fd' : '#6d28d9'} />
@@ -343,10 +356,10 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
               <View style={styles.uncalibratedContainer}>
                 <View style={styles.uncalibratedTextCol}>
                   <Text style={[styles.uncalibratedTitle, { color: isDark ? '#ffffff' : colors.textPrimary }]}>
-                    Tracking Outflows Only
+                    {COPY.dashboard.balanceCard.uncalibrated.title}
                   </Text>
                   <Text style={[styles.uncalibratedSubtitle, { color: isDark ? '#94a3b8' : colors.textSecondary }]}>
-                    Initial balance not set. Connect-free & private.
+                    {COPY.dashboard.balanceCard.uncalibrated.subtitle}
                   </Text>
                 </View>
 
@@ -360,7 +373,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                     hitSlop={6}
                   >
                     <SlidersHorizontal size={14} color="#ffffff" />
-                    <Text style={styles.calibrateCtaBtnText}>Calibrate</Text>
+                    <Text style={styles.calibrateCtaBtnText}>{COPY.dashboard.balanceCard.uncalibrated.calibrateCta}</Text>
                   </Pressable>
                 )}
               </View>
@@ -391,7 +404,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                     { color: isDark ? '#34d399' : '#16a34a' },
                   ]}
                 >
-                  Income
+                  {COPY.dashboard.balanceCard.subCards.income}
                 </Text>
                 <View
                   style={[
@@ -439,7 +452,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                       { color: isDark ? '#c084fc' : '#7c3aed' },
                     ]}
                   >
-                    Net Savings
+                    {COPY.dashboard.balanceCard.subCards.netSavings}
                   </Text>
                   <View
                     style={[
@@ -485,7 +498,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                       { color: isDark ? '#fca5a5' : '#e11d48' },
                     ]}
                   >
-                    Spent
+                    {COPY.dashboard.balanceCard.subCards.spent}
                   </Text>
                   <View
                     style={[

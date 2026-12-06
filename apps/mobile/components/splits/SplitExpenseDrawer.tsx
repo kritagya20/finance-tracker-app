@@ -18,6 +18,7 @@ import {
   X,
 } from '../icons';
 import { SegmentedTabs } from '../ui/SegmentedTabs';
+import { COPY } from '@/constants/copy';
 import { IntegerMoney, SplitContact, Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import {
@@ -476,7 +477,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
     if (checkedIds.length === 0) {
       return {
         allocationsByParticipantPaise: {} as Record<string, IntegerMoney>,
-        validationMessage: 'Select at least one person to split with',
+        validationMessage: COPY.splits.splitExpense.validation.selectAtLeastOne,
         isValid: false,
         remainingPaise: 0,
         remainingTenths: 0,
@@ -491,8 +492,8 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
       return {
         allocationsByParticipantPaise: map,
         validationMessage: hasAnyOther
-          ? `Split evenly across ${checkedIds.length} ${checkedIds.length === 1 ? 'person' : 'people'}`
-          : 'Select a friend to split with',
+          ? COPY.splits.splitExpense.validation.equalAcross(checkedIds.length)
+          : COPY.splits.splitExpense.validation.selectFriend,
         isValid: totalAmountPaise > 0 && hasAnyOther,
         remainingPaise: 0,
         remainingTenths: 0,
@@ -515,12 +516,12 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
       return {
         allocationsByParticipantPaise: map,
         validationMessage: !hasFriendShare
-          ? 'Select a friend to split with'
+          ? COPY.splits.splitExpense.validation.selectFriend
           : diff === 0
-            ? '100% of amount assigned ✓'
+            ? COPY.splits.splitExpense.validation.exactMatched
             : diff > 0
-              ? `${formatCurrency(diff, 'INR', 'auto')} left to assign`
-              : `${formatCurrency(Math.abs(diff), 'INR', 'auto')} over total bill`,
+              ? COPY.splits.splitExpense.validation.exactRemaining(formatCurrency(diff, 'INR', 'auto'))
+              : COPY.splits.splitExpense.validation.exactOver(formatCurrency(Math.abs(diff), 'INR', 'auto')),
         isValid: valid,
         remainingPaise: Math.max(0, diff),
         remainingTenths: 0,
@@ -537,10 +538,10 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
         allocationsByParticipantPaise: map,
         validationMessage:
           totalShares <= 0
-            ? 'Assign at least 1 share'
+            ? COPY.splits.splitExpense.validation.assignOneShare
             : !hasFriendShare
-              ? 'Select a friend to split with'
-              : `${totalShares} total ${totalShares === 1 ? 'share' : 'shares'} • Exact split ✓`,
+              ? COPY.splits.splitExpense.validation.selectFriend
+              : COPY.splits.splitExpense.validation.sharesMatched(totalShares),
         isValid: totalShares > 0 && totalAmountPaise > 0 && hasFriendShare,
         remainingPaise: 0,
         remainingTenths: 0,
@@ -566,12 +567,12 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
     return {
       allocationsByParticipantPaise: map,
       validationMessage: !hasFriendShare
-        ? 'Select a friend to split with'
+        ? COPY.splits.splitExpense.validation.selectFriend
         : Math.abs(diffPct) < 0.05
-          ? '100% allocated ✓'
+          ? COPY.splits.splitExpense.validation.percentMatched
           : diffPct > 0
-            ? `${diffPct}% left to assign (${roundedTotalPct}% / 100%)`
-            : `${Math.abs(diffPct)}% over 100% (${roundedTotalPct}%)`,
+            ? COPY.splits.splitExpense.validation.percentRemaining(diffPct, roundedTotalPct)
+            : COPY.splits.splitExpense.validation.percentOver(Math.abs(diffPct), roundedTotalPct),
       isValid: valid,
       remainingPaise: 0,
       remainingTenths: remainingT,
@@ -587,7 +588,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
   ]);
 
   const paidByName =
-    allParticipants.find((p) => p.id === paidById)?.name || 'You';
+    allParticipants.find((p) => p.id === paidById)?.name || COPY.splits.splitExpense.selfLabel;
 
   const totalSharesCount = checkedIds.reduce(
     (s, id) => s + Math.max(0, sharesById[id] || 0),
@@ -611,7 +612,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
       });
 
       if (resolvedCheckedIds.filter((id) => id !== SELF_PARTICIPANT_ID).length === 0) {
-        setApplyError('Please add or select at least one split contact first.');
+        setApplyError(COPY.splits.splitExpense.validation.requireContactBeforeSave);
         return;
       }
 
@@ -624,7 +625,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
         percentById: pctRecord,
       });
     } catch (err: any) {
-      setApplyError(err?.message || 'Unable to save split. Please try again.');
+      setApplyError(err?.message || COPY.splits.splitExpense.validation.saveFailedFallback);
     } finally {
       setIsApplying(false);
     }
@@ -652,16 +653,16 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
             style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
             className="size-9 rounded-full border items-center justify-center active:scale-95"
             accessibilityRole="button"
-            accessibilityLabel="Back to Transaction"
+            accessibilityLabel={COPY.splits.splitExpense.backA11y}
           >
             <ArrowLeft size={16} color={colors.textPrimary} />
           </Pressable>
           <View>
             <Text style={{ color: colors.textPrimary }} className="text-base font-bold font-sans">
-              Split Expense
+              {COPY.splits.splitExpense.title}
             </Text>
             <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
-              {merchantName?.trim() ? merchantName.trim() : 'Shared expense'}
+              {merchantName?.trim() ? merchantName.trim() : COPY.splits.splitExpense.subtitleFallback}
             </Text>
           </View>
         </View>
@@ -676,7 +677,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
             className="px-3 py-1.5 rounded-full border active:opacity-80"
           >
             <Text style={{ color: colors.expense }} className="text-xs font-semibold font-sans">
-              Remove Split
+              {COPY.splits.splitExpense.removeSplitCta}
             </Text>
           </Pressable>
         )}
@@ -692,7 +693,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
         {/* Centered Amount Hero & Payer Selector */}
         <View className="items-center mb-4">
           <Text style={{ color: colors.textMuted }} className="text-[11px] font-medium font-sans uppercase tracking-wider">
-            Total Bill to Split
+            {COPY.splits.splitExpense.totalBillLabel}
           </Text>
           <Text style={{ color: colors.textPrimary }} className="text-3xl font-bold font-mono mt-1">
             {formatCurrency(totalAmountPaise, 'INR', 'auto')}
@@ -710,7 +711,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
             className="mt-2.5 px-3.5 py-1.5 rounded-full border flex-row items-center gap-x-1.5 active:opacity-80"
           >
             <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
-              Paid by:
+              {COPY.splits.splitExpense.paidByPrefix}
             </Text>
             <Text
               style={{ color: paidById === SELF_PARTICIPANT_ID ? colors.textPrimary : colors.expense }}
@@ -773,12 +774,12 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
             numberOfLines={1}
           >
             {mode === 'EQUAL'
-              ? 'Split evenly'
+              ? COPY.splits.splitExpense.modeHeaders.equal
               : mode === 'EXACT'
-                ? 'Exact amounts per person'
+                ? COPY.splits.splitExpense.modeHeaders.exact
                 : mode === 'SHARES'
-                  ? 'By shares (Pie slices)'
-                  : 'By percentage (%)'}
+                  ? COPY.splits.splitExpense.modeHeaders.shares
+                  : COPY.splits.splitExpense.modeHeaders.percent}
           </Text>
 
           <View className="flex-row items-center gap-x-2">
@@ -791,10 +792,10 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                   onPress={handleClearModeInputs}
                   className="px-2 py-1.5 active:opacity-70"
                   accessibilityRole="button"
-                  accessibilityLabel="Clear split amounts"
+                  accessibilityLabel={COPY.splits.splitExpense.clearAmountsA11y}
                 >
                   <Text style={{ color: colors.textMuted }} className="text-xs font-semibold font-sans">
-                    Clear
+                    {COPY.splits.splitExpense.clearCta}
                   </Text>
                 </Pressable>
               )}
@@ -806,7 +807,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
             >
               <Plus size={14} color={colors.primaryLight} />
               <Text style={{ color: colors.primaryLight }} className="text-xs font-semibold font-sans">
-                Add person
+                {COPY.splits.splitExpense.addPersonCta}
               </Text>
             </Pressable>
           </View>
@@ -818,7 +819,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
             <TextInput
               value={newPersonName}
               onChangeText={setNewPersonName}
-              placeholder="Enter friend or flatmate name..."
+              placeholder={COPY.splits.splitExpense.addPersonPlaceholder}
               placeholderTextColor={colors.textMuted}
               autoComplete="off"
               returnKeyType="done"
@@ -842,7 +843,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
               style={{ backgroundColor: colors.primary, height: 46 }}
               className="px-4 rounded-xl items-center justify-center active:opacity-90"
             >
-              <Text className="text-white text-sm font-bold font-sans">Add</Text>
+              <Text className="text-white text-sm font-bold font-sans">{COPY.splits.splitExpense.addCta}</Text>
             </Pressable>
             <Pressable
               onPress={() => {
@@ -939,7 +940,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                         className="mt-0.5 self-start active:opacity-70"
                       >
                         <Text style={{ color: colors.primaryLight }} className="text-[11px] font-semibold font-sans">
-                          + Fill {formatCurrency(remainingPaise, 'INR', 'auto')}
+                          {COPY.splits.splitExpense.fillAmt(formatCurrency(remainingPaise, 'INR', 'auto'))}
                         </Text>
                       </Pressable>
                     )}
@@ -954,7 +955,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                           className="mt-0.5 self-start active:opacity-70"
                         >
                           <Text style={{ color: colors.primaryLight }} className="text-[11px] font-semibold font-sans">
-                            + Fill {formatTenthsInput(remainingTenths)}%
+                            {COPY.splits.splitExpense.fillPct(formatTenthsInput(remainingTenths))}
                           </Text>
                         </Pressable>
                       ) : (
@@ -1109,7 +1110,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
           onPress={handleConfirm}
           disabled={!isValid || isApplying}
           accessibilityRole="button"
-          accessibilityLabel="Apply Split"
+          accessibilityLabel={COPY.splits.splitExpense.applyA11y}
           style={{
             backgroundColor: colors.primary,
             opacity: isValid && !isApplying ? 1 : 0.45,
@@ -1117,7 +1118,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
           className="h-12 rounded-xl items-center justify-center active:scale-[0.98]"
         >
           <Text className="text-white font-bold font-sans text-sm">
-            {isApplying ? 'Applying Split...' : 'Apply Split'}
+            {isApplying ? COPY.splits.splitExpense.applyingCta : COPY.splits.splitExpense.applyCta}
           </Text>
         </Pressable>
       </View>

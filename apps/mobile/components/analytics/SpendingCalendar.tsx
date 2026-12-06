@@ -10,6 +10,7 @@ import {
 import { IntegerMoney, Transaction } from '@/domain/models/types';
 import { formatCurrency, formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
 import { DateSpendDrawer } from './DateSpendDrawer';
+import { COPY } from '@/constants/copy';
 import { useTheme } from '../../context/ThemeContext';
 
 interface SpendingCalendarProps {
@@ -253,7 +254,7 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
           <View style={[styles.headerIconWrapper, { backgroundColor: colors.primaryBg }]}>
             <CalendarIcon size={16} color={colors.primaryLight || colors.primary} />
           </View>
-          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Spending Calendar</Text>
+          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{COPY.analytics.spendingCalendar.title}</Text>
         </View>
 
         {/* Short format date tag without < and > buttons */}
@@ -346,17 +347,19 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
               <View style={[styles.insightIconDot, { backgroundColor: 'rgba(251, 113, 133, 0.15)' }]}>
                 <ArrowUpRight size={12} color="#fb7185" />
               </View>
-              <Text style={[styles.insightCardLabel, { color: colors.textSecondary }]}>PEAK EXPENSE</Text>
+              <Text style={[styles.insightCardLabel, { color: colors.textSecondary }]}>{COPY.analytics.spendingCalendar.peakExpenseLabel}</Text>
             </View>
             <Text style={[styles.insightCardValue, { color: colors.textPrimary }]}>
               {hideBalances
-                ? '••••••'
+                ? COPY.common.privacy.maskedAmount
                 : maxSpendAmount > 0
                 ? formatCurrency(maxSpendAmount, undefined, false)
                 : '₹0'}
             </Text>
             <Text style={[styles.insightCardSubtext, { color: colors.textMuted }]} numberOfLines={1}>
-              {maxSpendDay ? `Highest on ${maxSpendDay} ${monthNames[month]}` : 'No spend logged'}
+              {maxSpendDay
+                ? COPY.analytics.spendingCalendar.highestOn(maxSpendDay, monthNames[month])
+                : COPY.analytics.spendingCalendar.noSpendLogged}
             </Text>
           </View>
 
@@ -366,15 +369,15 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
               <View style={[styles.insightIconDot, { backgroundColor: 'rgba(52, 211, 153, 0.15)' }]}>
                 <Sparkles size={12} color="#34d399" />
               </View>
-              <Text style={[styles.insightCardLabel, { color: colors.textSecondary }]}>NO-SPEND DAYS</Text>
+              <Text style={[styles.insightCardLabel, { color: colors.textSecondary }]}>{COPY.analytics.spendingCalendar.noSpendDaysLabel}</Text>
             </View>
             <Text style={[styles.insightCardValue, { color: '#34d399' }]}>
-              {zeroSpendCount} {zeroSpendCount === 1 ? 'Day' : 'Days'}
+              {COPY.analytics.spendingCalendar.dayUnit(zeroSpendCount)}
             </Text>
             <Text style={[styles.insightCardSubtext, { color: colors.textMuted }]} numberOfLines={1}>
               {longestZeroStreak > 1
-                ? `${longestZeroStreak}d max clean streak`
-                : `${zeroSpendCount} clean days`}
+                ? COPY.analytics.spendingCalendar.maxStreak(longestZeroStreak)
+                : COPY.analytics.spendingCalendar.cleanDays(zeroSpendCount)}
             </Text>
           </View>
         </View>
@@ -387,15 +390,15 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
               <View style={[styles.insightIconDot, { backgroundColor: 'rgba(167, 139, 250, 0.15)' }]}>
                 <CalendarIcon size={12} color="#a78bfa" />
               </View>
-              <Text style={[styles.insightCardLabel, { color: colors.textSecondary }]}>TOP SPEND DAY</Text>
+              <Text style={[styles.insightCardLabel, { color: colors.textSecondary }]}>{COPY.analytics.spendingCalendar.topSpendDayLabel}</Text>
             </View>
             <Text style={[styles.insightCardValue, { color: colors.textPrimary }]} numberOfLines={1}>
-              {topSpendDayName || 'None'}
+              {topSpendDayName || COPY.analytics.spendingCalendar.none}
             </Text>
             <Text style={[styles.insightCardSubtext, { color: colors.textMuted }]} numberOfLines={1}>
               {topSpendDayName
-                ? `${topSpendDayShare}% of monthly spend`
-                : 'No spend logged'}
+                ? COPY.analytics.spendingCalendar.shareOfMonthlySpend(topSpendDayShare)
+                : COPY.analytics.spendingCalendar.noSpendLogged}
             </Text>
           </View>
 
@@ -405,21 +408,21 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
               <View style={[styles.insightIconDot, { backgroundColor: 'rgba(56, 189, 248, 0.15)' }]}>
                 <Coffee size={12} color="#38bdf8" />
               </View>
-              <Text style={[styles.insightCardLabel, { color: colors.textSecondary }]}>WEEKEND VS WEEKDAY</Text>
+              <Text style={[styles.insightCardLabel, { color: colors.textSecondary }]}>{COPY.analytics.spendingCalendar.weekendVsWeekdayLabel}</Text>
             </View>
             <Text style={[styles.insightCardValue, { color: '#38bdf8' }]} numberOfLines={1}>
               {totalMonthExpense === 0
-                ? '0% Spent'
+                ? COPY.analytics.spendingCalendar.zeroPctSpent
                 : weekendPct >= 50
-                ? `${weekendPct}% Weekend`
-                : `${weekdayPct}% Weekday`}
+                ? COPY.analytics.spendingCalendar.weekendPct(weekendPct)
+                : COPY.analytics.spendingCalendar.weekdayPct(weekdayPct)}
             </Text>
             <Text style={[styles.insightCardSubtext, { color: colors.textMuted }]} numberOfLines={1}>
               {totalMonthExpense === 0
-                ? 'No spend logged'
+                ? COPY.analytics.spendingCalendar.noSpendLogged
                 : weekendPct >= 50
-                ? 'Heavier on weekends'
-                : 'Routine weekday spend'}
+                ? COPY.analytics.spendingCalendar.heavierWeekends
+                : COPY.analytics.spendingCalendar.routineWeekdays}
             </Text>
           </View>
         </View>
@@ -427,7 +430,7 @@ export const SpendingCalendar: React.FC<SpendingCalendarProps> = ({
         {/* Swipe Hint Footer */}
         <View style={styles.swipeHintRow}>
           <Text style={[styles.swipeHintText, { color: colors.textMuted }]}>
-            ← Swipe left or right to change month →
+            {COPY.analytics.spendingCalendar.swipeHint}
           </Text>
         </View>
       </View>

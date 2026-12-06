@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Eye, EyeOff, Bell } from '../icons';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 
 interface TopHeaderProps {
   userName?: string;
@@ -68,7 +69,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           <Text style={styles.avatarText}>{initial}</Text>
         </View>
         <View style={styles.greetingCol}>
-          <Text style={[styles.greetingText, { color: colors.textSecondary }]}>Namaste,</Text>
+          <Text style={[styles.greetingText, { color: colors.textSecondary }]}>{COPY.dashboard.topHeader.greeting}</Text>
           <Text
             style={[styles.userNameText, { color: colors.textPrimary }]}
             numberOfLines={1}
@@ -85,7 +86,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
         <Pressable
           onPress={handleToggleHide}
           accessibilityRole="button"
-          accessibilityLabel={hideBalances ? 'Show balances' : 'Hide balances'}
+          accessibilityLabel={hideBalances ? COPY.dashboard.topHeader.showBalancesA11y : COPY.dashboard.topHeader.hideBalancesA11y}
           style={[styles.iconBtn, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
           className="active:scale-95"
           hitSlop={8}
@@ -102,7 +103,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           style={[styles.iconBtn, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
           className="active:scale-95"
           hitSlop={8}
-          accessibilityLabel="Notifications"
+          accessibilityLabel={COPY.dashboard.topHeader.notificationsA11y}
         >
           <Bell size={19} color={colors.textSecondary} />
           {unreadCount > 0 && (

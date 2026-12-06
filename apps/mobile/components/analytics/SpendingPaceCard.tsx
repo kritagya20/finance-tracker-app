@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { SlidersHorizontal, ShieldCheck, AlertCircle } from '../icons';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 
 export type AnalyticsTimeframe = 'MONTH' | 'QUARTER' | 'YEAR';
 
@@ -24,7 +25,7 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
   remainingDays,
   totalDaysInPeriod,
   hideBalances,
-  timeframeLabel = 'This Month',
+  timeframeLabel = COPY.analytics.spendingPace.defaultTimeframeLabel,
   timeframe,
   periodStart,
   periodEnd,
@@ -59,20 +60,20 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
       const yy = String(fullYear).slice(-2);
 
       if (timeframe === 'YEAR') {
-        return `Total Budget for ${fullYear}`;
+        return COPY.analytics.spendingPace.totalBudgetFor(String(fullYear));
       }
       if (timeframe === 'QUARTER') {
         const sMonth = monthNames[periodStart.getMonth()];
         const eMonth = monthNames[periodEnd.getMonth()];
-        return `Total Budget for ${sMonth}-${eMonth} ${yy}`;
+        return COPY.analytics.spendingPace.totalBudgetFor(`${sMonth}-${eMonth} ${yy}`);
       }
       if (timeframe === 'MONTH') {
         const m = monthNames[periodStart.getMonth()];
-        return `Total Budget for ${m}${yy}`;
+        return COPY.analytics.spendingPace.totalBudgetFor(`${m}${yy}`);
       }
-      return `Total Budget for ${timeframeLabel}`;
+      return COPY.analytics.spendingPace.totalBudgetFor(timeframeLabel);
     }
-    return `Total Budget for ${timeframeLabel}`;
+    return COPY.analytics.spendingPace.totalBudgetFor(timeframeLabel);
   }, [periodStart, periodEnd, timeframe, timeframeLabel]);
 
   return (
@@ -90,10 +91,10 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
           </View>
           <View style={styles.titleCol}>
             <Text style={[styles.titleText, { color: colors.textPrimary }]}>
-              Daily Spending Ceiling
+              {COPY.analytics.spendingPace.title}
             </Text>
             <Text style={[styles.subtitleText, { color: colors.textSecondary }]} numberOfLines={1}>
-              {timeframeLabel} Pace Gauge
+              {COPY.analytics.spendingPace.subtitle(timeframeLabel)}
             </Text>
           </View>
         </View>
@@ -114,57 +115,57 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
       <View style={styles.ceilingHeroContainer}>
         <View style={styles.ceilingLabelRow}>
           <Text style={[styles.ceilingLabel, { color: colors.textSecondary }]}>
-            DAILY SPEND CEILING
+            {COPY.analytics.spendingPace.ceilingHeroLabel}
           </Text>
           <View style={[styles.ceilingTag, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
-            <Text style={[styles.ceilingTagText, { color: colors.textSecondary }]}>UPPER LIMIT</Text>
+            <Text style={[styles.ceilingTagText, { color: colors.textSecondary }]}>{COPY.analytics.spendingPace.upperLimitTag}</Text>
           </View>
         </View>
 
         <View style={styles.ceilingAmountRow}>
           <Text style={[styles.ceilingAmount, { color: isOverBudget ? colors.expense : colors.income }]}>
             {hideBalances
-              ? '₹ ••••••'
+              ? COPY.dashboard.balanceCard.maskedHero
               : `₹${(dailySafeToSpendPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
           </Text>
-          <Text style={[styles.perDayText, { color: colors.textSecondary }]}>/ day</Text>
+          <Text style={[styles.perDayText, { color: colors.textSecondary }]}>{COPY.analytics.spendingPace.perDay}</Text>
         </View>
 
         <Text style={[styles.ceilingSubtext, { color: colors.textSecondary }]}>
           {isOverBudget
-            ? 'Budget exhausted. Limit additional spend.'
+            ? COPY.analytics.spendingPace.budgetExhausted
             : remainingDays > 0
-              ? `Upper limit for remaining ${remainingDays} days to stay within budget`
-              : 'Period completed'}
+              ? COPY.analytics.spendingPace.upperLimitRemaining(remainingDays)
+              : COPY.analytics.spendingPace.periodCompleted}
         </Text>
       </View>
 
       {/* Pace Comparison Grid: Actual Avg vs Budgeted Pace vs Remaining Buffer */}
       <View style={[styles.paceComparisonCard, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
         <View style={styles.paceCol}>
-          <Text style={[styles.paceColLabel, { color: colors.textMuted }]}>Actual Daily Avg</Text>
+          <Text style={[styles.paceColLabel, { color: colors.textMuted }]}>{COPY.analytics.spendingPace.actualDailyAvg}</Text>
           <Text style={[styles.paceColValue, { color: colors.textPrimary }]}>
-            {hideBalances ? '••••' : `₹${(actualDailyAvgPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
-            <Text style={styles.paceUnitText}>/d</Text>
+            {hideBalances ? COPY.common.privacy.maskedShort : `₹${(actualDailyAvgPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
+            <Text style={styles.paceUnitText}>{COPY.analytics.spendingPace.perDayShort}</Text>
           </Text>
         </View>
 
         <View style={[styles.paceDivider, { backgroundColor: colors.borderDivider || colors.border }]} />
 
         <View style={styles.paceCol}>
-          <Text style={[styles.paceColLabel, { color: colors.textMuted }]}>Budgeted Pace</Text>
+          <Text style={[styles.paceColLabel, { color: colors.textMuted }]}>{COPY.analytics.spendingPace.budgetedPace}</Text>
           <Text style={[styles.paceColValue, { color: colors.textSecondary }]}>
-            {hideBalances ? '••••' : `₹${(budgetedDailyPacePaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
-            <Text style={styles.paceUnitText}>/d</Text>
+            {hideBalances ? COPY.common.privacy.maskedShort : `₹${(budgetedDailyPacePaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
+            <Text style={styles.paceUnitText}>{COPY.analytics.spendingPace.perDayShort}</Text>
           </Text>
         </View>
 
         <View style={[styles.paceDivider, { backgroundColor: colors.borderDivider || colors.border }]} />
 
         <View style={styles.paceCol}>
-          <Text style={[styles.paceColLabel, { color: colors.textMuted }]}>Unspent Buffer</Text>
+          <Text style={[styles.paceColLabel, { color: colors.textMuted }]}>{COPY.analytics.spendingPace.unspentBuffer}</Text>
           <Text style={[styles.paceColValue, { color: isOverBudget ? colors.expense : colors.income }]}>
-            {hideBalances ? '••••' : `₹${(remainingBudget / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
+            {hideBalances ? COPY.common.privacy.maskedShort : `₹${(remainingBudget / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
           </Text>
         </View>
       </View>
@@ -173,10 +174,10 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
       <View style={styles.progressSection}>
         <View style={styles.progressLabelsRow}>
           <Text style={[styles.progressLabel, { color: colors.textSecondary }]}>
-            Budget Used: <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>{percentBudgetUsed}%</Text>
+            {COPY.analytics.spendingPace.budgetUsed(percentBudgetUsed)}
           </Text>
           <Text style={[styles.progressLabel, { color: colors.textMuted }]}>
-            Day {elapsedDays} of {totalDaysInPeriod} ({percentTimeElapsed}%)
+            {COPY.analytics.spendingPace.dayProgress(elapsedDays, totalDaysInPeriod, percentTimeElapsed)}
           </Text>
         </View>
         <View style={[styles.progressBarTrack, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
@@ -210,10 +211,10 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
           ]}
         >
           {isOverBudget
-            ? `You have exceeded your budget by ₹${((monthToDateSpending - monthlyBudget) / 100).toLocaleString('en-IN')}.`
+            ? COPY.analytics.spendingPace.exceededBanner(((monthToDateSpending - monthlyBudget) / 100).toLocaleString('en-IN'))
             : isAhead
-              ? `Great discipline! You have an unspent buffer of ₹${(remainingBudget / 100).toLocaleString('en-IN')} (${unspentPercent}% left).`
-              : 'Spending pace is higher than target. Keep daily spend under your ceiling.'}
+              ? COPY.analytics.spendingPace.disciplineBanner((remainingBudget / 100).toLocaleString('en-IN'), unspentPercent)
+              : COPY.analytics.spendingPace.higherPaceBanner}
         </Text>
       </View>
 
@@ -224,14 +225,14 @@ export const SpendingPaceCard: React.FC<SpendingPaceCardProps> = ({
             {budgetHeading}
           </Text>
           <Text style={[styles.metricValue, { color: colors.textPrimary }]}>
-            {hideBalances ? '₹ •••' : `₹${(monthlyBudget / 100).toLocaleString('en-IN')}`}
+            {hideBalances ? COPY.analytics.spendingPace.maskedCompact : `₹${(monthlyBudget / 100).toLocaleString('en-IN')}`}
           </Text>
         </View>
 
         <View style={styles.metricRightCol}>
-          <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>Spent to Date</Text>
+          <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>{COPY.analytics.spendingPace.spentToDateLabel}</Text>
           <Text style={[styles.metricValue, { color: colors.expense }]}>
-            {hideBalances ? '₹ •••' : `₹${(monthToDateSpending / 100).toLocaleString('en-IN')}`}
+            {hideBalances ? COPY.analytics.spendingPace.maskedCompact : `₹${(monthToDateSpending / 100).toLocaleString('en-IN')}`}
           </Text>
         </View>
       </View>

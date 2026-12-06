@@ -8,6 +8,7 @@ import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { TransactionItem } from '../common/TransactionItem';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
+import { COPY } from '@/constants/copy';
 import { commonDrawerStyles } from '../ui/DrawerShell';
 
 export interface CategorySpendDrawerProps {
@@ -136,7 +137,9 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
               <View style={[styles.categoryDot, { backgroundColor: categoryColor }]} />
               <View>
                 <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>{categoryName}</Text>
-                <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>{periodLabel} • {matchingTransactions.length} records</Text>
+                <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
+                  {COPY.analytics.categorySpendDrawer.subtitle(periodLabel, matchingTransactions.length)}
+                </Text>
               </View>
             </View>
           </View>
@@ -145,16 +148,16 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
           <View style={[styles.metricCard, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
             <View style={styles.metricRow}>
               <View>
-                <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>TOTAL EXPENSE</Text>
+                <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>{COPY.analytics.categorySpendDrawer.totalExpenseLabel}</Text>
                 <Text style={[styles.metricValue, { color: colors.textPrimary }]}>
-                  {hideBalances ? '••••••' : formatCurrency(computedTotal)}
+                  {hideBalances ? COPY.common.privacy.maskedAmount : formatCurrency(computedTotal)}
                 </Text>
               </View>
               {budgetLimit && budgetLimit > 0 ? (
                 <View style={styles.budgetRight}>
-                  <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>BUDGET CEILING</Text>
+                  <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>{COPY.analytics.categorySpendDrawer.budgetCeilingLabel}</Text>
                   <Text style={[styles.budgetValue, { color: colors.textSecondary }]}>
-                    {hideBalances ? '••••••' : formatCurrency(budgetLimit)}
+                    {hideBalances ? COPY.common.privacy.maskedAmount : formatCurrency(budgetLimit)}
                   </Text>
                 </View>
               ) : null}
@@ -175,14 +178,16 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
                 </View>
                 <View style={styles.progressTextRow}>
                   <Text style={[styles.progressStatusText, { color: isOverBudget ? '#f43f5e' : isNearLimit ? '#f59e0b' : '#10b981' }]}>
-                    {isOverBudget ? `Over Budget by ${budgetUsagePercent - 100}%` : `${budgetUsagePercent}% of budget used`}
+                    {isOverBudget
+                      ? COPY.analytics.categorySpendDrawer.overBudgetBy(budgetUsagePercent - 100)
+                      : COPY.analytics.categorySpendDrawer.budgetUsedPct(budgetUsagePercent)}
                   </Text>
                   <Text style={[styles.progressRemainText, { color: colors.textSecondary }]}>
                     {hideBalances
-                      ? '••••••'
+                      ? COPY.common.privacy.maskedAmount
                       : isOverBudget
                       ? `+${formatCurrency(computedTotal - budgetLimit)}`
-                      : `${formatCurrency(budgetLimit - computedTotal)} left`}
+                      : COPY.analytics.categorySpendDrawer.leftSuffix(formatCurrency(budgetLimit - computedTotal))}
                   </Text>
                 </View>
               </View>
@@ -195,7 +200,7 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
               <Search size={14} color={colors.textMuted} style={{ marginRight: 6 }} />
               <TextInput
                 style={[styles.searchInput, { color: colors.textPrimary }]}
-                placeholder="Search merchant or notes..."
+                placeholder={COPY.analytics.categorySpendDrawer.searchPlaceholder}
                 placeholderTextColor={colors.textMuted}
                 value={searchQuery}
                 onChangeText={setSearchQuery}
@@ -223,7 +228,7 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
                     },
                   ]}
                 >
-                  Date
+                  {COPY.analytics.categorySpendDrawer.sortDate}
                 </Text>
                 {sortField === 'date' && (
                   sortOrder === 'desc' ? (
@@ -252,7 +257,7 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
                     },
                   ]}
                 >
-                  Amount
+                  {COPY.analytics.categorySpendDrawer.sortAmount}
                 </Text>
                 {sortField === 'amount' && (
                   sortOrder === 'desc' ? (
@@ -272,9 +277,9 @@ export const CategorySpendDrawer: React.FC<CategorySpendDrawerProps> = ({
           >
             {sortedItems.length === 0 ? (
               <View style={styles.emptyState}>
-                <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No transactions found</Text>
+                <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>{COPY.analytics.categorySpendDrawer.emptyTitle}</Text>
                 <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-                  {searchQuery ? 'No records match your search filter.' : 'No transactions recorded in this category for this period.'}
+                  {searchQuery ? COPY.analytics.categorySpendDrawer.emptyFiltered : COPY.analytics.categorySpendDrawer.emptyPeriod}
                 </Text>
               </View>
             ) : (

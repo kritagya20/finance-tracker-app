@@ -6,6 +6,7 @@ import { Category, RecurringSeriesRollup } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { formatGPayDate } from '../common/TransactionItem';
 import { useTheme } from '@/context/ThemeContext';
+import { COPY } from '@/constants/copy';
 
 export interface RecurringRollupCardProps {
   rollup: RecurringSeriesRollup;
@@ -28,7 +29,7 @@ export const RecurringRollupCard: React.FC<RecurringRollupCardProps> = ({
 
   const dateLabel = formatGPayDate(rollup.latestDate);
   const amountText = hideBalances
-    ? '••••••'
+    ? COPY.common.privacy.maskedAmount
     : `${isIncome ? '+ ' : ''}${formatCurrency(rollup.totalAmount, 'INR', 'auto')}`;
 
   return (
@@ -46,7 +47,7 @@ export const RecurringRollupCard: React.FC<RecurringRollupCardProps> = ({
         },
       ]}
       accessibilityRole="button"
-      accessibilityLabel={`${rollup.title}, ${rollup.entryCount} entries`}
+      accessibilityLabel={COPY.recurring.rollupCard.a11y(rollup.title, rollup.entryCount)}
     >
       <View
         style={[
@@ -73,14 +74,11 @@ export const RecurringRollupCard: React.FC<RecurringRollupCardProps> = ({
           style={{ color: colors.textSecondary, fontFamily: 'Inter-Medium' }}
           className="text-xs mt-0.5"
         >
-          {dateLabel} •{' '}
-          <Text style={{ fontFamily: 'JetBrainsMono-Medium', color: colors.textSecondary }}>
-            {rollup.entryCount}
-          </Text>{' '}
-          {rollup.entryCount === 1 ? 'entry' : 'entries'} • Avg{' '}
-          <Text style={{ fontFamily: 'JetBrainsMono-Medium', color: colors.textSecondary }}>
-            {hideBalances ? '••••' : formatCurrency(rollup.averageAmount, 'INR', 'auto')}
-          </Text>
+          {COPY.recurring.rollupCard.subtitle(
+            dateLabel,
+            rollup.entryCount,
+            hideBalances ? COPY.common.privacy.maskedShort : formatCurrency(rollup.averageAmount, 'INR', 'auto')
+          )}
         </Text>
       </View>
 

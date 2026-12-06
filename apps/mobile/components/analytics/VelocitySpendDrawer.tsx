@@ -8,6 +8,7 @@ import { formatDateDDMMYYYY, toLocalYMD } from '@/domain/engine/dateUtils';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
+import { COPY } from '@/constants/copy';
 
 export interface VelocityDayPoint {
   day: number;
@@ -87,7 +88,7 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
   const rangeLabel =
     periodStart && parsedDayDate
       ? `${formatDayMonthShort(periodStart)} – ${shortDayLabel}`
-      : `Through ${shortDayLabel}`;
+      : COPY.analytics.dailyBurnDrawer.throughDate(shortDayLabel);
 
   const priorDaysSpend = dayPoint ? Math.max(0, dayPoint.cumulative - dayPoint.daily) : 0;
 
@@ -107,7 +108,7 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
             <View className="flex-1 mr-3">
               <View className="flex-row items-center gap-x-2">
                 <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-                  Daily Burn
+                  {COPY.analytics.dailyBurnDrawer.title}
                 </Text>
                 {dayPoint ? (
                   <View
@@ -121,7 +122,7 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
                       style={{ color: colors.primaryLight }}
                       className="text-[10px] font-mono font-bold"
                     >
-                      Day {dayPoint.day}
+                      {COPY.analytics.dailyBurnDrawer.dayBadge(dayPoint.day)}
                     </Text>
                   </View>
                 ) : null}
@@ -135,7 +136,7 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
               onPress={onClose}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel="Close Daily Burn drawer"
+              accessibilityLabel={COPY.analytics.dailyBurnDrawer.closeA11y}
               style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
               className="size-8 rounded-full border items-center justify-center active:scale-95"
             >
@@ -159,14 +160,14 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
                       className="text-[11px] font-sans font-semibold uppercase tracking-wider"
                       numberOfLines={1}
                     >
-                      On {shortDayLabel}
+                      {COPY.analytics.dailyBurnDrawer.onDayLabel(shortDayLabel)}
                     </Text>
                   </View>
                   <Text className="text-rose-400 font-mono text-xl font-bold mt-1">
-                    {hideBalances ? '••••••' : formatCurrency(dayPoint.daily)}
+                    {hideBalances ? COPY.common.privacy.maskedAmount : formatCurrency(dayPoint.daily)}
                   </Text>
                   <Text style={{ color: colors.textMuted }} className="text-[11px] font-sans mt-1" numberOfLines={1}>
-                    {dayTxList.length} {dayTxList.length === 1 ? 'expense' : 'expenses'}
+                    {COPY.analytics.dailyBurnDrawer.expenseCount(dayTxList.length)}
                   </Text>
                 </View>
 
@@ -182,11 +183,11 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
                       className="text-[11px] font-sans font-semibold uppercase tracking-wider"
                       numberOfLines={1}
                     >
-                      Running Total
+                      {COPY.analytics.dailyBurnDrawer.runningTotalLabel}
                     </Text>
                   </View>
                   <Text style={{ color: colors.primaryLight }} className="font-mono text-xl font-bold mt-1">
-                    {hideBalances ? '••••••' : formatCurrency(dayPoint.cumulative)}
+                    {hideBalances ? COPY.common.privacy.maskedAmount : formatCurrency(dayPoint.cumulative)}
                   </Text>
                   <Text style={{ color: colors.textMuted }} className="text-[11px] font-sans mt-1" numberOfLines={1}>
                     {rangeLabel}
@@ -237,7 +238,7 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
                         className="text-[11px] font-sans"
                         numberOfLines={1}
                       >
-                        Prior days{' '}
+                        {COPY.analytics.dailyBurnDrawer.priorDaysPrefix}
                         <Text style={{ color: colors.textPrimary }} className="font-mono font-semibold">
                           {formatCurrency(priorDaysSpend)}
                         </Text>
@@ -267,11 +268,11 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
                   style={{ color: colors.textMuted }}
                   className="text-[10px] font-sans font-bold uppercase tracking-widest"
                 >
-                  Expenses on {shortDayLabel}
+                  {COPY.analytics.dailyBurnDrawer.expensesSectionTitle(shortDayLabel)}
                 </Text>
                 {dayTxList.length > 0 ? (
                   <Text style={{ color: colors.textMuted }} className="text-[11px] font-mono">
-                    {dayTxList.length} {dayTxList.length === 1 ? 'item' : 'items'}
+                    {COPY.analytics.dailyBurnDrawer.itemCount(dayTxList.length)}
                   </Text>
                 ) : null}
               </View>
@@ -281,7 +282,7 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
               <View className="items-center justify-center py-12">
                 <TrendingUp size={32} color={colors.textMuted} />
                 <Text style={{ color: colors.textSecondary }} className="text-sm font-medium font-sans mt-3">
-                  No expenses recorded on {shortDayLabel || 'this day'}
+                  {COPY.analytics.dailyBurnDrawer.emptyState(shortDayLabel)}
                 </Text>
               </View>
             ) : (
@@ -297,12 +298,12 @@ export const VelocitySpendDrawer: React.FC<VelocitySpendDrawerProps> = ({
                       {tx.merchantName}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5" numberOfLines={1}>
-                      {categoryNameMap.get(tx.categoryId) || 'Uncategorized'}
+                      {categoryNameMap.get(tx.categoryId) || COPY.analytics.dailyBurnDrawer.uncategorized}
                     </Text>
                   </View>
                   <View className="flex-row items-center gap-x-2">
                     <Text style={{ color: colors.textPrimary }} className="font-mono text-sm font-bold">
-                      {hideBalances ? '••••••' : formatCurrency(getEffectiveExpenseAmount(tx))}
+                      {hideBalances ? COPY.common.privacy.maskedAmount : formatCurrency(getEffectiveExpenseAmount(tx))}
                     </Text>
                     {onSelectTransaction ? <ChevronRight size={14} color={colors.textMuted} /> : null}
                   </View>
