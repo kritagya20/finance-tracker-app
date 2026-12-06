@@ -13,14 +13,19 @@ import {
   recomputeSplitAllocations,
 } from '../splits/SplitExpenseDrawer';
 import { Dropdown, DropdownOption } from '../ui/Dropdown';
+import { ActionButton } from '../ui/ActionButton';
 import { useTheme } from '../../context/ThemeContext';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
 
 interface AddTransactionDrawerProps {
   visible?: boolean;
   isOpen?: boolean;
   onClose: () => void;
-  onAdd?: (transaction: Partial<Transaction>) => void;
+  onAdd?: (
+    transaction: Partial<Transaction>,
+    options?: { idempotencyKey?: string }
+  ) => Promise<void> | void;
   onTransactionCreated?: () => void;
   initialType?: TransactionType;
   defaultType?: TransactionType;
@@ -224,62 +229,68 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
     return true;
   };
 
-  const handleSubmit = () => {
-    const isMValid = validateMerchant();
-    const isAValid = validateAmount();
-    const isAccValid = validateAccounts();
+  const currentAmountPaise = parseKeypadToPaise(amountInput);
+  const addPayloadSig = `${type}:${merchantName.trim()}:${currentAmountPaise}:${categoryId}:${fromAccountId}:${toAccountId}:${notes.trim()}:${recurringSeriesId || ''}`;
 
-    if (!isMValid || !isAValid || !isAccValid) return;
+  const { execute: runAdd, isSubmitting } = useGuardedMutation(
+    async ({ idempotencyKey }) => {
+      const isMValid = validateMerchant();
+      const isAValid = validateAmount();
+      const isAccValid = validateAccounts();
 
-    const amountPaise = parseKeypadToPaise(amountInput);
+      if (!isMValid || !isAValid || !isAccValid) return;
 
-    let splitFields: Partial<Transaction> = {};
-    if (type === 'EXPENSE' && splitConfig) {
-      const resolvedAllocations = recomputeSplitAllocations(splitConfig, amountPaise);
-      const payload = buildMultiPeerSplitPayload({
-        totalAmountPaise: amountPaise,
-        contacts: splitContactsRef.current,
-        allocationsByParticipantPaise: resolvedAllocations,
-        paidById: splitConfig.paidById,
-      });
-      splitFields = payload;
-    }
+      const amountPaise = parseKeypadToPaise(amountInput);
 
-    const newTx: Partial<Transaction> = {
-      id: `tx-${Date.now()}`,
-      merchantName: merchantName.trim(),
-      amount: amountPaise,
-      type: type,
-      categoryId: type === 'TRANSFER' ? resolveTransferCategoryId() : categoryId,
-      accountId: fromAccountId,
-      destinationAccountId: type === 'TRANSFER' ? toAccountId : undefined,
-      currency: getActiveCurrencyCode(),
-      date: new Date().toISOString(),
-      source: smsRefId ? 'AUTO_SMS' : 'MANUAL',
-      smsReferenceId: smsRefId,
-      isRefund: isRefundFlag,
-      recurringSeriesId: type !== 'TRANSFER' ? recurringSeriesId : undefined,
-      notes: notes.trim().slice(0, 256) || undefined,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      ...splitFields,
-    };
-
-    if (onAdd) {
-      onAdd(newTx);
-    } else {
-      try {
-        const repo = FinanceService.getRepo();
-        repo.addTransaction(newTx as any);
-      } catch {
-        // fallback
+      let splitFields: Partial<Transaction> = {};
+      if (type === 'EXPENSE' && splitConfig) {
+        const resolvedAllocations = recomputeSplitAllocations(splitConfig, amountPaise);
+        const payload = buildMultiPeerSplitPayload({
+          totalAmountPaise: amountPaise,
+          contacts: splitContactsRef.current,
+          allocationsByParticipantPaise: resolvedAllocations,
+          paidById: splitConfig.paidById,
+        });
+        splitFields = payload;
       }
-    }
-    if (onTransactionCreated) {
-      onTransactionCreated();
-    }
-    resetForm();
-    onClose();
+
+      const newTx: Partial<Transaction> = {
+        id: `tx-${Date.now()}`,
+        merchantName: merchantName.trim(),
+        amount: amountPaise,
+        type: type,
+        categoryId: type === 'TRANSFER' ? resolveTransferCategoryId() : categoryId,
+        accountId: fromAccountId,
+        destinationAccountId: type === 'TRANSFER' ? toAccountId : undefined,
+        currency: getActiveCurrencyCode(),
+        date: new Date().toISOString(),
+        source: smsRefId ? 'AUTO_SMS' : 'MANUAL',
+        smsReferenceId: smsRefId,
+        isRefund: isRefundFlag,
+        recurringSeriesId: type !== 'TRANSFER' ? recurringSeriesId : undefined,
+        notes: notes.trim().slice(0, 256) || undefined,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        ...splitFields,
+      };
+
+      if (onAdd) {
+        await onAdd(newTx, { idempotencyKey });
+      } else {
+        const repo = FinanceService.getRepo();
+        await repo.addTransaction(newTx as any, { idempotencyKey });
+      }
+      if (onTransactionCreated) {
+        onTransactionCreated();
+      }
+      resetForm();
+      onClose();
+    },
+    { idempotent: true, payloadSignature: addPayloadSig }
+  );
+
+  const handleSubmit = () => {
+    void runAdd();
   };
 
   const resetForm = () => {
@@ -304,7 +315,6 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
     }
   };
 
-  const currentAmountPaise = parseKeypadToPaise(amountInput);
   const currentSplitPayload = useMemo(() => {
     if (!splitConfig || type !== 'EXPENSE' || currentAmountPaise <= 0) return null;
     const allocations = recomputeSplitAllocations(splitConfig, currentAmountPaise);
@@ -322,6 +332,7 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
       transparent
       animationType="slide"
       onRequestClose={() => {
+        if (isSubmitting) return;
         if (isSplitDrawerOpen) {
           setIsSplitDrawerOpen(false);
         } else {
@@ -333,6 +344,7 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={() => {
+            if (isSubmitting) return;
             if (isSplitDrawerOpen) {
               setIsSplitDrawerOpen(false);
             } else {
@@ -866,17 +878,13 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
               </ScrollView>
 
               {/* Primary CTA Button */}
-              <Pressable
+              <ActionButton
                 onPress={handleSubmit}
-                accessibilityRole="button"
+                isLoading={isSubmitting}
+                label={COPY.activity.transactionForm.saveTransactionCta}
                 accessibilityLabel={COPY.activity.transactionForm.saveTransactionCta}
-                style={{ backgroundColor: colors.primary }}
-                className="h-12 rounded-xl items-center justify-center active:scale-[0.97] mt-2 shadow-lg"
-              >
-                <Text className="text-white font-bold font-sans text-base">
-                  {COPY.activity.transactionForm.saveTransactionCta}
-                </Text>
-              </Pressable>
+                className="mt-2 shadow-lg"
+              />
             </>
           )}
         </View>

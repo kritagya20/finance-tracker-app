@@ -22,8 +22,11 @@ import {
 import { Account, IntegerMoney } from '@/domain/models/types';
 import { parseKeypadToPaise, formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
+import { useToast } from '../../context/ToastContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
+import { ActionButton } from '../ui/ActionButton';
 import { ConfirmDeleteCard } from '../common/ConfirmDeleteModal';
+import { useFormDirtyState, useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
 
 interface ReconcileAccountModalProps {
@@ -48,6 +51,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
   onDeleteAccount,
 }) => {
   const { colors, isDark } = useTheme();
+  const toast = useToast();
 
   const targetAccount = useMemo(() => {
     if (account) return account;
@@ -64,9 +68,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
   const [balanceInput, setBalanceInput] = useState('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     if (visible && targetAccount) {
@@ -77,9 +79,7 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
       }
       setNotes('');
       setError('');
-      setIsSubmitting(false);
       setShowDeleteConfirm(false);
-      setIsDeleting(false);
     }
   }, [visible, targetAccount]);
 
@@ -123,65 +123,96 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
     return { label: COPY.profile.reconcileAccountModal.badges.bank, bg: 'bg-sky-500/15', border: 'border-sky-500/30', text: 'text-sky-400' };
   };
 
-  const handleSave = async () => {
-    if (!targetAccount) {
-      setError(COPY.profile.reconcileAccountModal.validation.noAccount);
-      return;
-    }
-    if (!balanceInput.trim() && balanceInput.trim() !== '0') {
-      setError(COPY.profile.reconcileAccountModal.validation.emptyBalance);
-      return;
-    }
+  const baselineSnapshot = useMemo(
+    () => ({
+      calibrated: Boolean(targetAccount?.isBalanceCalibrated),
+      balancePaise: targetAccount?.isBalanceCalibrated
+        ? (targetAccount?.currentBalance ?? 0)
+        : -1,
+      notes: '',
+    }),
+    [targetAccount?.id, targetAccount?.isBalanceCalibrated, targetAccount?.currentBalance]
+  );
 
-    const paise = parseKeypadToPaise(balanceInput);
-    if (isNaN(paise) || paise < 0) {
-      setError(COPY.profile.reconcileAccountModal.validation.negativeBalance);
-      return;
-    }
+  const currentSnapshot = useMemo(
+    () => ({
+      calibrated: true,
+      balancePaise: parseKeypadToPaise(balanceInput),
+      notes,
+    }),
+    [balanceInput, notes]
+  );
 
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    setIsSubmitting(true);
-    try {
-      await onReconcile(
-        targetAccount.id,
-        paise,
-        notes.trim().slice(0, 256) || COPY.profile.reconcileAccountModal.defaultNote
-      );
-      onClose();
-    } catch {
-      setError(COPY.profile.reconcileAccountModal.validation.updateBalanceFailed);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+  const { isDirty } = useFormDirtyState(baselineSnapshot, currentSnapshot);
 
-  const handleTrackingOnly = async () => {
-    if (!targetAccount || !onSetTrackingOnly) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    setIsSubmitting(true);
-    try {
-      await onSetTrackingOnly(targetAccount.id);
-      onClose();
-    } catch {
-      setError(COPY.profile.reconcileAccountModal.validation.updateModeFailed);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+  const { execute: runSave, isSubmitting: isSavingBalance } = useGuardedMutation(
+    async () => {
+      if (!targetAccount) {
+        setError(COPY.profile.reconcileAccountModal.validation.noAccount);
+        return;
+      }
+      if (!balanceInput.trim() && balanceInput.trim() !== '0') {
+        setError(COPY.profile.reconcileAccountModal.validation.emptyBalance);
+        return;
+      }
 
-  const handleDelete = async () => {
+      const paise = parseKeypadToPaise(balanceInput);
+      if (isNaN(paise) || paise < 0) {
+        setError(COPY.profile.reconcileAccountModal.validation.negativeBalance);
+        return;
+      }
+
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+      try {
+        await onReconcile(
+          targetAccount.id,
+          paise,
+          notes.trim().slice(0, 256) || COPY.profile.reconcileAccountModal.defaultNote
+        );
+        onClose();
+      } catch {
+        setError(COPY.profile.reconcileAccountModal.validation.updateBalanceFailed);
+      }
+    },
+    {
+      isDirty: targetAccount ? isDirty : true,
+      onNoChanges: () => {
+        toast.info('No changes to save');
+        onClose();
+      },
+    }
+  );
+
+  const { execute: runTrackingOnly, isSubmitting: isUpdatingMode } = useGuardedMutation(
+    async () => {
+      if (!targetAccount || !onSetTrackingOnly) return;
+      if (targetAccount.isBalanceCalibrated === false) {
+        toast.info('Account is already in tracking-only mode');
+        onClose();
+        return;
+      }
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      try {
+        await onSetTrackingOnly(targetAccount.id);
+        onClose();
+      } catch {
+        setError(COPY.profile.reconcileAccountModal.validation.updateModeFailed);
+      }
+    }
+  );
+
+  const { execute: runDelete, isSubmitting: isDeleting } = useGuardedMutation(async () => {
     if (!targetAccount || isDefaultAccount(targetAccount) || !onDeleteAccount) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    setIsDeleting(true);
     try {
       await onDeleteAccount(targetAccount.id);
       onClose();
     } catch {
       setError(COPY.profile.reconcileAccountModal.validation.deleteFailed);
-    } finally {
-      setIsDeleting(false);
     }
-  };
+  });
+
+  const isBusy = isSavingBalance || isUpdatingMode || isDeleting;
 
   return (
     <Modal
@@ -191,9 +222,10 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
       presentationStyle="overFullScreen"
       statusBarTranslucent
       onRequestClose={() => {
-        if (showDeleteConfirm && !isDeleting) {
+        if (isBusy) return;
+        if (showDeleteConfirm) {
           setShowDeleteConfirm(false);
-        } else if (!isDeleting) {
+        } else {
           onClose();
         }
       }}
@@ -211,13 +243,20 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
             description={COPY.profile.reconcileAccountModal.deleteModal.description}
             confirmLabel={COPY.profile.reconcileAccountModal.deleteModal.confirmLabel}
             isLoading={isDeleting}
-            onCancel={() => setShowDeleteConfirm(false)}
-            onConfirm={handleDelete}
+            onCancel={() => {
+              if (!isDeleting) setShowDeleteConfirm(false);
+            }}
+            onConfirm={() => runDelete()}
           />
         </View>
       ) : (
       <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => {
+            if (!isBusy) onClose();
+          }}
+        />
         <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {/* Pull Handle */}
           <View style={{ backgroundColor: colors.borderSubtle }} className="w-10 h-1 rounded-full mx-auto my-3" />
@@ -376,38 +415,28 @@ export const ReconcileAccountModal: React.FC<ReconcileAccountModalProps> = ({
 
             {/* Action Buttons */}
             <View className="gap-y-3 pt-1">
-              <Pressable
-                onPress={handleSave}
-                disabled={isSubmitting}
-                accessibilityRole="button"
+              <ActionButton
+                onPress={() => runSave()}
+                isLoading={isSavingBalance}
+                disabled={isBusy}
+                label={COPY.profile.reconcileAccountModal.saveCta}
+                loadingLabel={COPY.profile.reconcileAccountModal.savingCta}
                 accessibilityLabel={COPY.profile.reconcileAccountModal.saveCta}
-                style={{ backgroundColor: colors.primary }}
-                className="h-12 w-full items-center justify-center rounded-2xl shadow-md active:scale-[0.98] flex-row gap-x-2"
-              >
-                <Check size={18} color="#ffffff" />
-                <Text className="text-sm font-bold text-white font-sans">
-                  {isSubmitting
-                    ? COPY.profile.reconcileAccountModal.savingCta
-                    : COPY.profile.reconcileAccountModal.saveCta}
-                </Text>
-              </Pressable>
+                leftIcon={<Check size={18} color="#ffffff" />}
+                style={{ borderRadius: 16 }}
+              />
 
               {onSetTrackingOnly && (
-                <Pressable
-                  onPress={handleTrackingOnly}
-                  disabled={isSubmitting}
-                  accessibilityRole="button"
+                <ActionButton
+                  onPress={() => runTrackingOnly()}
+                  isLoading={isUpdatingMode}
+                  disabled={isBusy}
+                  variant="secondary"
+                  label={COPY.profile.reconcileAccountModal.trackOnlyCta}
                   accessibilityLabel={COPY.profile.reconcileAccountModal.trackOnlyA11y}
-                  style={{
-                    backgroundColor: colors.bgCardSubtle,
-                    borderColor: colors.border,
-                  }}
-                  className="h-11 w-full items-center justify-center rounded-2xl border active:scale-[0.98]"
-                >
-                  <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
-                    {COPY.profile.reconcileAccountModal.trackOnlyCta}
-                  </Text>
-                </Pressable>
+                  style={{ height: 44, borderRadius: 16 }}
+                  textStyle={{ fontSize: 12, fontWeight: '600', color: colors.textSecondary }}
+                />
               )}
             </View>
 

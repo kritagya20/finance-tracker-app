@@ -162,13 +162,9 @@ export default function TabsLayout() {
         isOpen={isAddDrawerOpen}
         onClose={() => setIsAddDrawerOpen(false)}
         defaultType={drawerType}
-        onAdd={async (newTx) => {
-          try {
-            const repo = FinanceService.getRepo();
-            await repo.addTransaction(newTx as any);
-          } catch {
-            // fallback
-          }
+        onAdd={async (newTx, opts) => {
+          const repo = FinanceService.getRepo();
+          await repo.addTransaction(newTx as any, opts);
           setIsAddDrawerOpen(false);
         }}
         onTransactionCreated={() => {

@@ -78,8 +78,10 @@ import {
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { useToast } from '../../context/ToastContext';
+import { isAbortError } from '../../context/toastUtils';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { STANDARD_SEARCH_DEBOUNCE_MS } from '@/lib/debounce';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
 
 const ACTIVITY_PAGE_SIZE = 25;
@@ -147,6 +149,7 @@ export default function ActivityScreen() {
 
   const repo = useMemo(() => FinanceService.getRepo(), []);
   const feedRequestSeqRef = useRef(0);
+  const feedAbortRef = useRef<AbortController | null>(null);
   const isFetchingMoreRef = useRef(false);
   const hasHydratedGroupPrefRef = useRef(false);
 
@@ -189,13 +192,13 @@ export default function ActivityScreen() {
     ]
   );
 
-  const loadMetaData = useCallback(async () => {
+  const loadMetaData = useCallback(async (forceRefresh = false) => {
     const [sumRes, catRes, accRes, contactRes, profRes] = await Promise.allSettled([
-      repo.getSummary(),
-      repo.getCategories(),
-      repo.getAccounts(),
-      repo.getSplitContacts(),
-      !hasHydratedGroupPrefRef.current ? repo.getProfile() : Promise.resolve(null),
+      repo.getSummary({ forceRefresh }),
+      repo.getCategories({ forceRefresh }),
+      repo.getAccounts({ forceRefresh }),
+      repo.getSplitContacts({ forceRefresh }),
+      !hasHydratedGroupPrefRef.current ? repo.getProfile({ forceRefresh }) : Promise.resolve(null),
     ]);
     if (sumRes.status === 'fulfilled' && sumRes.value) {
       const owed = sumRes.value.totalOwedToYou ?? 0;
@@ -213,19 +216,30 @@ export default function ActivityScreen() {
     }
   }, [repo]);
 
-  const fetchFirstFeedPage = useCallback(async () => {
+  const fetchFirstFeedPage = useCallback(async (forceRefresh = false) => {
+    feedAbortRef.current?.abort();
+    const controller = new AbortController();
+    feedAbortRef.current = controller;
+
     const seq = ++feedRequestSeqRef.current;
     isFetchingMoreRef.current = false;
     setIsLoadingMore(false);
     setIsFeedUpdating(true);
     try {
-      const page = await repo.getTransactionsPage(buildFeedFilter(null, true));
+      const page = await repo.getTransactionsPage(buildFeedFilter(null, true), {
+        forceRefresh,
+        signal: controller.signal,
+      });
       if (seq !== feedRequestSeqRef.current) return;
       setTransactions(mergeTransactionPages([], page.transactions));
       setMonthlyTotals(page.monthlyTotals);
       setSeriesRollups(page.seriesRollups || []);
       setNextCursor(page.nextCursor);
       setHasMore(page.hasMore);
+    } catch (err) {
+      if (!isAbortError(err)) {
+        // ignore transient feed error here; keep prior list
+      }
     } finally {
       if (seq === feedRequestSeqRef.current) {
         setIsInitialLoading(false);
@@ -261,24 +275,19 @@ export default function ActivityScreen() {
     }
   }, [repo]);
 
-  const loadData = useCallback(async () => {
-    await Promise.all([loadMetaData(), fetchFirstFeedPage()]);
+  const loadData = useCallback(async (forceRefresh = false) => {
+    await Promise.all([loadMetaData(forceRefresh), fetchFirstFeedPage(forceRefresh)]);
     if (isSplitsOpen) {
       await loadSplitsDataset();
     }
   }, [loadMetaData, fetchFirstFeedPage, isSplitsOpen, loadSplitsDataset]);
 
-  useEffect(() => {
-    loadMetaData();
-  }, [loadMetaData]);
-
-  useEffect(() => {
-    fetchFirstFeedPage();
-  }, [fetchFirstFeedPage]);
-
   useFocusEffect(
     useCallback(() => {
-      loadData();
+      loadData(false);
+      return () => {
+        feedAbortRef.current?.abort();
+      };
     }, [loadData])
   );
 
@@ -425,7 +434,7 @@ export default function ActivityScreen() {
   const isIncomeFilteredView = paymentTypeFilter === 'MONEY_RECEIVED';
   const displayFilteredTotal = isIncomeFilteredView ? totalFilteredIncome : totalFilteredExpense;
 
-  const handleDeleteConfirm = async () => {
+  const { execute: runConfirmDelete, isSubmitting: isDeletingTx } = useGuardedMutation(async () => {
     if (!deletingTransaction) return;
     try {
       await repo.deleteTransaction(deletingTransaction.id);
@@ -439,6 +448,10 @@ export default function ActivityScreen() {
       setDeletingTransaction(null);
       toast.fromError(err, COPY.activity.screen.toasts.deleteFailed);
     }
+  });
+
+  const handleDeleteConfirm = () => {
+    void runConfirmDelete();
   };
 
   return (
@@ -805,7 +818,7 @@ export default function ActivityScreen() {
               refreshing={isRefreshing}
               onRefresh={() => {
                 setIsRefreshing(true);
-                loadData();
+                loadData(true);
               }}
               tintColor="#8b5cf6"
               colors={['#8b5cf6']}
@@ -1014,7 +1027,9 @@ export default function ActivityScreen() {
             setDeletingTransaction(target);
           }
         }}
-        onTransactionUpdated={loadData}
+        onTransactionUpdated={() => {
+          void loadData(true);
+        }}
       />
 
       {/* Recurring Series Cumulative Drawer & Rule Editor */}
@@ -1064,12 +1079,12 @@ export default function ActivityScreen() {
           setIsRuleDrawerOpen(false);
           setEditingRuleSeries(null);
         }}
-        onSave={async (payload, id) => {
+        onSave={async (payload, id, opts) => {
           if (id) {
             const updated = await repo.updateRecurringSeries(id, payload as any);
             setActiveSeriesDetail(updated);
           } else {
-            await repo.createRecurringSeries(payload as any);
+            await repo.createRecurringSeries(payload as any, opts);
           }
           await loadData();
         }}
@@ -1088,13 +1103,13 @@ export default function ActivityScreen() {
         contacts={splitContacts}
         accounts={accounts}
         initialContactId={splitsContactId}
-        onSettle={async (payload) => {
-          await repo.settleContactBalance(payload);
+        onSettle={async (payload, opts) => {
+          await repo.settleContactBalance(payload, opts);
           await loadSplitsDataset();
           await loadData();
         }}
-        onAddContact={async (name) => {
-          const created = await repo.addSplitContact({ name });
+        onAddContact={async (name, opts) => {
+          const created = await repo.addSplitContact({ name }, opts);
           await loadMetaData();
           return created;
         }}
@@ -1132,6 +1147,7 @@ export default function ActivityScreen() {
             setEditingTransaction(null);
           } catch (err) {
             toast.fromError(err, COPY.activity.screen.toasts.updateFailed);
+            throw err;
           }
         }}
       />
@@ -1140,13 +1156,14 @@ export default function ActivityScreen() {
       <AddTransactionDrawer
         visible={isAddOpen}
         onClose={() => setIsAddOpen(false)}
-        onAdd={async (newTx) => {
+        onAdd={async (newTx, opts) => {
           try {
-            await repo.addTransaction(newTx as any);
+            await repo.addTransaction(newTx as any, opts);
             await loadData();
             setIsAddOpen(false);
           } catch (err) {
             toast.fromError(err, COPY.activity.screen.toasts.addFailed);
+            throw err;
           }
         }}
       />
@@ -1156,8 +1173,11 @@ export default function ActivityScreen() {
         visible={!!deletingTransaction}
         title={COPY.activity.screen.deleteModal.title}
         description={COPY.activity.screen.deleteModal.description(deletingTransaction?.merchantName)}
+        isLoading={isDeletingTx}
         onConfirm={handleDeleteConfirm}
-        onCancel={() => setDeletingTransaction(null)}
+        onCancel={() => {
+          if (!isDeletingTx) setDeletingTransaction(null);
+        }}
       />
     </SafeAreaView>
   );

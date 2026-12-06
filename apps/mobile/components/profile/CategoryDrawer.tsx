@@ -1,11 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Trash2, Tag, Lock } from '../icons';
 import { Category, Budget, CategoryType } from '@/domain/models/types';
 import { useTheme } from '../../context/ThemeContext';
+import { useToast } from '../../context/ToastContext';
 import { useReferenceData } from '../../context/ReferenceDataContext';
 import { LockedInputField } from '../ui/LockedInputField';
+import { ActionButton } from '../ui/ActionButton';
+import { useFormDirtyState, useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { getActiveCurrencySymbol } from '@/domain/engine/moneyUtils';
 import { COPY } from '@/constants/copy';
 
@@ -27,6 +30,7 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
   onDeleteCategory,
 }) => {
   const { colors } = useTheme();
+  const toast = useToast();
   const { getOptions } = useReferenceData();
   const budgetPresets = getOptions('budget_preset');
   const classifications = getOptions('category_classification');
@@ -39,7 +43,6 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
   const [categoryType, setCategoryType] = useState<CategoryType>('NEED');
   const [budgetInput, setBudgetInput] = useState('');
   const [nameError, setNameError] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (category) {
@@ -63,16 +66,39 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
 
   const categoryColor = category?.colorHex || (category as any)?.color || (isIncome ? '#34d399' : '#fb7185');
 
-  const handleSave = async () => {
-    if (!name.trim()) {
-      setNameError(COPY.profile.categoryDrawer.validationName);
-      return;
-    }
-    if (!category) return;
+  const baselineSnapshot = useMemo(() => {
+    if (!category) return null;
+    const budget = existingBudget?.limitAmount ?? (category as any).budgetLimitPaise ?? 0;
+    return {
+      name: category.name || '',
+      isIncome: Boolean(category.isIncome),
+      categoryType:
+        category.categoryType || (category.isInvestment ? 'SAVING' : 'WANT'),
+      budgetPaise: Math.round(Number(budget) || 0),
+    };
+  }, [category, existingBudget]);
 
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    setIsSubmitting(true);
-    try {
+  const currentSnapshot = useMemo(
+    () => ({
+      name,
+      isIncome,
+      categoryType,
+      budgetPaise: Math.round((parseFloat(budgetInput) || 0) * 100),
+    }),
+    [name, isIncome, categoryType, budgetInput]
+  );
+
+  const { isDirty } = useFormDirtyState(baselineSnapshot, currentSnapshot);
+
+  const { execute: runSave, isSubmitting } = useGuardedMutation(
+    async () => {
+      if (!name.trim()) {
+        setNameError(COPY.profile.categoryDrawer.validationName);
+        return;
+      }
+      if (!category) return;
+
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
       const budgetLimitPaise = Math.round((parseFloat(budgetInput) || 0) * 100);
       const updatedCategory: Category = {
         ...category,
@@ -82,15 +108,32 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
       };
       await onSaveCategory(updatedCategory, budgetLimitPaise);
       onClose();
-    } finally {
-      setIsSubmitting(false);
+    },
+    {
+      isDirty: baselineSnapshot ? isDirty : true,
+      onNoChanges: () => {
+        toast.info('No changes to save');
+        onClose();
+      },
     }
-  };
+  );
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={() => {
+        if (!isSubmitting) onClose();
+      }}
+    >
       <View style={[styles.backdrop, { backgroundColor: colors.modalBackdrop }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => {
+            if (!isSubmitting) onClose();
+          }}
+        />
 
         <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto mb-4" />
@@ -333,16 +376,12 @@ export const CategoryDrawer: React.FC<CategoryDrawerProps> = ({
 
           {/* Action CTAs */}
           <View style={{ borderTopColor: colors.borderDivider }} className="gap-y-2 pt-2 border-t">
-            <Pressable
-              onPress={handleSave}
-              disabled={isSubmitting}
-              style={{ backgroundColor: colors.primary }}
-              className="h-12 rounded-xl items-center justify-center active:scale-[0.97]"
-            >
-              <Text className="text-white font-bold font-sans text-base">
-                {isSubmitting ? COPY.profile.categoryDrawer.savingCta : COPY.profile.categoryDrawer.saveCta}
-              </Text>
-            </Pressable>
+            <ActionButton
+              onPress={() => runSave()}
+              isLoading={isSubmitting}
+              label={COPY.profile.categoryDrawer.saveCta}
+              loadingLabel={COPY.profile.categoryDrawer.savingCta}
+            />
 
             {!isDefaultCategory && onDeleteCategory && category && (
               <Pressable

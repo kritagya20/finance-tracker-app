@@ -31,6 +31,7 @@ import { TopMerchantsDrawer } from '../../components/analytics/TopMerchantsDrawe
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { useToast } from '../../context/ToastContext';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { TransactionDetailDrawer } from '../../components/activity/TransactionDetailDrawer';
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
 import { ConfirmDeleteModal } from '../../components/common/ConfirmDeleteModal';
@@ -200,7 +201,6 @@ export default function AnalyticsScreen() {
   const [inspectingTx, setInspectingTx] = useState<Transaction | null>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
-  const [isDeletingTx, setIsDeletingTx] = useState(false);
   const [detailReturnSource, setDetailReturnSource] = useState<'DATE' | 'MERCHANT' | null>(null);
   const [editReturnTx, setEditReturnTx] = useState<Transaction | null>(null);
 
@@ -215,13 +215,13 @@ export default function AnalyticsScreen() {
 
   const repo = useMemo(() => FinanceService.getRepo(), []);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (forceRefresh = false) => {
     try {
       const [cats, bdgts, txs, profile] = await Promise.all([
-        repo.getCategories(),
-        repo.getBudgets(),
-        repo.getTransactions(),
-        repo.getProfile().catch(() => null),
+        repo.getCategories({ forceRefresh }),
+        repo.getBudgets({ forceRefresh }),
+        repo.getTransactions(undefined, { forceRefresh }),
+        repo.getProfile({ forceRefresh }).catch(() => null),
       ]);
       if (cats) setCategories(cats);
       if (bdgts) setBudgets(bdgts);
@@ -236,10 +236,6 @@ export default function AnalyticsScreen() {
     }
   }, [repo]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
   const requestDeleteTransaction = useCallback(
     (id: string) => {
       const target =
@@ -253,9 +249,8 @@ export default function AnalyticsScreen() {
     [transactions, inspectingTx]
   );
 
-  const handleConfirmDelete = async () => {
-    if (!deletingTransaction || isDeletingTx) return;
-    setIsDeletingTx(true);
+  const { execute: runConfirmDelete, isSubmitting: isDeletingTx } = useGuardedMutation(async () => {
+    if (!deletingTransaction) return;
     try {
       await repo.deleteTransaction(deletingTransaction.id);
       await loadData();
@@ -264,9 +259,11 @@ export default function AnalyticsScreen() {
     } catch (err) {
       setDeletingTransaction(null);
       toast.fromError(err, COPY.analytics.screen.toasts.deleteFailed);
-    } finally {
-      setIsDeletingTx(false);
     }
+  });
+
+  const handleConfirmDelete = () => {
+    void runConfirmDelete();
   };
 
   useFocusEffect(
@@ -992,7 +989,9 @@ export default function AnalyticsScreen() {
           setDetailReturnSource(null);
           setInspectingTx(null);
         }}
-        onTransactionUpdated={loadData}
+        onTransactionUpdated={() => {
+          void loadData(true);
+        }}
         onEdit={(tx) => {
           setEditReturnTx(tx);
           setEditingTx(tx);
@@ -1024,6 +1023,7 @@ export default function AnalyticsScreen() {
             setEditingTx(null);
           } catch (err) {
             toast.fromError(err, COPY.analytics.screen.toasts.updateFailed);
+            throw err;
           }
         }}
       />

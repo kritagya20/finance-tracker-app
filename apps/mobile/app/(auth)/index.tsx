@@ -15,6 +15,7 @@ import { MpinInput } from '../../components/ui/MpinInput';
 import { useTheme } from '../../context/ThemeContext';
 import { AuthService } from '../../services/AuthService';
 import { ApiError, AUTH_ACCESS_TOKEN_KEY } from '../../lib/apiClient';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { getSecureItem } from '../../lib/secureStorage';
 import { COPY, resolveCopyErrorMessage } from '@/constants/copy';
 
@@ -32,7 +33,6 @@ export default function LoginScreen() {
   const [mpin, setMpin] = useState('');
   const [showMpin, setShowMpin] = useState(false);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -56,16 +56,15 @@ export default function LoginScreen() {
 
   const activeIdentifier = (!isSwitchedMode && savedUser) ? savedUser.identifier : identifier;
 
-  const handleSubmit = async () => {
+  const { execute: runSubmit, isSubmitting } = useGuardedMutation(async () => {
     setHasSubmitted(true);
     setAuthError(null);
     if (!activeIdentifier.trim()) {
       setAuthError(COPY.auth.login.errors.missingIdentifier);
       return;
     }
-    if (mpin.length !== 6 || isSubmitting) return;
+    if (mpin.length !== 6) return;
 
-    setIsSubmitting(true);
     try {
       await AuthService.login(activeIdentifier, mpin);
       router.replace('/(tabs)');
@@ -75,9 +74,11 @@ export default function LoginScreen() {
       } else {
         setAuthError(COPY.auth.login.errors.loginFailedFallback);
       }
-    } finally {
-      setIsSubmitting(false);
     }
+  });
+
+  const handleSubmit = () => {
+    void runSubmit();
   };
 
   return (

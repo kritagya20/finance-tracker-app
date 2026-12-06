@@ -59,6 +59,12 @@ export function normalizeToastMessage(
   return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
 
+export function isAbortError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { name?: string; code?: string };
+  return e.name === 'AbortError' || String(e.code || '').toUpperCase() === 'REQUEST_ABORTED';
+}
+
 /**
  * Maps ApiError / network / runtime exceptions into a standardized ToastPayload.
  */
@@ -130,6 +136,23 @@ export function normalizeApiToast(err: unknown, fallbackMessage?: string): Toast
       variant: 'warning',
       title: errorCopy.toast.rateLimitTitle,
       message: normalizeToastMessage(rawMessage, errorCopy.toast.rateLimitFallback),
+      durationMs: DEFAULT_TOAST_DURATIONS.warning,
+    };
+  }
+
+  if (
+    code === 'REQUEST_IN_PROGRESS' ||
+    code === 'IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD'
+  ) {
+    return {
+      variant: 'warning',
+      title: code === 'REQUEST_IN_PROGRESS' ? 'In progress' : 'Please retry',
+      message: normalizeToastMessage(
+        rawMessage,
+        code === 'REQUEST_IN_PROGRESS'
+          ? 'A matching request is already in progress; please wait'
+          : 'Please review your changes and try again'
+      ),
       durationMs: DEFAULT_TOAST_DURATIONS.warning,
     };
   }

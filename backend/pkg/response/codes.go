@@ -7,9 +7,12 @@ import "net/http"
 // aligned 1:1 with the backend API contract.
 const (
 	// Service health & infrastructure
-	CodeNotReady            = "NOT_READY"
-	CodeInternalServerError = "INTERNAL_SERVER_ERROR"
-	CodeRateLimitExceeded   = "RATE_LIMIT_EXCEEDED"
+	CodeNotReady                     = "NOT_READY"
+	CodeInternalServerError          = "INTERNAL_SERVER_ERROR"
+	CodeRateLimitExceeded            = "RATE_LIMIT_EXCEEDED"
+	CodeInvalidIdempotencyKey        = "INVALID_IDEMPOTENCY_KEY"
+	CodeRequestInProgress            = "REQUEST_IN_PROGRESS"
+	CodeIdempotencyPayloadMismatch   = "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD"
 
 	// Request decoding & input validation
 	CodeInvalidRequestBody   = "INVALID_REQUEST_BODY"
@@ -99,8 +102,11 @@ const (
 	MsgSessionSignedOut        = "Session signed out; please sign in again"
 	MsgSessionInvalid          = "Session invalid; please sign in again"
 	MsgCompromisedSession      = "All sessions were signed out for security; please sign in again"
-	MsgRateLimitExceeded       = "Too many requests; please try again shortly"
-	MsgExportRateLimitExceeded = "Export rate limit reached; please wait a minute"
+	MsgRateLimitExceeded         = "Too many requests; please try again shortly"
+	MsgExportRateLimitExceeded   = "Export rate limit reached; please wait a minute"
+	MsgInvalidIdempotencyKey     = "Invalid Idempotency-Key header"
+	MsgRequestInProgress         = "A matching request is already in progress; please wait"
+	MsgIdempotencyPayloadMismatch = "Idempotency-Key cannot be reused with a different request payload"
 
 	MsgInvalidEmail        = "Please enter a valid email address"
 	MsgInvalidPhone        = "Please enter a valid mobile number"

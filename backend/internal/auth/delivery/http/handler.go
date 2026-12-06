@@ -9,18 +9,20 @@ import (
 
 	"github.com/kritagyasingh/finance-tracker-backend/internal/auth/domain"
 	"github.com/kritagyasingh/finance-tracker-backend/internal/auth/usecase"
+	"github.com/kritagyasingh/finance-tracker-backend/pkg/idempotency"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/response"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/validator"
 )
 
 type AuthHandler struct {
-	signupUC     *usecase.SignupUseCase
-	loginUC      *usecase.LoginUseCase
-	tokenUC      *usecase.TokenUseCase
-	otpUC        *usecase.OTPUseCase
-	mpinUC       *usecase.MpinUseCase
-	userRepo     domain.UserRepository
-	sessionCache domain.SessionCache
+	signupUC         *usecase.SignupUseCase
+	loginUC          *usecase.LoginUseCase
+	tokenUC          *usecase.TokenUseCase
+	otpUC            *usecase.OTPUseCase
+	mpinUC           *usecase.MpinUseCase
+	userRepo         domain.UserRepository
+	sessionCache     domain.SessionCache
+	idempotencyStore idempotency.Store
 }
 
 func NewAuthHandler(
@@ -41,6 +43,10 @@ func NewAuthHandler(
 		userRepo:     userRepo,
 		sessionCache: sessionCache,
 	}
+}
+
+func (h *AuthHandler) SetIdempotencyStore(store idempotency.Store) {
+	h.idempotencyStore = store
 }
 
 // decodeAuthJSON decodes the JSON request body or writes a standard 400 INVALID_REQUEST_BODY error.

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, View, Text, Pressable, StyleSheet, Platform } from 'react-native';
+import { ActivityIndicator, Modal, View, Text, Pressable, StyleSheet, Platform } from 'react-native';
 import { AlertCircle } from '../icons';
 import { useTheme } from '../../context/ThemeContext';
 import { COPY } from '@/constants/copy';
@@ -82,8 +82,9 @@ export const ConfirmDeleteCard: React.FC<ConfirmDeleteCardProps> = ({
             backgroundColor: '#e11d48',
             opacity: isLoading ? 0.65 : 1,
           }}
-          className="flex-1 h-12 rounded-xl items-center justify-center active:scale-95"
+          className="flex-1 h-12 rounded-xl flex-row gap-x-2 items-center justify-center active:scale-95"
         >
+          {isLoading ? <ActivityIndicator size="small" color="#ffffff" /> : null}
           <Text className="text-white text-sm font-bold font-sans">
             {isLoading ? COPY.common.actions.deleting : confirmLabel}
           </Text>

@@ -18,6 +18,7 @@ import { ChangeMpinDrawer } from '../../../components/profile/ChangeMpinDrawer';
 import { useTheme } from '../../../context/ThemeContext';
 import { AuthService } from '@/services/AuthService';
 import { ApiError } from '@/lib/apiClient';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
 
 export default function SecurityScreen() {
@@ -28,19 +29,16 @@ export default function SecurityScreen() {
   const [isDeleteDrawerOpen, setIsDeleteDrawerOpen] = useState(false);
   const [deleteMpin, setDeleteMpin] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [isDeletingSubmitting, setIsDeletingSubmitting] = useState(false);
 
   const closeDeleteDrawer = () => {
     setIsDeleteDrawerOpen(false);
     setDeleteMpin('');
     setDeleteError(null);
-    setIsDeletingSubmitting(false);
   };
 
-  const handleDeleteAccount = async () => {
-    if (deleteMpin.length !== 6 || isDeletingSubmitting) return;
+  const { execute: runDeleteAccount, isSubmitting: isDeletingSubmitting } = useGuardedMutation(async () => {
+    if (deleteMpin.length !== 6) return;
     setDeleteError(null);
-    setIsDeletingSubmitting(true);
     try {
       await AuthService.deleteAccount(deleteMpin);
       closeDeleteDrawer();
@@ -51,9 +49,11 @@ export default function SecurityScreen() {
           ? err.message
           : COPY.profile.security.deleteFailedFallback
       );
-    } finally {
-      setIsDeletingSubmitting(false);
     }
+  });
+
+  const handleDeleteAccount = () => {
+    void runDeleteAccount();
   };
 
   const canConfirmDelete = deleteMpin.length === 6 && !isDeletingSubmitting;

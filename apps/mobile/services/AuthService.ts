@@ -64,11 +64,13 @@ export const AuthService = {
     email: string;
     mobile: string;
     mpin: string;
+    idempotencyKey?: string;
   }): Promise<AuthSessionResponse> {
     const res = await apiClient.request<AuthSessionResponse>('/api/v1/auth/signup', {
       method: 'POST',
       skipAuth: true,
       skipRefresh: true,
+      idempotencyKey: params.idempotencyKey,
       body: {
         name: params.name.trim(),
         email: params.email.trim().toLowerCase(),
@@ -76,6 +78,7 @@ export const AuthService = {
         mpin: params.mpin.trim(),
       },
     });
+    await apiClient.clearSession();
     await apiClient.storeSessionTokens({
       access_token: res.tokens.access_token,
       refresh_token: res.tokens.refresh_token,
@@ -96,6 +99,7 @@ export const AuthService = {
         mpin: mpin.trim(),
       },
     });
+    await apiClient.clearSession();
     await apiClient.storeSessionTokens({
       access_token: res.tokens.access_token,
       refresh_token: res.tokens.refresh_token,

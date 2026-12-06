@@ -28,6 +28,7 @@ import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../../context/ThemeContext';
 import { useReferenceData } from '../../../context/ReferenceDataContext';
 import { useToast } from '../../../context/ToastContext';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
 
 export type CategoryFilter = 'ALL' | 'EXPENSE' | 'INCOME' | 'INVESTMENT';
@@ -95,13 +96,17 @@ export default function CategoriesScreen() {
     });
   }, [categories, filter, searchQuery]);
 
-  const handleAddCategory = async (newCat: Partial<Category>) => {
+  const handleAddCategory = async (
+    newCat: Partial<Category>,
+    opts?: { idempotencyKey?: string }
+  ) => {
     try {
-      await repo.addCategory(newCat as any);
+      await repo.addCategory(newCat as any, opts);
       await loadData();
       setIsAddDrawerOpen(false);
     } catch (err) {
       toast.fromError(err, COPY.profile.categories.toasts.addFailed);
+      throw err;
     }
   };
 
@@ -110,7 +115,7 @@ export default function CategoriesScreen() {
     setIsEditDrawerOpen(true);
   };
 
-  const handleConfirmDelete = async () => {
+  const { execute: runConfirmDelete, isSubmitting: isDeletingCategory } = useGuardedMutation(async () => {
     if (!categoryToDelete || categoryToDelete.isDefault) return;
     try {
       await repo.deleteCategory(categoryToDelete.id);
@@ -120,6 +125,10 @@ export default function CategoriesScreen() {
     } catch (err) {
       toast.fromError(err, COPY.profile.categories.toasts.deleteFailed);
     }
+  });
+
+  const handleConfirmDelete = () => {
+    void runConfirmDelete();
   };
 
   return (
@@ -349,6 +358,7 @@ export default function CategoriesScreen() {
             setEditingCategory(null);
           } catch (err) {
             toast.fromError(err, COPY.profile.categories.toasts.updateFailed);
+            throw err;
           }
         }}
         onDeleteCategory={async (id: string) => {
@@ -364,8 +374,11 @@ export default function CategoriesScreen() {
         title={COPY.profile.categories.deleteModal.title}
         description={COPY.profile.categories.deleteModal.description(categoryToDelete?.name)}
         confirmLabel={COPY.profile.categories.deleteModal.confirmLabel}
+        isLoading={isDeletingCategory}
         onConfirm={handleConfirmDelete}
-        onCancel={() => setCategoryToDelete(null)}
+        onCancel={() => {
+          if (!isDeletingCategory) setCategoryToDelete(null);
+        }}
       />
     </SafeAreaView>
   );

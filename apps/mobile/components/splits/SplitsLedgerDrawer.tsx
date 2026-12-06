@@ -39,6 +39,8 @@ import { SettleContactPayload } from '@/services/contracts/IFinanceRepository';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { useReferenceData } from '../../context/ReferenceDataContext';
+import { useToast } from '../../context/ToastContext';
+import { useFormDirtyState, useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
 
 interface SplitsLedgerDrawerProps {
@@ -48,8 +50,14 @@ interface SplitsLedgerDrawerProps {
   contacts: SplitContact[];
   accounts: Account[];
   initialContactId?: string | null;
-  onSettle: (payload: SettleContactPayload) => Promise<void>;
-  onAddContact: (name: string) => Promise<SplitContact | null>;
+  onSettle: (
+    payload: SettleContactPayload,
+    options?: { idempotencyKey?: string }
+  ) => Promise<void>;
+  onAddContact: (
+    name: string,
+    options?: { idempotencyKey?: string }
+  ) => Promise<SplitContact | null>;
   onRenameContact: (id: string, name: string) => Promise<void>;
   onSelectTransaction?: (tx: Transaction, contactId?: string) => void;
 }
@@ -69,6 +77,7 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
   const { colors, isDark } = useTheme();
   const { hideBalances } = usePrivacy();
   const { getOptions } = useReferenceData();
+  const toast = useToast();
   const ledgerTabs = getOptions('splits_ledger_tab');
 
   const ledgers = useMemo(() => {
@@ -89,7 +98,6 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
   const [isSettlingMode, setIsSettlingMode] = useState(false);
   const [settleAmountStr, setSettleAmountStr] = useState('');
   const [settleAccountId, setSettleAccountId] = useState('');
-  const [isSubmittingSettle, setIsSubmittingSettle] = useState(false);
 
   const [isAddingContact, setIsAddingContact] = useState(false);
   const [newContactName, setNewContactName] = useState('');
@@ -180,49 +188,83 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
     0,
     Math.round((parseFloat(settleAmountStr) || 0) * 100)
   );
-  const canConfirmSettle =
-    !isSubmittingSettle &&
+  const isSettleValid =
     Boolean(activeLedger) &&
     (activeLedger?.netBalance === 0 || settleAmountPaise > 0);
 
-  const handleConfirmSettle = async () => {
-    if (!activeLedger || !canConfirmSettle) return;
-    const targetAccountId = settleAccountId || activeAccounts[0]?.id;
-    if (!targetAccountId) return;
+  const settleSignature = `${activeLedger?.contact.id || ''}:${settleAmountPaise}:${settleAccountId || activeAccounts[0]?.id || ''}`;
+  const { execute: runSettle, isSubmitting: isSubmittingSettle } = useGuardedMutation(
+    async ({ idempotencyKey }) => {
+      if (!activeLedger || !isSettleValid) return;
+      const targetAccountId = settleAccountId || activeAccounts[0]?.id;
+      if (!targetAccountId) return;
 
-    setIsSubmittingSettle(true);
-    try {
-      await onSettle({
-        contactId: activeLedger.contact.id,
-        amountPaise: settleAmountPaise,
-        accountId: targetAccountId,
-      });
+      await onSettle(
+        {
+          contactId: activeLedger.contact.id,
+          amountPaise: settleAmountPaise,
+          accountId: targetAccountId,
+        },
+        { idempotencyKey }
+      );
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       setIsSettlingMode(false);
-    } finally {
-      setIsSubmittingSettle(false);
+    },
+    { idempotent: true, payloadSignature: settleSignature }
+  );
+
+  const canConfirmSettle = !isSubmittingSettle && isSettleValid;
+
+  const { execute: runAddContact, isSubmitting: isAddingContactSubmitting } = useGuardedMutation(
+    async ({ idempotencyKey }) => {
+      const trimmed = newContactName.trim();
+      if (!trimmed) return;
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      const created = await onAddContact(trimmed, { idempotencyKey });
+      setNewContactName('');
+      setIsAddingContact(false);
+      if (created && viewMode === 'DETAIL') {
+        setSelectedContactId(created.id);
+      }
+    },
+    { idempotent: true, payloadSignature: newContactName.trim() }
+  );
+
+  const renameBaseline = useMemo(
+    () => ({ name: activeLedger?.contact.name || '' }),
+    [activeLedger?.contact.name]
+  );
+  const renameCurrent = useMemo(() => ({ name: renameText }), [renameText]);
+  const { isDirty: isRenameDirty } = useFormDirtyState(renameBaseline, renameCurrent);
+
+  const { execute: runRenameContact, isSubmitting: isRenamingSubmitting } = useGuardedMutation(
+    async () => {
+      if (!activeLedger) return;
+      const trimmed = renameText.trim();
+      if (!trimmed) return;
+      Haptics.selectionAsync().catch(() => {});
+      await onRenameContact(activeLedger.contact.id, trimmed);
+      setIsRenaming(false);
+    },
+    {
+      isDirty: isRenameDirty,
+      onNoChanges: () => {
+        toast.info('No changes to save');
+        setIsRenaming(false);
+      },
     }
+  );
+
+  const handleConfirmSettle = () => {
+    void runSettle();
   };
 
-  const handleSaveNewContact = async () => {
-    const trimmed = newContactName.trim();
-    if (!trimmed) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    const created = await onAddContact(trimmed);
-    setNewContactName('');
-    setIsAddingContact(false);
-    if (created && viewMode === 'DETAIL') {
-      setSelectedContactId(created.id);
-    }
+  const handleSaveNewContact = () => {
+    void runAddContact();
   };
 
-  const handleSaveRename = async () => {
-    if (!activeLedger) return;
-    const trimmed = renameText.trim();
-    if (!trimmed) return;
-    Haptics.selectionAsync().catch(() => {});
-    await onRenameContact(activeLedger.contact.id, trimmed);
-    setIsRenaming(false);
+  const handleSaveRename = () => {
+    void runRenameContact();
   };
 
   const totalOpenPositive = ledgers.reduce(
@@ -344,14 +386,18 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
         </Pressable>
         <Pressable
           onPress={handleSaveNewContact}
-          disabled={!newContactName.trim()}
+          disabled={!newContactName.trim() || isAddingContactSubmitting}
           style={{
             backgroundColor: colors.primary,
-            opacity: newContactName.trim() ? 1 : 0.45,
+            opacity: newContactName.trim() && !isAddingContactSubmitting ? 1 : 0.45,
           }}
           className="flex-[2] h-11 rounded-xl items-center justify-center active:scale-[0.98]"
         >
-          <Text className="text-white text-xs font-bold font-sans">{COPY.splits.ledger.savePersonCta}</Text>
+          {isAddingContactSubmitting ? (
+            <ActivityIndicator color="#ffffff" size="small" />
+          ) : (
+            <Text className="text-white text-xs font-bold font-sans">{COPY.splits.ledger.savePersonCta}</Text>
+          )}
         </Pressable>
       </View>
     ) : (
@@ -580,10 +626,20 @@ export const SplitsLedgerDrawer: React.FC<SplitsLedgerDrawerProps> = ({
               />
               <Pressable
                 onPress={handleSaveRename}
-                style={{ backgroundColor: colors.primary, height: 40, width: 40 }}
+                disabled={isRenamingSubmitting}
+                style={{
+                  backgroundColor: colors.primary,
+                  height: 40,
+                  width: 40,
+                  opacity: isRenamingSubmitting ? 0.65 : 1,
+                }}
                 className="rounded-xl items-center justify-center"
               >
-                <Check size={15} color="#ffffff" />
+                {isRenamingSubmitting ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Check size={15} color="#ffffff" />
+                )}
               </Pressable>
               <Pressable
                 onPress={() => setIsRenaming(false)}

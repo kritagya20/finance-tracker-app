@@ -15,6 +15,7 @@ import { MpinInput, MpinInputRef } from '../../components/ui/MpinInput';
 import { useTheme } from '../../context/ThemeContext';
 import { AuthService } from '../../services/AuthService';
 import { ApiError } from '../../lib/apiClient';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY, resolveCopyErrorMessage } from '@/constants/copy';
 
 export default function ForgotPasswordScreen() {
@@ -27,16 +28,13 @@ export default function ForgotPasswordScreen() {
   const [newMpin, setNewMpin] = useState('');
   const [confirmMpin, setConfirmMpin] = useState('');
   const [error, setError] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSendOtp = async () => {
+  const { execute: runSendOtp, isSubmitting: isSendingOtp } = useGuardedMutation(async () => {
     if (!identifier.trim()) {
       setError(COPY.auth.forgotPassword.errors.missingIdentifier);
       return;
     }
-    if (isSubmitting) return;
     setError('');
-    setIsSubmitting(true);
     try {
       await AuthService.requestResetOtp(identifier);
       setStep(2);
@@ -44,12 +42,10 @@ export default function ForgotPasswordScreen() {
       setError(
         err instanceof ApiError ? resolveCopyErrorMessage(err) : COPY.auth.forgotPassword.errors.sendOtpFailedFallback
       );
-    } finally {
-      setIsSubmitting(false);
     }
-  };
+  });
 
-  const handleResetComplete = async () => {
+  const { execute: runResetComplete, isSubmitting: isResetting } = useGuardedMutation(async () => {
     if (otp.length !== 6) {
       setError(COPY.auth.forgotPassword.errors.incompleteOtp);
       return;
@@ -62,10 +58,8 @@ export default function ForgotPasswordScreen() {
       setError(COPY.auth.forgotPassword.errors.mpinMismatch);
       return;
     }
-    if (isSubmitting) return;
 
     setError('');
-    setIsSubmitting(true);
     try {
       await AuthService.resetMpin(identifier, otp, newMpin);
       router.replace('/(auth)');
@@ -73,9 +67,17 @@ export default function ForgotPasswordScreen() {
       setError(
         err instanceof ApiError ? resolveCopyErrorMessage(err) : COPY.auth.forgotPassword.errors.resetFailedFallback
       );
-    } finally {
-      setIsSubmitting(false);
     }
+  });
+
+  const isSubmitting = isSendingOtp || isResetting;
+
+  const handleSendOtp = () => {
+    void runSendOtp();
+  };
+
+  const handleResetComplete = () => {
+    void runResetComplete();
   };
 
   return (

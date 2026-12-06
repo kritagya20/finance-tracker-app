@@ -22,6 +22,7 @@ import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { useToast } from '../../context/ToastContext';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
 
 export default function HomeScreen() {
@@ -43,7 +44,6 @@ export default function HomeScreen() {
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
-  const [isDeletingTx, setIsDeletingTx] = useState(false);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -78,23 +78,15 @@ export default function HomeScreen() {
     };
   }, []);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (forceRefresh = false) => {
     try {
-      AuthService.getMe()
-        .then((saved) => {
-          if (saved?.name) {
-            setUserName((prev) => prev || saved.name);
-          }
-        })
-        .catch(() => { });
-
       const [sumData, txs, cats, accs, contacts, profile] = await Promise.all([
-        repo.getSummary(),
-        repo.getTransactions(),
-        repo.getCategories(),
-        repo.getAccounts(),
-        repo.getSplitContacts(),
-        repo.getProfile().catch(() => null),
+        repo.getSummary({ forceRefresh }),
+        repo.getTransactions(undefined, { forceRefresh }),
+        repo.getCategories({ forceRefresh }),
+        repo.getAccounts({ forceRefresh }),
+        repo.getSplitContacts({ forceRefresh }),
+        repo.getProfile({ forceRefresh }).catch(() => null),
       ]);
       if (profile?.name) {
         setUserName(profile.name);
@@ -129,13 +121,9 @@ export default function HomeScreen() {
     }
   }, [repo]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
   useFocusEffect(
     useCallback(() => {
-      loadData();
+      loadData(false);
     }, [loadData])
   );
 
@@ -174,7 +162,7 @@ export default function HomeScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await loadData();
+    await loadData(true);
     setRefreshing(false);
   }, [loadData]);
 
@@ -186,9 +174,8 @@ export default function HomeScreen() {
     setDeletingTransaction(target);
   };
 
-  const handleConfirmDelete = async () => {
-    if (!deletingTransaction || isDeletingTx) return;
-    setIsDeletingTx(true);
+  const { execute: runConfirmDelete, isSubmitting: isDeletingTx } = useGuardedMutation(async () => {
+    if (!deletingTransaction) return;
     try {
       await repo.deleteTransaction(deletingTransaction.id);
       await loadData();
@@ -197,9 +184,11 @@ export default function HomeScreen() {
     } catch (err) {
       setDeletingTransaction(null);
       toast.fromError(err, COPY.dashboard.screen.toasts.deleteFailed);
-    } finally {
-      setIsDeletingTx(false);
     }
+  });
+
+  const handleConfirmDelete = () => {
+    void runConfirmDelete();
   };
 
   const handleSaveEdit = async (updated: Transaction) => {
@@ -211,6 +200,7 @@ export default function HomeScreen() {
       setEditReturnTx(null);
     } catch (err) {
       toast.fromError(err, COPY.dashboard.screen.toasts.updateFailed);
+      throw err;
     }
   };
 
@@ -377,7 +367,9 @@ export default function HomeScreen() {
           setIsEditOpen(true);
         }}
         onDelete={handleDelete}
-        onTransactionUpdated={loadData}
+        onTransactionUpdated={() => {
+          void loadData(true);
+        }}
       />
 
       {/* Shared Splits & Settle Up Ledger */}
@@ -388,12 +380,12 @@ export default function HomeScreen() {
         contacts={splitContacts}
         accounts={accounts}
         initialContactId={splitsContactId}
-        onSettle={async (payload) => {
-          await repo.settleContactBalance(payload);
+        onSettle={async (payload, opts) => {
+          await repo.settleContactBalance(payload, opts);
           await loadData();
         }}
-        onAddContact={async (name) => {
-          const created = await repo.addSplitContact({ name });
+        onAddContact={async (name, opts) => {
+          const created = await repo.addSplitContact({ name }, opts);
           await loadData();
           return created;
         }}
@@ -413,14 +405,15 @@ export default function HomeScreen() {
       <AddTransactionDrawer
         visible={isAddOpen}
         onClose={() => setIsAddOpen(false)}
-        onAdd={async (newTx) => {
+        onAdd={async (newTx, opts) => {
           try {
-            await repo.addTransaction(newTx as any);
+            await repo.addTransaction(newTx as any, opts);
             await loadData();
             setIsAddOpen(false);
             toast.success(COPY.dashboard.screen.toasts.recorded, COPY.dashboard.screen.scopeTitle);
           } catch (err) {
             toast.fromError(err, COPY.dashboard.screen.toasts.addFailed);
+            throw err;
           }
         }}
       />

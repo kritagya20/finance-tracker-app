@@ -16,6 +16,15 @@ import {
   UserProfile,
 } from '../../domain/models/types';
 
+export interface ReadOptions {
+  forceRefresh?: boolean;
+  signal?: AbortSignal;
+}
+
+export interface MutationOptions {
+  idempotencyKey?: string;
+}
+
 export interface TransactionFilter {
   limit?: number;
   type?: TransactionType;
@@ -95,49 +104,72 @@ export interface UpdateRecurringSeriesPayload {
 }
 
 export interface IFinanceRepository {
-  getSummary(): Promise<FinanceSummary>;
-  getTransactions(filter?: TransactionFilter): Promise<Transaction[]>;
-  getTransactionsPage(filter?: TransactionFeedFilter): Promise<TransactionFeedPage>;
+  getSummary(options?: ReadOptions): Promise<FinanceSummary>;
+  getTransactions(filter?: TransactionFilter, options?: ReadOptions): Promise<Transaction[]>;
+  getTransactionsPage(
+    filter?: TransactionFeedFilter,
+    options?: ReadOptions
+  ): Promise<TransactionFeedPage>;
   getTransactionById(id: string): Promise<Transaction | null>;
   addTransaction(
-    tx: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>
+    tx: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>,
+    options?: MutationOptions
   ): Promise<Transaction>;
   updateTransaction(
     id: string,
     updates: Partial<Transaction> & { clearRecurringSeries?: boolean }
   ): Promise<Transaction>;
   deleteTransaction(id: string): Promise<boolean>;
-  getAccounts(): Promise<Account[]>;
-  addAccount(account: Omit<Account, 'id'>): Promise<Account>;
+  getAccounts(options?: ReadOptions): Promise<Account[]>;
+  addAccount(account: Omit<Account, 'id'>, options?: MutationOptions): Promise<Account>;
   updateAccount(id: string, updates: Partial<Account>): Promise<Account>;
   reconcileAccountBalance(id: string, actualBalance: number, notes?: string): Promise<Account>;
   deleteAccount(id: string): Promise<boolean>;
-  getCategories(): Promise<Category[]>;
-  addCategory(category: Omit<Category, 'id'>): Promise<Category>;
+  getCategories(options?: ReadOptions): Promise<Category[]>;
+  addCategory(category: Omit<Category, 'id'>, options?: MutationOptions): Promise<Category>;
   updateCategory(id: string, updates: Partial<Category>): Promise<Category>;
   deleteCategory(id: string): Promise<boolean>;
-  getBudgets(): Promise<Budget[]>;
-  setCategoryBudget(categoryId: string, limitAmount: number): Promise<Budget | null>;
-  getProfile(): Promise<UserProfile>;
+  getBudgets(options?: ReadOptions): Promise<Budget[]>;
+  setCategoryBudget(
+    categoryId: string,
+    limitAmount: number,
+    options?: MutationOptions
+  ): Promise<Budget | null>;
+  getProfile(options?: ReadOptions): Promise<UserProfile>;
   updateProfile(updates: Partial<UserProfile>): Promise<UserProfile>;
   // Peer Splits & Settlements
-  getSplitContacts(): Promise<SplitContact[]>;
-  addSplitContact(contact: Omit<SplitContact, 'id' | 'createdAt'>): Promise<SplitContact>;
+  getSplitContacts(options?: ReadOptions): Promise<SplitContact[]>;
+  addSplitContact(
+    contact: Omit<SplitContact, 'id' | 'createdAt'>,
+    options?: MutationOptions
+  ): Promise<SplitContact>;
   updateSplitContact(id: string, updates: Partial<SplitContact>): Promise<SplitContact>;
-  settleContactBalance(payload: SettleContactPayload): Promise<{
+  settleContactBalance(
+    payload: SettleContactPayload,
+    options?: MutationOptions
+  ): Promise<{
     settlementTransaction: Transaction | null;
     updatedCount: number;
   }>;
   // Recurring Series & Cumulative Groups
-  getRecurringSeries(includeArchived?: boolean): Promise<RecurringSeriesWithStats[]>;
-  createRecurringSeries(payload: CreateRecurringSeriesPayload): Promise<RecurringSeriesDetail>;
+  getRecurringSeries(
+    includeArchived?: boolean,
+    options?: ReadOptions
+  ): Promise<RecurringSeriesWithStats[]>;
+  createRecurringSeries(
+    payload: CreateRecurringSeriesPayload,
+    options?: MutationOptions
+  ): Promise<RecurringSeriesDetail>;
   getRecurringSeriesDetail(id: string): Promise<RecurringSeriesDetail>;
   updateRecurringSeries(
     id: string,
     payload: UpdateRecurringSeriesPayload
   ): Promise<RecurringSeriesDetail>;
   deleteRecurringSeries(id: string, hardDelete?: boolean): Promise<boolean>;
-  backfillRecurringSeries(id: string): Promise<{
+  backfillRecurringSeries(
+    id: string,
+    options?: MutationOptions
+  ): Promise<{
     linkedCount: number;
     detail: RecurringSeriesDetail;
   }>;

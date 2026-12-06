@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   Modal,
@@ -33,6 +34,7 @@ import {
 import { getAvatarColor } from '../common/TransactionItem';
 import { useTheme } from '../../context/ThemeContext';
 import { useReferenceData } from '../../context/ReferenceDataContext';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 
 export type SplitMode = 'EQUAL' | 'EXACT' | 'SHARES' | 'PERCENT';
 
@@ -187,7 +189,6 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
   // Add person inline form
   const [isAddingPerson, setIsAddingPerson] = useState(false);
   const [newPersonName, setNewPersonName] = useState('');
-  const [isApplying, setIsApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
 
   const allParticipants = useMemo(() => {
@@ -417,33 +418,39 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
     });
   };
 
-  const handleSaveNewPerson = async () => {
-    const trimmed = newPersonName.trim();
-    if (!trimmed) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-    const created = await onAddContact(trimmed);
-    setNewPersonName('');
-    setIsAddingPerson(false);
-    if (created) {
-      setPinnedIds([]);
-      const nextChecked = checkedIds.includes(created.id)
-        ? checkedIds
-        : [...checkedIds, created.id];
-      setCheckedIds(nextChecked);
-      setSharesById((prev) => ({ ...prev, [created.id]: 1 }));
+  const { execute: runSaveNewPerson, isSubmitting: isAddingPersonSubmitting } = useGuardedMutation(
+    async () => {
+      const trimmed = newPersonName.trim();
+      if (!trimmed) return;
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
+      const created = await onAddContact(trimmed);
+      setNewPersonName('');
+      setIsAddingPerson(false);
+      if (created) {
+        setPinnedIds([]);
+        const nextChecked = checkedIds.includes(created.id)
+          ? checkedIds
+          : [...checkedIds, created.id];
+        setCheckedIds(nextChecked);
+        setSharesById((prev) => ({ ...prev, [created.id]: 1 }));
 
-      if (hasCustomExactEdits) {
-        setExactRupeesById((prev) => ({ ...prev, [created.id]: '' }));
-      } else {
-        setExactRupeesById(buildDefaultExactInputs(nextChecked));
-      }
+        if (hasCustomExactEdits) {
+          setExactRupeesById((prev) => ({ ...prev, [created.id]: '' }));
+        } else {
+          setExactRupeesById(buildDefaultExactInputs(nextChecked));
+        }
 
-      if (hasCustomPercentEdits) {
-        setPercentTextById((prev) => ({ ...prev, [created.id]: '' }));
-      } else {
-        setPercentTextById(buildDefaultPercentInputs(nextChecked));
+        if (hasCustomPercentEdits) {
+          setPercentTextById((prev) => ({ ...prev, [created.id]: '' }));
+        } else {
+          setPercentTextById(buildDefaultPercentInputs(nextChecked));
+        }
       }
     }
+  );
+
+  const handleSaveNewPerson = () => {
+    void runSaveNewPerson();
   };
 
   const handleClearModeInputs = () => {
@@ -595,10 +602,9 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
     0
   );
 
-  const handleConfirm = async () => {
-    if (!isValid || isApplying) return;
+  const { execute: runConfirm, isSubmitting: isApplying } = useGuardedMutation(async () => {
+    if (!isValid) return;
     setApplyError(null);
-    setIsApplying(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
 
     try {
@@ -626,9 +632,11 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
       });
     } catch (err: any) {
       setApplyError(err?.message || COPY.splits.splitExpense.validation.saveFailedFallback);
-    } finally {
-      setIsApplying(false);
     }
+  });
+
+  const handleConfirm = () => {
+    void runConfirm();
   };
 
   return (
@@ -840,10 +848,19 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
             />
             <Pressable
               onPress={handleSaveNewPerson}
-              style={{ backgroundColor: colors.primary, height: 46 }}
+              disabled={isAddingPersonSubmitting || !newPersonName.trim()}
+              style={{
+                backgroundColor: colors.primary,
+                height: 46,
+                opacity: isAddingPersonSubmitting || !newPersonName.trim() ? 0.6 : 1,
+              }}
               className="px-4 rounded-xl items-center justify-center active:opacity-90"
             >
-              <Text className="text-white text-sm font-bold font-sans">{COPY.splits.splitExpense.addCta}</Text>
+              {isAddingPersonSubmitting ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <Text className="text-white text-sm font-bold font-sans">{COPY.splits.splitExpense.addCta}</Text>
+              )}
             </Pressable>
             <Pressable
               onPress={() => {

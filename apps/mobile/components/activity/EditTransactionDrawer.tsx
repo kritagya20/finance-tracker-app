@@ -17,8 +17,11 @@ import {
   splitConfigurationFromTransaction,
 } from '../splits/SplitExpenseDrawer';
 import { Dropdown, DropdownOption } from '../ui/Dropdown';
+import { ActionButton } from '../ui/ActionButton';
 import { useTheme } from '../../context/ThemeContext';
+import { useToast } from '../../context/ToastContext';
 import { useReferenceData } from '../../context/ReferenceDataContext';
+import { useFormDirtyState, useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
 
 interface EditTransactionDrawerProps {
@@ -27,7 +30,7 @@ interface EditTransactionDrawerProps {
   onClose: () => void;
   showBack?: boolean;
   onBack?: () => void;
-  onSave: (updated: Transaction & { clearRecurringSeries?: boolean }) => void;
+  onSave: (updated: Transaction & { clearRecurringSeries?: boolean }) => Promise<void> | void;
 }
 
 export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
@@ -39,6 +42,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
   onSave,
 }) => {
   const { colors, isDark } = useTheme();
+  const toast = useToast();
   const { getOptions } = useReferenceData();
   const txTypeOptions = getOptions('transaction_type');
 
@@ -154,6 +158,134 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
     });
   }, [splitConfig, type, currentAmountPaise, splitContacts]);
 
+  const baselineSnapshot = useMemo(() => {
+    if (!transaction) return null;
+    return {
+      type: transaction.type,
+      merchantName: transaction.merchantName || '',
+      amountPaise: transaction.amount,
+      categoryId: transaction.categoryId || '',
+      accountId: transaction.accountId || '',
+      destinationAccountId: transaction.destinationAccountId || '',
+      notes: transaction.notes || '',
+      recurringSeriesId: transaction.recurringSeriesId || '',
+      splitConfig: splitConfigurationFromTransaction(transaction) ?? null,
+    };
+  }, [transaction]);
+
+  const currentSnapshot = useMemo(
+    () => ({
+      type,
+      merchantName,
+      amountPaise: currentAmountPaise,
+      categoryId,
+      accountId: fromAccountId,
+      destinationAccountId: type === 'TRANSFER' ? toAccountId : '',
+      notes,
+      recurringSeriesId: type !== 'TRANSFER' ? recurringSeriesId || '' : '',
+      splitConfig: type === 'EXPENSE' ? splitConfig ?? null : null,
+    }),
+    [
+      type,
+      merchantName,
+      currentAmountPaise,
+      categoryId,
+      fromAccountId,
+      toAccountId,
+      notes,
+      recurringSeriesId,
+      splitConfig,
+    ]
+  );
+
+  const { isDirty } = useFormDirtyState(baselineSnapshot, currentSnapshot);
+
+  const { execute: runSave, isSubmitting } = useGuardedMutation(
+    async () => {
+      if (!transaction) return;
+      const isMValid = validateMerchant();
+      const isAValid = validateAmount();
+      const isAccValid = validateAccounts();
+
+      if (!isMValid || !isAValid || !isAccValid) return;
+
+      const amountPaise = parseKeypadToPaise(amountInput);
+
+      const hadPeerSplits = getTransactionPeerSplits(transaction).length > 0;
+      let splitUpdates: Partial<Transaction> = {
+        personalShareAmount: undefined,
+        paidByContactId: undefined,
+        peerSplit: undefined,
+        peerSplits: hadPeerSplits ? [] : undefined,
+      };
+
+      if (type === 'EXPENSE' && splitConfig) {
+        const resolvedAllocations = recomputeSplitAllocations(splitConfig, amountPaise);
+        const built = buildMultiPeerSplitPayload({
+          totalAmountPaise: amountPaise,
+          contacts: splitContactsRef.current,
+          allocationsByParticipantPaise: resolvedAllocations,
+          paidById: splitConfig.paidById,
+        });
+
+        const prevList = getTransactionPeerSplits(transaction);
+        const nextSplits = built.peerSplits.map((alloc) => {
+          const prev = prevList.find(
+            (p) => p.contactId === alloc.contactId && p.direction === alloc.direction
+          );
+          const prevSettled = prev ? Math.min(alloc.owedAmount, prev.settledAmount || 0) : 0;
+          const status: 'OPEN' | 'PARTIAL' | 'SETTLED' =
+            prevSettled >= alloc.owedAmount
+              ? 'SETTLED'
+              : prevSettled > 0
+                ? 'PARTIAL'
+                : 'OPEN';
+          return {
+            ...alloc,
+            settledAmount: prevSettled,
+            status,
+            settledAt: status === 'SETTLED' ? prev?.settledAt || Date.now() : undefined,
+            settlementTxIds: prevSettled > 0 ? prev?.settlementTxIds : undefined,
+          };
+        });
+
+        splitUpdates = {
+          personalShareAmount: built.personalShareAmount,
+          paidByContactId: built.paidByContactId,
+          peerSplit: nextSplits[0],
+          peerSplits: nextSplits,
+        };
+      }
+
+      const clearRecurringSeries = Boolean(transaction.recurringSeriesId && !recurringSeriesId);
+      const updatedTx: Transaction & { clearRecurringSeries?: boolean } = {
+        ...transaction,
+        merchantName: merchantName.trim(),
+        amount: amountPaise,
+        type: type,
+        categoryId: type === 'TRANSFER' ? resolveTransferCategoryId() : categoryId,
+        accountId: fromAccountId,
+        destinationAccountId: type === 'TRANSFER' ? toAccountId : undefined,
+        recurringSeriesId: type !== 'TRANSFER' ? recurringSeriesId : undefined,
+        clearRecurringSeries:
+          type === 'TRANSFER' ? Boolean(transaction.recurringSeriesId) : clearRecurringSeries,
+        notes: notes.trim().slice(0, 256),
+        updatedAt: Date.now(),
+        ...splitUpdates,
+      };
+
+      await onSave(updatedTx);
+      onClose();
+    },
+    {
+      isDirty: baselineSnapshot ? isDirty : true,
+      onNoChanges: () => {
+        toast.info('No changes to save');
+        onClose();
+      },
+    }
+  );
+
   if (!transaction) return null;
 
   const resolveTransferCategoryId = () => {
@@ -230,78 +362,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
   };
 
   const handleSave = () => {
-    const isMValid = validateMerchant();
-    const isAValid = validateAmount();
-    const isAccValid = validateAccounts();
-
-    if (!isMValid || !isAValid || !isAccValid) return;
-
-    const amountPaise = parseKeypadToPaise(amountInput);
-
-    const hadPeerSplits = getTransactionPeerSplits(transaction).length > 0;
-    let splitUpdates: Partial<Transaction> = {
-      personalShareAmount: undefined,
-      paidByContactId: undefined,
-      peerSplit: undefined,
-      peerSplits: hadPeerSplits ? [] : undefined,
-    };
-
-    if (type === 'EXPENSE' && splitConfig) {
-      const resolvedAllocations = recomputeSplitAllocations(splitConfig, amountPaise);
-      const built = buildMultiPeerSplitPayload({
-        totalAmountPaise: amountPaise,
-        contacts: splitContactsRef.current,
-        allocationsByParticipantPaise: resolvedAllocations,
-        paidById: splitConfig.paidById,
-      });
-
-      const prevList = getTransactionPeerSplits(transaction);
-      const nextSplits = built.peerSplits.map((alloc) => {
-        const prev = prevList.find(
-          (p) => p.contactId === alloc.contactId && p.direction === alloc.direction
-        );
-        const prevSettled = prev ? Math.min(alloc.owedAmount, prev.settledAmount || 0) : 0;
-        const status: 'OPEN' | 'PARTIAL' | 'SETTLED' =
-          prevSettled >= alloc.owedAmount
-            ? 'SETTLED'
-            : prevSettled > 0
-              ? 'PARTIAL'
-              : 'OPEN';
-        return {
-          ...alloc,
-          settledAmount: prevSettled,
-          status,
-          settledAt: status === 'SETTLED' ? prev?.settledAt || Date.now() : undefined,
-          settlementTxIds: prevSettled > 0 ? prev?.settlementTxIds : undefined,
-        };
-      });
-
-      splitUpdates = {
-        personalShareAmount: built.personalShareAmount,
-        paidByContactId: built.paidByContactId,
-        peerSplit: nextSplits[0],
-        peerSplits: nextSplits,
-      };
-    }
-
-    const clearRecurringSeries = Boolean(transaction.recurringSeriesId && !recurringSeriesId);
-    const updatedTx: Transaction & { clearRecurringSeries?: boolean } = {
-      ...transaction,
-      merchantName: merchantName.trim(),
-      amount: amountPaise,
-      type: type,
-      categoryId: type === 'TRANSFER' ? resolveTransferCategoryId() : categoryId,
-      accountId: fromAccountId,
-      destinationAccountId: type === 'TRANSFER' ? toAccountId : undefined,
-      recurringSeriesId: type !== 'TRANSFER' ? recurringSeriesId : undefined,
-      clearRecurringSeries: type === 'TRANSFER' ? Boolean(transaction.recurringSeriesId) : clearRecurringSeries,
-      notes: notes.trim().slice(0, 256),
-      updatedAt: Date.now(),
-      ...splitUpdates,
-    };
-
-    onSave(updatedTx);
-    onClose();
+    void runSave();
   };
 
   return (
@@ -310,6 +371,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
       transparent
       animationType="slide"
       onRequestClose={() => {
+        if (isSubmitting) return;
         if (isSplitDrawerOpen) {
           setIsSplitDrawerOpen(false);
         } else if (showBack && onBack) {
@@ -323,6 +385,7 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={() => {
+            if (isSubmitting) return;
             if (isSplitDrawerOpen) {
               setIsSplitDrawerOpen(false);
             } else {
@@ -796,17 +859,13 @@ export const EditTransactionDrawer: React.FC<EditTransactionDrawerProps> = ({
               </ScrollView>
 
               {/* Primary CTA Button */}
-              <Pressable
+              <ActionButton
                 onPress={handleSave}
-                accessibilityRole="button"
+                isLoading={isSubmitting}
+                label={COPY.common.actions.saveChanges}
                 accessibilityLabel={COPY.common.actions.saveChanges}
-                style={{ backgroundColor: colors.primary }}
-                className="h-12 rounded-xl items-center justify-center active:scale-[0.97] mt-2 shadow-lg"
-              >
-                <Text className="text-white font-bold font-sans text-base">
-                  {COPY.common.actions.saveChanges}
-                </Text>
-              </Pressable>
+                className="mt-2 shadow-lg"
+              />
             </>
           )}
         </View>

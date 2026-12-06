@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, CheckCircle2, ShieldAlert } from '../components/icons';
 import { useTheme } from '../context/ThemeContext';
 import { SmsService } from '../services/SmsService';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { COPY } from '@/constants/copy';
 
@@ -21,30 +22,35 @@ export default function IngestDeepLinkScreen() {
   const sender = params.sender ? String(params.sender) : '';
   const parsed = useMemo(() => SmsService.parseSms(rawBody), [rawBody]);
 
-  const [isSaving, setIsSaving] = useState(false);
   const [savedDone, setSavedDone] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleIngest = async () => {
-    if (!parsed.success || isSaving) return;
-    setIsSaving(true);
-    setErrorMsg(null);
-    try {
-      const outcome = await SmsService.captureSmsAlert({
-        sender,
-        body: rawBody,
-        timestamp: params.timestamp ? String(params.timestamp) : undefined,
-      });
-      if (!outcome.ingested) {
-        setErrorMsg(outcome.reason || COPY.activity.ingest.ingestFailedFallback);
-      } else {
-        setSavedDone(true);
+  const { execute: runIngest, isSubmitting: isSaving } = useGuardedMutation(
+    async ({ idempotencyKey }) => {
+      if (!parsed.success) return;
+      setErrorMsg(null);
+      try {
+        const outcome = await SmsService.captureSmsAlert({
+          sender,
+          body: rawBody,
+          timestamp: params.timestamp ? String(params.timestamp) : undefined,
+          idempotencyKey,
+        });
+        if (!outcome.ingested) {
+          setErrorMsg(outcome.reason || COPY.activity.ingest.ingestFailedFallback);
+        } else {
+          setSavedDone(true);
+        }
+      } catch (err: any) {
+        setErrorMsg(err?.message || COPY.activity.ingest.saveServerFailedFallback);
+        throw err;
       }
-    } catch (err: any) {
-      setErrorMsg(err?.message || COPY.activity.ingest.saveServerFailedFallback);
-    } finally {
-      setIsSaving(false);
-    }
+    },
+    { idempotent: true, payloadSignature: `${sender}:${rawBody}`, onError: () => {} }
+  );
+
+  const handleIngest = () => {
+    void runIngest();
   };
 
   return (

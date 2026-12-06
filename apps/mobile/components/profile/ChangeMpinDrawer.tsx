@@ -7,6 +7,7 @@ import { DrawerHeader } from '../ui/DrawerHeader';
 import { useTheme } from '../../context/ThemeContext';
 import { AuthService } from '@/services/AuthService';
 import { ApiError } from '@/lib/apiClient';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
 
 interface ChangeMpinDrawerProps {
@@ -28,7 +29,26 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
   const [oldMpin, setOldMpin] = useState('');
   const [newMpin, setNewMpin] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const { execute: runChangeMpin, isSubmitting } = useGuardedMutation(
+    async (_meta, oldPin: string, nextPin: string) => {
+      try {
+        await AuthService.changeMpin(oldPin, nextPin);
+        setStage('SUCCESS');
+        onSuccess(nextPin);
+      } catch (err: any) {
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : COPY.profile.changeMpinDrawer.errors.updateFailedFallback
+        );
+        setPinInput('');
+        setOldMpin('');
+        setNewMpin('');
+        setStage('CHALLENGE');
+      }
+    }
+  );
 
   const handleReset = () => {
     setStage('CHALLENGE');
@@ -36,7 +56,6 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
     setOldMpin('');
     setNewMpin('');
     setError(null);
-    setIsSubmitting(false);
   };
 
   const handleBackStep = () => {
@@ -74,26 +93,7 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
         setStage('NEW_MPIN');
         return;
       }
-      if (isSubmitting) return;
-
-      setIsSubmitting(true);
-      try {
-        await AuthService.changeMpin(oldMpin, pin);
-        setStage('SUCCESS');
-        onSuccess(pin);
-      } catch (err: any) {
-        setError(
-          err instanceof ApiError
-            ? err.message
-            : COPY.profile.changeMpinDrawer.errors.updateFailedFallback
-        );
-        setPinInput('');
-        setOldMpin('');
-        setNewMpin('');
-        setStage('CHALLENGE');
-      } finally {
-        setIsSubmitting(false);
-      }
+      await runChangeMpin(oldMpin, pin);
     }
   };
 

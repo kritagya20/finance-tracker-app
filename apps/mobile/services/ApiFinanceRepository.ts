@@ -1,8 +1,11 @@
 import { ApiClient, apiClient as defaultApiClient } from '@/lib/apiClient';
+import { appQueryCache, DEFAULT_STALE_TIMES, QueryCache } from '@/lib/queryCache';
 import {
   CreateRecurringSeriesPayload,
   IFinanceRepository,
   MonthlyTransactionTotal,
+  MutationOptions,
+  ReadOptions,
   SettleContactPayload,
   TransactionFeedFilter,
   TransactionFeedPage,
@@ -320,17 +323,32 @@ function serializePeerSplits(tx: {
 
 export class ApiFinanceRepository implements IFinanceRepository {
   private readonly client: ApiClient;
+  private readonly cache: QueryCache;
 
-  constructor(client: ApiClient = defaultApiClient) {
+  constructor(client: ApiClient = defaultApiClient, cache?: QueryCache) {
     this.client = client;
+    this.cache = cache ?? (client === defaultApiClient ? appQueryCache : new QueryCache());
   }
 
-  async getSummary(): Promise<FinanceSummary> {
-    const raw = await this.client.request<any>('/api/v1/analytics/summary');
-    return mapSummaryFromApi(raw);
+  async getSummary(options?: ReadOptions): Promise<FinanceSummary> {
+    return this.cache.getOrFetch(
+      'summary',
+      async () => {
+        const raw = await this.client.request<any>('/api/v1/analytics/summary', {
+          signal: options?.signal,
+        });
+        return mapSummaryFromApi(raw);
+      },
+      {
+        staleTimeMs: DEFAULT_STALE_TIMES.summary,
+        tags: ['summary'],
+        forceRefresh: options?.forceRefresh,
+        skipCache: Boolean(options?.signal),
+      }
+    );
   }
 
-  async getTransactions(filter?: TransactionFilter): Promise<Transaction[]> {
+  async getTransactions(filter?: TransactionFilter, options?: ReadOptions): Promise<Transaction[]> {
     const params = new URLSearchParams();
     params.set('limit', String(filter?.limit ?? 1000));
     if (filter?.type) params.set('type', filter.type);
@@ -339,11 +357,27 @@ export class ApiFinanceRepository implements IFinanceRepository {
     if (filter?.source) params.set('source', filter.source);
 
     const qs = params.toString();
-    const res = await this.client.request<{ transactions: any[] }>(`/api/v1/transactions?${qs}`);
-    return Array.isArray(res?.transactions) ? res.transactions.map(mapTransactionFromApi) : [];
+    return this.cache.getOrFetch(
+      `transactions:${qs}`,
+      async () => {
+        const res = await this.client.request<{ transactions: any[] }>(`/api/v1/transactions?${qs}`, {
+          signal: options?.signal,
+        });
+        return Array.isArray(res?.transactions) ? res.transactions.map(mapTransactionFromApi) : [];
+      },
+      {
+        staleTimeMs: DEFAULT_STALE_TIMES.transactions,
+        tags: ['transactions'],
+        forceRefresh: options?.forceRefresh,
+        skipCache: Boolean(options?.signal),
+      }
+    );
   }
 
-  async getTransactionsPage(filter?: TransactionFeedFilter): Promise<TransactionFeedPage> {
+  async getTransactionsPage(
+    filter?: TransactionFeedFilter,
+    options?: ReadOptions
+  ): Promise<TransactionFeedPage> {
     const params = new URLSearchParams();
     params.set('mode', 'cursor');
     params.set('limit', String(filter?.limit ?? 25));
@@ -368,37 +402,51 @@ export class ApiFinanceRepository implements IFinanceRepository {
         : -new Date().getTimezoneOffset();
     params.set('tz_offset', String(tzOffset));
 
-    const res = await this.client.request<{
-      transactions?: any[];
-      next_cursor?: string | null;
-      has_more?: boolean;
-      monthly_totals?: any[];
-      series_rollups?: any[];
-    }>(`/api/v1/transactions?${params.toString()}`);
+    const qs = params.toString();
+    return this.cache.getOrFetch(
+      `transactionsPage:${qs}`,
+      async () => {
+        const res = await this.client.request<{
+          transactions?: any[];
+          next_cursor?: string | null;
+          has_more?: boolean;
+          monthly_totals?: any[];
+          series_rollups?: any[];
+        }>(`/api/v1/transactions?${qs}`, {
+          signal: options?.signal,
+        });
 
-    const transactions = Array.isArray(res?.transactions)
-      ? res.transactions.map(mapTransactionFromApi)
-      : [];
-    const monthlyTotals: MonthlyTransactionTotal[] = Array.isArray(res?.monthly_totals)
-      ? res.monthly_totals.map((m) => ({
-          year: Number(m.year ?? 2026),
-          month: Number(m.month ?? 1),
-          totalIncome: Number(m.total_income ?? 0),
-          totalExpense: Number(m.total_expense ?? 0),
-          transactionCount: Number(m.transaction_count ?? 0),
-        }))
-      : [];
-    const seriesRollups: RecurringSeriesRollup[] = Array.isArray(res?.series_rollups)
-      ? res.series_rollups.map(mapRecurringRollupFromApi)
-      : [];
+        const transactions = Array.isArray(res?.transactions)
+          ? res.transactions.map(mapTransactionFromApi)
+          : [];
+        const monthlyTotals: MonthlyTransactionTotal[] = Array.isArray(res?.monthly_totals)
+          ? res.monthly_totals.map((m) => ({
+              year: Number(m.year ?? 2026),
+              month: Number(m.month ?? 1),
+              totalIncome: Number(m.total_income ?? 0),
+              totalExpense: Number(m.total_expense ?? 0),
+              transactionCount: Number(m.transaction_count ?? 0),
+            }))
+          : [];
+        const seriesRollups: RecurringSeriesRollup[] = Array.isArray(res?.series_rollups)
+          ? res.series_rollups.map(mapRecurringRollupFromApi)
+          : [];
 
-    return {
-      transactions,
-      nextCursor: res?.next_cursor ?? null,
-      hasMore: Boolean(res?.has_more),
-      monthlyTotals,
-      seriesRollups,
-    };
+        return {
+          transactions,
+          nextCursor: res?.next_cursor ?? null,
+          hasMore: Boolean(res?.has_more),
+          monthlyTotals,
+          seriesRollups,
+        };
+      },
+      {
+        staleTimeMs: DEFAULT_STALE_TIMES.transactions,
+        tags: ['transactions'],
+        forceRefresh: options?.forceRefresh,
+        skipCache: Boolean(options?.signal || filter?.cursor),
+      }
+    );
   }
 
   async getTransactionById(id: string): Promise<Transaction | null> {
@@ -411,9 +459,13 @@ export class ApiFinanceRepository implements IFinanceRepository {
     }
   }
 
-  async addTransaction(tx: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>): Promise<Transaction> {
+  async addTransaction(
+    tx: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>,
+    options?: MutationOptions
+  ): Promise<Transaction> {
     const raw = await this.client.request<any>('/api/v1/transactions', {
       method: 'POST',
+      idempotencyKey: options?.idempotencyKey,
       body: {
         account_id: tx.accountId,
         destination_account_id: tx.destinationAccountId,
@@ -443,6 +495,15 @@ export class ApiFinanceRepository implements IFinanceRepository {
         recurring_series_id: tx.recurringSeriesId,
       },
     });
+    this.cache.invalidateTags(
+      'transactions',
+      'summary',
+      'analytics',
+      'accounts',
+      'budgets',
+      'splits',
+      'recurring'
+    );
     return mapTransactionFromApi(raw);
   }
 
@@ -475,22 +536,54 @@ export class ApiFinanceRepository implements IFinanceRepository {
         clear_recurring_series: updates.clearRecurringSeries,
       },
     });
+    this.cache.invalidateTags(
+      'transactions',
+      'summary',
+      'analytics',
+      'accounts',
+      'budgets',
+      'splits',
+      'recurring'
+    );
     return mapTransactionFromApi(raw);
   }
 
   async deleteTransaction(id: string): Promise<boolean> {
     await this.client.request(`/api/v1/transactions/${id}`, { method: 'DELETE' });
+    this.cache.invalidateTags(
+      'transactions',
+      'summary',
+      'analytics',
+      'accounts',
+      'budgets',
+      'splits',
+      'recurring'
+    );
     return true;
   }
 
-  async getAccounts(): Promise<Account[]> {
-    const raw = await this.client.request<any[]>('/api/v1/accounts');
-    return Array.isArray(raw) ? raw.map(mapAccountFromApi) : [];
+  async getAccounts(options?: ReadOptions): Promise<Account[]> {
+    return this.cache.getOrFetch(
+      'accounts',
+      async () => {
+        const raw = await this.client.request<any[]>('/api/v1/accounts', {
+          signal: options?.signal,
+        });
+        return Array.isArray(raw) ? raw.map(mapAccountFromApi) : [];
+      },
+      {
+        staleTimeMs: DEFAULT_STALE_TIMES.accounts,
+        tags: ['accounts'],
+        forceRefresh: options?.forceRefresh,
+        skipCache: Boolean(options?.signal),
+      }
+    );
   }
 
-  async addAccount(account: Omit<Account, 'id'>): Promise<Account> {
+  async addAccount(account: Omit<Account, 'id'>, options?: MutationOptions): Promise<Account> {
     const raw = await this.client.request<any>('/api/v1/accounts', {
       method: 'POST',
+      idempotencyKey: options?.idempotencyKey,
       body: {
         name: account.name,
         type: account.type,
@@ -504,7 +597,13 @@ export class ApiFinanceRepository implements IFinanceRepository {
         color: account.color,
       },
     });
-    return mapAccountFromApi(raw);
+    const created = mapAccountFromApi(raw);
+    const cached = this.cache.getData<Account[]>('accounts');
+    if (cached) {
+      this.cache.setData('accounts', [...cached, created], ['accounts']);
+    }
+    this.cache.invalidateTags('summary');
+    return created;
   }
 
   async updateAccount(id: string, updates: Partial<Account>): Promise<Account> {
@@ -523,7 +622,17 @@ export class ApiFinanceRepository implements IFinanceRepository {
         is_active: updates.isActive,
       },
     });
-    return mapAccountFromApi(raw);
+    const updated = mapAccountFromApi(raw);
+    const cached = this.cache.getData<Account[]>('accounts');
+    if (cached) {
+      this.cache.setData(
+        'accounts',
+        cached.map((a) => (a.id === id ? updated : a)),
+        ['accounts']
+      );
+    }
+    this.cache.invalidateTags('summary', 'transactions');
+    return updated;
   }
 
   async reconcileAccountBalance(id: string, actualBalance: number, notes?: string): Promise<Account> {
@@ -536,17 +645,40 @@ export class ApiFinanceRepository implements IFinanceRepository {
 
   async deleteAccount(id: string): Promise<boolean> {
     await this.client.request(`/api/v1/accounts/${id}`, { method: 'DELETE' });
+    const cached = this.cache.getData<Account[]>('accounts');
+    if (cached) {
+      this.cache.setData(
+        'accounts',
+        cached.filter((a) => a.id !== id),
+        ['accounts']
+      );
+    }
+    this.cache.invalidateTags('summary', 'transactions', 'analytics');
     return true;
   }
 
-  async getCategories(): Promise<Category[]> {
-    const raw = await this.client.request<any[]>('/api/v1/categories');
-    return Array.isArray(raw) ? raw.map(mapCategoryFromApi) : [];
+  async getCategories(options?: ReadOptions): Promise<Category[]> {
+    return this.cache.getOrFetch(
+      'categories',
+      async () => {
+        const raw = await this.client.request<any[]>('/api/v1/categories', {
+          signal: options?.signal,
+        });
+        return Array.isArray(raw) ? raw.map(mapCategoryFromApi) : [];
+      },
+      {
+        staleTimeMs: DEFAULT_STALE_TIMES.categories,
+        tags: ['categories'],
+        forceRefresh: options?.forceRefresh,
+        skipCache: Boolean(options?.signal),
+      }
+    );
   }
 
-  async addCategory(category: Omit<Category, 'id'>): Promise<Category> {
+  async addCategory(category: Omit<Category, 'id'>, options?: MutationOptions): Promise<Category> {
     const raw = await this.client.request<any>('/api/v1/categories', {
       method: 'POST',
+      idempotencyKey: options?.idempotencyKey,
       body: {
         name: category.name,
         icon_name: category.iconName,
@@ -557,7 +689,12 @@ export class ApiFinanceRepository implements IFinanceRepository {
         is_income: Boolean(category.isIncome),
       },
     });
-    return mapCategoryFromApi(raw);
+    const created = mapCategoryFromApi(raw);
+    const cached = this.cache.getData<Category[]>('categories');
+    if (cached) {
+      this.cache.setData('categories', [...cached, created], ['categories']);
+    }
+    return created;
   }
 
   async updateCategory(id: string, updates: Partial<Category>): Promise<Category> {
@@ -575,36 +712,76 @@ export class ApiFinanceRepository implements IFinanceRepository {
             : undefined,
       },
     });
-    return mapCategoryFromApi(raw);
+    const updated = mapCategoryFromApi(raw);
+    const cached = this.cache.getData<Category[]>('categories');
+    if (cached) {
+      this.cache.setData(
+        'categories',
+        cached.map((c) => (c.id === id ? updated : c)),
+        ['categories']
+      );
+    }
+    this.cache.invalidateTags('analytics', 'transactions');
+    return updated;
   }
 
   async deleteCategory(id: string): Promise<boolean> {
     await this.client.request(`/api/v1/categories/${id}`, { method: 'DELETE' });
+    const cached = this.cache.getData<Category[]>('categories');
+    if (cached) {
+      this.cache.setData(
+        'categories',
+        cached.filter((c) => c.id !== id),
+        ['categories']
+      );
+    }
+    this.cache.invalidateTags('budgets', 'analytics', 'transactions');
     return true;
   }
 
-  async getBudgets(): Promise<Budget[]> {
-    const raw = await this.client.request<any[]>('/api/v1/budgets');
-    return Array.isArray(raw) ? raw.map((b) => ({
-      id: b.id,
-      categoryId: b.category_id,
-      limitAmount: Number(b.limit_amount ?? 0),
-      period: b.period || 'MONTHLY',
-      alertThresholdPercent: Number(b.alert_threshold_percent ?? 80),
-    })) : [];
+  async getBudgets(options?: ReadOptions): Promise<Budget[]> {
+    return this.cache.getOrFetch(
+      'budgets',
+      async () => {
+        const raw = await this.client.request<any[]>('/api/v1/budgets', {
+          signal: options?.signal,
+        });
+        return Array.isArray(raw)
+          ? raw.map((b) => ({
+              id: b.id,
+              categoryId: b.category_id,
+              limitAmount: Number(b.limit_amount ?? 0),
+              period: b.period || 'MONTHLY',
+              alertThresholdPercent: Number(b.alert_threshold_percent ?? 80),
+            }))
+          : [];
+      },
+      {
+        staleTimeMs: DEFAULT_STALE_TIMES.budgets,
+        tags: ['budgets'],
+        forceRefresh: options?.forceRefresh,
+        skipCache: Boolean(options?.signal),
+      }
+    );
   }
 
-  async setCategoryBudget(categoryId: string, limitAmount: number): Promise<Budget | null> {
+  async setCategoryBudget(
+    categoryId: string,
+    limitAmount: number,
+    options?: MutationOptions
+  ): Promise<Budget | null> {
     if (limitAmount <= 0) {
       const existing = await this.getBudgets();
       const target = existing.find((b) => b.categoryId === categoryId);
       if (target) {
         await this.client.request(`/api/v1/budgets/${target.id}`, { method: 'DELETE' });
+        this.cache.invalidateTags('budgets', 'summary', 'analytics');
       }
       return null;
     }
     const raw = await this.client.request<any>('/api/v1/budgets', {
       method: 'POST',
+      idempotencyKey: options?.idempotencyKey,
       body: {
         category_id: categoryId,
         limit_amount: limitAmount,
@@ -612,36 +789,49 @@ export class ApiFinanceRepository implements IFinanceRepository {
         alert_threshold: 80,
       },
     });
-    return {
+    const budget: Budget = {
       id: raw.id,
       categoryId: raw.category_id,
       limitAmount: Number(raw.limit_amount ?? 0),
       period: raw.period || 'MONTHLY',
       alertThresholdPercent: Number(raw.alert_threshold_percent ?? 80),
     };
+    this.cache.invalidateTags('budgets', 'summary', 'analytics');
+    return budget;
   }
 
-  async getProfile(): Promise<UserProfile> {
-    const [finProfile, userMe] = await Promise.all([
-      this.client.request<any>('/api/v1/profile'),
-      this.client.request<any>('/api/v1/auth/me').catch(() => null),
-    ]);
-    const mapped = mapProfileFromApi({
-      ...(finProfile || {}),
-      ...(userMe
-        ? {
-            name: userMe.name || finProfile?.name,
-            email: userMe.email || finProfile?.email,
-            mobile: userMe.mobile || finProfile?.mobile,
-            is_active: userMe.is_active,
-            is_verified: userMe.is_verified,
-          }
-        : {}),
-    });
-    setActiveCurrencyCode(mapped.currency, mapped.currencySymbol);
-    if (mapped.numberingSystem) setActiveNumberingSystem(mapped.numberingSystem);
-    if (mapped.decimalMode) setActiveDecimalMode(mapped.decimalMode);
-    return mapped;
+  async getProfile(options?: ReadOptions): Promise<UserProfile> {
+    return this.cache.getOrFetch(
+      'profile',
+      async () => {
+        const [finProfile, userMe] = await Promise.all([
+          this.client.request<any>('/api/v1/profile', { signal: options?.signal }),
+          this.client.request<any>('/api/v1/auth/me', { signal: options?.signal }).catch(() => null),
+        ]);
+        const mapped = mapProfileFromApi({
+          ...(finProfile || {}),
+          ...(userMe
+            ? {
+                name: userMe.name || finProfile?.name,
+                email: userMe.email || finProfile?.email,
+                mobile: userMe.mobile || finProfile?.mobile,
+                is_active: userMe.is_active,
+                is_verified: userMe.is_verified,
+              }
+            : {}),
+        });
+        setActiveCurrencyCode(mapped.currency, mapped.currencySymbol);
+        if (mapped.numberingSystem) setActiveNumberingSystem(mapped.numberingSystem);
+        if (mapped.decimalMode) setActiveDecimalMode(mapped.decimalMode);
+        return mapped;
+      },
+      {
+        staleTimeMs: DEFAULT_STALE_TIMES.profile,
+        tags: ['profile'],
+        forceRefresh: options?.forceRefresh,
+        skipCache: Boolean(options?.signal),
+      }
+    );
   }
 
   async updateProfile(updates: Partial<UserProfile>): Promise<UserProfile> {
@@ -677,27 +867,70 @@ export class ApiFinanceRepository implements IFinanceRepository {
       body,
     });
     const mapped = mapProfileFromApi(raw);
-    setActiveCurrencyCode(mapped.currency, mapped.currencySymbol);
-    if (mapped.numberingSystem) setActiveNumberingSystem(mapped.numberingSystem);
-    if (mapped.decimalMode) setActiveDecimalMode(mapped.decimalMode);
-    return mapped;
+    const prev = this.cache.getData<UserProfile>('profile');
+    const merged: UserProfile = {
+      ...(prev || ({} as UserProfile)),
+      ...mapped,
+      name: mapped.name || updates.name || prev?.name || '',
+      email: mapped.email || prev?.email || '',
+      mobile: mapped.mobile || prev?.mobile || '',
+    };
+    this.cache.setData('profile', merged, ['profile']);
+
+    if (
+      updates.currency !== undefined ||
+      updates.monthlyIncome !== undefined ||
+      updates.targetNeedsPercent !== undefined ||
+      updates.targetWantsPercent !== undefined ||
+      updates.savingsTargetPercent !== undefined ||
+      updates.budgetStartDay !== undefined
+    ) {
+      this.cache.invalidateTags('summary', 'analytics');
+    }
+
+    setActiveCurrencyCode(merged.currency, merged.currencySymbol);
+    if (merged.numberingSystem) setActiveNumberingSystem(merged.numberingSystem);
+    if (merged.decimalMode) setActiveDecimalMode(merged.decimalMode);
+    return merged;
   }
 
-  async getSplitContacts(): Promise<SplitContact[]> {
-    const raw = await this.client.request<any[]>('/api/v1/splits/contacts');
-    return Array.isArray(raw) ? raw.map(mapSplitContactFromApi) : [];
+  async getSplitContacts(options?: ReadOptions): Promise<SplitContact[]> {
+    return this.cache.getOrFetch(
+      'splitContacts',
+      async () => {
+        const raw = await this.client.request<any[]>('/api/v1/splits/contacts', {
+          signal: options?.signal,
+        });
+        return Array.isArray(raw) ? raw.map(mapSplitContactFromApi) : [];
+      },
+      {
+        staleTimeMs: DEFAULT_STALE_TIMES.splits,
+        tags: ['splits'],
+        forceRefresh: options?.forceRefresh,
+        skipCache: Boolean(options?.signal),
+      }
+    );
   }
 
-  async addSplitContact(contact: Omit<SplitContact, 'id' | 'createdAt'>): Promise<SplitContact> {
+  async addSplitContact(
+    contact: Omit<SplitContact, 'id' | 'createdAt'>,
+    options?: MutationOptions
+  ): Promise<SplitContact> {
     const raw = await this.client.request<any>('/api/v1/splits/contacts', {
       method: 'POST',
+      idempotencyKey: options?.idempotencyKey,
       body: {
         name: contact.name,
         phone: contact.phone,
         is_default_flatmate: Boolean(contact.isDefaultFlatmate),
       },
     });
-    return mapSplitContactFromApi(raw);
+    const created = mapSplitContactFromApi(raw);
+    const cached = this.cache.getData<SplitContact[]>('splitContacts');
+    if (cached) {
+      this.cache.setData('splitContacts', [...cached, created], ['splits']);
+    }
+    return created;
   }
 
   async updateSplitContact(id: string, updates: Partial<SplitContact>): Promise<SplitContact> {
@@ -709,15 +942,29 @@ export class ApiFinanceRepository implements IFinanceRepository {
         is_default_flatmate: updates.isDefaultFlatmate,
       },
     });
-    return mapSplitContactFromApi(raw);
+    const updated = mapSplitContactFromApi(raw);
+    const cached = this.cache.getData<SplitContact[]>('splitContacts');
+    if (cached) {
+      this.cache.setData(
+        'splitContacts',
+        cached.map((c) => (c.id === id ? updated : c)),
+        ['splits']
+      );
+    }
+    this.cache.invalidateTags('transactions');
+    return updated;
   }
 
-  async settleContactBalance(payload: SettleContactPayload): Promise<{
+  async settleContactBalance(
+    payload: SettleContactPayload,
+    options?: MutationOptions
+  ): Promise<{
     settlementTransaction: Transaction | null;
     updatedCount: number;
   }> {
     const raw = await this.client.request<any>('/api/v1/splits/settle', {
       method: 'POST',
+      idempotencyKey: options?.idempotencyKey,
       body: {
         contact_id: payload.contactId,
         account_id: payload.accountId,
@@ -725,6 +972,7 @@ export class ApiFinanceRepository implements IFinanceRepository {
         notes: payload.notes,
       },
     });
+    this.cache.invalidateTags('splits', 'transactions', 'accounts', 'summary', 'analytics');
     return {
       settlementTransaction: raw?.settlement_transaction
         ? mapTransactionFromApi(raw.settlement_transaction)
@@ -733,11 +981,18 @@ export class ApiFinanceRepository implements IFinanceRepository {
     };
   }
 
-  async ingestSms(sender: string, body: string, timestamp?: string): Promise<Transaction> {
+  async ingestSms(
+    sender: string,
+    body: string,
+    timestamp?: string,
+    options?: MutationOptions
+  ): Promise<Transaction> {
     const raw = await this.client.request<any>('/api/v1/sms/ingest', {
       method: 'POST',
+      idempotencyKey: options?.idempotencyKey,
       body: { sender, body, timestamp },
     });
+    this.cache.invalidateTags('transactions', 'summary', 'analytics', 'accounts', 'recurring');
     return mapTransactionFromApi(raw);
   }
 
@@ -745,7 +1000,10 @@ export class ApiFinanceRepository implements IFinanceRepository {
     return this.client.request<any>('/api/v1/profile/export');
   }
 
-  async importBackup(bundle: any): Promise<{
+  async importBackup(
+    bundle: any,
+    options?: MutationOptions
+  ): Promise<{
     imported_accounts: number;
     imported_categories: number;
     imported_budgets: number;
@@ -753,14 +1011,25 @@ export class ApiFinanceRepository implements IFinanceRepository {
     imported_transactions: number;
     skipped_duplicates: number;
   }> {
-    return this.client.request('/api/v1/profile/import', {
+    const res = await this.client.request<{
+      imported_accounts: number;
+      imported_categories: number;
+      imported_budgets: number;
+      imported_contacts: number;
+      imported_transactions: number;
+      skipped_duplicates: number;
+    }>('/api/v1/profile/import', {
       method: 'POST',
+      idempotencyKey: options?.idempotencyKey,
       body: bundle,
     });
+    this.cache.invalidateAll();
+    return res;
   }
 
   async batchImportTransactions(
-    items: Array<Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>>
+    items: Array<Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>>,
+    options?: MutationOptions
   ): Promise<{
     imported_count: number;
     skipped_duplicates: number;
@@ -772,6 +1041,7 @@ export class ApiFinanceRepository implements IFinanceRepository {
       transactions: any[];
     }>('/api/v1/transactions/batch', {
       method: 'POST',
+      idempotencyKey: options?.idempotencyKey,
       body: {
         transactions: items.map((tx) => ({
           account_id: tx.accountId,
@@ -790,6 +1060,7 @@ export class ApiFinanceRepository implements IFinanceRepository {
         })),
       },
     });
+    this.cache.invalidateAll();
     return {
       imported_count: Number(raw?.imported_count ?? 0),
       skipped_duplicates: Number(raw?.skipped_duplicates ?? 0),
@@ -831,18 +1102,38 @@ export class ApiFinanceRepository implements IFinanceRepository {
     return mapStatementResultFromApi(raw);
   }
 
-  async getRecurringSeries(includeArchived = false): Promise<RecurringSeriesWithStats[]> {
+  async getRecurringSeries(
+    includeArchived = false,
+    options?: ReadOptions
+  ): Promise<RecurringSeriesWithStats[]> {
     const tzOffset = -new Date().getTimezoneOffset();
     const params = new URLSearchParams({ tz_offset: String(tzOffset) });
     if (includeArchived) params.set('include_archived', 'true');
-    const raw = await this.client.request<any[]>(`/api/v1/recurring?${params.toString()}`);
-    return Array.isArray(raw) ? raw.map(mapRecurringSeriesFromApi) : [];
+    return this.cache.getOrFetch(
+      `recurring:${includeArchived}:${tzOffset}`,
+      async () => {
+        const raw = await this.client.request<any[]>(`/api/v1/recurring?${params.toString()}`, {
+          signal: options?.signal,
+        });
+        return Array.isArray(raw) ? raw.map(mapRecurringSeriesFromApi) : [];
+      },
+      {
+        staleTimeMs: DEFAULT_STALE_TIMES.recurring,
+        tags: ['recurring'],
+        forceRefresh: options?.forceRefresh,
+        skipCache: Boolean(options?.signal),
+      }
+    );
   }
 
-  async createRecurringSeries(payload: CreateRecurringSeriesPayload): Promise<RecurringSeriesDetail> {
+  async createRecurringSeries(
+    payload: CreateRecurringSeriesPayload,
+    options?: MutationOptions
+  ): Promise<RecurringSeriesDetail> {
     const tzOffset = -new Date().getTimezoneOffset();
     const raw = await this.client.request<any>(`/api/v1/recurring?tz_offset=${tzOffset}`, {
       method: 'POST',
+      idempotencyKey: options?.idempotencyKey,
       body: {
         title: payload.title,
         series_kind: payload.seriesKind,
@@ -859,6 +1150,7 @@ export class ApiFinanceRepository implements IFinanceRepository {
         auto_backfill: Boolean(payload.autoBackfill),
       },
     });
+    this.cache.invalidateTags('recurring', 'transactions');
     return mapRecurringDetailFromApi(raw);
   }
 
@@ -895,6 +1187,7 @@ export class ApiFinanceRepository implements IFinanceRepository {
       method: 'PUT',
       body,
     });
+    this.cache.invalidateTags('recurring', 'transactions');
     return mapRecurringDetailFromApi(raw);
   }
 
@@ -902,16 +1195,20 @@ export class ApiFinanceRepository implements IFinanceRepository {
     await this.client.request(`/api/v1/recurring/${id}?hard=${hardDelete ? 'true' : 'false'}`, {
       method: 'DELETE',
     });
+    this.cache.invalidateTags('recurring', 'transactions');
     return true;
   }
 
   async backfillRecurringSeries(
-    id: string
+    id: string,
+    options?: MutationOptions
   ): Promise<{ linkedCount: number; detail: RecurringSeriesDetail }> {
     const tzOffset = -new Date().getTimezoneOffset();
     const raw = await this.client.request<any>(`/api/v1/recurring/${id}/backfill?tz_offset=${tzOffset}`, {
       method: 'POST',
+      idempotencyKey: options?.idempotencyKey,
     });
+    this.cache.invalidateTags('recurring', 'transactions');
     return {
       linkedCount: Number(raw?.linked_count ?? 0),
       detail: mapRecurringDetailFromApi(raw?.detail),

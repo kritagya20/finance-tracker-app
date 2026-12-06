@@ -5,12 +5,17 @@ import { Tag, Check } from '../icons';
 import { Category, CategoryType } from '@/domain/models/types';
 import { useTheme } from '../../context/ThemeContext';
 import { useReferenceData } from '../../context/ReferenceDataContext';
+import { ActionButton } from '../ui/ActionButton';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
 
 interface AddCategoryDrawerProps {
   visible: boolean;
   onClose: () => void;
-  onAddCategory: (category: Partial<Category>) => void;
+  onAddCategory: (
+    category: Partial<Category>,
+    options?: { idempotencyKey?: string }
+  ) => Promise<void> | void;
 }
 
 export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
@@ -31,37 +36,61 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
 
   const activeColor = selectedColor || colorPalette[0] || colors.primary;
 
+  const payloadSignature = `${name.trim()}:${isIncome}:${categoryType}:${activeColor}`;
+
+  const { execute: runSubmit, isSubmitting } = useGuardedMutation(
+    async ({ idempotencyKey }) => {
+      if (!name.trim()) {
+        setError(COPY.profile.addCategoryDrawer.validationName);
+        return;
+      }
+
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+
+      await onAddCategory(
+        {
+          name: name.trim(),
+          iconName: 'Tag',
+          colorHex: activeColor,
+          bgClass: 'bg-violet-500/10',
+          textClass: 'text-violet-400',
+          isIncome,
+          categoryType: isIncome ? null : categoryType,
+          isDefault: false,
+        },
+        { idempotencyKey }
+      );
+
+      setName('');
+      setIsIncome(false);
+      setCategoryType('NEED');
+      setSelectedColor(colorPalette[0] || '');
+      setError('');
+      onClose();
+    },
+    { idempotent: true, payloadSignature }
+  );
+
   const handleSubmit = () => {
-    if (!name.trim()) {
-      setError(COPY.profile.addCategoryDrawer.validationName);
-      return;
-    }
-
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-
-    onAddCategory({
-      name: name.trim(),
-      iconName: 'Tag',
-      colorHex: activeColor,
-      bgClass: 'bg-violet-500/10',
-      textClass: 'text-violet-400',
-      isIncome,
-      categoryType: isIncome ? null : categoryType,
-      isDefault: false,
-    });
-
-    setName('');
-    setIsIncome(false);
-    setCategoryType('NEED');
-    setSelectedColor(colorPalette[0] || '');
-    setError('');
-    onClose();
+    void runSubmit();
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent
+      onRequestClose={() => {
+        if (!isSubmitting) onClose();
+      }}
+    >
       <View style={[styles.backdrop, { backgroundColor: colors.modalBackdrop }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => {
+            if (!isSubmitting) onClose();
+          }}
+        />
         <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {/* Pull Handle */}
           <View style={[styles.pullHandle, { backgroundColor: colors.borderSubtle || '#334155' }]} />
@@ -270,17 +299,13 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
               },
             ]}
           >
-            <Pressable
+            <ActionButton
               onPress={handleSubmit}
-              accessibilityRole="button"
+              isLoading={isSubmitting}
+              label={COPY.profile.addCategoryDrawer.createCta}
               accessibilityLabel={COPY.profile.addCategoryDrawer.createCta}
-              style={[styles.submitButton, { backgroundColor: colors.primary }]}
-              className="active:opacity-90 active:scale-[0.98]"
-            >
-              <Text style={styles.submitButtonText}>
-                {COPY.profile.addCategoryDrawer.createCta}
-              </Text>
-            </Pressable>
+              style={{ borderRadius: 14 }}
+            />
           </View>
         </View>
       </View>

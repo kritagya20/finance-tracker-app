@@ -29,6 +29,7 @@ import {
 import { getEffectiveExpenseAmount } from '@/domain/engine/splitUtils';
 import { useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
 
 export interface RecurringSeriesDrawerProps {
@@ -42,7 +43,7 @@ export interface RecurringSeriesDrawerProps {
   onBack?: () => void;
   onClose: () => void;
   onSelectTransaction: (tx: Transaction) => void;
-  onBackfill: (seriesId: string) => Promise<void>;
+  onBackfill: (seriesId: string, options?: { idempotencyKey?: string }) => Promise<void>;
   onEditRule?: (series: RecurringSeriesWithStats) => void;
   onDeleteSeries?: (seriesId: string) => Promise<void>;
 }
@@ -63,8 +64,6 @@ export const RecurringSeriesDrawer: React.FC<RecurringSeriesDrawerProps> = ({
   const { colors, isDark } = useTheme();
   const toast = useToast();
 
-  const [isBackfilling, setIsBackfilling] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   const series = detail?.series;
@@ -76,22 +75,21 @@ export const RecurringSeriesDrawer: React.FC<RecurringSeriesDrawerProps> = ({
   const maskOrFmt = (paise: number) =>
     hideBalances ? COPY.common.privacy.maskedAmount : formatCurrency(paise, 'INR', 'auto');
 
-  const handleBackfillPress = async () => {
-    if (!series || isBackfilling) return;
-    setIsBackfilling(true);
-    try {
-      await onBackfill(series.id);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    } catch (err: any) {
-      toast.error(err?.message || COPY.recurring.seriesDrawer.toasts.linkFailed, COPY.recurring.screen.scopeTitle);
-    } finally {
-      setIsBackfilling(false);
-    }
-  };
+  const { execute: runBackfill, isSubmitting: isBackfilling } = useGuardedMutation(
+    async ({ idempotencyKey }) => {
+      if (!series) return;
+      try {
+        await onBackfill(series.id, { idempotencyKey });
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      } catch (err: any) {
+        toast.error(err?.message || COPY.recurring.seriesDrawer.toasts.linkFailed, COPY.recurring.screen.scopeTitle);
+      }
+    },
+    { idempotent: true, payloadSignature: series?.id || '' }
+  );
 
-  const handleDeleteConfirm = async () => {
+  const { execute: runDelete, isSubmitting: isDeleting } = useGuardedMutation(async () => {
     if (!series || !onDeleteSeries) return;
-    setIsDeleting(true);
     try {
       await onDeleteSeries(series.id);
       setShowDeleteModal(false);
@@ -99,9 +97,15 @@ export const RecurringSeriesDrawer: React.FC<RecurringSeriesDrawerProps> = ({
       onClose();
     } catch (err: any) {
       toast.error(err?.message || COPY.recurring.seriesDrawer.toasts.deleteFailed, COPY.recurring.screen.scopeTitle);
-    } finally {
-      setIsDeleting(false);
     }
+  });
+
+  const handleBackfillPress = () => {
+    void runBackfill();
+  };
+
+  const handleDeleteConfirm = () => {
+    void runDelete();
   };
 
   const subtitle = series

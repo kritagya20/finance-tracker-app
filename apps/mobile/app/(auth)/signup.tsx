@@ -14,6 +14,7 @@ import { MpinInput, MpinInputRef } from '../../components/ui/MpinInput';
 import { useTheme } from '../../context/ThemeContext';
 import { AuthService } from '../../services/AuthService';
 import { ApiError } from '../../lib/apiClient';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY, resolveCopyErrorMessage } from '@/constants/copy';
 
 export default function SignupScreen() {
@@ -34,7 +35,6 @@ export default function SignupScreen() {
   const [resendTimer, setResendTimer] = useState(30);
   const [otpError, setOtpError] = useState('');
   const [contactError, setContactError] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Step 4: 6-Digit MPIN
   const [mpin, setMpin] = useState('');
@@ -67,8 +67,10 @@ export default function SignupScreen() {
       setContactError(COPY.auth.signup.step2.errors.invalidEmail);
       return;
     }
-    if (isSubmitting) return;
-    setIsSubmitting(true);
+    void runStep2Next();
+  };
+
+  const { execute: runStep2Next, isSubmitting: isSendingOtp } = useGuardedMutation(async () => {
     try {
       await AuthService.sendSignupOtp(email);
       setResendTimer(30);
@@ -79,18 +81,14 @@ export default function SignupScreen() {
       setContactError(
         err instanceof ApiError ? resolveCopyErrorMessage(err) : COPY.auth.signup.step2.errors.sendOtpFailedFallback
       );
-    } finally {
-      setIsSubmitting(false);
     }
-  };
+  });
 
-  const handleStep3VerifyOtp = async () => {
+  const { execute: runStep3VerifyOtp, isSubmitting: isVerifyingOtp } = useGuardedMutation(async () => {
     if (otp.length !== 6) {
       setOtpError(COPY.auth.signup.step3.errors.incompleteOtp);
       return;
     }
-    if (isSubmitting) return;
-    setIsSubmitting(true);
     setOtpError('');
     try {
       await AuthService.verifyOtp(email, otp, 'SIGNUP');
@@ -99,39 +97,52 @@ export default function SignupScreen() {
       setOtpError(
         err instanceof ApiError ? resolveCopyErrorMessage(err) : COPY.auth.signup.step3.errors.invalidOtpFallback
       );
-    } finally {
-      setIsSubmitting(false);
     }
+  });
+
+  const { execute: runStep4Complete, isSubmitting: isSigningUp } = useGuardedMutation(
+    async ({ idempotencyKey }) => {
+      if (mpin.length !== 6) {
+        setMpinError(COPY.auth.signup.step4.errors.mpinLength);
+        return;
+      }
+      if (mpin !== confirmMpin) {
+        setMpinError(COPY.auth.signup.step4.errors.mpinMismatch);
+        return;
+      }
+
+      setMpinError('');
+      try {
+        await AuthService.signup({
+          name: fullName,
+          email,
+          mobile,
+          mpin,
+          idempotencyKey,
+        });
+        router.replace('/(auth)/profile-setup');
+      } catch (err: any) {
+        setMpinError(
+          err instanceof ApiError ? resolveCopyErrorMessage(err) : COPY.auth.signup.step4.errors.signupFailedFallback
+        );
+        throw err;
+      }
+    },
+    {
+      idempotent: true,
+      payloadSignature: `${fullName.trim()}:${email.trim()}:${mobile.trim()}:${mpin}`,
+      onError: () => {},
+    }
+  );
+
+  const isSubmitting = isSendingOtp || isVerifyingOtp || isSigningUp;
+
+  const handleStep3VerifyOtp = () => {
+    void runStep3VerifyOtp();
   };
 
-  const handleStep4Complete = async () => {
-    if (mpin.length !== 6) {
-      setMpinError(COPY.auth.signup.step4.errors.mpinLength);
-      return;
-    }
-    if (mpin !== confirmMpin) {
-      setMpinError(COPY.auth.signup.step4.errors.mpinMismatch);
-      return;
-    }
-    if (isSubmitting) return;
-
-    setIsSubmitting(true);
-    setMpinError('');
-    try {
-      await AuthService.signup({
-        name: fullName,
-        email,
-        mobile,
-        mpin,
-      });
-      router.replace('/(auth)/profile-setup');
-    } catch (err: any) {
-      setMpinError(
-        err instanceof ApiError ? resolveCopyErrorMessage(err) : COPY.auth.signup.step4.errors.signupFailedFallback
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
+  const handleStep4Complete = () => {
+    void runStep4Complete();
   };
 
   return (

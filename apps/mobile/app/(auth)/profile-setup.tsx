@@ -17,6 +17,8 @@ import { useReferenceData } from '../../context/ReferenceDataContext';
 import { FinanceService } from '../../services/FinanceService';
 import { ApiError } from '../../lib/apiClient';
 import { formatCurrency, getActiveCurrencySymbol } from '../../domain/engine/moneyUtils';
+import { ActionButton } from '../../components/ui/ActionButton';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY, resolveCopyErrorMessage } from '@/constants/copy';
 
 type AllocationField = 'needs' | 'wants' | 'savings';
@@ -170,7 +172,7 @@ export default function ProfileSetupScreen() {
     setSavingsPct(savings);
   };
 
-  const handleComplete = async () => {
+  const { execute: runComplete, isSubmitting } = useGuardedMutation(async () => {
     if (totalPct !== 100) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => { });
       const diff = totalPct - 100;
@@ -219,6 +221,10 @@ export default function ProfileSetupScreen() {
     } else {
       router.replace('/(tabs)');
     }
+  });
+
+  const handleComplete = () => {
+    void runComplete();
   };
 
   const canGoBack = router.canGoBack();
@@ -602,52 +608,23 @@ export default function ProfileSetupScreen() {
 
         {/* Complete Setup CTA */}
         <View style={{ marginVertical: 16 }}>
-          <Pressable
+          <ActionButton
             onPress={handleComplete}
+            isLoading={isSubmitting}
             disabled={!isValid}
-            accessibilityRole="button"
+            label={canGoBack ? COPY.common.actions.saveChanges : COPY.auth.profileSetup.completeLaunchCta}
             accessibilityLabel={canGoBack ? COPY.common.actions.saveChanges : COPY.auth.profileSetup.completeLaunchCta}
             style={{
-              height: 48,
-              width: '100%',
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: 12,
               backgroundColor: isValid ? colors.primary : (isDark ? '#334155' : '#cbd5e1'),
-              opacity: isValid ? 1 : 0.6,
-              ...Platform.select<any>({
-                ios: isValid
-                  ? {
-                    shadowColor: colors.primary,
-                    shadowOffset: { width: 0, height: 4 },
-                    shadowOpacity: 0.3,
-                    shadowRadius: 6,
-                  }
-                  : {},
-                android: isValid
-                  ? {
-                    elevation: 4,
-                  }
-                  : {},
-                web: isValid
-                  ? {
-                    boxShadow: '0 4px 12px rgba(124, 58, 237, 0.3)',
-                  }
-                  : {},
-              }),
+              opacity: isValid && !isSubmitting ? 1 : 0.6,
             }}
-          >
-            <Text
-              style={{
-                fontSize: 14,
-                fontWeight: '600',
-                fontFamily: 'Inter-SemiBold',
-                color: isValid ? '#ffffff' : (isDark ? '#94a3b8' : '#64748b'),
-              }}
-            >
-              {canGoBack ? COPY.common.actions.saveChanges : COPY.auth.profileSetup.completeLaunchCta}
-            </Text>
-          </Pressable>
+            textStyle={{
+              fontSize: 14,
+              fontWeight: '600',
+              fontFamily: 'Inter-SemiBold',
+              color: isValid ? '#ffffff' : (isDark ? '#94a3b8' : '#64748b'),
+            }}
+          />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

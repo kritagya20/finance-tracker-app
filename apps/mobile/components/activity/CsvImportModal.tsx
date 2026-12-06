@@ -26,6 +26,7 @@ import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { FinanceService } from '@/services/FinanceService';
 import { ApiFinanceRepository } from '@/services/ApiFinanceRepository';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
 
 interface CsvImportModalProps {
@@ -63,7 +64,6 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
   const [preset, setPreset] = useState<CsvBankPreset>('AUTO');
   const [selectedAccountId, setSelectedAccountId] = useState<string>(accounts[0]?.id || '');
   const [customMapping, setCustomMapping] = useState<CsvColumnMapping | undefined>(undefined);
-  const [isImporting, setIsImporting] = useState(false);
   const [resultBanner, setResultBanner] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -107,62 +107,71 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
     input.click();
   };
 
-  const handleConfirmImport = async () => {
-    if (!parsed || parsed.validCount === 0 || !activeAccountId || isImporting) return;
-    setIsImporting(true);
-    setErrorMsg(null);
-    setResultBanner(null);
+  const { execute: runImport, isSubmitting: isImporting } = useGuardedMutation(
+    async ({ idempotencyKey }) => {
+      if (!parsed || parsed.validCount === 0 || !activeAccountId) return;
+      setErrorMsg(null);
+      setResultBanner(null);
 
-    try {
-      const toImport = parsed.rows
-        .filter((r) => !r.isDuplicate)
-        .map((r) => {
-          const isTransferWithTarget = r.type === 'TRANSFER' && Boolean(ccAccountId) && r.isCreditCardBill;
-          const mappedType = r.type === 'TRANSFER' && !isTransferWithTarget ? 'EXPENSE' : r.type;
-          const catId = mappedType === 'INCOME' ? defaultIncomeCatId : defaultExpenseCatId;
+      try {
+        const toImport = parsed.rows
+          .filter((r) => !r.isDuplicate)
+          .map((r) => {
+            const isTransferWithTarget = r.type === 'TRANSFER' && Boolean(ccAccountId) && r.isCreditCardBill;
+            const mappedType = r.type === 'TRANSFER' && !isTransferWithTarget ? 'EXPENSE' : r.type;
+            const catId = mappedType === 'INCOME' ? defaultIncomeCatId : defaultExpenseCatId;
 
-          return {
-            accountId: activeAccountId,
-            destinationAccountId: isTransferWithTarget ? ccAccountId : undefined,
-            categoryId: catId,
-            type: mappedType,
-            amount: r.amount,
-            currency: 'INR',
-            merchantName: r.merchantName,
-            date: r.date,
-            source: 'CSV_IMPORT' as const,
-            notes: r.isRefund ? COPY.activity.csvImportModal.refundNote : undefined,
-            isRefund: Boolean(r.isRefund),
-            smsReferenceId: r.referenceId,
-          };
-        });
+            return {
+              accountId: activeAccountId,
+              destinationAccountId: isTransferWithTarget ? ccAccountId : undefined,
+              categoryId: catId,
+              type: mappedType,
+              amount: r.amount,
+              currency: 'INR',
+              merchantName: r.merchantName,
+              date: r.date,
+              source: 'CSV_IMPORT' as const,
+              notes: r.isRefund ? COPY.activity.csvImportModal.refundNote : undefined,
+              isRefund: Boolean(r.isRefund),
+              smsReferenceId: r.referenceId,
+            };
+          });
 
-      const repo = FinanceService.getRepo();
-      let imported = 0;
-      let skipped = parsed.duplicateCount;
+        const repo = FinanceService.getRepo();
+        let imported = 0;
+        let skipped = parsed.duplicateCount;
 
-      if (repo instanceof ApiFinanceRepository) {
-        const res = await repo.batchImportTransactions(toImport);
-        imported = res.imported_count;
-        skipped += res.skipped_duplicates;
-      } else {
-        for (const item of toImport) {
-          try {
-            await repo.addTransaction(item);
-            imported++;
-          } catch {
-            skipped++;
+        if (repo instanceof ApiFinanceRepository) {
+          const res = await repo.batchImportTransactions(toImport, { idempotencyKey });
+          imported = res.imported_count;
+          skipped += res.skipped_duplicates;
+        } else {
+          for (const item of toImport) {
+            try {
+              await repo.addTransaction(item);
+              imported++;
+            } catch {
+              skipped++;
+            }
           }
         }
-      }
 
-      setResultBanner(COPY.activity.csvImportModal.resultSummary(imported, skipped));
-      onImported();
-    } catch (err: any) {
-      setErrorMsg(err?.message || COPY.activity.csvImportModal.importFailedFallback);
-    } finally {
-      setIsImporting(false);
+        setResultBanner(COPY.activity.csvImportModal.resultSummary(imported, skipped));
+        onImported();
+      } catch (err: any) {
+        setErrorMsg(err?.message || COPY.activity.csvImportModal.importFailedFallback);
+        throw err;
+      }
+    },
+    {
+      idempotent: true,
+      payloadSignature: `${activeAccountId}:${preset}:${csvText.length}:${parsed?.validCount ?? 0}`,
+      onError: () => {},
     }
+  );
+
+  const handleConfirmImport = () => {
+    void runImport();
   };
 
   const activeMapping = customMapping || parsed?.mapping || {

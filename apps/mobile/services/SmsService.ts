@@ -8,6 +8,7 @@ export interface SmsCaptureInput {
   sender?: string;
   body: string;
   timestamp?: string;
+  idempotencyKey?: string;
 }
 
 export interface SmsCaptureOutcome {
@@ -79,7 +80,8 @@ export class SmsService {
       const tx = await repo.ingestSms(
         input.sender || 'SMS-CAPTURE',
         input.body,
-        input.timestamp
+        input.timestamp,
+        { idempotencyKey: input.idempotencyKey }
       );
       return { ingested: true, parsed, transaction: tx };
     }

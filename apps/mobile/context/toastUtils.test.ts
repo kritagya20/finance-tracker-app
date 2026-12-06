@@ -1,6 +1,6 @@
 import assert from 'assert';
 import { ApiError } from '../lib/apiClient';
-import { normalizeApiToast, normalizeToastMessage } from './toastUtils';
+import { isAbortError, normalizeApiToast, normalizeToastMessage } from './toastUtils';
 
 export function runToastUtilsTests() {
   let passed = 0;
@@ -73,6 +73,28 @@ export function runToastUtilsTests() {
     assert.strictEqual(netErr.variant, 'error');
     assert.strictEqual(netErr.title, 'Connection error');
     assert.strictEqual(netErr.message, 'Unable to reach server; check your connection');
+  });
+
+  test('isAbortError recognizes REQUEST_ABORTED and AbortError', () => {
+    assert.strictEqual(isAbortError(new ApiError(0, 'REQUEST_ABORTED', 'Request cancelled')), true);
+    const domAbort = new Error('aborted');
+    domAbort.name = 'AbortError';
+    assert.strictEqual(isAbortError(domAbort), true);
+    assert.strictEqual(isAbortError(new ApiError(500, 'INTERNAL_SERVER_ERROR', 'boom')), false);
+  });
+
+  test('normalizeApiToast maps idempotency conflict and mismatch cleanly', () => {
+    const inProgress = normalizeApiToast(
+      new ApiError(409, 'REQUEST_IN_PROGRESS', 'A matching request is already in progress; please wait')
+    );
+    assert.strictEqual(inProgress.variant, 'warning');
+    assert.strictEqual(inProgress.title, 'In progress');
+
+    const mismatch = normalizeApiToast(
+      new ApiError(422, 'IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD', 'Payload changed')
+    );
+    assert.strictEqual(mismatch.variant, 'warning');
+    assert.strictEqual(mismatch.title, 'Please retry');
   });
 
   console.log(`Toast Utils Tests Completed: ${passed} passed, ${failed} failed.`);

@@ -118,12 +118,12 @@ export default function RecurringSeriesScreen() {
     [seriesList]
   );
 
-  const handleSaveRule = async (payload: any, id?: string) => {
+  const handleSaveRule = async (payload: any, id?: string, opts?: { idempotencyKey?: string }) => {
     if (id) {
       const updated = await repo.updateRecurringSeries(id, payload);
       setActiveDetail(updated);
     } else {
-      await repo.createRecurringSeries(payload);
+      await repo.createRecurringSeries(payload, opts);
     }
     await loadData();
   };
@@ -134,8 +134,8 @@ export default function RecurringSeriesScreen() {
     await loadData();
   };
 
-  const handleBackfill = async (id: string) => {
-    const res = await repo.backfillRecurringSeries(id);
+  const handleBackfill = async (id: string, opts?: { idempotencyKey?: string }) => {
+    const res = await repo.backfillRecurringSeries(id, opts);
     setActiveDetail(res.detail);
     toast.success(
       COPY.recurring.screen.toasts.linkedEntries(res.linkedCount),

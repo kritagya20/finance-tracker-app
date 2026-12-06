@@ -1,11 +1,13 @@
 package http
 
 import (
+	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	authDomain "github.com/kritagyasingh/finance-tracker-backend/internal/auth/domain"
 	authHttp "github.com/kritagyasingh/finance-tracker-backend/internal/auth/delivery/http"
+	"github.com/kritagyasingh/finance-tracker-backend/pkg/idempotency"
 )
 
 // RegisterTransactionRoutes mounts all transaction, ledger, account, budget, and analytics endpoints.
@@ -26,10 +28,17 @@ func RegisterTransactionRoutes(
 		protected.Use(authHttp.SecurityHeadersMiddleware)
 		protected.Use(authHttp.AuthMiddleware(tokenService, sessionCache))
 
+		idemMw := idempotency.Middleware(handler.idempotencyStore, func(r *http.Request) string {
+			if userID, ok := authHttp.GetUserIDFromContext(r.Context()); ok {
+				return "user:" + userID.String()
+			}
+			return "ip:" + authHttp.ExtractClientIP(r)
+		})
+
 		// 1. Transactions
 		protected.Route("/api/v1/transactions", func(txRouter chi.Router) {
-			txRouter.Post("/", handler.HandleCreateTransaction)
-			txRouter.Post("/batch", handler.HandleBatchCreateTransactions)
+			txRouter.With(idemMw).Post("/", handler.HandleCreateTransaction)
+			txRouter.With(idemMw).Post("/batch", handler.HandleBatchCreateTransactions)
 			txRouter.Get("/", handler.HandleListTransactions)
 			txRouter.Get("/{id}", handler.HandleGetTransaction)
 			txRouter.Put("/{id}", handler.HandleUpdateTransaction)
@@ -38,7 +47,7 @@ func RegisterTransactionRoutes(
 
 		// 2. Accounts
 		protected.Route("/api/v1/accounts", func(accRouter chi.Router) {
-			accRouter.Post("/", handler.HandleCreateAccount)
+			accRouter.With(idemMw).Post("/", handler.HandleCreateAccount)
 			accRouter.Get("/", handler.HandleListAccounts)
 			accRouter.Get("/{id}", handler.HandleGetAccount)
 			accRouter.Put("/{id}", handler.HandleUpdateAccount)
@@ -47,7 +56,7 @@ func RegisterTransactionRoutes(
 
 		// 3. Categories
 		protected.Route("/api/v1/categories", func(catRouter chi.Router) {
-			catRouter.Post("/", handler.HandleCreateCategory)
+			catRouter.With(idemMw).Post("/", handler.HandleCreateCategory)
 			catRouter.Get("/", handler.HandleListCategories)
 			catRouter.Get("/{id}", handler.HandleGetCategory)
 			catRouter.Put("/{id}", handler.HandleUpdateCategory)
@@ -56,7 +65,7 @@ func RegisterTransactionRoutes(
 
 		// 4. Budgets
 		protected.Route("/api/v1/budgets", func(bRouter chi.Router) {
-			bRouter.Post("/", handler.HandleUpsertBudget)
+			bRouter.With(idemMw).Post("/", handler.HandleUpsertBudget)
 			bRouter.Get("/", handler.HandleListBudgets)
 			bRouter.Delete("/{id}", handler.HandleDeleteBudget)
 		})
@@ -77,19 +86,19 @@ func RegisterTransactionRoutes(
 			profRouter.Get("/", handler.HandleGetProfile)
 			profRouter.Put("/", handler.HandleUpdateProfile)
 			profRouter.Get("/export", handler.HandleExportBackup)
-			profRouter.Post("/import", handler.HandleImportBackup)
+			profRouter.With(idemMw).Post("/import", handler.HandleImportBackup)
 		})
 
 		// 10. Support & Bug Reports
 		protected.Route("/api/v1/support", func(supRouter chi.Router) {
 			supRouter.Get("/bug-reports", handler.HandleListBugReports)
-			supRouter.Post("/bug-reports", handler.HandleSubmitBugReport)
+			supRouter.With(idemMw).Post("/bug-reports", handler.HandleSubmitBugReport)
 		})
 
 		// 7. Notifications
 		protected.Route("/api/v1/notifications", func(notifRouter chi.Router) {
 			notifRouter.Get("/", handler.HandleListNotifications)
-			notifRouter.Post("/", handler.HandleCreateNotification)
+			notifRouter.With(idemMw).Post("/", handler.HandleCreateNotification)
 			notifRouter.Put("/{id}/read", handler.HandleMarkNotificationRead)
 			notifRouter.Put("/read-all", handler.HandleMarkAllNotificationsRead)
 			notifRouter.Delete("/{id}", handler.HandleDeleteNotification)
@@ -98,17 +107,17 @@ func RegisterTransactionRoutes(
 
 		// 8. SMS Ingestion
 		protected.Route("/api/v1/sms", func(smsRouter chi.Router) {
-			smsRouter.Post("/ingest", handler.HandleIngestSMS)
+			smsRouter.With(idemMw).Post("/ingest", handler.HandleIngestSMS)
 		})
 
 		// 9. Peer Splits & Settlements
 		protected.Route("/api/v1/splits", func(splitRouter chi.Router) {
-			splitRouter.Post("/contacts", handler.HandleCreateSplitContact)
+			splitRouter.With(idemMw).Post("/contacts", handler.HandleCreateSplitContact)
 			splitRouter.Get("/contacts", handler.HandleListSplitContacts)
 			splitRouter.Put("/contacts/{id}", handler.HandleUpdateSplitContact)
 			splitRouter.Delete("/contacts/{id}", handler.HandleDeleteSplitContact)
 			splitRouter.Get("/ledgers", handler.HandleGetContactLedgers)
-			splitRouter.Post("/settle", handler.HandleSettleContact)
+			splitRouter.With(idemMw).Post("/settle", handler.HandleSettleContact)
 		})
 
 		// 11. Bank-Grade Financial Statement Exports (.xlsx & .pdf)
@@ -121,11 +130,11 @@ func RegisterTransactionRoutes(
 		// 12. Recurring Series & Cumulative Groups
 		protected.Route("/api/v1/recurring", func(recRouter chi.Router) {
 			recRouter.Get("/", handler.HandleListRecurringSeries)
-			recRouter.Post("/", handler.HandleCreateRecurringSeries)
+			recRouter.With(idemMw).Post("/", handler.HandleCreateRecurringSeries)
 			recRouter.Get("/{id}", handler.HandleGetRecurringSeries)
 			recRouter.Put("/{id}", handler.HandleUpdateRecurringSeries)
 			recRouter.Delete("/{id}", handler.HandleDeleteRecurringSeries)
-			recRouter.Post("/{id}/backfill", handler.HandleBackfillRecurringSeries)
+			recRouter.With(idemMw).Post("/{id}/backfill", handler.HandleBackfillRecurringSeries)
 		})
 
 		// 13. Stateless Bank Statement Upload & Parse (Excel .xlsx/.xls & CSV)

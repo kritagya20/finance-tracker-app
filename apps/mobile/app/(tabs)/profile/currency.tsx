@@ -15,6 +15,7 @@ import { Check, Search, X } from '../../../components/icons';
 import { useTheme } from '../../../context/ThemeContext';
 import { useReferenceData } from '../../../context/ReferenceDataContext';
 import { useToast } from '../../../context/ToastContext';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { FinanceService } from '@/services/FinanceService';
 import { COPY } from '@/constants/copy';
 import {
@@ -72,42 +73,56 @@ export default function CurrencyScreen() {
     );
   }, [currencies, searchQuery]);
 
-  const handleSelectCurrency = async (code: string) => {
-    Haptics.selectionAsync().catch(() => {});
-    const target = currencies.find((c) => c.code === code);
-    if (target && !target.is_enabled) {
-      toast.info(
-        `${target.name} (${target.code}): ${target.status_tag || COPY.profile.currency.comingSoonDefault}`,
-        COPY.profile.currency.lockedToastTitle
-      );
-      return;
-    }
-    const sym = target?.symbol || '₹';
-    setSelectedCurrency(code);
-    setActiveCurrencyCode(code, sym);
+  const { execute: runSelectCurrency } = useGuardedMutation(
+    async (_meta, code: string) => {
+      Haptics.selectionAsync().catch(() => {});
+      if (code === selectedCurrency) return;
+      const target = currencies.find((c) => c.code === code);
+      if (target && !target.is_enabled) {
+        toast.info(
+          `${target.name} (${target.code}): ${target.status_tag || COPY.profile.currency.comingSoonDefault}`,
+          COPY.profile.currency.lockedToastTitle
+        );
+        return;
+      }
+      const sym = target?.symbol || '₹';
+      setSelectedCurrency(code);
+      setActiveCurrencyCode(code, sym);
 
-    try {
-      await FinanceService.getRepo().updateProfile({
-        currency: code,
-        currencySymbol: sym,
-      });
-    } catch (err) {
-      toast.fromError(err, COPY.profile.currency.saveCurrencyFailed);
+      try {
+        await FinanceService.getRepo().updateProfile({
+          currency: code,
+          currencySymbol: sym,
+        });
+      } catch (err) {
+        toast.fromError(err, COPY.profile.currency.saveCurrencyFailed);
+      }
     }
+  );
+
+  const { execute: runSelectNumbering } = useGuardedMutation(
+    async (_meta, sys: NumberingSystem) => {
+      Haptics.selectionAsync().catch(() => {});
+      if (sys === numberingSystem) return;
+      setNumberingSystem(sys);
+      setActiveNumberingSystem(sys);
+
+      try {
+        await FinanceService.getRepo().updateProfile({
+          numberingSystem: sys,
+        });
+      } catch (err) {
+        toast.fromError(err, COPY.profile.currency.saveNumberingFailed);
+      }
+    }
+  );
+
+  const handleSelectCurrency = (code: string) => {
+    void runSelectCurrency(code);
   };
 
-  const handleSelectNumbering = async (sys: NumberingSystem) => {
-    Haptics.selectionAsync().catch(() => {});
-    setNumberingSystem(sys);
-    setActiveNumberingSystem(sys);
-
-    try {
-      await FinanceService.getRepo().updateProfile({
-        numberingSystem: sys,
-      });
-    } catch (err) {
-      toast.fromError(err, COPY.profile.currency.saveNumberingFailed);
-    }
+  const handleSelectNumbering = (sys: NumberingSystem) => {
+    void runSelectNumbering(sys);
   };
 
   return (

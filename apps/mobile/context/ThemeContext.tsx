@@ -2,8 +2,9 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { Appearance, ColorSchemeName, Platform } from 'react-native';
 import { useColorScheme as useNativeWindColorScheme } from 'nativewind';
 import { ThemeColors, darkTheme, lightTheme } from '../constants/theme';
-import { apiClient, AUTH_ACCESS_TOKEN_KEY } from '@/lib/apiClient';
+import { AUTH_ACCESS_TOKEN_KEY } from '@/lib/apiClient';
 import { getSecureItem } from '@/lib/secureStorage';
+import { FinanceService } from '@/services/FinanceService';
 
 export type ThemePreference = 'system' | 'dark' | 'light';
 export type EffectiveTheme = 'dark' | 'light';
@@ -44,8 +45,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       const token = await getSecureItem(AUTH_ACCESS_TOKEN_KEY);
       if (!token) return;
-      const profile = await apiClient.request<{ theme_preference?: string }>('/api/v1/profile');
-      const pref = profile?.theme_preference;
+      const profile = await FinanceService.getRepo().getProfile();
+      const pref = profile?.themePreference;
       if (pref === 'system' || pref === 'dark' || pref === 'light') {
         setThemePreferenceState(pref);
       }
@@ -104,10 +105,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       const token = await getSecureItem(AUTH_ACCESS_TOKEN_KEY);
       if (token) {
-        await apiClient.request('/api/v1/profile', {
-          method: 'PUT',
-          body: { theme_preference: pref },
-        });
+        await FinanceService.getRepo().updateProfile({ themePreference: pref });
       }
     } catch (e) {
       console.warn('Failed to persist theme preference to backend:', e);

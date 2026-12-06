@@ -17,6 +17,7 @@ import { useTheme } from './ThemeContext';
 import {
   DEFAULT_TOAST_DURATIONS,
   DEFAULT_TOAST_TITLES,
+  isAbortError,
   normalizeApiToast,
   normalizeToastMessage,
   ToastPayload,
@@ -219,6 +220,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   const fromError = useCallback(
     (err: unknown, fallbackMessage?: string) => {
+      if (isAbortError(err)) return;
       show(normalizeApiToast(err, fallbackMessage));
     },
     [show]

@@ -28,6 +28,7 @@ import {
 } from '@/services/contracts/IFinanceRepository';
 import { useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
+import { useFormDirtyState, useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
 
 export interface RecurringRuleDrawerProps {
@@ -40,7 +41,8 @@ export interface RecurringRuleDrawerProps {
   onClose: () => void;
   onSave: (
     payload: CreateRecurringSeriesPayload | UpdateRecurringSeriesPayload,
-    seriesId?: string
+    seriesId?: string,
+    options?: { idempotencyKey?: string }
   ) => Promise<void>;
   onDelete?: (seriesId: string) => Promise<void>;
 }
@@ -78,8 +80,6 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
   const [dayOfMonthStr, setDayOfMonthStr] = useState('');
   const [autoBackfill, setAutoBackfill] = useState(true);
 
-  const [isSaving, setIsSaving] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [titleError, setTitleError] = useState('');
   const [dayError, setDayError] = useState('');
@@ -148,72 +148,127 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
     }
   };
 
-  const handleSubmit = async () => {
-    const trimmedTitle = title.trim();
-    if (!trimmedTitle) {
-      setTitleError(COPY.recurring.ruleDrawer.validation.nameRequired);
-      return;
-    }
-    setTitleError('');
+  const parsedRefAmount = parseFloat(referenceAmountStr.trim());
+  const currentRefPaise =
+    Number.isFinite(parsedRefAmount) && parsedRefAmount > 0
+      ? Math.round(parsedRefAmount * 100)
+      : undefined;
 
-    const parsedRef = parseFloat(referenceAmountStr.trim());
-    const refPaise =
-      Number.isFinite(parsedRef) && parsedRef > 0 ? Math.round(parsedRef * 100) : undefined;
+  const baselineSnapshot = useMemo(() => {
+    if (!editingSeries) return null;
+    return {
+      title: editingSeries.title || '',
+      seriesKind: editingSeries.seriesKind,
+      txType: editingSeries.type || 'EXPENSE',
+      defaultCategoryId: editingSeries.defaultCategoryId || '',
+      defaultAccountId: editingSeries.defaultAccountId || '',
+      referenceAmount: editingSeries.referenceAmount && editingSeries.referenceAmount > 0 ? editingSeries.referenceAmount : 0,
+      matchKeywords: editingSeries.matchKeywords || [],
+      groupInFeed: editingSeries.groupInFeed,
+      frequency: editingSeries.frequency || 'MONTHLY',
+      dayOfMonth: editingSeries.dayOfMonth ? String(editingSeries.dayOfMonth) : '',
+    };
+  }, [editingSeries]);
 
-    let dayOfMonth: number | undefined;
-    if (seriesKind === 'SCHEDULED_BILL' && dayOfMonthStr.trim()) {
-      const parsedDay = parseInt(dayOfMonthStr.trim(), 10);
-      if (!Number.isFinite(parsedDay) || parsedDay < 1 || parsedDay > 31) {
-        setDayError(COPY.recurring.ruleDrawer.validation.dayRange);
+  const currentSnapshot = useMemo(
+    () => ({
+      title,
+      seriesKind,
+      txType,
+      defaultCategoryId: defaultCategoryId || '',
+      defaultAccountId: defaultAccountId || '',
+      referenceAmount: currentRefPaise ?? 0,
+      matchKeywords: parsedKeywords,
+      groupInFeed,
+      frequency,
+      dayOfMonth: dayOfMonthStr.trim(),
+    }),
+    [
+      title,
+      seriesKind,
+      txType,
+      defaultCategoryId,
+      defaultAccountId,
+      currentRefPaise,
+      parsedKeywords,
+      groupInFeed,
+      frequency,
+      dayOfMonthStr,
+    ]
+  );
+
+  const { isDirty } = useFormDirtyState(baselineSnapshot, currentSnapshot);
+  const payloadSignature = useMemo(() => JSON.stringify(currentSnapshot), [currentSnapshot]);
+
+  const { execute: runSubmit, isSubmitting: isSaving } = useGuardedMutation(
+    async ({ idempotencyKey }) => {
+      const trimmedTitle = title.trim();
+      if (!trimmedTitle) {
+        setTitleError(COPY.recurring.ruleDrawer.validation.nameRequired);
         return;
       }
-      dayOfMonth = parsedDay;
-    }
-    setDayError('');
+      setTitleError('');
 
-    setIsSaving(true);
-    try {
-      if (editingSeries) {
-        const updates: UpdateRecurringSeriesPayload = {
-          title: trimmedTitle,
-          seriesKind,
-          type: txType,
-          defaultCategoryId: defaultCategoryId ?? null,
-          defaultAccountId: defaultAccountId ?? null,
-          referenceAmount: refPaise ?? null,
-          matchKeywords: parsedKeywords,
-          groupInFeed,
-          frequency: seriesKind === 'SCHEDULED_BILL' ? frequency : undefined,
-          dayOfMonth,
-        };
-        await onSave(updates, editingSeries.id);
-      } else {
-        const payload: CreateRecurringSeriesPayload = {
-          title: trimmedTitle,
-          seriesKind,
-          type: txType,
-          defaultCategoryId,
-          defaultAccountId,
-          referenceAmount: refPaise,
-          matchKeywords: parsedKeywords,
-          groupInFeed,
-          frequency: seriesKind === 'SCHEDULED_BILL' ? frequency : undefined,
-          dayOfMonth,
-          autoBackfill: autoBackfill && parsedKeywords.length > 0,
-        };
-        await onSave(payload);
+      let dayOfMonth: number | undefined;
+      if (seriesKind === 'SCHEDULED_BILL' && dayOfMonthStr.trim()) {
+        const parsedDay = parseInt(dayOfMonthStr.trim(), 10);
+        if (!Number.isFinite(parsedDay) || parsedDay < 1 || parsedDay > 31) {
+          setDayError(COPY.recurring.ruleDrawer.validation.dayRange);
+          return;
+        }
+        dayOfMonth = parsedDay;
       }
-      onClose();
-    } catch (err: any) {
-      toast.error(err?.message || COPY.recurring.ruleDrawer.toasts.saveFailed, COPY.recurring.screen.scopeTitle);
-    } finally {
-      setIsSaving(false);
-    }
-  };
+      setDayError('');
 
-  const handleConfirmDelete = async () => {
+      try {
+        if (editingSeries) {
+          const updates: UpdateRecurringSeriesPayload = {
+            title: trimmedTitle,
+            seriesKind,
+            type: txType,
+            defaultCategoryId: defaultCategoryId ?? null,
+            defaultAccountId: defaultAccountId ?? null,
+            referenceAmount: currentRefPaise ?? null,
+            matchKeywords: parsedKeywords,
+            groupInFeed,
+            frequency: seriesKind === 'SCHEDULED_BILL' ? frequency : undefined,
+            dayOfMonth,
+          };
+          await onSave(updates, editingSeries.id);
+        } else {
+          const payload: CreateRecurringSeriesPayload = {
+            title: trimmedTitle,
+            seriesKind,
+            type: txType,
+            defaultCategoryId,
+            defaultAccountId,
+            referenceAmount: currentRefPaise,
+            matchKeywords: parsedKeywords,
+            groupInFeed,
+            frequency: seriesKind === 'SCHEDULED_BILL' ? frequency : undefined,
+            dayOfMonth,
+            autoBackfill: autoBackfill && parsedKeywords.length > 0,
+          };
+          await onSave(payload, undefined, { idempotencyKey });
+        }
+        onClose();
+      } catch (err: any) {
+        toast.error(err?.message || COPY.recurring.ruleDrawer.toasts.saveFailed, COPY.recurring.screen.scopeTitle);
+      }
+    },
+    {
+      idempotent: !editingSeries,
+      isDirty: editingSeries ? isDirty : true,
+      payloadSignature,
+      onNoChanges: () => {
+        toast.info('No changes to save');
+        onClose();
+      },
+    }
+  );
+
+  const { execute: runDelete, isSubmitting: isDeleting } = useGuardedMutation(async () => {
     if (!editingSeries || !onDelete) return;
-    setIsDeleting(true);
     try {
       await onDelete(editingSeries.id);
       setShowDeleteConfirm(false);
@@ -221,9 +276,15 @@ export const RecurringRuleDrawer: React.FC<RecurringRuleDrawerProps> = ({
       onClose();
     } catch (err: any) {
       toast.error(err?.message || COPY.recurring.ruleDrawer.toasts.deleteFailed, COPY.recurring.screen.scopeTitle);
-    } finally {
-      setIsDeleting(false);
     }
+  });
+
+  const handleSubmit = () => {
+    void runSubmit();
+  };
+
+  const handleConfirmDelete = () => {
+    void runDelete();
   };
 
   return (

@@ -42,6 +42,7 @@ import { ApiFinanceRepository } from '@/services/ApiFinanceRepository';
 import { useTheme } from '../../../context/ThemeContext';
 import { useReferenceData } from '../../../context/ReferenceDataContext';
 import { useToast } from '../../../context/ToastContext';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
@@ -112,7 +113,6 @@ export default function UploadStatementScreen() {
   const [isParsingFile, setIsParsingFile] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isImporting, setIsImporting] = useState(false);
 
   const loadContext = useCallback(async () => {
     try {
@@ -322,72 +322,83 @@ export default function UploadStatementScreen() {
     setCustomMapping(undefined);
   };
 
-  const handleImport = async () => {
-    if (!parsed || parsed.validCount === 0 || !activeAccountId || isImporting || isParsingFile) return;
-    setIsImporting(true);
-    try {
-      const toImport = parsed.rows
-        .filter((r) => !r.isDuplicate)
-        .map((r) => {
-          const isTransferWithTarget =
-            r.type === 'TRANSFER' && Boolean(ccAccountId) && r.isCreditCardBill;
-          const mappedType =
-            r.type === 'TRANSFER' && !isTransferWithTarget ? 'EXPENSE' : r.type;
-          const catId = mappedType === 'INCOME' ? defaultIncomeCatId : defaultExpenseCatId;
-          const importNote = r.isRefund
-            ? COPY.profile.importScreen.refundNote(formatLabelBadge(parsed.fileFormat))
-            : undefined;
+  const { execute: runImport, isSubmitting: isImporting } = useGuardedMutation(
+    async ({ idempotencyKey }) => {
+      if (!parsed || parsed.validCount === 0 || !activeAccountId || isParsingFile) return;
+      try {
+        const toImport = parsed.rows
+          .filter((r) => !r.isDuplicate)
+          .map((r) => {
+            const isTransferWithTarget =
+              r.type === 'TRANSFER' && Boolean(ccAccountId) && r.isCreditCardBill;
+            const mappedType =
+              r.type === 'TRANSFER' && !isTransferWithTarget ? 'EXPENSE' : r.type;
+            const catId = mappedType === 'INCOME' ? defaultIncomeCatId : defaultExpenseCatId;
+            const importNote = r.isRefund
+              ? COPY.profile.importScreen.refundNote(formatLabelBadge(parsed.fileFormat))
+              : undefined;
 
-          return {
-            accountId: activeAccountId,
-            destinationAccountId: isTransferWithTarget ? ccAccountId : undefined,
-            categoryId: catId,
-            type: mappedType,
-            amount: r.amount,
-            currency: 'INR',
-            merchantName: r.merchantName,
-            date: r.date,
-            source: 'CSV_IMPORT' as const,
-            notes: importNote,
-            isRefund: Boolean(r.isRefund),
-            smsReferenceId: r.referenceId,
-            recurringSeriesId: r.suggestedSeriesId,
-          };
-        });
+            return {
+              accountId: activeAccountId,
+              destinationAccountId: isTransferWithTarget ? ccAccountId : undefined,
+              categoryId: catId,
+              type: mappedType,
+              amount: r.amount,
+              currency: 'INR',
+              merchantName: r.merchantName,
+              date: r.date,
+              source: 'CSV_IMPORT' as const,
+              notes: importNote,
+              isRefund: Boolean(r.isRefund),
+              smsReferenceId: r.referenceId,
+              recurringSeriesId: r.suggestedSeriesId,
+            };
+          });
 
-      let imported = 0;
-      let skipped = parsed.duplicateCount;
+        let imported = 0;
+        let skipped = parsed.duplicateCount;
 
-      if (repo instanceof ApiFinanceRepository) {
-        for (let i = 0; i < toImport.length; i += BATCH_CHUNK_SIZE) {
-          const chunk = toImport.slice(i, i + BATCH_CHUNK_SIZE);
-          const res = await repo.batchImportTransactions(chunk);
-          imported += res.imported_count;
-          skipped += res.skipped_duplicates;
-        }
-      } else {
-        for (const item of toImport) {
-          try {
-            await repo.addTransaction(item);
-            imported++;
-          } catch {
-            skipped++;
+        if (repo instanceof ApiFinanceRepository) {
+          for (let i = 0; i < toImport.length; i += BATCH_CHUNK_SIZE) {
+            const chunk = toImport.slice(i, i + BATCH_CHUNK_SIZE);
+            const res = await repo.batchImportTransactions(chunk, {
+              idempotencyKey: idempotencyKey ? `${idempotencyKey}_c${i}` : undefined,
+            });
+            imported += res.imported_count;
+            skipped += res.skipped_duplicates;
+          }
+        } else {
+          for (const item of toImport) {
+            try {
+              await repo.addTransaction(item);
+              imported++;
+            } catch {
+              skipped++;
+            }
           }
         }
-      }
 
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      toast.success(
-        COPY.profile.importScreen.toasts.importedSummary(imported, skipped),
-        COPY.profile.importScreen.toasts.importedTitle
-      );
-      handleClear();
-      await loadContext();
-    } catch (err: any) {
-      toast.error(err?.message || COPY.profile.importScreen.errors.importFallback, COPY.profile.importScreen.scopeTitle);
-    } finally {
-      setIsImporting(false);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        toast.success(
+          COPY.profile.importScreen.toasts.importedSummary(imported, skipped),
+          COPY.profile.importScreen.toasts.importedTitle
+        );
+        handleClear();
+        await loadContext();
+      } catch (err: any) {
+        toast.error(err?.message || COPY.profile.importScreen.errors.importFallback, COPY.profile.importScreen.scopeTitle);
+        throw err;
+      }
+    },
+    {
+      idempotent: true,
+      payloadSignature: `${activeAccountId}:${fileName || csvText.length}:${parsed?.validCount ?? 0}`,
+      onError: () => {},
     }
+  );
+
+  const handleImport = () => {
+    void runImport();
   };
 
   return (

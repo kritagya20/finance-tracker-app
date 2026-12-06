@@ -25,8 +25,10 @@ import { FinanceService } from '@/services/FinanceService';
 import { ApiFinanceRepository } from '@/services/ApiFinanceRepository';
 import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
+import { ActionButton } from '../../../components/ui/ActionButton';
 import { useTheme } from '../../../context/ThemeContext';
 import { useToast } from '../../../context/ToastContext';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
 
 interface BackupState {
@@ -53,7 +55,6 @@ export default function BackupScreen() {
   const [isExporting, setIsExporting] = useState(false);
   const [isRestoreOpen, setIsRestoreOpen] = useState(false);
   const [restoreJsonText, setRestoreJsonText] = useState('');
-  const [isRestoring, setIsRestoring] = useState(false);
 
   const loadBackupState = React.useCallback(async () => {
     const repo = FinanceService.getRepo();
@@ -136,42 +137,44 @@ export default function BackupScreen() {
     }
   };
 
-  const handleRestoreFromJson = async (rawText: string) => {
-    if (isRestoring) return;
-    let parsed: any;
-    try {
-      parsed = JSON.parse(rawText);
-    } catch {
-      toast.warning(COPY.profile.backup.toasts.invalidJson, COPY.profile.backup.toasts.invalidInputTitle);
-      return;
-    }
+  const { execute: runRestoreFromJson, isSubmitting: isRestoring } = useGuardedMutation(
+    async ({ idempotencyKey }, rawText: string) => {
+      let parsed: any;
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        toast.warning(COPY.profile.backup.toasts.invalidJson, COPY.profile.backup.toasts.invalidInputTitle);
+        return;
+      }
 
-    const repo = FinanceService.getRepo();
-    if (!(repo instanceof ApiFinanceRepository)) {
-      toast.warning(COPY.profile.backup.toasts.serverRequired, COPY.profile.backup.toasts.unavailableTitle);
-      return;
-    }
+      const repo = FinanceService.getRepo();
+      if (!(repo instanceof ApiFinanceRepository)) {
+        toast.warning(COPY.profile.backup.toasts.serverRequired, COPY.profile.backup.toasts.unavailableTitle);
+        return;
+      }
 
-    setIsRestoring(true);
-    try {
-      const res = await repo.importBackup(parsed);
-      await loadBackupState();
-      setIsRestoreOpen(false);
-      setRestoreJsonText('');
-      toast.success(
-        COPY.profile.backup.toasts.restored(
-          res.imported_accounts,
-          res.imported_transactions,
-          res.skipped_duplicates
-        ),
-        COPY.profile.backup.toasts.restoreTitle
-      );
-    } catch (err: any) {
-      toast.fromError(err, COPY.profile.backup.toasts.restoreFailed);
-    } finally {
-      setIsRestoring(false);
-    }
-  };
+      try {
+        const res = await repo.importBackup(parsed, { idempotencyKey });
+        await loadBackupState();
+        setIsRestoreOpen(false);
+        setRestoreJsonText('');
+        toast.success(
+          COPY.profile.backup.toasts.restored(
+            res.imported_accounts,
+            res.imported_transactions,
+            res.skipped_duplicates
+          ),
+          COPY.profile.backup.toasts.restoreTitle
+        );
+      } catch (err: any) {
+        toast.fromError(err, COPY.profile.backup.toasts.restoreFailed);
+        throw err;
+      }
+    },
+    { idempotent: true, payloadSignature: restoreJsonText.trim(), onError: () => {} }
+  );
+
+  const handleRestoreFromJson = (rawText: string) => runRestoreFromJson(rawText);
 
   const handlePickWebFileAndRestore = () => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') {
@@ -492,20 +495,23 @@ export default function BackupScreen() {
             />
             <View className="flex-row gap-x-3">
               <Pressable
-                onPress={() => setIsRestoreOpen(false)}
+                onPress={() => {
+                  if (!isRestoring) setIsRestoreOpen(false);
+                }}
+                disabled={isRestoring}
                 style={{ borderColor: colors.border, backgroundColor: colors.bgCardSubtle }}
                 className="flex-1 h-11 rounded-xl border items-center justify-center"
               >
                 <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">{COPY.common.actions.cancel}</Text>
               </Pressable>
-              <Pressable
+              <ActionButton
                 onPress={() => handleRestoreFromJson(restoreJsonText)}
-                disabled={isRestoring || !restoreJsonText.trim()}
-                style={{ backgroundColor: colors.primary, opacity: isRestoring || !restoreJsonText.trim() ? 0.55 : 1 }}
-                className="flex-1 h-11 rounded-xl items-center justify-center"
-              >
-                <Text className="text-white text-xs font-bold font-sans">{COPY.profile.backup.restoreConfirmCta}</Text>
-              </Pressable>
+                isLoading={isRestoring}
+                disabled={!restoreJsonText.trim()}
+                label={COPY.profile.backup.restoreConfirmCta}
+                style={{ flex: 1, height: 44, borderRadius: 12 }}
+                textStyle={{ fontSize: 12 }}
+              />
             </View>
           </View>
         </View>

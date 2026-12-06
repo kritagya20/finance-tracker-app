@@ -1,4 +1,5 @@
 import { deleteSecureItem, getSecureItem, setSecureItem } from './secureStorage';
+import { appQueryCache, QueryCache } from './queryCache';
 
 export const AUTH_ACCESS_TOKEN_KEY = 'auth_access_token';
 export const AUTH_REFRESH_TOKEN_KEY = 'auth_refresh_token';
@@ -53,6 +54,7 @@ export interface ApiClientDeps {
   setItem?: (key: string, value: string) => Promise<void>;
   deleteItem?: (key: string) => Promise<void>;
   onSessionExpired?: () => void;
+  queryCache?: QueryCache;
 }
 
 export interface RequestOptions {
@@ -61,6 +63,9 @@ export interface RequestOptions {
   headers?: Record<string, string>;
   skipAuth?: boolean;
   skipRefresh?: boolean;
+  idempotencyKey?: string;
+  signal?: AbortSignal;
+  skipDedup?: boolean;
 }
 
 export interface BinaryDownloadResult {
@@ -86,6 +91,8 @@ export class ApiClient {
   private onSessionExpired?: () => void;
   private refreshInFlight: Promise<string | null> | null = null;
   private lastFailedRequestId: string | null = null;
+  private readonly inFlightGets = new Map<string, Promise<unknown>>();
+  private readonly queryCache?: QueryCache;
 
   constructor(deps: ApiClientDeps = {}) {
     this.baseUrl = (deps.baseUrl || resolveApiBaseUrl()).replace(/\/+$/, '');
@@ -94,6 +101,7 @@ export class ApiClient {
     this.setItem = deps.setItem || setSecureItem;
     this.deleteItem = deps.deleteItem || deleteSecureItem;
     this.onSessionExpired = deps.onSessionExpired;
+    this.queryCache = deps.queryCache;
   }
 
   public setOnSessionExpired(handler?: () => void) {
@@ -120,6 +128,8 @@ export class ApiClient {
   }
 
   public async clearSession(): Promise<void> {
+    this.inFlightGets.clear();
+    this.queryCache?.clear();
     await Promise.all([
       this.deleteItem(AUTH_ACCESS_TOKEN_KEY),
       this.deleteItem(AUTH_REFRESH_TOKEN_KEY),
@@ -180,85 +190,154 @@ export class ApiClient {
   }
 
   public async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+    const method = options.method || 'GET';
     const url = path.startsWith('http') ? path : `${this.baseUrl}${path.startsWith('/') ? '' : '/'}${path}`;
-    const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const clientCorrelationId = options.headers?.['X-Correlation-ID'] || generateClientCorrelationId();
-    const execute = async (overrideToken?: string): Promise<Response> => {
-      const headers: Record<string, string> = isFormData
-        ? { 'X-Correlation-ID': clientCorrelationId, ...(options.headers || {}) }
-        : {
-            'Content-Type': 'application/json',
-            'X-Correlation-ID': clientCorrelationId,
-            ...(options.headers || {}),
-          };
-      if (!options.skipAuth) {
-        const token = overrideToken ?? (await this.getItem(AUTH_ACCESS_TOKEN_KEY));
-        if (token) {
-          headers.Authorization = `Bearer ${token}`;
+
+    if (options.signal?.aborted) {
+      throw new ApiError(0, 'REQUEST_ABORTED', 'Request cancelled', undefined, clientCorrelationId);
+    }
+
+    const canDedup = method === 'GET' && !options.skipDedup && !options.signal;
+    const dedupKey = canDedup
+      ? `${options.skipAuth ? 'pub' : 'auth'}:${url}:${JSON.stringify(
+          Object.entries(options.headers || {})
+            .filter(([k]) => k.toLowerCase() !== 'x-correlation-id')
+            .sort(([a], [b]) => a.localeCompare(b))
+        )}`
+      : '';
+
+    if (canDedup) {
+      const existing = this.inFlightGets.get(dedupKey);
+      if (existing) {
+        return existing as Promise<T>;
+      }
+    }
+
+    const run = async (): Promise<T> => {
+      const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+      const execute = async (overrideToken?: string): Promise<Response> => {
+        if (options.signal?.aborted) {
+          throw new ApiError(0, 'REQUEST_ABORTED', 'Request cancelled', undefined, clientCorrelationId);
+        }
+        const headers: Record<string, string> = isFormData
+          ? { 'X-Correlation-ID': clientCorrelationId, ...(options.headers || {}) }
+          : {
+              'Content-Type': 'application/json',
+              'X-Correlation-ID': clientCorrelationId,
+              ...(options.headers || {}),
+            };
+        if (options.idempotencyKey && !headers['Idempotency-Key']) {
+          headers['Idempotency-Key'] = options.idempotencyKey;
+        }
+        if (!options.skipAuth) {
+          const token = overrideToken ?? (await this.getItem(AUTH_ACCESS_TOKEN_KEY));
+          if (token) {
+            headers.Authorization = `Bearer ${token}`;
+          }
+        }
+        const encodedBody =
+          options.body === undefined
+            ? undefined
+            : isFormData
+              ? (options.body as any)
+              : JSON.stringify(options.body);
+        return this.fetchFn(url, {
+          method,
+          headers,
+          credentials: 'include',
+          body: encodedBody,
+          signal: options.signal,
+        });
+      };
+
+      let response: Response;
+      try {
+        response = await execute();
+      } catch (err: any) {
+        if (err instanceof ApiError && err.code === 'REQUEST_ABORTED') {
+          throw err;
+        }
+        if (err?.name === 'AbortError' || options.signal?.aborted) {
+          throw new ApiError(0, 'REQUEST_ABORTED', 'Request cancelled', undefined, clientCorrelationId);
+        }
+        this.lastFailedRequestId = clientCorrelationId;
+        throw new ApiError(
+          0,
+          'NETWORK_ERROR',
+          err?.message || 'Unable to reach server. Please check your connection and retry.',
+          undefined,
+          clientCorrelationId
+        );
+      }
+
+      if (response.status === 401 && !options.skipAuth && !options.skipRefresh) {
+        const refreshedToken = await this.refreshAccessTokenSingleFlight();
+        if (options.signal?.aborted) {
+          throw new ApiError(0, 'REQUEST_ABORTED', 'Request cancelled', undefined, clientCorrelationId);
+        }
+        if (refreshedToken) {
+          try {
+            response = await execute(refreshedToken);
+          } catch (err: any) {
+            if (err instanceof ApiError && err.code === 'REQUEST_ABORTED') {
+              throw err;
+            }
+            if (err?.name === 'AbortError' || options.signal?.aborted) {
+              throw new ApiError(0, 'REQUEST_ABORTED', 'Request cancelled', undefined, clientCorrelationId);
+            }
+            this.lastFailedRequestId = clientCorrelationId;
+            throw new ApiError(
+              0,
+              'NETWORK_ERROR',
+              err?.message || 'Unable to reach server. Please check your connection and retry.',
+              undefined,
+              clientCorrelationId
+            );
+          }
         }
       }
-      const encodedBody =
-        options.body === undefined
-          ? undefined
-          : isFormData
-            ? (options.body as any)
-            : JSON.stringify(options.body);
-      return this.fetchFn(url, {
-        method: options.method || 'GET',
-        headers,
-        credentials: 'include',
-        body: encodedBody,
-      });
+
+      let payload: ApiEnvelope<T> | null = null;
+      try {
+        payload = (await response.json()) as ApiEnvelope<T>;
+      } catch {
+        payload = null;
+      }
+
+      const resolvedReqId =
+        payload?.request_id ||
+        response.headers?.get?.('x-correlation-id') ||
+        clientCorrelationId;
+
+      if (!response.ok || (payload && payload.success === false)) {
+        this.lastFailedRequestId = resolvedReqId;
+        const code = payload?.error?.code || `HTTP_${response.status}`;
+        const message =
+          payload?.error?.message ||
+          payload?.message ||
+          `Request failed with status ${response.status}`;
+        throw new ApiError(response.status, code, message, payload?.error?.details, resolvedReqId);
+      }
+
+      if (payload && typeof payload === 'object' && 'data' in payload) {
+        return payload.data as T;
+      }
+
+      return payload as unknown as T;
     };
 
-    let response: Response;
-    try {
-      response = await execute();
-    } catch (err: any) {
-      this.lastFailedRequestId = clientCorrelationId;
-      throw new ApiError(
-        0,
-        'NETWORK_ERROR',
-        err?.message || 'Unable to reach server. Please check your connection and retry.',
-        undefined,
-        clientCorrelationId
-      );
+    if (!canDedup) {
+      return run();
     }
 
-    if (response.status === 401 && !options.skipAuth && !options.skipRefresh) {
-      const refreshedToken = await this.refreshAccessTokenSingleFlight();
-      if (refreshedToken) {
-        response = await execute(refreshedToken);
+    const reqPromise = run().finally(() => {
+      if (this.inFlightGets.get(dedupKey) === reqPromise) {
+        this.inFlightGets.delete(dedupKey);
       }
-    }
-
-    let payload: ApiEnvelope<T> | null = null;
-    try {
-      payload = (await response.json()) as ApiEnvelope<T>;
-    } catch {
-      payload = null;
-    }
-
-    const resolvedReqId =
-      payload?.request_id ||
-      response.headers?.get?.('x-correlation-id') ||
-      clientCorrelationId;
-
-    if (!response.ok || (payload && payload.success === false)) {
-      this.lastFailedRequestId = resolvedReqId;
-      const code = payload?.error?.code || `HTTP_${response.status}`;
-      const message =
-        payload?.error?.message ||
-        payload?.message ||
-        `Request failed with status ${response.status}`;
-      throw new ApiError(response.status, code, message, payload?.error?.details, resolvedReqId);
-    }
-
-    if (payload && typeof payload === 'object' && 'data' in payload) {
-      return payload.data as T;
-    }
-
-    return payload as unknown as T;
+    });
+    this.inFlightGets.set(dedupKey, reqPromise);
+    return reqPromise;
   }
 
   /**
@@ -357,4 +436,4 @@ export class ApiClient {
   }
 }
 
-export const apiClient = new ApiClient();
+export const apiClient = new ApiClient({ queryCache: appQueryCache });

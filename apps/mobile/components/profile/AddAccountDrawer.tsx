@@ -6,12 +6,17 @@ import { getActiveCurrencyCode, parseKeypadToPaise } from '@/domain/engine/money
 import { useTheme } from '../../context/ThemeContext';
 import { useReferenceData } from '../../context/ReferenceDataContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
+import { ActionButton } from '../ui/ActionButton';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
 
 interface AddAccountDrawerProps {
   visible: boolean;
   onClose: () => void;
-  onAddAccount: (account: Partial<Account>) => void;
+  onAddAccount: (
+    account: Partial<Account>,
+    options?: { idempotencyKey?: string }
+  ) => Promise<void> | void;
 }
 
 export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
@@ -32,40 +37,64 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
   const [mask, setMask] = useState('');
   const [error, setError] = useState('');
 
+  const payloadSignature = `${name.trim()}:${type}:${balanceInput.trim()}:${institution.trim()}:${mask.trim()}`;
+
+  const { execute: runSubmit, isSubmitting } = useGuardedMutation(
+    async ({ idempotencyKey }) => {
+      if (!name.trim()) {
+        setError(COPY.profile.addAccountDrawer.validationName);
+        return;
+      }
+
+      const hasInitialBalance = balanceInput.trim() !== '' && !isNaN(parseFloat(balanceInput));
+      const currentBalance = hasInitialBalance ? parseKeypadToPaise(balanceInput) : 0;
+
+      await onAddAccount(
+        {
+          name: name.trim(),
+          type,
+          currency: getActiveCurrencyCode(),
+          currentBalance,
+          initialBalance: hasInitialBalance ? currentBalance : undefined,
+          isBalanceCalibrated: hasInitialBalance,
+          lastReconciledAt: hasInitialBalance ? Date.now() : undefined,
+          institutionName: institution.trim() || undefined,
+          maskNumber: mask.trim() || undefined,
+          isActive: true,
+        },
+        { idempotencyKey }
+      );
+
+      setName('');
+      setBalanceInput('');
+      setInstitution('');
+      setMask('');
+      setError('');
+      onClose();
+    },
+    { idempotent: true, payloadSignature }
+  );
+
   const handleSubmit = () => {
-    if (!name.trim()) {
-      setError(COPY.profile.addAccountDrawer.validationName);
-      return;
-    }
-
-    const hasInitialBalance = balanceInput.trim() !== '' && !isNaN(parseFloat(balanceInput));
-    const currentBalance = hasInitialBalance ? parseKeypadToPaise(balanceInput) : 0;
-
-    onAddAccount({
-      name: name.trim(),
-      type,
-      currency: getActiveCurrencyCode(),
-      currentBalance,
-      initialBalance: hasInitialBalance ? currentBalance : undefined,
-      isBalanceCalibrated: hasInitialBalance,
-      lastReconciledAt: hasInitialBalance ? Date.now() : undefined,
-      institutionName: institution.trim() || undefined,
-      maskNumber: mask.trim() || undefined,
-      isActive: true,
-    });
-
-    setName('');
-    setBalanceInput('');
-    setInstitution('');
-    setMask('');
-    setError('');
-    onClose();
+    void runSubmit();
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent
+      onRequestClose={() => {
+        if (!isSubmitting) onClose();
+      }}
+    >
       <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => {
+            if (!isSubmitting) onClose();
+          }}
+        />
         <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {/* Pull Handle */}
           <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto my-2.5" />
@@ -191,17 +220,13 @@ export const AddAccountDrawer: React.FC<AddAccountDrawerProps> = ({
             </View>
 
             {/* Submit CTA */}
-            <Pressable
+            <ActionButton
               onPress={handleSubmit}
-              accessibilityRole="button"
+              isLoading={isSubmitting}
+              label={COPY.profile.addAccountDrawer.createCta}
               accessibilityLabel={COPY.profile.addAccountDrawer.createCta}
-              style={{ backgroundColor: colors.primary }}
-              className="h-12 w-full items-center justify-center rounded-2xl shadow-md active:scale-[0.97] mt-4"
-            >
-              <Text className="text-sm font-bold text-white font-sans">
-                {COPY.profile.addAccountDrawer.createCta}
-              </Text>
-            </Pressable>
+              style={{ borderRadius: 16, marginTop: 16 }}
+            />
           </ScrollView>
         </View>
       </View>

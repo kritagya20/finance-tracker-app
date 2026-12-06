@@ -1,10 +1,12 @@
 package http
 
 import (
+	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/kritagyasingh/finance-tracker-backend/internal/auth/domain"
+	"github.com/kritagyasingh/finance-tracker-backend/pkg/idempotency"
 )
 
 // RegisterAuthRoutes mounts the auth endpoints on the Chi router.
@@ -20,12 +22,15 @@ func RegisterAuthRoutes(
 	// MPIN sensitive endpoints: 5 requests per minute
 	authRateLimit := RateLimitMiddleware(rateLimiter, 10, time.Minute, "auth_public")
 	strictRateLimit := RateLimitMiddleware(rateLimiter, 5, time.Minute, "auth_strict")
+	idemSignup := idempotency.Middleware(handler.idempotencyStore, func(r *http.Request) string {
+		return "ip:" + ExtractClientIP(r)
+	})
 
 	r.Route("/api/v1/auth", func(authRouter chi.Router) {
 		authRouter.Use(SecurityHeadersMiddleware)
 
 		// Public Routes
-		authRouter.With(authRateLimit).Post("/signup", handler.HandleSignup)
+		authRouter.With(authRateLimit, idemSignup).Post("/signup", handler.HandleSignup)
 		authRouter.With(strictRateLimit).Post("/send-otp", handler.HandleSendOTP)
 		authRouter.With(strictRateLimit).Post("/login", handler.HandleLogin)
 		authRouter.With(authRateLimit).Post("/refresh", handler.HandleRefreshToken)

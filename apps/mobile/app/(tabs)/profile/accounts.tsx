@@ -122,13 +122,17 @@ export default function AccountsScreen() {
     return t === 'CASH';
   };
 
-  const handleAddAccount = async (newAcc: Partial<Account>) => {
+  const handleAddAccount = async (
+    newAcc: Partial<Account>,
+    opts?: { idempotencyKey?: string }
+  ) => {
     try {
-      await repo.addAccount(newAcc as any);
+      await repo.addAccount(newAcc as any, opts);
       await loadAccounts();
       setIsAddDrawerOpen(false);
     } catch (err) {
       toast.fromError(err, COPY.profile.accounts.toasts.addFailed);
+      throw err;
     }
   };
 

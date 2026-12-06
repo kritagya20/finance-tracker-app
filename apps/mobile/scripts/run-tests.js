@@ -64,6 +64,12 @@ async function main() {
   const toastRes = require(path.join(projectRoot, 'context/toastUtils.test.ts')).runToastUtilsTests();
   if (toastRes.failed > 0) process.exit(1);
 
+  const mutRes = require(path.join(projectRoot, 'lib/mutationUtils.test.ts')).runMutationUtilsTests();
+  if (mutRes.failed > 0) process.exit(1);
+
+  const cacheRes = await require(path.join(projectRoot, 'lib/queryCache.test.ts')).runQueryCacheTests();
+  if (cacheRes.failed > 0) process.exit(1);
+
   const bal = await require(path.join(projectRoot, 'services/balanceReconciliation.test.ts')).runBalanceReconciliationTests();
   if (bal.failed > 0) {
     process.exit(1);

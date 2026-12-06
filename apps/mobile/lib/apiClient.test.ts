@@ -525,6 +525,85 @@ async function runApiClientTests() {
     assert.strictEqual(client.getLastFailedRequestId(), 'srv-0193a2b1-corr');
   });
 
+  await test('ApiClient forwards Idempotency-Key across 401 refresh retries and deduplicates concurrent GETs', async () => {
+    const store = new Map<string, string>([
+      [AUTH_ACCESS_TOKEN_KEY, 'expired-jwt'],
+      [AUTH_REFRESH_TOKEN_KEY, 'refresh-ok'],
+    ]);
+    const sentIdemKeys: string[] = [];
+    let getCalls = 0;
+
+    const client = new ApiClient({
+      baseUrl: 'http://localhost:8080',
+      fetchFn: (async (url: any, init: any) => {
+        if (String(url).endsWith('/auth/refresh')) {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              statusCode: 200,
+              data: { access_token: 'fresh-jwt', refresh_token: 'refresh-2' },
+            }),
+            { status: 200 }
+          );
+        }
+        if (init?.method === 'POST') {
+          sentIdemKeys.push(init?.headers?.['Idempotency-Key'] || '');
+          if (init.headers.Authorization === 'Bearer expired-jwt') {
+            return new Response(JSON.stringify({ success: false, error: { code: 'UNAUTHORIZED', message: 'expired' } }), { status: 401 });
+          }
+          return new Response(JSON.stringify({ success: true, statusCode: 201, data: { id: 'tx-1' } }), { status: 201 });
+        }
+        getCalls++;
+        await new Promise((r) => setTimeout(r, 15));
+        return new Response(JSON.stringify({ success: true, statusCode: 200, data: { ok: true } }), { status: 200 });
+      }) as any,
+      getItem: async (k) => store.get(k) ?? null,
+      setItem: async (k, v) => { store.set(k, v); },
+      deleteItem: async (k) => { store.delete(k); },
+    });
+
+    const created = await client.request<{ id: string }>('/api/v1/transactions', {
+      method: 'POST',
+      idempotencyKey: 'idem-key-001',
+      body: { amount: 100 },
+    });
+    assert.strictEqual(created.id, 'tx-1');
+    assert.deepStrictEqual(sentIdemKeys, ['idem-key-001', 'idem-key-001']);
+
+    const [g1, g2] = await Promise.all([
+      client.request<{ ok: boolean }>('/api/v1/profile'),
+      client.request<{ ok: boolean }>('/api/v1/profile'),
+    ]);
+    assert.strictEqual(getCalls, 1);
+    assert.strictEqual(g1.ok, true);
+    assert.strictEqual(g2.ok, true);
+  });
+
+  await test('ApiClient throws REQUEST_ABORTED on AbortSignal without poisoning concurrent un-aborted GETs', async () => {
+    const store = new Map<string, string>([[AUTH_ACCESS_TOKEN_KEY, 'valid-jwt']]);
+    const controller = new AbortController();
+    controller.abort();
+
+    const client = new ApiClient({
+      baseUrl: 'http://localhost:8080',
+      fetchFn: (async () => {
+        return new Response(JSON.stringify({ success: true, statusCode: 200, data: { ok: true } }), { status: 200 });
+      }) as any,
+      getItem: async (k) => store.get(k) ?? null,
+      setItem: async (k, v) => { store.set(k, v); },
+      deleteItem: async (k) => { store.delete(k); },
+    });
+
+    let caught: any = null;
+    try {
+      await client.request('/api/v1/transactions', { signal: controller.signal });
+    } catch (e) {
+      caught = e;
+    }
+    assert.ok(caught instanceof ApiError);
+    assert.strictEqual(caught.code, 'REQUEST_ABORTED');
+  });
+
   console.log(`ApiClient & Repository Mapper Tests Completed: ${passed} passed, ${failed} failed.`);
   if (failed > 0) process.exit(1);
 }

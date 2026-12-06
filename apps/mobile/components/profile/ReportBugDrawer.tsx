@@ -17,6 +17,8 @@ import {
   DeviceDiagnostics,
 } from '@/services/BugReportService';
 import { useTheme } from '../../context/ThemeContext';
+import { ActionButton } from '../ui/ActionButton';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
 
 interface ReportBugDrawerProps {
@@ -30,7 +32,6 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
   const [remarks, setRemarks] = useState('');
   const [featureTouched, setFeatureTouched] = useState(false);
   const [remarksTouched, setRemarksTouched] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedReportId, setSubmittedReportId] = useState<string | null>(null);
   const [submittedDeviceInfo, setSubmittedDeviceInfo] = useState<DeviceDiagnostics | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -46,38 +47,41 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
     setRemarks('');
     setFeatureTouched(false);
     setRemarksTouched(false);
-    setIsSubmitting(false);
     setSubmittedReportId(null);
     setSubmittedDeviceInfo(null);
     setErrorMsg(null);
   };
 
-  const handleSubmit = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    setFeatureTouched(true);
-    setRemarksTouched(true);
+  const { execute: runSubmit, isSubmitting } = useGuardedMutation(
+    async ({ idempotencyKey }) => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+      setFeatureTouched(true);
+      setRemarksTouched(true);
 
-    if (!isFeatureValid || !isRemarksValid) {
-      setErrorMsg(COPY.profile.reportBugDrawer.validationIncomplete);
-      return;
-    }
+      if (!isFeatureValid || !isRemarksValid) {
+        setErrorMsg(COPY.profile.reportBugDrawer.validationIncomplete);
+        return;
+      }
 
-    setErrorMsg(null);
-    setIsSubmitting(true);
+      setErrorMsg(null);
+      try {
+        const res = await submitBugReport({
+          featureName: featureName.trim(),
+          remarks: remarks.trim(),
+          idempotencyKey,
+        });
+        setSubmittedReportId(res.reportId);
+        setSubmittedDeviceInfo(res.deviceInfo || null);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      } catch (err: any) {
+        setErrorMsg(err?.message || COPY.profile.reportBugDrawer.submitFailedFallback);
+      }
+    },
+    { idempotent: true, payloadSignature: `${featureName.trim()}:${remarks.trim()}` }
+  );
 
-    try {
-      const res = await submitBugReport({
-        featureName: featureName.trim(),
-        remarks: remarks.trim(),
-      });
-      setSubmittedReportId(res.reportId);
-      setSubmittedDeviceInfo(res.deviceInfo || null);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    } catch (err: any) {
-      setErrorMsg(err?.message || COPY.profile.reportBugDrawer.submitFailedFallback);
-    } finally {
-      setIsSubmitting(false);
-    }
+  const handleSubmit = () => {
+    void runSubmit();
   };
 
   return (
@@ -269,22 +273,13 @@ export const ReportBugDrawer: React.FC<ReportBugDrawerProps> = ({ visible, onClo
           </View>
 
           {/* Submit CTA */}
-          <Pressable
+          <ActionButton
             onPress={handleSubmit}
-            disabled={isSubmitting}
-            accessibilityRole="button"
+            isLoading={isSubmitting}
+            label={COPY.profile.reportBugDrawer.submitCta}
             accessibilityLabel={COPY.profile.reportBugDrawer.submitCta}
-            style={{ backgroundColor: colors.primary }}
-            className="w-full h-12 rounded-2xl items-center justify-center active:scale-[0.98] shadow-md shadow-violet-600/30"
-          >
-            {isSubmitting ? (
-              <ActivityIndicator color="#ffffff" size="small" />
-            ) : (
-              <Text className="text-white text-sm font-bold font-sans">
-                {COPY.profile.reportBugDrawer.submitCta}
-              </Text>
-            )}
-          </Pressable>
+            style={{ borderRadius: 16 }}
+          />
         </ScrollView>
       )}
     </DrawerShell>

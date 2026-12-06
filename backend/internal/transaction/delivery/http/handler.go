@@ -18,6 +18,7 @@ import (
 	"github.com/kritagyasingh/finance-tracker-backend/internal/transaction/domain"
 	"github.com/kritagyasingh/finance-tracker-backend/internal/transaction/usecase"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/export"
+	"github.com/kritagyasingh/finance-tracker-backend/pkg/idempotency"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/importer"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/response"
 )
@@ -35,6 +36,7 @@ type TransactionHandler struct {
 	recurringUC       *usecase.RecurringUseCase
 	statementImportUC *usecase.StatementImportUseCase
 	rateLimiter       authDomain.RateLimiter
+	idempotencyStore  idempotency.Store
 }
 
 func NewTransactionHandler(
@@ -77,6 +79,10 @@ func (h *TransactionHandler) SetStatementImportUseCase(statementImportUC *usecas
 
 func (h *TransactionHandler) SetRateLimiter(limiter authDomain.RateLimiter) {
 	h.rateLimiter = limiter
+}
+
+func (h *TransactionHandler) SetIdempotencyStore(store idempotency.Store) {
+	h.idempotencyStore = store
 }
 
 func (h *TransactionHandler) getUserID(r *http.Request) (uuid.UUID, bool) {

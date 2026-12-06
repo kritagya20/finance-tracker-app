@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
-import { apiClient, AUTH_ACCESS_TOKEN_KEY } from '@/lib/apiClient';
+import { AUTH_ACCESS_TOKEN_KEY } from '@/lib/apiClient';
 import { getSecureItem } from '@/lib/secureStorage';
+import { FinanceService } from '@/services/FinanceService';
 
 interface PrivacyContextType {
   isPrivacyMode: boolean;
@@ -26,9 +27,9 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
     try {
       const token = await getSecureItem(AUTH_ACCESS_TOKEN_KEY);
       if (!token) return;
-      const profile = await apiClient.request<{ privacy_hide_balances?: boolean }>('/api/v1/profile');
-      if (typeof profile?.privacy_hide_balances === 'boolean') {
-        setIsPrivacyMode(profile.privacy_hide_balances);
+      const profile = await FinanceService.getRepo().getProfile();
+      if (typeof profile?.privacyHideBalances === 'boolean') {
+        setIsPrivacyMode(profile.privacyHideBalances);
       }
     } catch {
       // Keep default when unauthenticated or unreachable
@@ -44,10 +45,7 @@ export const PrivacyProvider: React.FC<{ children: React.ReactNode }> = ({ child
     try {
       const token = await getSecureItem(AUTH_ACCESS_TOKEN_KEY);
       if (token) {
-        await apiClient.request('/api/v1/profile', {
-          method: 'PUT',
-          body: { privacy_hide_balances: value },
-        });
+        await FinanceService.getRepo().updateProfile({ privacyHideBalances: value });
       }
     } catch (e) {
       console.warn('Failed to persist privacy mode preference to backend:', e);

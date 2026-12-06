@@ -29,6 +29,7 @@ export interface DeviceDiagnostics {
 export interface BugReportPayload {
   featureName: string;
   remarks: string;
+  idempotencyKey?: string;
 }
 
 export interface DiagnosticReport {
@@ -104,6 +105,7 @@ export async function submitBugReport(payload: BugReportPayload): Promise<BugRep
 
   const serverRes = await apiClient.request<{ id?: string }>('/api/v1/support/bug-reports', {
     method: 'POST',
+    idempotencyKey: payload.idempotencyKey,
     body: {
       title: payload.featureName,
       description: payload.remarks,

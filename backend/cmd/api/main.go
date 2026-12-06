@@ -25,6 +25,7 @@ import (
 	txUsecase "github.com/kritagyasingh/finance-tracker-backend/internal/transaction/usecase"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/crypto"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/database"
+	"github.com/kritagyasingh/finance-tracker-backend/pkg/idempotency"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/jwt"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/logger"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/notify"
@@ -98,6 +99,7 @@ func main() {
 	}
 
 	limiter := ratelimiter.NewRedisSlidingWindowLimiter(redisClient)
+	idemStore := idempotency.NewStore(redisClient)
 
 	notifyService, err := notify.NewOTPNotifier(notify.Options{
 		Provider:     cfg.OTPProvider,
@@ -146,6 +148,7 @@ func main() {
 		userRepo,
 		sessionCache,
 	)
+	authHandler.SetIdempotencyStore(idemStore)
 
 	// 6. Configure Chi Router
 	r := chi.NewRouter()
@@ -157,8 +160,8 @@ func main() {
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   cfg.CORSAllowedOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
-		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token", logger.HeaderCorrelationID, logger.HeaderRequestID},
-		ExposedHeaders:   []string{"Link", "Set-Cookie", "Content-Disposition", "X-Export-Row-Count", logger.HeaderCorrelationID},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token", idempotency.HeaderKey, logger.HeaderCorrelationID, logger.HeaderRequestID},
+		ExposedHeaders:   []string{"Link", "Set-Cookie", "Content-Disposition", "X-Export-Row-Count", idempotency.HeaderReplay, logger.HeaderCorrelationID},
 		AllowCredentials: true,
 		MaxAge:           300,
 	}))
@@ -291,6 +294,7 @@ func main() {
 	txHandler.SetRecurringUseCase(recurringUC)
 	txHandler.SetStatementImportUseCase(statementImportUC)
 	txHandler.SetRateLimiter(limiter)
+	txHandler.SetIdempotencyStore(idemStore)
 	txHttp.RegisterTransactionRoutes(r, txHandler, tokenService, sessionCache)
 
 	// 9. Start HTTP Server

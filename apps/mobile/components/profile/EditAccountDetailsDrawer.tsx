@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -7,14 +7,16 @@ import {
   TextInput,
   ScrollView,
   StyleSheet,
-  ActivityIndicator,
   Platform,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { User, Mail, Phone, AlertCircle } from '../icons';
 import { UserProfile } from '@/domain/models/types';
 import { useTheme } from '../../context/ThemeContext';
+import { useToast } from '../../context/ToastContext';
 import { LockedInputField } from '../ui/LockedInputField';
+import { ActionButton } from '../ui/ActionButton';
+import { useFormDirtyState, useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { COPY } from '@/constants/copy';
 
 interface EditAccountDetailsDrawerProps {
@@ -31,12 +33,12 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
   onSave,
 }) => {
   const { colors } = useTheme();
+  const toast = useToast();
   const [name, setName] = useState(profile?.name || '');
   const email = profile?.email || '';
   const phone = profile?.mobile || profile?.phone || '';
 
   const [nameTouched, setNameTouched] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [generalError, setGeneralError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -44,46 +46,64 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
       setName(profile.name || '');
       setNameTouched(false);
       setGeneralError(null);
-      setIsSubmitting(false);
     }
   }, [isOpen, profile]);
+
+  const baselineSnapshot = useMemo(
+    () => ({ name: profile?.name || '' }),
+    [profile?.name]
+  );
+  const currentSnapshot = useMemo(() => ({ name }), [name]);
+  const { isDirty } = useFormDirtyState(baselineSnapshot, currentSnapshot);
 
   const isNameValid = name.trim().length >= 2;
   const showNameError = nameTouched && !isNameValid;
 
-  const handleSubmit = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    setNameTouched(true);
+  const { execute: runSave, isSubmitting } = useGuardedMutation(
+    async () => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+      setNameTouched(true);
 
-    if (!isNameValid) {
-      setGeneralError(COPY.profile.editAccountDetails.errors.invalidNameSubmit);
-      return;
+      if (!isNameValid) {
+        setGeneralError(COPY.profile.editAccountDetails.errors.invalidNameSubmit);
+        return;
+      }
+
+      setGeneralError(null);
+      try {
+        await onSave({
+          name: name.trim(),
+        });
+        onClose();
+      } catch {
+        setGeneralError(COPY.profile.editAccountDetails.errors.updateFailedFallback);
+      }
+    },
+    {
+      isDirty,
+      onNoChanges: () => {
+        toast.info('No changes to save');
+        onClose();
+      },
     }
-
-    setGeneralError(null);
-    setIsSubmitting(true);
-
-    try {
-      await onSave({
-        name: name.trim(),
-      });
-      onClose();
-    } catch {
-      setGeneralError(COPY.profile.editAccountDetails.errors.updateFailedFallback);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+  );
 
   return (
     <Modal
       visible={isOpen}
       transparent
       animationType="slide"
-      onRequestClose={onClose}
+      onRequestClose={() => {
+        if (!isSubmitting) onClose();
+      }}
     >
       <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => {
+            if (!isSubmitting) onClose();
+          }}
+        />
 
         <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {/* Pull Handle */}
@@ -154,22 +174,13 @@ export const EditAccountDetailsDrawer: React.FC<EditAccountDetailsDrawerProps> =
           </ScrollView>
 
           {/* Primary Action Button */}
-          <Pressable
-            onPress={handleSubmit}
-            disabled={isSubmitting}
-            accessibilityRole="button"
+          <ActionButton
+            onPress={() => runSave()}
+            isLoading={isSubmitting}
+            label={COPY.common.actions.saveChanges}
             accessibilityLabel={COPY.common.actions.saveChanges}
-            style={{ backgroundColor: colors.primary }}
-            className="h-12 rounded-xl items-center justify-center active:scale-[0.97] mt-2 shadow-lg"
-          >
-            {isSubmitting ? (
-              <ActivityIndicator color="#ffffff" size="small" />
-            ) : (
-              <Text className="text-white font-bold font-sans text-base">
-                {COPY.common.actions.saveChanges}
-              </Text>
-            )}
-          </Pressable>
+            className="mt-2 shadow-lg"
+          />
         </View>
       </View>
     </Modal>

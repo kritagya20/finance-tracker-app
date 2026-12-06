@@ -138,6 +138,11 @@ func GetUserIDFromContext(ctx context.Context) (uuid.UUID, bool) {
 	return id, ok
 }
 
+// ExtractClientIP extracts real client IP from forward headers or remote address.
+func ExtractClientIP(r *http.Request) string {
+	return extractClientIP(r)
+}
+
 // extractClientIP extracts real client IP from forward headers or remote address.
 func extractClientIP(r *http.Request) string {
 	xff := r.Header.Get("X-Forwarded-For")
