@@ -1,3 +1,5 @@
+import { errorCopy } from '../constants/copy/errors';
+
 export type ToastVariant = 'success' | 'error' | 'warning' | 'info';
 
 export interface ToastPayload {
@@ -15,10 +17,10 @@ export interface ApiErrorLike {
 }
 
 export const DEFAULT_TOAST_TITLES: Record<ToastVariant, string> = {
-  success: 'Success',
-  error: 'Error',
-  warning: 'Notice',
-  info: 'Info',
+  success: errorCopy.toast.variantTitles.success,
+  error: errorCopy.toast.variantTitles.error,
+  warning: errorCopy.toast.variantTitles.warning,
+  info: errorCopy.toast.variantTitles.info,
 };
 
 export const DEFAULT_TOAST_DURATIONS: Record<ToastVariant, number> = {
@@ -31,7 +33,10 @@ export const DEFAULT_TOAST_DURATIONS: Record<ToastVariant, number> = {
 /**
  * Normalizes raw toast text into clean Sentence case with no trailing period or boilerplate prefix.
  */
-export function normalizeToastMessage(raw: string, fallback = 'Something went wrong; please try again'): string {
+export function normalizeToastMessage(
+  raw: string,
+  fallback: string = errorCopy.toast.genericFallback
+): string {
   let cleaned = (raw ?? '')
     .replace(/\s+/g, ' ')
     .trim()
@@ -70,7 +75,7 @@ export function normalizeApiToast(err: unknown, fallbackMessage?: string): Toast
 
   const fallback = fallbackMessage
     ? normalizeToastMessage(fallbackMessage)
-    : 'Something went wrong; please try again';
+    : errorCopy.toast.genericFallback;
 
   // Network offline / unreachable detection (browser fetch or RN network exception)
   if (
@@ -79,8 +84,8 @@ export function normalizeApiToast(err: unknown, fallbackMessage?: string): Toast
   ) {
     return {
       variant: 'error',
-      title: 'Connection error',
-      message: 'Unable to reach server; check your connection',
+      title: errorCopy.toast.connectionTitle,
+      message: errorCopy.toast.connectionMessage,
       durationMs: DEFAULT_TOAST_DURATIONS.error,
     };
   }
@@ -88,7 +93,7 @@ export function normalizeApiToast(err: unknown, fallbackMessage?: string): Toast
   if (code === 'INVALID_CREDENTIALS' || code === 'INVALID_CURRENT_MPIN') {
     return {
       variant: 'error',
-      title: 'Authentication failed',
+      title: errorCopy.toast.authFailedTitle,
       message: normalizeToastMessage(rawMessage, fallback),
       durationMs: DEFAULT_TOAST_DURATIONS.error,
     };
@@ -105,8 +110,8 @@ export function normalizeApiToast(err: unknown, fallbackMessage?: string): Toast
   ) {
     return {
       variant: 'warning',
-      title: 'Session expired',
-      message: normalizeToastMessage(rawMessage, 'Please sign in to continue'),
+      title: errorCopy.toast.sessionExpiredTitle,
+      message: normalizeToastMessage(rawMessage, errorCopy.toast.sessionExpiredFallback),
       durationMs: DEFAULT_TOAST_DURATIONS.warning,
     };
   }
@@ -114,7 +119,7 @@ export function normalizeApiToast(err: unknown, fallbackMessage?: string): Toast
   if (status === 423 || code === 'ACCOUNT_LOCKED') {
     return {
       variant: 'warning',
-      title: 'Account locked',
+      title: errorCopy.toast.accountLockedTitle,
       message: normalizeToastMessage(rawMessage, fallback),
       durationMs: DEFAULT_TOAST_DURATIONS.error,
     };
@@ -123,8 +128,8 @@ export function normalizeApiToast(err: unknown, fallbackMessage?: string): Toast
   if (status === 429 || code === 'RATE_LIMIT_EXCEEDED' || code === 'OTP_ATTEMPTS_EXCEEDED') {
     return {
       variant: 'warning',
-      title: 'Rate limit reached',
-      message: normalizeToastMessage(rawMessage, 'Too many requests; please wait a moment'),
+      title: errorCopy.toast.rateLimitTitle,
+      message: normalizeToastMessage(rawMessage, errorCopy.toast.rateLimitFallback),
       durationMs: DEFAULT_TOAST_DURATIONS.warning,
     };
   }
@@ -140,7 +145,7 @@ export function normalizeApiToast(err: unknown, fallbackMessage?: string): Toast
   ) {
     return {
       variant: 'warning',
-      title: 'Invalid input',
+      title: errorCopy.toast.invalidInputTitle,
       message: normalizeToastMessage(rawMessage, fallback),
       durationMs: DEFAULT_TOAST_DURATIONS.warning,
     };
@@ -149,7 +154,7 @@ export function normalizeApiToast(err: unknown, fallbackMessage?: string): Toast
   if (status === 403 || code === 'CANNOT_MODIFY_DEFAULT_CATEGORY') {
     return {
       variant: 'warning',
-      title: 'Action restricted',
+      title: errorCopy.toast.restrictedTitle,
       message: normalizeToastMessage(rawMessage, fallback),
       durationMs: DEFAULT_TOAST_DURATIONS.warning,
     };
@@ -158,7 +163,7 @@ export function normalizeApiToast(err: unknown, fallbackMessage?: string): Toast
   if (status === 404 || code.endsWith('_NOT_FOUND')) {
     return {
       variant: 'error',
-      title: 'Not found',
+      title: errorCopy.toast.notFoundTitle,
       message: normalizeToastMessage(rawMessage, fallback),
       durationMs: DEFAULT_TOAST_DURATIONS.error,
     };
@@ -172,7 +177,7 @@ export function normalizeApiToast(err: unknown, fallbackMessage?: string): Toast
   ) {
     return {
       variant: 'warning',
-      title: 'Conflict',
+      title: errorCopy.toast.conflictTitle,
       message: normalizeToastMessage(rawMessage, fallback),
       durationMs: DEFAULT_TOAST_DURATIONS.warning,
     };
@@ -181,7 +186,7 @@ export function normalizeApiToast(err: unknown, fallbackMessage?: string): Toast
   if (status === 422 || code === 'NO_DATA_TO_EXPORT' || code === 'EXPORT_LIMIT_EXCEEDED') {
     return {
       variant: 'warning',
-      title: 'Cannot complete',
+      title: errorCopy.toast.cannotCompleteTitle,
       message: normalizeToastMessage(rawMessage, fallback),
       durationMs: DEFAULT_TOAST_DURATIONS.warning,
     };
@@ -190,7 +195,7 @@ export function normalizeApiToast(err: unknown, fallbackMessage?: string): Toast
   if (status === 503 || code.endsWith('_UNAVAILABLE')) {
     return {
       variant: 'warning',
-      title: 'Feature unavailable',
+      title: errorCopy.toast.featureUnavailableTitle,
       message: normalizeToastMessage(rawMessage, fallback),
       durationMs: DEFAULT_TOAST_DURATIONS.warning,
     };
@@ -199,15 +204,15 @@ export function normalizeApiToast(err: unknown, fallbackMessage?: string): Toast
   if (status !== undefined && status >= 500) {
     return {
       variant: 'error',
-      title: 'Server error',
-      message: normalizeToastMessage(rawMessage, 'Something went wrong on the server'),
+      title: errorCopy.toast.serverErrorTitle,
+      message: normalizeToastMessage(rawMessage, errorCopy.toast.serverErrorFallback),
       durationMs: DEFAULT_TOAST_DURATIONS.error,
     };
   }
 
   return {
     variant: 'error',
-    title: 'Action failed',
+    title: errorCopy.toast.actionFailedTitle,
     message: normalizeToastMessage(rawMessage, fallback),
     durationMs: DEFAULT_TOAST_DURATIONS.error,
   };

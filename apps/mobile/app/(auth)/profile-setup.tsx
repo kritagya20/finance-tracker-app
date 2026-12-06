@@ -17,6 +17,7 @@ import { useReferenceData } from '../../context/ReferenceDataContext';
 import { FinanceService } from '../../services/FinanceService';
 import { ApiError } from '../../lib/apiClient';
 import { formatCurrency, getActiveCurrencySymbol } from '../../domain/engine/moneyUtils';
+import { COPY, resolveCopyErrorMessage } from '@/constants/copy';
 
 type AllocationField = 'needs' | 'wants' | 'savings';
 
@@ -173,17 +174,19 @@ export default function ProfileSetupScreen() {
     if (totalPct !== 100) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => { });
       const diff = totalPct - 100;
-      const advice = diff > 0 ? `Please decrease your targets by ${diff}%.` : `Please increase your targets by ${Math.abs(diff)}%.`;
       Alert.alert(
-        'Invalid Allocation Total',
-        `Your Needs, Wants, and Savings targets must total exactly 100%. Currently they add up to ${totalPct}%.\n\n${advice}`
+        COPY.auth.profileSetup.alerts.invalidAllocationTitle,
+        COPY.auth.profileSetup.alerts.invalidAllocationBody(totalPct, diff)
       );
       return;
     }
 
     if (!monthlyIncome.trim() || Number(monthlyIncome) <= 0) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => { });
-      Alert.alert('Invalid Monthly Income', 'Please enter a valid monthly income amount greater than 0.');
+      Alert.alert(
+        COPY.auth.profileSetup.alerts.invalidIncomeTitle,
+        COPY.auth.profileSetup.alerts.invalidIncomeBody
+      );
       return;
     }
 
@@ -203,8 +206,11 @@ export default function ProfileSetupScreen() {
         onboardingCompleted: true,
       });
     } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : 'Unable to save financial profile to server. Please retry.';
-      Alert.alert('Save Failed', msg);
+      const msg =
+        err instanceof ApiError
+          ? resolveCopyErrorMessage(err)
+          : COPY.auth.profileSetup.alerts.saveFailedFallback;
+      Alert.alert(COPY.auth.profileSetup.alerts.saveFailedTitle, msg);
       return;
     }
 
@@ -242,7 +248,7 @@ export default function ProfileSetupScreen() {
                 router.back();
               }}
               accessibilityRole="button"
-              accessibilityLabel="Go back"
+              accessibilityLabel={COPY.common.actions.back}
               style={{
                 width: 38,
                 height: 38,
@@ -267,7 +273,7 @@ export default function ProfileSetupScreen() {
               fontFamily: 'Inter-Bold',
             }}
           >
-            Financial Baseline Setup
+            {COPY.auth.profileSetup.title}
           </Text>
           <Text
             style={{
@@ -277,7 +283,7 @@ export default function ProfileSetupScreen() {
               marginTop: 4,
             }}
           >
-            Helps calculate your monthly budget thresholds and savings rate.
+            {COPY.auth.profileSetup.subtitle}
           </Text>
         </View>
 
@@ -293,14 +299,14 @@ export default function ProfileSetupScreen() {
                 marginBottom: 6,
               }}
             >
-              Monthly Net Income ({currencySymbol}) <Text style={{ color: colors.expense }}>*</Text>
+              {COPY.auth.profileSetup.monthlyIncomeLabel(currencySymbol)} <Text style={{ color: colors.expense }}>*</Text>
             </Text>
             <TextInput
               value={monthlyIncome}
               onChangeText={setMonthlyIncome}
               keyboardType="number-pad"
               autoComplete="off"
-              placeholder="Enter monthly net income"
+              placeholder={COPY.auth.profileSetup.monthlyIncomePlaceholder}
               placeholderTextColor={colors.textMuted}
               style={[
                 {
@@ -333,7 +339,7 @@ export default function ProfileSetupScreen() {
                 marginBottom: 10,
               }}
             >
-              Target Allocation Limits <Text style={{ color: colors.expense }}>*</Text>
+              {COPY.auth.profileSetup.allocationTitle} <Text style={{ color: colors.expense }}>*</Text>
             </Text>
 
             {/* Quick Presets from backend reference catalog */}
@@ -415,7 +421,7 @@ export default function ProfileSetupScreen() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 4 }}>
                   <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#0ea5e9' }} />
                   <Text style={{ fontSize: 11, fontFamily: 'Inter-SemiBold', fontWeight: '600', color: colors.textSecondary }}>
-                    Needs
+                    {COPY.auth.profileSetup.needsLabel}
                   </Text>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 4 }}>
@@ -458,7 +464,7 @@ export default function ProfileSetupScreen() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 4 }}>
                   <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#8b5cf6' }} />
                   <Text style={{ fontSize: 11, fontFamily: 'Inter-SemiBold', fontWeight: '600', color: colors.textSecondary }}>
-                    Wants
+                    {COPY.auth.profileSetup.wantsLabel}
                   </Text>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 4 }}>
@@ -501,7 +507,7 @@ export default function ProfileSetupScreen() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 4 }}>
                   <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#10b981' }} />
                   <Text style={{ fontSize: 11, fontFamily: 'Inter-SemiBold', fontWeight: '600', color: colors.textSecondary }}>
-                    Savings
+                    {COPY.auth.profileSetup.savingsLabel}
                   </Text>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 4 }}>
@@ -534,7 +540,7 @@ export default function ProfileSetupScreen() {
           {goalOptions.length > 0 && (
             <View>
               <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '600', fontFamily: 'Inter-SemiBold', marginBottom: 8 }}>
-                Primary Financial Goal
+                {COPY.auth.profileSetup.primaryGoalLabel}
               </Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {goalOptions.map((g) => {
@@ -565,7 +571,7 @@ export default function ProfileSetupScreen() {
           {employmentOptions.length > 0 && (
             <View>
               <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '600', fontFamily: 'Inter-SemiBold', marginBottom: 8 }}>
-                Income Type
+                {COPY.auth.profileSetup.employmentTypeLabel}
               </Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {employmentOptions.map((e) => {
@@ -600,7 +606,7 @@ export default function ProfileSetupScreen() {
             onPress={handleComplete}
             disabled={!isValid}
             accessibilityRole="button"
-            accessibilityLabel={canGoBack ? 'Save Changes' : 'Complete & Launch App'}
+            accessibilityLabel={canGoBack ? COPY.common.actions.saveChanges : COPY.auth.profileSetup.completeLaunchCta}
             style={{
               height: 48,
               width: '100%',
@@ -639,7 +645,7 @@ export default function ProfileSetupScreen() {
                 color: isValid ? '#ffffff' : (isDark ? '#94a3b8' : '#64748b'),
               }}
             >
-              {canGoBack ? 'Save Changes' : 'Complete & Launch App'}
+              {canGoBack ? COPY.common.actions.saveChanges : COPY.auth.profileSetup.completeLaunchCta}
             </Text>
           </Pressable>
         </View>

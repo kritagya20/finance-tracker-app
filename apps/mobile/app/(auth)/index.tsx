@@ -16,6 +16,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { AuthService } from '../../services/AuthService';
 import { ApiError, AUTH_ACCESS_TOKEN_KEY } from '../../lib/apiClient';
 import { getSecureItem } from '../../lib/secureStorage';
+import { COPY, resolveCopyErrorMessage } from '@/constants/copy';
 
 interface SavedUser {
   identifier: string;
@@ -59,7 +60,7 @@ export default function LoginScreen() {
     setHasSubmitted(true);
     setAuthError(null);
     if (!activeIdentifier.trim()) {
-      setAuthError('Please enter your registered email or mobile number.');
+      setAuthError(COPY.auth.login.errors.missingIdentifier);
       return;
     }
     if (mpin.length !== 6 || isSubmitting) return;
@@ -70,9 +71,9 @@ export default function LoginScreen() {
       router.replace('/(tabs)');
     } catch (err: any) {
       if (err instanceof ApiError) {
-        setAuthError(err.message);
+        setAuthError(resolveCopyErrorMessage(err));
       } else {
-        setAuthError('Login failed. Please check your connection and try again.');
+        setAuthError(COPY.auth.login.errors.loginFailedFallback);
       }
     } finally {
       setIsSubmitting(false);
@@ -118,7 +119,7 @@ export default function LoginScreen() {
             >
               <RotateCcw size={12} color={colors.textSecondary} />
               <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
-                Switch account
+                {COPY.auth.login.switchAccount}
               </Text>
             </Pressable>
           )}
@@ -181,7 +182,7 @@ export default function LoginScreen() {
                 letterSpacing: -0.5,
               }}
             >
-              Welcome back, {savedUser.displayName.split(' ')[0]}!
+              {COPY.auth.login.welcomeBackTitle(savedUser.displayName.split(' ')[0])}
             </Text>
           ) : (
             <>
@@ -196,7 +197,7 @@ export default function LoginScreen() {
                   letterSpacing: -0.5,
                 }}
               >
-                Welcome to Ledger
+                {COPY.auth.login.welcomeTitle}
               </Text>
               <Text
                 style={{
@@ -208,7 +209,7 @@ export default function LoginScreen() {
                   fontFamily: 'Inter-Regular',
                 }}
               >
-                Private, local-first personal finance app.
+                {COPY.auth.login.subtitle}
               </Text>
             </>
           )}
@@ -242,13 +243,13 @@ export default function LoginScreen() {
           {(isSwitchedMode || !savedUser) && (
             <View style={{ gap: 6 }}>
               <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
-                Email or Mobile Number <Text style={{ color: colors.expense }}>*</Text>
+                {COPY.auth.login.identifierLabel} <Text style={{ color: colors.expense }}>*</Text>
               </Text>
               <TextInput
                 value={identifier}
                 onChangeText={setIdentifier}
                 onBlur={() => setHasSubmitted(true)}
-                placeholder="Email or 10-digit Mobile"
+                placeholder={COPY.auth.login.identifierPlaceholder}
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
                 autoComplete="username"
@@ -277,13 +278,13 @@ export default function LoginScreen() {
           <View style={{ gap: 6, paddingTop: 4 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
-                MPIN <Text style={{ color: colors.expense }}>*</Text>
+                {COPY.auth.login.mpinLabel} <Text style={{ color: colors.expense }}>*</Text>
               </Text>
               <Pressable
                 onPress={() => setShowMpin(!showMpin)}
                 hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel={showMpin ? 'Hide MPIN' : 'Show MPIN'}
+                accessibilityLabel={showMpin ? COPY.auth.login.hideMpinA11y : COPY.auth.login.showMpinA11y}
                 style={{ alignItems: 'center', justifyContent: 'center', padding: 2 }}
               >
                 {showMpin ? <EyeOff size={20} color={colors.primary} /> : <Eye size={20} color={colors.primary} />}
@@ -326,7 +327,7 @@ export default function LoginScreen() {
             onPress={handleSubmit}
             disabled={isSubmitting}
             accessibilityRole="button"
-            accessibilityLabel="Log In"
+            accessibilityLabel={COPY.auth.login.submitCta}
             style={{
               height: 48,
               width: '100%',
@@ -358,7 +359,7 @@ export default function LoginScreen() {
               <ActivityIndicator size="small" color="#ffffff" />
             ) : (
               <>
-                <Text style={{ fontSize: 14, fontWeight: '700', color: '#ffffff', fontFamily: 'Inter-Bold' }}>Log In</Text>
+                <Text style={{ fontSize: 14, fontWeight: '700', color: '#ffffff', fontFamily: 'Inter-Bold' }}>{COPY.auth.login.submitCta}</Text>
                 <ArrowRight size={16} color="#ffffff" />
               </>
             )}
@@ -368,7 +369,7 @@ export default function LoginScreen() {
           <View style={{ alignItems: 'center', paddingTop: 4 }}>
             <Pressable onPress={() => router.push('/(auth)/forgot-password')}>
               <Text style={{ fontSize: 12, fontWeight: '500', color: colors.primary, fontFamily: 'Inter-Medium' }}>
-                Forgot MPIN?
+                {COPY.auth.login.forgotMpinCta}
               </Text>
             </Pressable>
           </View>
@@ -378,9 +379,9 @@ export default function LoginScreen() {
         <View style={{ alignItems: 'center', marginVertical: 16 }}>
           <Pressable onPress={() => router.push('/(auth)/signup')}>
             <Text style={{ fontSize: 12, color: colors.textSecondary, fontFamily: 'Inter-Regular' }}>
-              Don't have an account yet?{' '}
+              {COPY.auth.login.signupPrompt}{' '}
               <Text style={{ fontWeight: '600', color: colors.primary, fontFamily: 'Inter-SemiBold' }}>
-                Create Account
+                {COPY.auth.login.signupLink}
               </Text>
             </Text>
           </Pressable>

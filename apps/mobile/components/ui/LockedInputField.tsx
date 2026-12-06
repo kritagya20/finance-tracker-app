@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Lock } from '../icons';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 
 export interface LockedInputFieldProps {
   label?: string;
@@ -99,7 +100,7 @@ export const LockedInputField: React.FC<LockedInputFieldProps> = ({
             inputStyle,
           ]}
           className="outline-none input-bg-app"
-          accessibilityLabel={accessibilityLabel || label || (isLocked ? 'Locked input' : 'Input field')}
+          accessibilityLabel={accessibilityLabel || label || (isLocked ? COPY.common.inputs.lockedDefaultA11y : COPY.common.inputs.inputDefaultA11y)}
           testID={testID}
         />
 

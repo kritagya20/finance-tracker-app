@@ -2,6 +2,7 @@ import React from 'react';
 import { Modal, View, Text, Pressable, StyleSheet, Platform } from 'react-native';
 import { AlertCircle } from '../icons';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 
 export interface ConfirmDeleteCardProps {
   title: string;
@@ -16,8 +17,8 @@ export interface ConfirmDeleteCardProps {
 export const ConfirmDeleteCard: React.FC<ConfirmDeleteCardProps> = ({
   title,
   description,
-  confirmLabel = 'Delete Permanently',
-  cancelLabel = 'Cancel',
+  confirmLabel = COPY.common.actions.deletePermanently,
+  cancelLabel = COPY.common.actions.cancel,
   isLoading = false,
   onConfirm,
   onCancel,
@@ -84,7 +85,7 @@ export const ConfirmDeleteCard: React.FC<ConfirmDeleteCardProps> = ({
           className="flex-1 h-12 rounded-xl items-center justify-center active:scale-95"
         >
           <Text className="text-white text-sm font-bold font-sans">
-            {isLoading ? 'Deleting...' : confirmLabel}
+            {isLoading ? COPY.common.actions.deleting : confirmLabel}
           </Text>
         </Pressable>
       </View>

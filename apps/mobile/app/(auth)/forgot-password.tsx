@@ -15,6 +15,7 @@ import { MpinInput, MpinInputRef } from '../../components/ui/MpinInput';
 import { useTheme } from '../../context/ThemeContext';
 import { AuthService } from '../../services/AuthService';
 import { ApiError } from '../../lib/apiClient';
+import { COPY, resolveCopyErrorMessage } from '@/constants/copy';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
@@ -30,7 +31,7 @@ export default function ForgotPasswordScreen() {
 
   const handleSendOtp = async () => {
     if (!identifier.trim()) {
-      setError('Please enter your registered mobile or email.');
+      setError(COPY.auth.forgotPassword.errors.missingIdentifier);
       return;
     }
     if (isSubmitting) return;
@@ -40,7 +41,9 @@ export default function ForgotPasswordScreen() {
       await AuthService.requestResetOtp(identifier);
       setStep(2);
     } catch (err: any) {
-      setError(err instanceof ApiError ? err.message : 'Unable to send OTP. Please check your details.');
+      setError(
+        err instanceof ApiError ? resolveCopyErrorMessage(err) : COPY.auth.forgotPassword.errors.sendOtpFailedFallback
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -48,15 +51,15 @@ export default function ForgotPasswordScreen() {
 
   const handleResetComplete = async () => {
     if (otp.length !== 6) {
-      setError('Enter the 6-digit verification code.');
+      setError(COPY.auth.forgotPassword.errors.incompleteOtp);
       return;
     }
     if (newMpin.length !== 6) {
-      setError('New MPIN must be 6 digits.');
+      setError(COPY.auth.forgotPassword.errors.mpinLength);
       return;
     }
     if (newMpin !== confirmMpin) {
-      setError('MPINs do not match.');
+      setError(COPY.auth.forgotPassword.errors.mpinMismatch);
       return;
     }
     if (isSubmitting) return;
@@ -67,7 +70,9 @@ export default function ForgotPasswordScreen() {
       await AuthService.resetMpin(identifier, otp, newMpin);
       router.replace('/(auth)');
     } catch (err: any) {
-      setError(err instanceof ApiError ? err.message : 'MPIN reset failed. Please retry.');
+      setError(
+        err instanceof ApiError ? resolveCopyErrorMessage(err) : COPY.auth.forgotPassword.errors.resetFailedFallback
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -94,7 +99,7 @@ export default function ForgotPasswordScreen() {
           <Pressable
             onPress={() => router.back()}
             accessibilityRole="button"
-            accessibilityLabel="Go back"
+            accessibilityLabel={COPY.common.actions.back}
             style={{
               width: 38,
               height: 38,
@@ -113,21 +118,21 @@ export default function ForgotPasswordScreen() {
 
         <View style={{ marginVertical: 'auto', gap: 16 }}>
           <Text style={{ fontSize: 24, fontWeight: '700', color: colors.textPrimary, fontFamily: 'Inter-Bold' }}>
-            Reset Security MPIN
+            {COPY.auth.forgotPassword.title}
           </Text>
           <Text style={{ fontSize: 13, color: colors.textSecondary, fontFamily: 'Inter-Regular' }}>
-            Verify your registered identity to reset your lock screen PIN.
+            {COPY.auth.forgotPassword.subtitle}
           </Text>
 
           {step === 1 ? (
             <View style={{ gap: 12, paddingTop: 8 }}>
               <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
-                Mobile Number or Email <Text style={{ color: colors.expense }}>*</Text>
+                {COPY.auth.forgotPassword.identifierLabel} <Text style={{ color: colors.expense }}>*</Text>
               </Text>
               <TextInput
                 value={identifier}
                 onChangeText={setIdentifier}
-                placeholder="Enter registered mobile or email"
+                placeholder={COPY.auth.forgotPassword.identifierPlaceholder}
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
                 autoComplete="username"
@@ -154,7 +159,7 @@ export default function ForgotPasswordScreen() {
                 onPress={handleSendOtp}
                 disabled={isSubmitting}
                 accessibilityRole="button"
-                accessibilityLabel="Send Reset OTP"
+                accessibilityLabel={COPY.auth.forgotPassword.sendResetOtpCta}
                 style={{
                   height: 48,
                   width: '100%',
@@ -169,19 +174,19 @@ export default function ForgotPasswordScreen() {
                 {isSubmitting ? (
                   <ActivityIndicator size="small" color="#ffffff" />
                 ) : (
-                  <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Send Reset OTP</Text>
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>{COPY.auth.forgotPassword.sendResetOtpCta}</Text>
                 )}
               </Pressable>
             </View>
           ) : (
             <View style={{ gap: 16, paddingTop: 8 }}>
               <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
-                Enter 6-Digit Verification Code <Text style={{ color: colors.expense }}>*</Text>
+                {COPY.auth.forgotPassword.otpLabel} <Text style={{ color: colors.expense }}>*</Text>
               </Text>
               <MpinInput length={6} value={otp} onChange={setOtp} showValue={true} />
 
               <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium', paddingTop: 8 }}>
-                New 6-Digit MPIN <Text style={{ color: colors.expense }}>*</Text>
+                {COPY.auth.forgotPassword.newMpinLabel} <Text style={{ color: colors.expense }}>*</Text>
               </Text>
               <MpinInput
                 length={6}
@@ -210,7 +215,7 @@ export default function ForgotPasswordScreen() {
                   paddingTop: 8,
                 }}
               >
-                Confirm New 6-Digit MPIN <Text style={{ color: colors.expense }}>*</Text>
+                {COPY.auth.forgotPassword.confirmNewMpinLabel} <Text style={{ color: colors.expense }}>*</Text>
               </Text>
               <MpinInput
                 ref={confirmMpinRef}
@@ -227,7 +232,7 @@ export default function ForgotPasswordScreen() {
               <Pressable
                 onPress={handleResetComplete}
                 accessibilityRole="button"
-                accessibilityLabel="Save New MPIN and Log In"
+                accessibilityLabel={COPY.auth.forgotPassword.saveAndLoginA11y}
                 style={{
                   height: 48,
                   width: '100%',
@@ -238,7 +243,7 @@ export default function ForgotPasswordScreen() {
                   marginTop: 16,
                 }}
               >
-                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Save New MPIN & Log In</Text>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>{COPY.auth.forgotPassword.saveAndLoginCta}</Text>
               </Pressable>
             </View>
           )}

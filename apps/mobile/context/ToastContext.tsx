@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSegments } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from '@/components/icons';
+import { COPY } from '@/constants/copy';
 import { useTheme } from './ThemeContext';
 import {
   DEFAULT_TOAST_DURATIONS,
@@ -402,7 +403,7 @@ export function ToastViewport() {
               }}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel="Dismiss notification"
+              accessibilityLabel={COPY.common.ui.dismissNotificationA11y}
               style={[styles.closeBtn, { backgroundColor: closeBg }]}
             >
               <X size={13} color={closeColor} strokeWidth={2.2} />

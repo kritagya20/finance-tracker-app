@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { ArrowLeft } from '../icons';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 
 interface DrawerHeaderProps {
   title: string;
@@ -33,7 +34,7 @@ export const DrawerHeader: React.FC<DrawerHeaderProps> = ({
             style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
             className="size-8 rounded-full border items-center justify-center active:opacity-75"
             accessibilityRole="button"
-            accessibilityLabel="Back to shared splits list"
+            accessibilityLabel={COPY.common.actions.back}
           >
             <ArrowLeft size={16} color={colors.textPrimary} />
           </Pressable>
