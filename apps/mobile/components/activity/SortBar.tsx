@@ -1,7 +1,9 @@
 import React from 'react';
 import { View, Text, Pressable, ScrollView } from 'react-native';
-import { ArrowUp, ArrowDown, Filter } from '../icons';
-import { DEFAULT_CATEGORIES } from '@/domain/engine/categories';
+import { ArrowUp, ArrowDown } from '../icons';
+import { Category } from '@/domain/models/types';
+import { useReferenceData } from '../../context/ReferenceDataContext';
+import { COPY } from '@/constants/copy';
 
 export type FilterType = 'ALL' | 'EXPENSE' | 'INCOME' | 'TRANSFER';
 export type SortOrder = 'ASC' | 'DESC';
@@ -9,28 +11,28 @@ export type SortOrder = 'ASC' | 'DESC';
 interface SortBarProps {
   activeType: FilterType;
   onSelectType: (type: FilterType) => void;
+  categories?: Category[];
   selectedCategory?: string;
   onSelectCategory?: (category: string) => void;
   sortOrder: SortOrder;
   onToggleSort: () => void;
 }
 
-const CATEGORIES = ['All', ...DEFAULT_CATEGORIES.map((c) => c.name)];
-
 export const SortBar: React.FC<SortBarProps> = ({
   activeType,
   onSelectType,
-  selectedCategory = 'All',
+  categories = [],
+  selectedCategory = COPY.activity.sortBar.all,
   onSelectCategory,
   sortOrder,
   onToggleSort,
 }) => {
+  const { getOptions } = useReferenceData();
   const types: { id: FilterType; label: string }[] = [
-    { id: 'ALL', label: 'All' },
-    { id: 'EXPENSE', label: 'Expenses' },
-    { id: 'INCOME', label: 'Income' },
-    { id: 'TRANSFER', label: 'Transfers' },
+    { id: 'ALL', label: COPY.activity.sortBar.all },
+    ...getOptions('transaction_type').map((o) => ({ id: o.value as FilterType, label: o.label })),
   ];
+  const categoryNames = [COPY.activity.sortBar.all, ...categories.map((c) => c.name)];
 
   return (
     <View className="gap-y-2 py-2">
@@ -65,7 +67,7 @@ export const SortBar: React.FC<SortBarProps> = ({
           className="flex-row items-center gap-x-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 active:scale-95"
         >
           <Text className="text-slate-400 text-xs font-sans font-medium">
-            Sort
+            {COPY.activity.sortBar.sort}
           </Text>
           {sortOrder === 'ASC' ? (
             <ArrowUp size={14} color="#8b5cf6" />
@@ -82,7 +84,7 @@ export const SortBar: React.FC<SortBarProps> = ({
         className="flex-row"
         contentContainerStyle={{ paddingRight: 8 }}
       >
-        {CATEGORIES.map((cat) => {
+        {categoryNames.map((cat) => {
           const isSelected = selectedCategory === cat;
           return (
             <Pressable

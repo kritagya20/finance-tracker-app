@@ -4,19 +4,19 @@ import * as Haptics from 'expo-haptics';
 import { Tag, Check } from '../icons';
 import { Category, CategoryType } from '@/domain/models/types';
 import { useTheme } from '../../context/ThemeContext';
+import { useReferenceData } from '../../context/ReferenceDataContext';
+import { ActionButton } from '../ui/ActionButton';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
+import { COPY } from '@/constants/copy';
 
 interface AddCategoryDrawerProps {
   visible: boolean;
   onClose: () => void;
-  onAddCategory: (category: Partial<Category>) => void;
+  onAddCategory: (
+    category: Partial<Category>,
+    options?: { idempotencyKey?: string }
+  ) => Promise<void> | void;
 }
-
-const COLOR_PALETTE = [
-  '#f43f5e', '#ec4899', '#d946ef', '#a855f7',
-  '#8b5cf6', '#6366f1', '#3b82f6', '#0ea5e9',
-  '#06b6d4', '#14b8a6', '#10b981', '#22c55e',
-  '#84cc16', '#eab308', '#f97316', '#ef4444',
-];
 
 export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
   visible,
@@ -24,43 +24,73 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
   onAddCategory,
 }) => {
   const { colors } = useTheme();
+  const { getOptions } = useReferenceData();
+  const colorPalette = getOptions('category_color_palette').map((o) => o.value);
+  const classifications = getOptions('category_classification');
+
   const [name, setName] = useState('');
   const [isIncome, setIsIncome] = useState(false);
   const [categoryType, setCategoryType] = useState<CategoryType>('NEED');
-  const [selectedColor, setSelectedColor] = useState(COLOR_PALETTE[0]);
+  const [selectedColor, setSelectedColor] = useState('');
   const [error, setError] = useState('');
 
+  const activeColor = selectedColor || colorPalette[0] || colors.primary;
+
+  const payloadSignature = `${name.trim()}:${isIncome}:${categoryType}:${activeColor}`;
+
+  const { execute: runSubmit, isSubmitting } = useGuardedMutation(
+    async ({ idempotencyKey }) => {
+      if (!name.trim()) {
+        setError(COPY.profile.addCategoryDrawer.validationName);
+        return;
+      }
+
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+
+      await onAddCategory(
+        {
+          name: name.trim(),
+          iconName: 'Tag',
+          colorHex: activeColor,
+          bgClass: 'bg-violet-500/10',
+          textClass: 'text-violet-400',
+          isIncome,
+          categoryType: isIncome ? null : categoryType,
+          isDefault: false,
+        },
+        { idempotencyKey }
+      );
+
+      setName('');
+      setIsIncome(false);
+      setCategoryType('NEED');
+      setSelectedColor(colorPalette[0] || '');
+      setError('');
+      onClose();
+    },
+    { idempotent: true, payloadSignature }
+  );
+
   const handleSubmit = () => {
-    if (!name.trim()) {
-      setError('Please enter a category name');
-      return;
-    }
-
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-
-    onAddCategory({
-      name: name.trim(),
-      iconName: 'Tag',
-      colorHex: selectedColor,
-      bgClass: 'bg-violet-500/10',
-      textClass: 'text-violet-400',
-      isIncome,
-      categoryType: isIncome ? null : categoryType,
-      isDefault: false,
-    });
-
-    setName('');
-    setIsIncome(false);
-    setCategoryType('NEED');
-    setSelectedColor(COLOR_PALETTE[0]);
-    setError('');
-    onClose();
+    void runSubmit();
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent
+      onRequestClose={() => {
+        if (!isSubmitting) onClose();
+      }}
+    >
       <View style={[styles.backdrop, { backgroundColor: colors.modalBackdrop }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => {
+            if (!isSubmitting) onClose();
+          }}
+        />
         <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           {/* Pull Handle */}
           <View style={[styles.pullHandle, { backgroundColor: colors.borderSubtle || '#334155' }]} />
@@ -68,10 +98,10 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
           {/* Header */}
           <View style={[styles.headerContainer, { borderBottomColor: colors.borderDivider || colors.border }]}>
             <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
-              Add New Category
+              {COPY.profile.addCategoryDrawer.title}
             </Text>
             <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
-              Custom Expense or Income Category
+              {COPY.profile.addCategoryDrawer.subtitle}
             </Text>
           </View>
 
@@ -99,7 +129,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
                     !isIncome ? [styles.segmentTextExpenseActive, { color: colors.expense }] : { color: colors.textSecondary },
                   ]}
                 >
-                  Expense
+                  {COPY.profile.addCategoryDrawer.expense}
                 </Text>
               </Pressable>
 
@@ -119,7 +149,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
                     isIncome ? [styles.segmentTextIncomeActive, { color: colors.income }] : { color: colors.textSecondary },
                   ]}
                 >
-                  Income
+                  {COPY.profile.addCategoryDrawer.income}
                 </Text>
               </Pressable>
             </View>
@@ -127,7 +157,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
             {/* Category Name Input with Live Tag Color Icon */}
             <View style={styles.fieldGroup}>
               <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                Category Name <Text style={{ color: '#f43f5e' }}>*</Text>
+                {COPY.profile.addCategoryDrawer.nameLabel} <Text style={{ color: '#f43f5e' }}>*</Text>
               </Text>
 
               <View
@@ -144,12 +174,12 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
                   style={[
                     styles.tagBadge,
                     {
-                      backgroundColor: `${selectedColor}1A`,
-                      borderColor: `${selectedColor}40`,
+                      backgroundColor: `${activeColor}1A`,
+                      borderColor: `${activeColor}40`,
                     },
                   ]}
                 >
-                  <Tag size={18} color={selectedColor} />
+                  <Tag size={18} color={activeColor} />
                 </View>
 
                 <TextInput
@@ -158,9 +188,11 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
                     setName(text);
                     if (text.trim()) setError('');
                   }}
-                  placeholder="e.g. Subscriptions, Pet Care"
+                  placeholder={COPY.profile.addCategoryDrawer.namePlaceholder}
                   placeholderTextColor={colors.textMuted || '#64748b'}
+                  autoComplete="off"
                   style={[styles.textInput, { color: colors.textPrimary }]}
+                  className="outline-none input-bg-app"
                 />
               </View>
               {error ? <Text style={styles.errorText}>{error}</Text> : null}
@@ -170,32 +202,30 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
             {!isIncome && (
               <View style={styles.fieldGroup}>
                 <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                  Category Type
+                  {COPY.profile.addCategoryDrawer.typeLabel}
                 </Text>
 
                 <View style={[styles.typeSegmentContainer, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
-                  {(['NEED', 'WANT', 'SAVING'] as const).map((t) => {
+                  {classifications.map((cls) => {
+                    const t = cls.value as CategoryType;
                     const isSelected = categoryType === t;
-                    let activeBg = 'rgba(14, 165, 233, 0.15)'; // Need
+                    let activeBg = 'rgba(14, 165, 233, 0.15)';
                     let activeBorder = 'rgba(14, 165, 233, 0.4)';
                     let activeText = '#38bdf8';
-                    let label = 'Need';
 
                     if (t === 'WANT') {
                       activeBg = 'rgba(139, 92, 246, 0.15)';
                       activeBorder = 'rgba(139, 92, 246, 0.4)';
                       activeText = '#a78bfa';
-                      label = 'Want';
                     } else if (t === 'SAVING') {
                       activeBg = 'rgba(16, 185, 129, 0.15)';
                       activeBorder = 'rgba(16, 185, 129, 0.4)';
                       activeText = '#34d399';
-                      label = 'Saving';
                     }
 
                     return (
                       <Pressable
-                        key={t}
+                        key={cls.value}
                         onPress={() => {
                           Haptics.selectionAsync().catch(() => {});
                           setCategoryType(t);
@@ -218,7 +248,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
                             },
                           ]}
                         >
-                          {label}
+                          {cls.label}
                         </Text>
                       </Pressable>
                     );
@@ -230,12 +260,12 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
             {/* Color Palette Selector */}
             <View style={styles.colorSection}>
               <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                Category Theme Color
+                {COPY.profile.addCategoryDrawer.colorLabel}
               </Text>
 
               <View style={styles.paletteGrid}>
-                {COLOR_PALETTE.map((color) => {
-                  const isSelected = selectedColor === color;
+                {colorPalette.map((color) => {
+                  const isSelected = activeColor === color;
                   return (
                     <Pressable
                       key={color}
@@ -249,7 +279,7 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
                         isSelected && styles.colorCircleSelected,
                       ]}
                       accessibilityRole="button"
-                      accessibilityLabel={`Select color ${color}`}
+                      accessibilityLabel={COPY.profile.addCategoryDrawer.selectColorA11y(color)}
                     >
                       {isSelected && <Check size={14} color="#ffffff" strokeWidth={3} />}
                     </Pressable>
@@ -269,17 +299,13 @@ export const AddCategoryDrawer: React.FC<AddCategoryDrawerProps> = ({
               },
             ]}
           >
-            <Pressable
+            <ActionButton
               onPress={handleSubmit}
-              accessibilityRole="button"
-              accessibilityLabel="Create Category"
-              style={[styles.submitButton, { backgroundColor: colors.primary }]}
-              className="active:opacity-90 active:scale-[0.98]"
-            >
-              <Text style={styles.submitButtonText}>
-                Create Category
-              </Text>
-            </Pressable>
+              isLoading={isSubmitting}
+              label={COPY.profile.addCategoryDrawer.createCta}
+              accessibilityLabel={COPY.profile.addCategoryDrawer.createCta}
+              style={{ borderRadius: 14 }}
+            />
           </View>
         </View>
       </View>

@@ -251,6 +251,17 @@ export const FileText = createIcon('FileText', () => (
   </>
 ));
 
+export const FileSpreadsheet = createIcon('FileSpreadsheet', () => (
+  <>
+    <Path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+    <Path d="M14 2v4a1 1 0 0 0 1 1h4" />
+    <Path d="M8 13h2" />
+    <Path d="M14 13h2" />
+    <Path d="M8 17h2" />
+    <Path d="M14 17h2" />
+  </>
+));
+
 export const SlidersHorizontal = createIcon('SlidersHorizontal', () => (
   <>
     <Line x1="21" x2="14" y1="4" y2="4" />
@@ -702,6 +713,15 @@ export const Share2 = createIcon('Share2', () => (
     <Circle cx="18" cy="19" r="3" />
     <Line x1="8.59" x2="15.42" y1="13.51" y2="17.49" />
     <Line x1="15.41" x2="8.59" y1="6.51" y2="10.49" />
+  </>
+));
+
+export const Repeat = createIcon('Repeat', () => (
+  <>
+    <Path d="m17 2 4 4-4 4" />
+    <Path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+    <Path d="m7 22-4-4 4-4" />
+    <Path d="M21 13v1a4 4 0 0 1-4 4H3" />
   </>
 ));
 

@@ -3,12 +3,14 @@ package response
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 )
 
 // ResponseEnvelope represents the standardized unified JSON response format.
 type ResponseEnvelope struct {
 	Success    bool        `json:"success"`
 	StatusCode int         `json:"statusCode"`
+	RequestID  string      `json:"request_id,omitempty"`
 	Message    string      `json:"message,omitempty"`
 	Data       interface{} `json:"data,omitempty"`
 	Error      *ErrorBody  `json:"error,omitempty"`
@@ -24,6 +26,7 @@ type ErrorBody struct {
 // JSON writes a standardized JSON response envelope with HTTP headers.
 func JSON(w http.ResponseWriter, statusCode int, message string, data interface{}, meta interface{}) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	reqID := strings.TrimSpace(w.Header().Get("X-Correlation-ID"))
 	w.WriteHeader(statusCode)
 
 	isSuccess := statusCode >= 200 && statusCode < 300
@@ -31,6 +34,7 @@ func JSON(w http.ResponseWriter, statusCode int, message string, data interface{
 	env := ResponseEnvelope{
 		Success:    isSuccess,
 		StatusCode: statusCode,
+		RequestID:  reqID,
 		Message:    message,
 		Data:       data,
 		Meta:       meta,
@@ -42,11 +46,13 @@ func JSON(w http.ResponseWriter, statusCode int, message string, data interface{
 // Error writes a standardized error envelope.
 func Error(w http.ResponseWriter, statusCode int, errorCode, message string, details interface{}) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	reqID := strings.TrimSpace(w.Header().Get("X-Correlation-ID"))
 	w.WriteHeader(statusCode)
 
 	env := ResponseEnvelope{
 		Success:    false,
 		StatusCode: statusCode,
+		RequestID:  reqID,
 		Error: &ErrorBody{
 			Code:    errorCode,
 			Message: message,

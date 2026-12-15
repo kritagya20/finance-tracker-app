@@ -3,9 +3,11 @@ import { View, Text, Pressable, StyleSheet, useWindowDimensions } from 'react-na
 import Svg, { Path, G, Circle, Rect } from 'react-native-svg';
 import { ChevronRight, PieChart } from '../icons';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 import { Transaction } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
 import { CategorySpendDrawer } from './CategorySpendDrawer';
+import { buildCategoryDonutGroups } from '@/domain/engine/categoryBreakdown';
 
 export interface CategorySpendItem {
   id: string;
@@ -28,13 +30,6 @@ export interface CategoryDonutDialProps {
   onEditTransaction?: (tx: Transaction) => void;
   onDeleteTransaction?: (id: string) => void;
 }
-
-const REFERENCE_PALETTE = [
-  '#f43f5e', // Coral / Rose
-  '#8b5cf6', // Violet / Purple
-  '#38bdf8', // Sky / Cyan
-  '#f59e0b', // Amber / Orange
-];
 
 interface DonutArcPath {
   id: string;
@@ -117,7 +112,7 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
   categorySpending,
   totalExpense,
   transactions = [],
-  periodLabel = 'Sep 2026',
+  periodLabel = '',
   hideBalances = false,
   categoryDeltas,
   selectedCategoryId,
@@ -146,48 +141,10 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
     return Math.max(200, Math.min(availableWidth, 220));
   }, [windowWidth]);
 
-  const otherCategoryIds = useMemo(() => {
-    const active = categorySpending.filter((c) => c.total > 0 && !c.isIncome);
-    if (active.length <= 4) return [];
-    return active.slice(3).map((c) => c.id);
-  }, [categorySpending]);
-
   const { arcs, primaryCategories, innerRadius } = useMemo(() => {
-    const active = categorySpending.filter((c) => c.total > 0 && !c.isIncome);
-    if (active.length === 0 || totalExpense === 0) {
+    const items = buildCategoryDonutGroups(categorySpending, totalExpense);
+    if (items.length === 0 || totalExpense === 0) {
       return { arcs: [], primaryCategories: [], innerRadius: 0 };
-    }
-
-    const items: Array<{ id: string; ids?: string[]; name: string; total: number; color: string }> = [];
-
-    if (active.length <= 4) {
-      active.forEach((cat, idx) => {
-        items.push({
-          id: cat.id,
-          name: cat.name,
-          total: cat.total,
-          color: cat.colorHex || REFERENCE_PALETTE[idx % REFERENCE_PALETTE.length],
-        });
-      });
-    } else {
-      active.slice(0, 3).forEach((cat, idx) => {
-        items.push({
-          id: cat.id,
-          name: cat.name,
-          total: cat.total,
-          color: cat.colorHex || REFERENCE_PALETTE[idx],
-        });
-      });
-
-      const remaining = active.slice(3);
-      const otherTotal = remaining.reduce((sum, c) => sum + c.total, 0);
-      items.push({
-        id: 'other',
-        ids: remaining.map((c) => c.id),
-        name: 'Other',
-        total: otherTotal,
-        color: REFERENCE_PALETTE[3],
-      });
     }
 
     const cx = chartSize / 2;
@@ -250,7 +207,7 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
   const displayTotal = totalExpense > 0 ? totalExpense : chartTotal;
 
   const formattedTotal = hideBalances
-    ? '••••••'
+    ? COPY.common.privacy.maskedAmount
     : formatAdaptiveCardCurrency(displayTotal, true, undefined, true);
 
   if (categorySpending.length === 0 || totalExpense === 0) {
@@ -261,10 +218,10 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
             <View style={[styles.headerIconWrapper, { backgroundColor: colors.primaryBg }]}>
               <PieChart size={16} color={colors.primaryLight || colors.primary} />
             </View>
-            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Category Breakdown</Text>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{COPY.analytics.categoryDonut.title}</Text>
           </View>
         </View>
-        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No categorized expenses in this period.</Text>
+        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{COPY.analytics.categoryDonut.empty}</Text>
       </View>
     );
   }
@@ -284,7 +241,7 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
           <View style={[styles.headerIconWrapper, { backgroundColor: colors.primaryBg }]}>
             <PieChart size={16} color={colors.primaryLight || colors.primary} />
           </View>
-          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Category Breakdown</Text>
+          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{COPY.analytics.categoryDonut.title}</Text>
         </View>
         <Text style={[styles.headerBadge, { backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textSecondary }]}>
           {periodLabel}
@@ -349,10 +306,12 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
       >
         <View style={styles.outflowHeaderLeft}>
           <Text style={[styles.outflowHeadingTitle, { color: colors.textSecondary }]}>
-            TOTAL OUTFLOW
+            {COPY.analytics.categoryDonut.totalOutflowLabel}
           </Text>
           <Text style={[styles.outflowHeadingSubtitle, { color: colors.textMuted }]}>
-            {activeArc ? `${activeArc.name} • ${activeArc.percent}% of total` : `${arcs.length} categories`}
+            {activeArc
+              ? COPY.analytics.categoryDonut.activeSliceSummary(activeArc.name, activeArc.percent)
+              : COPY.analytics.categoryDonut.categoriesCount(arcs.length)}
           </Text>
         </View>
 
@@ -366,7 +325,7 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
             {hideBalances
               ? activeArc
                 ? `${activeArc.percent}%`
-                : '100% Outflow'
+                : COPY.analytics.categoryDonut.fullOutflowLabel
               : activeArc
                 ? formatAdaptiveCardCurrency(activeArc.total, true, undefined, true)
                 : formattedTotal}
@@ -407,7 +366,7 @@ export const CategoryDonutDial: React.FC<CategoryDonutDialProps> = ({
               {/* Right Column: Amount + Percent Pill + Chevron */}
               <View style={styles.categoryRight}>
                 <Text style={[styles.categoryRowAmount, { color: colors.textPrimary }]}>
-                  {hideBalances ? '••••••' : formatAdaptiveCardCurrency(arc.total, true, undefined, true)}
+                  {hideBalances ? COPY.common.privacy.maskedAmount : formatAdaptiveCardCurrency(arc.total, true, undefined, true)}
                 </Text>
                 <View style={[styles.percentagePill, { backgroundColor: colors.bgCard, borderColor: colors.border, borderWidth: 1 }]}>
                   <Text style={[styles.percentagePillText, { color: colors.textSecondary }]}>{arc.percent}%</Text>

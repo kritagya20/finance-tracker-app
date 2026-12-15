@@ -5,6 +5,7 @@ import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { getEffectiveExpenseAmount } from '@/domain/engine/splitUtils';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
+import { COPY } from '@/constants/copy';
 
 interface CategoryBreakdownDrawerProps {
   visible: boolean;
@@ -22,7 +23,7 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
   categories,
   budgets,
   transactions,
-  periodLabel = 'Sep 2026',
+  periodLabel = '',
   onSelectCategory,
 }) => {
   const { colors } = useTheme();
@@ -57,28 +58,31 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
           {/* Header */}
           <View style={{ borderBottomColor: colors.borderDivider }} className="px-5 py-3.5 border-b">
             <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-              Categories & Budgets
+              {COPY.analytics.categoryBreakdown.title}
             </Text>
             <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-              {periodLabel} • Outflow Breakdown
+              {COPY.analytics.categoryBreakdown.subtitle(periodLabel)}
             </Text>
           </View>
 
           {/* Body List */}
-          <ScrollView className="flex-1 p-5 gap-y-4">
+          <ScrollView
+            className="flex-1"
+            contentContainerStyle={{ padding: 20, gap: 16 }}
+          >
             {/* Summary Hero Card */}
             <View style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }} className="p-4 rounded-2xl border flex-row items-center justify-between">
               <View>
                 <Text style={{ color: colors.textSecondary }} className="text-xs font-sans font-medium uppercase tracking-wider">
-                  Total Tracked Expense
+                  {COPY.analytics.categoryBreakdown.totalTrackedLabel}
                 </Text>
                 <Text className="text-rose-400 font-mono text-2xl font-bold mt-0.5">
-                  {hideBalances ? '••••••' : formatCurrency(totalSpent)}
+                  {hideBalances ? COPY.common.privacy.maskedAmount : formatCurrency(totalSpent)}
                 </Text>
               </View>
               <View className="px-3 py-1 rounded-full bg-rose-500/10 border border-rose-500/20">
                 <Text className="text-rose-400 font-mono text-xs font-semibold">
-                  {categories.length} Categories
+                  {COPY.analytics.categoryBreakdown.categoriesCountBadge(categories.length)}
                 </Text>
               </View>
             </View>
@@ -108,15 +112,17 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
                         </Text>
                         <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
                           {limitPaise > 0
-                            ? `Budget: ${hideBalances ? '••••••' : formatCurrency(limitPaise)}`
-                            : 'No budget set'}
+                            ? COPY.analytics.categoryBreakdown.budgetSubtitle(
+                                hideBalances ? COPY.common.privacy.maskedAmount : formatCurrency(limitPaise)
+                              )
+                            : COPY.analytics.categoryBreakdown.noBudgetSet}
                         </Text>
                       </View>
                     </View>
 
                     <View className="items-end">
                       <Text style={{ color: colors.textPrimary }} className="font-mono font-bold text-sm">
-                        {hideBalances ? '••••••' : formatCurrency(spentPaise)}
+                        {hideBalances ? COPY.common.privacy.maskedAmount : formatCurrency(spentPaise)}
                       </Text>
                       {limitPaise > 0 && (
                         <Text
@@ -124,7 +130,7 @@ export const CategoryBreakdownDrawer: React.FC<CategoryBreakdownDrawerProps> = (
                             pct >= 90 ? 'text-rose-400' : pct >= 75 ? 'text-amber-400' : 'text-slate-400'
                           }`}
                         >
-                          {pct}% used
+                          {COPY.analytics.categoryBreakdown.percentUsed(pct)}
                         </Text>
                       )}
                     </View>

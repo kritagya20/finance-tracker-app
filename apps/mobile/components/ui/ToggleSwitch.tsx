@@ -8,6 +8,7 @@ import {
   GestureResponderEvent,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { COPY } from '@/constants/copy';
 
 export type ToggleSize = 'sm' | 'md' | 'lg';
 
@@ -189,7 +190,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
       disabled={disabled}
       accessibilityRole="switch"
       accessibilityState={{ checked: value, disabled }}
-      accessibilityLabel={accessibilityLabel || 'Toggle'}
+      accessibilityLabel={accessibilityLabel || COPY.common.ui.toggleDefaultA11y}
       hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
       style={[
         styles.touchTarget,

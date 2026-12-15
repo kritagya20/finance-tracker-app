@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	authHttp "github.com/kritagyasingh/finance-tracker-backend/internal/auth/delivery/http"
 	"github.com/kritagyasingh/finance-tracker-backend/internal/auth/domain"
+	authRepo "github.com/kritagyasingh/finance-tracker-backend/internal/auth/repository"
 	"github.com/kritagyasingh/finance-tracker-backend/internal/auth/usecase"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/jwt"
 	"github.com/kritagyasingh/finance-tracker-backend/pkg/response"
@@ -151,6 +152,18 @@ func (s *safeUserStore) SetVerified(ctx context.Context, id uuid.UUID, isVerifie
 	defer s.mu.Unlock()
 	if u, ok := s.usersByID[id]; ok {
 		u.IsVerified = isVerified
+		return nil
+	}
+	return domain.ErrUserNotFound
+}
+
+func (s *safeUserStore) Delete(ctx context.Context, id uuid.UUID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if u, ok := s.usersByID[id]; ok {
+		delete(s.usersByID, id)
+		delete(s.usersByEmail, u.Email)
+		delete(s.usersByMobile, u.Mobile)
 		return nil
 	}
 	return domain.ErrUserNotFound
@@ -317,10 +330,11 @@ func setupE2ETestServer() (*httptest.Server, *safeUserStore, *safeTokenStore, *s
 	otpUC := usecase.NewOTPUseCase(otpStore, notify)
 	mpinUC := usecase.NewMpinUseCase(userStore, tokenStore, otpStore, hasher)
 
-	handler := authHttp.NewAuthHandler(signupUC, loginUC, tokenUC, otpUC, mpinUC, userStore, nil)
+	sessionCache := authRepo.NewMemoryStore()
+	handler := authHttp.NewAuthHandler(signupUC, loginUC, tokenUC, otpUC, mpinUC, userStore, sessionCache)
 
 	r := chi.NewRouter()
-	authHttp.RegisterAuthRoutes(r, handler, tokenService, nil, nil)
+	authHttp.RegisterAuthRoutes(r, handler, tokenService, nil, sessionCache)
 
 	server := httptest.NewServer(r)
 	return server, userStore, tokenStore, otpStore, notify
@@ -536,4 +550,56 @@ func TestE2E_OTPBruteForceDefense(t *testing.T) {
 	resp, err = client.Post(server.URL+"/api/v1/auth/verify-otp", "application/json", bytes.NewBuffer(validBody))
 	require.NoError(t, err)
 	assert.NotEqual(t, http.StatusOK, resp.StatusCode)
+}
+
+// ---------------------------------------------------------------------
+// ADVERSARIAL SCENARIO 5: Account Self-Deletion Step-Up & JTI Blacklist
+// ---------------------------------------------------------------------
+func TestE2E_DeleteAccountCompliance(t *testing.T) {
+	server, _, _, _, _ := setupE2ETestServer()
+	defer server.Close()
+
+	client := server.Client()
+
+	// 1. Signup a fresh user
+	signupBody, _ := json.Marshal(map[string]string{
+		"name":     "Delete Me",
+		"email":    "deleteme@example.com",
+		"mobile":   "+919111222333",
+		"mpin":     "258014",
+	})
+	sResp, err := client.Post(server.URL+"/api/v1/auth/signup", "application/json", bytes.NewBuffer(signupBody))
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, sResp.StatusCode)
+
+	var signupEnvelope response.ResponseEnvelope
+	require.NoError(t, json.NewDecoder(sResp.Body).Decode(&signupEnvelope))
+	dataMap := signupEnvelope.Data.(map[string]any)
+	tokensMap := dataMap["tokens"].(map[string]any)
+	accessToken := tokensMap["access_token"].(string)
+
+	// 2. Wrong MPIN must reject with 401 UNAUTHORIZED
+	wrongBody, _ := json.Marshal(map[string]string{"mpin": "999999"})
+	reqWrong, _ := http.NewRequest(http.MethodDelete, server.URL+"/api/v1/auth/me", bytes.NewBuffer(wrongBody))
+	reqWrong.Header.Set("Authorization", "Bearer "+accessToken)
+	reqWrong.Header.Set("Content-Type", "application/json")
+	respWrong, err := client.Do(reqWrong)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusUnauthorized, respWrong.StatusCode)
+
+	// 3. Correct MPIN must return 200 OK
+	okBody, _ := json.Marshal(map[string]string{"mpin": "258014"})
+	reqOk, _ := http.NewRequest(http.MethodDelete, server.URL+"/api/v1/auth/me", bytes.NewBuffer(okBody))
+	reqOk.Header.Set("Authorization", "Bearer "+accessToken)
+	reqOk.Header.Set("Content-Type", "application/json")
+	respOk, err := client.Do(reqOk)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, respOk.StatusCode)
+
+	// 4. Subsequent request with the same JWT must be rejected (blacklisted JTI)
+	reqMe, _ := http.NewRequest(http.MethodGet, server.URL+"/api/v1/auth/me", nil)
+	reqMe.Header.Set("Authorization", "Bearer "+accessToken)
+	respMe, err := client.Do(reqMe)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusUnauthorized, respMe.StatusCode)
 }

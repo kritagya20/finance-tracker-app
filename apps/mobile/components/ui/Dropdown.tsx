@@ -12,6 +12,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import { ChevronDown, Check, X } from '../icons';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 
 export interface DropdownOption {
   label: string;
@@ -225,7 +226,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
               style={StyleSheet.absoluteFill}
               onPress={() => setIsOpen(false)}
               accessibilityRole="button"
-              accessibilityLabel="Dismiss options"
+              accessibilityLabel={COPY.common.ui.dismissOptionsA11y}
             />
 
             <View style={[styles.sheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>

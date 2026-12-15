@@ -5,9 +5,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { House, Activity, Plus, ChartColumn, User } from '@/components/icons';
 import { AddTransactionDrawer } from '@/components/activity/AddTransactionDrawer';
-import { SqliteFinanceRepository } from '@/services/SqliteFinanceRepository';
+import { FinanceService } from '@/services/FinanceService';
 import { TransactionType } from '@/domain/models/types';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
@@ -65,7 +66,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="index"
           options={{
-            title: 'Home',
+            title: COPY.common.tabs.home,
             tabBarIcon: ({ color, size, focused }) => (
               <House size={size || 22} color={color} strokeWidth={focused ? 2.4 : 1.8} />
             ),
@@ -80,7 +81,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="activity"
           options={{
-            title: 'Activity',
+            title: COPY.common.tabs.activity,
             tabBarIcon: ({ color, size, focused }) => (
               <Activity size={size || 22} color={color} strokeWidth={focused ? 2.4 : 1.8} />
             ),
@@ -106,7 +107,7 @@ export default function TabsLayout() {
                     handleOpenAdd();
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel="Add transaction"
+                  accessibilityLabel={COPY.common.tabs.addTransactionA11y}
                   style={[props.style, styles.centerButtonPressable]}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >
@@ -128,7 +129,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="analytics"
           options={{
-            title: 'Analytics',
+            title: COPY.common.tabs.analytics,
             tabBarIcon: ({ color, size, focused }) => (
               <ChartColumn size={size || 22} color={color} strokeWidth={focused ? 2.4 : 1.8} />
             ),
@@ -144,7 +145,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="profile"
           options={{
-            title: 'Profile',
+            title: COPY.common.tabs.profile,
             tabBarIcon: ({ color, size, focused }) => (
               <User size={size || 22} color={color} strokeWidth={focused ? 2.4 : 1.8} />
             ),
@@ -161,13 +162,9 @@ export default function TabsLayout() {
         isOpen={isAddDrawerOpen}
         onClose={() => setIsAddDrawerOpen(false)}
         defaultType={drawerType}
-        onAdd={async (newTx) => {
-          try {
-            const repo = new SqliteFinanceRepository();
-            await repo.addTransaction(newTx as any);
-          } catch {
-            // fallback
-          }
+        onAdd={async (newTx, opts) => {
+          const repo = FinanceService.getRepo();
+          await repo.addTransaction(newTx as any, opts);
           setIsAddDrawerOpen(false);
         }}
         onTransactionCreated={() => {

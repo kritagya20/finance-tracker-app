@@ -1,25 +1,46 @@
 import { IntegerMoney } from '../models/types';
 
-const CURRENCY_SYMBOLS: Record<string, string> = {
-  INR: '₹',
-  USD: '$',
-  EUR: '€',
-  GBP: '£',
-  AED: 'د.إ',
-  JPY: '¥',
-  CAD: 'CA$',
-  AUD: 'A$',
-  SGD: 'S$',
-  CHF: 'CHF',
-};
+let runtimeCurrencySymbols: Record<string, string> = {};
+let runtimeCurrencyLocales: Record<string, string> = {};
 
-const SYMBOL_TO_CODE: Record<string, string> = Object.entries(CURRENCY_SYMBOLS).reduce(
-  (acc, [code, sym]) => {
+function rebuildSymbolToCode(map: Record<string, string>): Record<string, string> {
+  return Object.entries(map).reduce((acc, [code, sym]) => {
     acc[sym] = code;
     return acc;
-  },
-  {} as Record<string, string>
-);
+  }, {} as Record<string, string>);
+}
+
+let cachedCurrencyCode = 'INR';
+let cachedCurrencySymbol = '₹';
+let cachedNumberingSystem = 'indian';
+let cachedDecimalMode = 'auto';
+
+export function hydrateCurrencyCatalog(
+  currencies: Array<{
+    code: string;
+    symbol: string;
+    locale?: string;
+    default_numbering_system?: string;
+  }>
+): void {
+  const nextSymbols: Record<string, string> = {};
+  const nextLocales: Record<string, string> = {};
+  for (const c of currencies) {
+    if (!c?.code) continue;
+    const upper = c.code.toUpperCase();
+    nextSymbols[upper] = c.symbol || upper;
+    if (c.locale) {
+      nextLocales[upper] = c.locale;
+    }
+  }
+  if (Object.keys(nextSymbols).length > 0) {
+    runtimeCurrencySymbols = nextSymbols;
+    runtimeCurrencyLocales = nextLocales;
+    if (nextSymbols[cachedCurrencyCode]) {
+      cachedCurrencySymbol = nextSymbols[cachedCurrencyCode];
+    }
+  }
+}
 
 /**
  * Normalizes any currency symbol or code to a valid 3-letter ISO currency code.
@@ -27,65 +48,49 @@ const SYMBOL_TO_CODE: Record<string, string> = Object.entries(CURRENCY_SYMBOLS).
  */
 export function normalizeCurrencyCode(currency?: string): string {
   if (!currency) return getActiveCurrencyCode();
-  if (SYMBOL_TO_CODE[currency]) return SYMBOL_TO_CODE[currency];
+  const symMap = rebuildSymbolToCode(runtimeCurrencySymbols);
+  if (symMap[currency]) return symMap[currency];
   if (/^[A-Za-z]{3}$/.test(currency)) return currency.toUpperCase();
   return getActiveCurrencyCode();
 }
 
-let cachedCurrencyCode = 'INR';
-let cachedNumberingSystem = 'indian';
-
-export function setActiveCurrencyCode(code: string): void {
-  cachedCurrencyCode = code;
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('app_currency_code', code);
-    }
-  } catch {}
+export function setActiveCurrencyCode(code: string, symbol?: string): void {
+  const normalized = (code || 'INR').toUpperCase();
+  cachedCurrencyCode = normalized;
+  cachedCurrencySymbol = symbol || runtimeCurrencySymbols[normalized] || '₹';
 }
 
 export function setActiveNumberingSystem(sys: string): void {
-  cachedNumberingSystem = sys;
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('app_numbering_system', sys);
-    }
-  } catch {}
+  cachedNumberingSystem = sys || 'indian';
 }
 
 export function getActiveNumberingSystem(): string {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      return localStorage.getItem('app_numbering_system') || cachedNumberingSystem;
-    }
-  } catch {}
   return cachedNumberingSystem;
 }
 
- // Returns the currently active currency ISO code (defaults to 'INR')
+export function setActiveDecimalMode(mode: string): void {
+  cachedDecimalMode = mode || 'auto';
+}
+
+export function getActiveDecimalMode(): string {
+  return cachedDecimalMode;
+}
+
+// Returns the currently active currency ISO code (defaults to 'INR')
 export function getActiveCurrencyCode(): string {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      return localStorage.getItem('app_currency_code') || cachedCurrencyCode;
-    }
-  } catch {}
   return cachedCurrencyCode;
 }
 
- // Returns the currently active currency symbol (defaults to '₹')
+// Returns the currently active currency symbol (defaults to '₹')
 export function getActiveCurrencySymbol(): string {
   const code = getActiveCurrencyCode();
-  return CURRENCY_SYMBOLS[code] || '₹';
+  return runtimeCurrencySymbols[code] || cachedCurrencySymbol || '₹';
 }
 
 /**
  * Formats integer-based currency (in lowest denominator, e.g. paise/cents)
  * to a localized currency string.
- * Uses active app currency, symbol, and numbering system by default.
- * Uses adaptive decimal precision:
- * - When showDecimals is 'auto' (default): drops '.00' for whole numbers (e.g. ₹5, ₹85,000),
- *   but preserves exact paise when present (e.g. ₹4.50, ₹100.75).
- * - When showDecimals is boolean: forces 2 or 0 decimals explicitly.
+ * Uses active app currency, symbol, and numbering system hydrated from backend profile/reference catalog.
  */
 export function formatCurrency(
   amount: IntegerMoney,
@@ -93,18 +98,7 @@ export function formatCurrency(
   showDecimals: boolean | 'auto' = 'auto'
 ): string {
   const effectiveCurrency = normalizeCurrencyCode(currency);
-  let numbering = cachedNumberingSystem;
-  try {
-    if (typeof localStorage !== 'undefined') {
-      numbering =
-        localStorage.getItem('app_numbering_system') ||
-        (effectiveCurrency === 'INR' ? 'indian' : 'international');
-    } else {
-      numbering = cachedNumberingSystem;
-    }
-  } catch {
-    numbering = cachedNumberingSystem;
-  }
+  const numbering = cachedNumberingSystem || (effectiveCurrency === 'INR' ? 'indian' : 'international');
 
   const isNegative = amount < 0;
   const absPaise = Math.abs(amount);
@@ -115,18 +109,12 @@ export function formatCurrency(
   if (effectiveCurrency === 'JPY') {
     effectiveDecimals = 0;
   } else if (showDecimals === 'auto') {
-    let savedDecMode = 'auto';
-    try {
-      savedDecMode = localStorage.getItem('app_decimal_mode') || 'auto';
-    } catch {
-      savedDecMode = 'auto';
-    }
-    effectiveDecimals = savedDecMode === 'always' ? 2 : (hasPaise ? 2 : 0);
+    effectiveDecimals = cachedDecimalMode === 'always' ? 2 : (hasPaise ? 2 : 0);
   } else {
     effectiveDecimals = showDecimals ? 2 : 0;
   }
 
-  const locale = numbering === 'indian' ? 'en-IN' : 'en-US';
+  const locale = numbering === 'indian' ? 'en-IN' : (runtimeCurrencyLocales[effectiveCurrency] || 'en-US');
   const formatter = new Intl.NumberFormat(locale, {
     style: 'currency',
     currency: effectiveCurrency,
@@ -187,23 +175,12 @@ export function formatAdaptiveCardCurrency(
   trimDecimals = false
 ): string {
   const effectiveCurrency = normalizeCurrencyCode(currency);
-  let numbering = cachedNumberingSystem;
-  try {
-    if (typeof localStorage !== 'undefined') {
-      numbering =
-        localStorage.getItem('app_numbering_system') ||
-        (effectiveCurrency === 'INR' ? 'indian' : 'international');
-    } else {
-      numbering = cachedNumberingSystem;
-    }
-  } catch {
-    numbering = cachedNumberingSystem;
-  }
+  const numbering = cachedNumberingSystem || (effectiveCurrency === 'INR' ? 'indian' : 'international');
 
   const isNegative = amount < 0;
   const absPaise = Math.abs(amount);
   const absUnits = absPaise / 100;
-  const locale = numbering === 'indian' ? 'en-IN' : 'en-US';
+  const locale = numbering === 'indian' ? 'en-IN' : (runtimeCurrencyLocales[effectiveCurrency] || 'en-US');
   const hasPaise = absPaise % 100 !== 0;
 
   let formatted = '';

@@ -1,90 +1,53 @@
-import {
-  CreditCard,
-  Landmark,
-  CheckCircle2,
-  AlertTriangle,
-  Sparkles,
-  ShieldCheck,
-} from '../components/icons';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
+import { apiClient, AUTH_ACCESS_TOKEN_KEY } from '@/lib/apiClient';
+import { getSecureItem } from '@/lib/secureStorage';
+import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
+
+export type NotificationDomainType = 'TRANSACTION' | 'ALERT' | 'SYSTEM';
 
 export interface NotificationItem {
   id: string;
-  type: 'TRANSACTION' | 'ALERT' | 'SYSTEM';
+  type: NotificationDomainType;
+  apiType?: string;
   title: string;
   message: string;
   time: string;
   read: boolean;
-  icon: any;
-  color: string;
-  bgColor: string;
 }
 
-const DEFAULT_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: 'n-1',
-    type: 'TRANSACTION',
-    title: 'Salary Credited',
-    message: 'Monthly salary of ₹85,000.00 has been credited to your HDFC account.',
-    time: '24 Nov, 10:00 AM',
-    read: false,
-    icon: CheckCircle2,
-    color: '#10b981',
-    bgColor: 'rgba(16, 185, 129, 0.14)',
-  },
-  {
-    id: 'n-2',
-    type: 'ALERT',
-    title: 'Budget Threshold Reached',
-    message: 'You have spent 88% of your monthly Dining Out limit.',
-    time: '26 Nov, 08:30 PM',
-    read: false,
-    icon: AlertTriangle,
-    color: '#f59e0b',
-    bgColor: 'rgba(245, 158, 11, 0.14)',
-  },
-  {
-    id: 'n-3',
-    type: 'SYSTEM',
-    title: 'Weekly Wealth Insight',
-    message: 'Great job! Your savings rate is at 90%, beating your baseline target.',
-    time: '27 Nov, 09:00 AM',
-    read: true,
-    icon: Sparkles,
-    color: '#8b5cf6',
-    bgColor: 'rgba(139, 92, 246, 0.14)',
-  },
-  {
-    id: 'n-4',
-    type: 'TRANSACTION',
-    title: 'Large Expense Detected',
-    message: 'Payment of ₹4,500.00 was recorded for Apartment Maintenance.',
-    time: '22 Nov, 02:15 PM',
-    read: true,
-    icon: CreditCard,
-    color: '#f43f5e',
-    bgColor: 'rgba(244, 63, 94, 0.14)',
-  },
-  {
-    id: 'n-5',
-    type: 'SYSTEM',
-    title: 'Local Vault Encrypted',
-    message: 'Your SQLite financial database was backed up and encrypted safely.',
-    time: '20 Nov, 11:30 PM',
-    read: true,
-    icon: ShieldCheck,
-    color: '#38bdf8',
-    bgColor: 'rgba(56, 189, 248, 0.14)',
-  },
-];
-
-let inMemoryNotifications: NotificationItem[] = [...DEFAULT_NOTIFICATIONS];
+let cachedNotifications: NotificationItem[] = [];
 const listeners: Set<() => void> = new Set();
 
+function mapNotificationFromApi(r: any): NotificationItem {
+  const apiType = String(r?.type || 'SYSTEM');
+  const mappedType: NotificationDomainType =
+    apiType === 'BUDGET_ALERT' || apiType === 'BILL_DUE_REMINDER'
+      ? 'ALERT'
+      : apiType === 'SMS_CAPTURED' || apiType === 'SALARY_CREDITED'
+        ? 'TRANSACTION'
+        : 'SYSTEM';
+
+  return {
+    id: r.id,
+    type: mappedType,
+    apiType,
+    title: r.title,
+    message: r.message,
+    time: r.created_at ? formatDateTimeDDMMYYYY(r.created_at) : 'Recently',
+    read: Boolean(r.is_read),
+  };
+}
+
+function mapFrontendTypeToApi(type: NotificationDomainType, title: string, apiType?: string): string {
+  if (apiType) return apiType;
+  if (type === 'ALERT') return 'BUDGET_ALERT';
+  if (type === 'TRANSACTION') {
+    return title.toLowerCase().includes('salary') ? 'SALARY_CREDITED' : 'SMS_CAPTURED';
+  }
+  return 'SYSTEM';
+}
+
 export class NotificationService {
-  /**
-   * Subscribe to real-time notification changes (for badges, list updates)
-   */
   static subscribe(listener: () => void): () => void {
     listeners.add(listener);
     return () => listeners.delete(listener);
@@ -94,20 +57,31 @@ export class NotificationService {
     listeners.forEach((listener) => {
       try {
         listener();
-      } catch {}
+      } catch {
+        // Ignore subscriber error
+      }
     });
   }
 
   /**
-   * Get all active notifications
+   * Clears in-memory cached notifications on logout or account deletion to prevent cross-account PII leaks.
    */
-  static async getNotifications(): Promise<NotificationItem[]> {
-    return [...inMemoryNotifications];
+  static clearCache(): void {
+    cachedNotifications = [];
+    this.notifyListeners();
   }
 
-  /**
-   * Add a new notification to the top of the feed
-   */
+  static async getNotifications(): Promise<NotificationItem[]> {
+    const token = await getSecureItem(AUTH_ACCESS_TOKEN_KEY);
+    if (!token) {
+      return [...cachedNotifications];
+    }
+
+    const remote = await apiClient.request<any[]>('/api/v1/notifications');
+    cachedNotifications = Array.isArray(remote) ? remote.map(mapNotificationFromApi) : [];
+    return [...cachedNotifications];
+  }
+
   static async addNotification(
     item: Omit<NotificationItem, 'id' | 'read' | 'time'> & {
       id?: string;
@@ -115,26 +89,41 @@ export class NotificationService {
       read?: boolean;
     }
   ): Promise<NotificationItem> {
+    const token = await getSecureItem(AUTH_ACCESS_TOKEN_KEY);
+    if (token) {
+      try {
+        const created = await apiClient.request<any>('/api/v1/notifications', {
+          method: 'POST',
+          body: {
+            type: mapFrontendTypeToApi(item.type, item.title, item.apiType),
+            title: item.title,
+            message: item.message,
+          },
+        });
+        const mapped = mapNotificationFromApi(created);
+        cachedNotifications.unshift(mapped);
+        this.notifyListeners();
+        return mapped;
+      } catch {
+        // Fall through to local notification queue if offline
+      }
+    }
+
     const newNotif: NotificationItem = {
       id: item.id || `notif_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       type: item.type,
+      apiType: item.apiType,
       title: item.title,
       message: item.message,
       time: item.time || 'Just now',
       read: item.read ?? false,
-      icon: item.icon || Sparkles,
-      color: item.color || '#38bdf8',
-      bgColor: item.bgColor || 'rgba(56, 189, 248, 0.14)',
     };
 
-    inMemoryNotifications.unshift(newNotif);
+    cachedNotifications.unshift(newNotif);
     this.notifyListeners();
     return newNotif;
   }
 
-  /**
-   * Auto-generated system notification when a new bank or card is detected from SMS
-   */
   static async notifyNewPaymentAccount(
     accountName: string,
     accountMask: string,
@@ -147,72 +136,97 @@ export class NotificationService {
         ? ` with tracked initial balance of ${formatCurrency(balancePaise)}`
         : '';
 
-    return await this.addNotification({
+    return this.addNotification({
       type: 'SYSTEM',
+      apiType: isCard ? 'NEW_CARD' : 'NEW_ACCOUNT',
       title: isCard ? 'New Card Detected' : 'New Bank Account Detected',
       message: `${accountName} ending in ••${accountMask} was auto-detected from SMS and added to your payment methods${balanceMsg}.`,
-      icon: isCard ? CreditCard : Landmark,
-      color: isCard ? '#a855f7' : '#38bdf8',
-      bgColor: isCard ? 'rgba(168, 85, 247, 0.14)' : 'rgba(56, 189, 248, 0.14)',
     });
   }
 
-  /**
-   * Mark all notifications as read
-   */
+  static async markAsRead(id: string): Promise<void> {
+    const snapshot = [...cachedNotifications];
+    cachedNotifications = cachedNotifications.map((n) => (n.id === id ? { ...n, read: true } : n));
+    this.notifyListeners();
+    try {
+      const token = await getSecureItem(AUTH_ACCESS_TOKEN_KEY);
+      if (token) {
+        await apiClient.request(`/api/v1/notifications/${id}/read`, { method: 'PUT' });
+      }
+    } catch (err) {
+      cachedNotifications = snapshot;
+      this.notifyListeners();
+      throw err;
+    }
+  }
+
   static async markAllAsRead(): Promise<void> {
-    inMemoryNotifications = inMemoryNotifications.map((n) => ({ ...n, read: true }));
+    const snapshot = [...cachedNotifications];
+    cachedNotifications = cachedNotifications.map((n) => ({ ...n, read: true }));
     this.notifyListeners();
+    try {
+      const token = await getSecureItem(AUTH_ACCESS_TOKEN_KEY);
+      if (token) {
+        await apiClient.request('/api/v1/notifications/read-all', { method: 'PUT' });
+      }
+    } catch (err) {
+      cachedNotifications = snapshot;
+      this.notifyListeners();
+      throw err;
+    }
   }
 
-  /**
-   * Delete single notification
-   */
   static async deleteNotification(id: string): Promise<void> {
-    inMemoryNotifications = inMemoryNotifications.filter((n) => n.id !== id);
+    const snapshot = [...cachedNotifications];
+    cachedNotifications = cachedNotifications.filter((n) => n.id !== id);
     this.notifyListeners();
+    try {
+      const token = await getSecureItem(AUTH_ACCESS_TOKEN_KEY);
+      if (token) {
+        await apiClient.request(`/api/v1/notifications/${id}`, { method: 'DELETE' });
+      }
+    } catch (err) {
+      cachedNotifications = snapshot;
+      this.notifyListeners();
+      throw err;
+    }
   }
 
-  /**
-   * Clear all notifications
-   */
   static async clearAll(): Promise<void> {
-    inMemoryNotifications = [];
+    const snapshot = [...cachedNotifications];
+    cachedNotifications = [];
     this.notifyListeners();
+    try {
+      const token = await getSecureItem(AUTH_ACCESS_TOKEN_KEY);
+      if (token) {
+        await apiClient.request('/api/v1/notifications', { method: 'DELETE' });
+      }
+    } catch (err) {
+      cachedNotifications = snapshot;
+      this.notifyListeners();
+      throw err;
+    }
   }
 
-  /**
-   * Count unread notifications
-   */
   static async getUnreadCount(): Promise<number> {
-    return inMemoryNotifications.filter((n) => !n.read).length;
+    try {
+      const items = await this.getNotifications();
+      return items.filter((n) => !n.read).length;
+    } catch {
+      return cachedNotifications.filter((n) => !n.read).length;
+    }
   }
 
-  /**
-   * Schedule or trigger local budget threshold alert notification when spending exceeds 80%.
-   */
   static async checkAndNotifyBudgetThreshold(spentPaise: number, limitPaise: number) {
     if (limitPaise <= 0) return;
     const ratio = spentPaise / limitPaise;
     if (ratio >= 0.8) {
       await this.addNotification({
         type: 'ALERT',
+        apiType: 'BUDGET_ALERT',
         title: 'Budget Alert',
         message: `You have reached ${Math.round(ratio * 100)}% of your monthly budget limit.`,
-        icon: AlertTriangle,
-        color: '#f59e0b',
-        bgColor: 'rgba(245, 158, 11, 0.14)',
       });
     }
-  }
-
-  /**
-   * Helper to format daily logging reminder notification.
-   */
-  static getDailyLoggingReminderPayload() {
-    return {
-      title: 'Daily Expense Tracker Reminder',
-      body: "Don't forget to log today's purchases and receipts to keep your budgets accurate.",
-    };
   }
 }

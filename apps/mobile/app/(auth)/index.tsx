@@ -7,13 +7,17 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ShieldCheck, ArrowRight, Fingerprint, RotateCcw, Eye, EyeOff } from '../../components/icons';
-import * as SecureStore from 'expo-secure-store';
-import * as LocalAuthentication from 'expo-local-authentication';
+import { ShieldCheck, ArrowRight, RotateCcw, Eye, EyeOff } from '../../components/icons';
 import { MpinInput } from '../../components/ui/MpinInput';
 import { useTheme } from '../../context/ThemeContext';
+import { AuthService } from '../../services/AuthService';
+import { ApiError, AUTH_ACCESS_TOKEN_KEY } from '../../lib/apiClient';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
+import { getSecureItem } from '../../lib/secureStorage';
+import { COPY, resolveCopyErrorMessage } from '@/constants/copy';
 
 interface SavedUser {
   identifier: string;
@@ -29,67 +33,52 @@ export default function LoginScreen() {
   const [mpin, setMpin] = useState('');
   const [showMpin, setShowMpin] = useState(false);
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
-    async function loadSavedUser() {
+    async function loadActiveUserFromServer() {
       try {
-        const raw = await SecureStore.getItemAsync('ledger_last_user');
-        if (raw) {
-          setSavedUser(JSON.parse(raw));
+        const token = await getSecureItem(AUTH_ACCESS_TOKEN_KEY);
+        if (!token) return;
+        const user = await AuthService.getMe();
+        if (user) {
+          setSavedUser({
+            identifier: user.email || user.mobile || '',
+            displayName: user.name || '',
+          });
         }
       } catch {
-        // fallback
+        // No active authenticated session
       }
     }
-    loadSavedUser();
+    loadActiveUserFromServer();
   }, []);
 
   const activeIdentifier = (!isSwitchedMode && savedUser) ? savedUser.identifier : identifier;
-  const activeDisplayName = (!isSwitchedMode && savedUser) 
-    ? savedUser.displayName 
-    : (identifier.includes('@') ? identifier.split('@')[0] : 'User');
 
-  const handleLoginSuccess = async () => {
-    try {
-      const userPayload: SavedUser = {
-        identifier: activeIdentifier,
-        displayName: activeDisplayName,
-      };
-      await SecureStore.setItemAsync('ledger_last_user', JSON.stringify(userPayload));
-      await SecureStore.setItemAsync('is_authenticated', 'true');
-      if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
-        localStorage.setItem('is_authenticated', 'true');
-      }
-    } catch {
-      // fallback
+  const { execute: runSubmit, isSubmitting } = useGuardedMutation(async () => {
+    setHasSubmitted(true);
+    setAuthError(null);
+    if (!activeIdentifier.trim()) {
+      setAuthError(COPY.auth.login.errors.missingIdentifier);
+      return;
     }
+    if (mpin.length !== 6) return;
 
-    router.replace('/(tabs)');
-  };
+    try {
+      await AuthService.login(activeIdentifier, mpin);
+      router.replace('/(tabs)');
+    } catch (err: any) {
+      if (err instanceof ApiError) {
+        setAuthError(resolveCopyErrorMessage(err));
+      } else {
+        setAuthError(COPY.auth.login.errors.loginFailedFallback);
+      }
+    }
+  });
 
   const handleSubmit = () => {
-    setHasSubmitted(true);
-    if (mpin.length !== 6) return;
-    handleLoginSuccess();
-  };
-
-  const handleBiometricAuth = async () => {
-    try {
-      const hasHardware = await LocalAuthentication.hasHardwareAsync();
-      const isEnrolled = await LocalAuthentication.isEnrolledAsync();
-
-      if (hasHardware && isEnrolled) {
-        const result = await LocalAuthentication.authenticateAsync({
-          promptMessage: 'Unlock Ledger Finance Tracker',
-          fallbackLabel: 'Use MPIN',
-        });
-        if (result.success) {
-          handleLoginSuccess();
-        }
-      }
-    } catch {
-      // Intentionally do nothing on biometric cancellation/failure
-    }
+    void runSubmit();
   };
 
   return (
@@ -131,7 +120,7 @@ export default function LoginScreen() {
             >
               <RotateCcw size={12} color={colors.textSecondary} />
               <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
-                Switch account
+                {COPY.auth.login.switchAccount}
               </Text>
             </Pressable>
           )}
@@ -194,7 +183,7 @@ export default function LoginScreen() {
                 letterSpacing: -0.5,
               }}
             >
-              Welcome back, {savedUser.displayName.split(' ')[0]}!
+              {COPY.auth.login.welcomeBackTitle(savedUser.displayName.split(' ')[0])}
             </Text>
           ) : (
             <>
@@ -209,7 +198,7 @@ export default function LoginScreen() {
                   letterSpacing: -0.5,
                 }}
               >
-                Welcome to Ledger
+                {COPY.auth.login.welcomeTitle}
               </Text>
               <Text
                 style={{
@@ -221,7 +210,7 @@ export default function LoginScreen() {
                   fontFamily: 'Inter-Regular',
                 }}
               >
-                Private, local-first personal finance app.
+                {COPY.auth.login.subtitle}
               </Text>
             </>
           )}
@@ -255,15 +244,16 @@ export default function LoginScreen() {
           {(isSwitchedMode || !savedUser) && (
             <View style={{ gap: 6 }}>
               <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
-                Email or Mobile Number <Text style={{ color: colors.expense }}>*</Text>
+                {COPY.auth.login.identifierLabel} <Text style={{ color: colors.expense }}>*</Text>
               </Text>
               <TextInput
                 value={identifier}
                 onChangeText={setIdentifier}
                 onBlur={() => setHasSubmitted(true)}
-                placeholder="Email or 10-digit Mobile"
+                placeholder={COPY.auth.login.identifierPlaceholder}
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
+                autoComplete="username"
                 style={[
                   {
                     height: 48,
@@ -280,7 +270,7 @@ export default function LoginScreen() {
                   },
                   Platform.select({ web: { outlineStyle: 'none' } as any }),
                 ]}
-                className="outline-none"
+                className="outline-none input-bg-app"
               />
             </View>
           )}
@@ -289,35 +279,56 @@ export default function LoginScreen() {
           <View style={{ gap: 6, paddingTop: 4 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
-                MPIN <Text style={{ color: colors.expense }}>*</Text>
+                {COPY.auth.login.mpinLabel} <Text style={{ color: colors.expense }}>*</Text>
               </Text>
               <Pressable
                 onPress={() => setShowMpin(!showMpin)}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={showMpin ? COPY.auth.login.hideMpinA11y : COPY.auth.login.showMpinA11y}
+                style={{ alignItems: 'center', justifyContent: 'center', padding: 2 }}
               >
-                {showMpin ? <EyeOff size={14} color={colors.primary} /> : <Eye size={14} color={colors.primary} />}
-                <Text style={{ fontSize: 12, fontWeight: '500', color: colors.primary, fontFamily: 'Inter-Medium' }}>
-                  {showMpin ? 'Hide' : 'Show'}
-                </Text>
+                {showMpin ? <EyeOff size={20} color={colors.primary} /> : <Eye size={20} color={colors.primary} />}
               </Pressable>
             </View>
 
             <MpinInput
               length={6}
               value={mpin}
-              onChange={setMpin}
-              hasError={hasSubmitted && mpin.length !== 6}
-              isSuccess={mpin.length === 6}
+              onChange={(val) => {
+                setMpin(val);
+                if (authError) setAuthError(null);
+              }}
+              hasError={Boolean(authError) || (hasSubmitted && mpin.length !== 6)}
+              isSuccess={!authError && mpin.length === 6}
               showValue={showMpin}
               autoFocus={true}
             />
           </View>
 
+          {authError ? (
+            <View
+              style={{
+                borderRadius: 10,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                backgroundColor: 'rgba(244, 63, 94, 0.12)',
+                borderWidth: 1,
+                borderColor: 'rgba(244, 63, 94, 0.35)',
+              }}
+            >
+              <Text style={{ fontSize: 12, color: colors.expense, fontFamily: 'Inter-Medium' }}>
+                {authError}
+              </Text>
+            </View>
+          ) : null}
+
           {/* Submit Log In CTA */}
           <Pressable
             onPress={handleSubmit}
+            disabled={isSubmitting}
             accessibilityRole="button"
-            accessibilityLabel="Log In"
+            accessibilityLabel={COPY.auth.login.submitCta}
             style={{
               height: 48,
               width: '100%',
@@ -327,6 +338,7 @@ export default function LoginScreen() {
               gap: 8,
               borderRadius: 14,
               backgroundColor: colors.primary,
+              opacity: isSubmitting ? 0.65 : 1,
               marginTop: 8,
               ...Platform.select({
                 ios: {
@@ -344,67 +356,33 @@ export default function LoginScreen() {
               }),
             }}
           >
-            <Text style={{ fontSize: 14, fontWeight: '700', color: '#ffffff', fontFamily: 'Inter-Bold' }}>Log In</Text>
-            <ArrowRight size={16} color="#ffffff" />
+            {isSubmitting ? (
+              <ActivityIndicator size="small" color="#ffffff" />
+            ) : (
+              <>
+                <Text style={{ fontSize: 14, fontWeight: '700', color: '#ffffff', fontFamily: 'Inter-Bold' }}>{COPY.auth.login.submitCta}</Text>
+                <ArrowRight size={16} color="#ffffff" />
+              </>
+            )}
           </Pressable>
 
           {/* Forgot MPIN? */}
           <View style={{ alignItems: 'center', paddingTop: 4 }}>
             <Pressable onPress={() => router.push('/(auth)/forgot-password')}>
               <Text style={{ fontSize: 12, fontWeight: '500', color: colors.primary, fontFamily: 'Inter-Medium' }}>
-                Forgot MPIN?
+                {COPY.auth.login.forgotMpinCta}
               </Text>
             </Pressable>
           </View>
-
-          {/* Divider */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 }}>
-            <View style={{ height: 1, flex: 1, backgroundColor: colors.border }} />
-            <Text
-              style={{
-                fontSize: 11,
-                fontWeight: '500',
-                textTransform: 'uppercase',
-                letterSpacing: 0.8,
-                color: colors.textMuted,
-                fontFamily: 'Inter-Medium',
-              }}
-            >
-              or instant access
-            </Text>
-            <View style={{ height: 1, flex: 1, backgroundColor: colors.border }} />
-          </View>
-
-          {/* Biometric Quick Unlock */}
-          <Pressable
-            onPress={handleBiometricAuth}
-            style={{
-              height: 48,
-              width: '100%',
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              borderRadius: 14,
-              borderWidth: 1,
-              borderColor: colors.border,
-              backgroundColor: colors.bgApp,
-            }}
-          >
-            <Fingerprint size={18} color="#10b981" />
-            <Text style={{ fontSize: 12, fontWeight: '600', color: colors.textPrimary, fontFamily: 'Inter-SemiBold' }}>
-              Biometric Passkey / Face ID
-            </Text>
-          </Pressable>
         </View>
 
         {/* Navigation to Signup */}
         <View style={{ alignItems: 'center', marginVertical: 16 }}>
           <Pressable onPress={() => router.push('/(auth)/signup')}>
             <Text style={{ fontSize: 12, color: colors.textSecondary, fontFamily: 'Inter-Regular' }}>
-              Don't have an account yet?{' '}
+              {COPY.auth.login.signupPrompt}{' '}
               <Text style={{ fontWeight: '600', color: colors.primary, fontFamily: 'Inter-SemiBold' }}>
-                Create Account
+                {COPY.auth.login.signupLink}
               </Text>
             </Text>
           </Pressable>

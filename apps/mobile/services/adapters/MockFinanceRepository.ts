@@ -3,18 +3,27 @@ import {
   Budget,
   Category,
   FinanceSummary,
+  RecurringSeriesDetail,
+  RecurringSeriesWithStats,
   SplitContact,
   Transaction,
   UserProfile,
 } from '@/domain/models/types';
 import {
+  CreateRecurringSeriesPayload,
   IFinanceRepository,
   SettleContactPayload,
+  TransactionFeedFilter,
+  TransactionFeedPage,
   TransactionFilter,
+  UpdateRecurringSeriesPayload,
 } from '../contracts/IFinanceRepository';
+import { paginateTransactionsLocally } from '@/domain/engine/feedUtils';
 import { DEFAULT_CATEGORIES } from '@/domain/engine/categories';
 import {
   computeContactLedgers,
+  computeLiquidBankBalance,
+  computeTotalCreditCardDues,
   getEffectiveExpenseAmount,
   getEffectiveIncomeAmount,
   planFifoSettlement,
@@ -49,7 +58,9 @@ export class MockFinanceRepository implements IFinanceRepository {
       name: 'ICICI Credit Card',
       type: 'CREDIT_CARD',
       currency: 'INR',
-      currentBalance: 1250000, // ₹12,500.00
+      currentBalance: 0, // Card dues liability (negative when dues owed)
+      creditLimit: 1250000,
+      availableCreditLimit: 1250000,
       maskNumber: '8819',
       institutionName: 'ICICI Bank',
       color: '#8b5cf6',
@@ -76,7 +87,8 @@ export class MockFinanceRepository implements IFinanceRepository {
   };
 
   async getSummary(): Promise<FinanceSummary> {
-    const totalBalance = this.accounts.reduce((acc, a) => acc + (a.isActive ? a.currentBalance : 0), 0);
+    const totalBalance = computeLiquidBankBalance(this.accounts);
+    const totalCreditCardDues = computeTotalCreditCardDues(this.accounts);
     const monthlyIncome = this.transactions
       .filter((t) => t.type === 'INCOME')
       .reduce((acc, t) => acc + getEffectiveIncomeAmount(t), 0) || this.profile.monthlyIncome;
@@ -103,6 +115,7 @@ export class MockFinanceRepository implements IFinanceRepository {
       budgetRemaining,
       totalOwedToYou,
       totalYouOwe,
+      totalCreditCardDues,
     };
   }
 
@@ -125,6 +138,10 @@ export class MockFinanceRepository implements IFinanceRepository {
     return txs;
   }
 
+  async getTransactionsPage(filter?: TransactionFeedFilter): Promise<TransactionFeedPage> {
+    return paginateTransactionsLocally(this.transactions, filter);
+  }
+
   async getTransactionById(id: string): Promise<Transaction | null> {
     return this.transactions.find((t) => t.id === id) || null;
   }
@@ -140,16 +157,17 @@ export class MockFinanceRepository implements IFinanceRepository {
     let smsCalibrated = false;
     if (newTx.rawSmsText) {
       const parsed = parseBankSms(newTx.rawSmsText);
+      if (parsed.smsReferenceId && !newTx.smsReferenceId) {
+        newTx.smsReferenceId = parsed.smsReferenceId;
+      }
       if (parsed.success && parsed.accountMask) {
-        let matchingAcc = this.accounts.find(
-          (a) => a.maskNumber === parsed.accountMask || a.id === newTx.accountId
-        );
+        let matchingAcc = this.accounts.find((a) => a.maskNumber === parsed.accountMask);
         if (!matchingAcc) {
           const instName = parsed.detectedInstitution || 'Bank';
           const accType = parsed.detectedAccountType || 'SAVINGS';
           const isCard = accType === 'CREDIT_CARD';
           const accName = `${instName} ${isCard ? 'Card' : 'Account'}`;
-          const initBal = parsed.availableBalance !== undefined ? parsed.availableBalance : 0;
+          const initBal = !isCard && parsed.availableBalance !== undefined ? parsed.availableBalance : 0;
           const newAcc: Account = {
             id: `acc_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
             name: accName,
@@ -157,11 +175,13 @@ export class MockFinanceRepository implements IFinanceRepository {
             currency: 'INR',
             currentBalance: initBal,
             initialBalance: initBal,
-            isBalanceCalibrated: parsed.availableBalance !== undefined,
+            creditLimit: isCard ? parsed.availableCreditLimit : undefined,
+            availableCreditLimit: isCard ? parsed.availableCreditLimit : undefined,
+            isBalanceCalibrated: isCard || parsed.availableBalance !== undefined,
             maskNumber: parsed.accountMask,
             institutionName: instName,
             isActive: true,
-            lastReconciledAt: parsed.availableBalance !== undefined ? newTx.createdAt : undefined,
+            lastReconciledAt: (isCard || parsed.availableBalance !== undefined) ? newTx.createdAt : undefined,
             reconciliationNotes: 'Auto-detected from SMS',
           };
           this.accounts.push(newAcc);
@@ -170,12 +190,14 @@ export class MockFinanceRepository implements IFinanceRepository {
             newAcc.name,
             parsed.accountMask,
             accType,
-            parsed.availableBalance
-          ).catch(() => {});
+            isCard ? parsed.availableCreditLimit : parsed.availableBalance
+          ).catch(() => { });
+        } else if (matchingAcc.type === 'CREDIT_CARD' && parsed.availableCreditLimit !== undefined) {
+          matchingAcc.availableCreditLimit = parsed.availableCreditLimit;
         }
         newTx.accountId = matchingAcc.id;
 
-        if (parsed.availableBalance !== undefined) {
+        if (matchingAcc.type !== 'CREDIT_CARD' && parsed.availableBalance !== undefined) {
           matchingAcc.currentBalance = parsed.availableBalance;
           matchingAcc.isBalanceCalibrated = true;
           matchingAcc.lastReconciledAt = newTx.createdAt;
@@ -474,5 +496,123 @@ export class MockFinanceRepository implements IFinanceRepository {
       settlementTransaction: settlementTx,
       updatedCount: plan.updatedTransactions.length,
     };
+  }
+
+  private recurringSeries: RecurringSeriesWithStats[] = [];
+
+  async getRecurringSeries(includeArchived = false): Promise<RecurringSeriesWithStats[]> {
+    return includeArchived
+      ? [...this.recurringSeries]
+      : this.recurringSeries.filter((s) => s.status !== 'ARCHIVED');
+  }
+
+  async createRecurringSeries(payload: CreateRecurringSeriesPayload): Promise<RecurringSeriesDetail> {
+    const now = new Date().toISOString();
+    const series: RecurringSeriesWithStats = {
+      id: `rec_${Date.now()}`,
+      userId: 'usr_mock_1',
+      title: payload.title,
+      seriesKind: payload.seriesKind,
+      type: payload.type || 'EXPENSE',
+      defaultCategoryId: payload.defaultCategoryId,
+      defaultAccountId: payload.defaultAccountId,
+      referenceAmount: payload.referenceAmount,
+      matchKeywords: payload.matchKeywords || [],
+      groupInFeed: payload.groupInFeed ?? payload.seriesKind === 'TRACKED_GROUP',
+      frequency: payload.frequency,
+      dayOfMonth: payload.dayOfMonth,
+      nextDueDate: payload.nextDueDate,
+      remindWhenDue: Boolean(payload.remindWhenDue),
+      status: 'ACTIVE',
+      createdAt: now,
+      updatedAt: now,
+      thisMonthAmount: 0,
+      thisMonthCount: 0,
+      prevMonthAmount: 0,
+      prevMonthCount: 0,
+      allTimeAmount: 0,
+      allTimeCount: 0,
+      averageAmount: 0,
+    };
+    this.recurringSeries.unshift(series);
+    return { series, transactions: [], unlinkedMatchCount: 0, unlinkedMatchTotal: 0 };
+  }
+
+  async getRecurringSeriesDetail(id: string): Promise<RecurringSeriesDetail> {
+    const series = this.recurringSeries.find((s) => s.id === id);
+    if (!series) throw new Error('Recurring series not found');
+    const txs = this.transactions.filter((t) => t.recurringSeriesId === id);
+    return { series, transactions: txs, unlinkedMatchCount: 0, unlinkedMatchTotal: 0 };
+  }
+
+  async updateRecurringSeries(
+    id: string,
+    payload: UpdateRecurringSeriesPayload
+  ): Promise<RecurringSeriesDetail> {
+    const idx = this.recurringSeries.findIndex((s) => s.id === id);
+    if (idx < 0) throw new Error('Recurring series not found');
+    const existing = this.recurringSeries[idx];
+    this.recurringSeries[idx] = {
+      ...existing,
+      title: payload.title ?? existing.title,
+      seriesKind: payload.seriesKind ?? existing.seriesKind,
+      type: payload.type ?? existing.type,
+      defaultCategoryId:
+        payload.defaultCategoryId === null ? undefined : (payload.defaultCategoryId ?? existing.defaultCategoryId),
+      defaultAccountId:
+        payload.defaultAccountId === null ? undefined : (payload.defaultAccountId ?? existing.defaultAccountId),
+      referenceAmount:
+        payload.referenceAmount === null ? undefined : (payload.referenceAmount ?? existing.referenceAmount),
+      matchKeywords: payload.matchKeywords ?? existing.matchKeywords,
+      groupInFeed: payload.groupInFeed ?? existing.groupInFeed,
+      frequency: payload.frequency ?? existing.frequency,
+      dayOfMonth: payload.dayOfMonth ?? existing.dayOfMonth,
+      nextDueDate: payload.nextDueDate ?? existing.nextDueDate,
+      remindWhenDue: payload.remindWhenDue ?? existing.remindWhenDue,
+      status: payload.status ?? existing.status,
+      updatedAt: new Date().toISOString(),
+    };
+    return this.getRecurringSeriesDetail(id);
+  }
+
+  async deleteRecurringSeries(id: string): Promise<boolean> {
+    this.recurringSeries = this.recurringSeries.filter((s) => s.id !== id);
+    return true;
+  }
+
+  async backfillRecurringSeries(
+    id: string
+  ): Promise<{ linkedCount: number; detail: RecurringSeriesDetail }> {
+    return { linkedCount: 0, detail: await this.getRecurringSeriesDetail(id) };
+  }
+
+  async ingestSms(
+    sender: string,
+    body: string,
+    timestamp?: string,
+    _options?: { idempotencyKey?: string; mode?: 'auto' | 'manual' }
+  ): Promise<Transaction> {
+    const parsed = parseBankSms(body);
+    if (!parsed.success) {
+      throw new Error(parsed.rejectedReason || 'Invalid transaction SMS');
+    }
+    const accounts = await this.getAccounts();
+    const targetAcc =
+      (parsed.accountMask
+        ? accounts.find((a) => a.maskNumber?.replace(/\*/g, '') === parsed.accountMask)
+        : undefined) || accounts.find((a) => a.isActive) || accounts[0];
+
+    return this.addTransaction({
+      accountId: targetAcc?.id || 'acc-1',
+      categoryId: parsed.suggestedCategoryId || 'cat_other',
+      amount: parsed.amount,
+      type: parsed.type,
+      currency: targetAcc?.currency || 'INR',
+      merchantName: parsed.merchantName,
+      date: timestamp || new Date().toISOString(),
+      source: 'AUTO_SMS',
+      rawSmsText: parsed.rawSmsText,
+      notes: sender ? `Captured from ${sender}` : undefined,
+    });
   }
 }

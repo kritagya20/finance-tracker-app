@@ -1,12 +1,12 @@
 import { IFinanceRepository } from './contracts/IFinanceRepository';
-import { MockFinanceRepository } from './adapters/MockFinanceRepository';
+import { ApiFinanceRepository } from './ApiFinanceRepository';
 
 class FinanceServiceManager {
   private repository: IFinanceRepository;
 
   constructor(repo?: IFinanceRepository) {
-    // Defaults to Mock in-memory adapter; can be swapped dynamically to SQLite WASM adapter
-    this.repository = repo || new MockFinanceRepository();
+    // Phase 1 v1.0: Server-authoritative PostgreSQL repository via Go API
+    this.repository = repo || new ApiFinanceRepository();
   }
 
   public setRepository(repo: IFinanceRepository) {

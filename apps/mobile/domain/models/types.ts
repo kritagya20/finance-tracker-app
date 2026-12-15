@@ -40,6 +40,7 @@ export interface PeerSplitAllocation {
 
 export interface TransactionEditLog {
   timestamp: number;
+  revisionNumber?: number;
   summary: string;
   field?: string;
   previousValue?: string;
@@ -61,6 +62,7 @@ export interface Transaction {
   isSplit?: boolean;
   splits?: SplitItem[];
   rawSmsText?: string;
+  smsReferenceId?: string;
   createdAt: number;
   updatedAt: number;
   editHistory?: TransactionEditLog[];
@@ -71,6 +73,12 @@ export interface Transaction {
   peerSplits?: PeerSplitAllocation[];
   isSettlement?: boolean;
   settlementContactId?: string;
+  // Immutable refund tracking (preserves bank credit & net-adjusts linked original expense)
+  isRefund?: boolean;
+  linkedTransactionId?: string;
+  refundedAmount?: IntegerMoney;
+  // Recurring Series linking (cumulative & grouped view without mutating individual entries)
+  recurringSeriesId?: string;
 }
 
 export interface Account {
@@ -79,8 +87,10 @@ export interface Account {
   type: AccountType;
   currency: string;
   currentBalance: IntegerMoney;
-  maskNumber?: string;          // e.g. "4102"
-  institutionName?: string;     // e.g. "HDFC Bank"
+  creditLimit?: IntegerMoney;          // Total card limit for CREDIT_CARD accounts
+  availableCreditLimit?: IntegerMoney; // Remaining limit from SMS Avl Lmt (not cash)
+  maskNumber?: string;                 // e.g. "4102"
+  institutionName?: string;            // e.g. "HDFC Bank"
   color?: string;
   isActive: boolean;
   initialBalance?: IntegerMoney;
@@ -126,6 +136,7 @@ export interface FinanceSummary {
   uncalibratedAccountsCount?: number;
   totalOwedToYou?: IntegerMoney;
   totalYouOwe?: IntegerMoney;
+  totalCreditCardDues?: IntegerMoney;
 }
 
 export type DatePreset =
@@ -183,10 +194,70 @@ export interface UserProfile {
   savingsTargetPercent: number;
   budgetStartDay: number;
   onboardingCompleted: boolean;
+  themePreference?: 'system' | 'dark' | 'light';
+  privacyHideBalances?: boolean;
+  numberingSystem?: 'indian' | 'international' | string;
+  decimalMode?: 'auto' | 'always' | string;
+  targetNeedsPercent?: number;
+  targetWantsPercent?: number;
+  autoDetectSms?: boolean;
+  autoBackupEnabled?: boolean;
+  activityGroupRecurring?: boolean;
+  lastBackupAt?: string;
+  lastBackupChecksum?: string;
+  lastBackupSizeBytes?: number;
   createdAt: string;
   updatedAt: string;
   created_at?: string;
   updated_at?: string;
+}
+
+export interface RefCurrency {
+  code: string;
+  symbol: string;
+  name: string;
+  region: string;
+  locale: string;
+  decimal_places: number;
+  default_numbering_system: 'indian' | 'international' | string;
+  is_enabled: boolean;
+  status_tag?: string;
+  sort_order: number;
+}
+
+export interface RefDropdownOption {
+  group_key: string;
+  value: string;
+  label: string;
+  description?: string;
+  sort_order: number;
+  metadata?: Record<string, any>;
+}
+
+export interface RefBankParser {
+  bank_code: string;
+  display_name: string;
+  sms_regex: string;
+  csv_preset_enabled: boolean;
+  csv_preset_label?: string;
+  csv_header_keywords: string[];
+  sort_order: number;
+}
+
+export interface RefSupportContent {
+  id: string;
+  content_type: 'FAQ' | 'APP_META' | 'FEATURE_HIGHLIGHT' | 'SMS_TEMPLATE' | 'SMS_CATEGORY_RULE' | string;
+  title: string;
+  body: string;
+  metadata?: Record<string, any>;
+  sort_order: number;
+}
+
+export interface ReferenceBootstrap {
+  currencies: RefCurrency[];
+  dropdown_options: Record<string, RefDropdownOption[]>;
+  bank_parsers: RefBankParser[];
+  support_content: RefSupportContent[];
 }
 
 export interface FinancialInsightItem {
@@ -210,5 +281,114 @@ export interface FinancialInsights {
     savingsPercent: number;
   };
   keyInsights: FinancialInsightItem[];
+}
+
+export type RecurringSeriesKind = 'TRACKED_GROUP' | 'SCHEDULED_BILL';
+export type RecurringFrequency = 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'YEARLY';
+export type RecurringStatus = 'ACTIVE' | 'PAUSED' | 'ARCHIVED';
+
+export interface RecurringSeries {
+  id: string;
+  userId: string;
+  title: string;
+  seriesKind: RecurringSeriesKind;
+  type: TransactionType;
+  defaultCategoryId?: string;
+  defaultAccountId?: string;
+  referenceAmount?: IntegerMoney;
+  matchKeywords: string[];
+  groupInFeed: boolean;
+  frequency?: RecurringFrequency;
+  dayOfMonth?: number;
+  nextDueDate?: string;
+  remindWhenDue: boolean;
+  status: RecurringStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RecurringSeriesRollup {
+  seriesId: string;
+  title: string;
+  seriesKind: RecurringSeriesKind;
+  type: TransactionType;
+  categoryId?: string;
+  referenceAmount?: IntegerMoney;
+  year: number;
+  month: number; // 1..12
+  totalAmount: IntegerMoney;
+  entryCount: number;
+  averageAmount: IntegerMoney;
+  latestDate: string;
+}
+
+export interface RecurringSeriesWithStats extends RecurringSeries {
+  thisMonthAmount: IntegerMoney;
+  thisMonthCount: number;
+  prevMonthAmount: IntegerMoney;
+  prevMonthCount: number;
+  allTimeAmount: IntegerMoney;
+  allTimeCount: number;
+  averageAmount: IntegerMoney;
+  lastEntryDate?: string;
+}
+
+export interface RecurringSeriesDetail {
+  series: RecurringSeriesWithStats;
+  transactions: Transaction[];
+  unlinkedMatchCount: number;
+  unlinkedMatchTotal: IntegerMoney;
+}
+
+export interface StatementColumnMapping {
+  dateIndex: number;
+  narrationIndex: number;
+  debitIndex: number;
+  creditIndex: number;
+  amountIndex?: number;
+  drCrIndex?: number;
+  refIndex?: number;
+}
+
+export interface ParsedStatementRow {
+  rowIndex: number;
+  sheetName?: string;
+  date: string;
+  merchantName: string;
+  amount: IntegerMoney;
+  type: TransactionType;
+  referenceId?: string;
+  isRefund: boolean;
+  isCreditCardBill: boolean;
+  isDuplicate: boolean;
+  duplicateReason?: string;
+  suggestedSeriesId?: string;
+  suggestedSeriesTitle?: string;
+  rawLineSummary: string;
+}
+
+export interface ParsedStatementResult {
+  fileFormat: string;
+  detectedBank: string;
+  sheetName?: string;
+  availableSheets?: string[];
+  selectedSheet?: string;
+  headers: string[];
+  sampleRow?: string[];
+  mapping: StatementColumnMapping;
+  rows: ParsedStatementRow[];
+  validCount: number;
+  duplicateCount: number;
+  skippedInvalidCount: number;
+  totalDebitedPaise: IntegerMoney;
+  totalCreditedPaise: IntegerMoney;
+}
+
+export interface StatementUploadInput {
+  file: any;
+  accountId?: string;
+  preset?: string;
+  sheetName?: string;
+  customMapping?: StatementColumnMapping;
 }
 

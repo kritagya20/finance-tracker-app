@@ -1,0 +1,115 @@
+export const authCopy = {
+  login: {
+    switchAccount: 'Switch account',
+    welcomeTitle: 'Welcome to Ledger',
+    welcomeBackTitle: (firstName: string) => `Welcome back, ${firstName}!`,
+    subtitle: 'Private, local-first personal finance app.',
+    identifierLabel: 'Email or Mobile Number',
+    identifierPlaceholder: 'Email or 10-digit Mobile',
+    mpinLabel: 'MPIN',
+    showMpinA11y: 'Show MPIN',
+    hideMpinA11y: 'Hide MPIN',
+    submitCta: 'Log In',
+    forgotMpinCta: 'Forgot MPIN?',
+    signupPrompt: "Don't have an account yet?",
+    signupLink: 'Create Account',
+    errors: {
+      missingIdentifier: 'Please enter your registered email or mobile number.',
+      loginFailedFallback: 'Login failed. Please check your connection and try again.',
+    },
+  },
+  signup: {
+    step1: {
+      title: 'What is your name?',
+      subtitle: 'Your name will be used to personalize your encrypted financial ledger.',
+      nameLabel: 'Full Name',
+      namePlaceholder: 'e.g. Alex Morgan',
+    },
+    step2: {
+      title: 'Contact Details',
+      subtitle: 'Used strictly for account recovery and instant mobile security.',
+      mobileLabel: 'Mobile Number',
+      mobilePlaceholder: '10-digit mobile number',
+      emailLabel: 'Email Address',
+      emailPlaceholder: 'alex.morgan@example.com',
+      sendOtpCta: 'Send OTP Verification',
+      errors: {
+        invalidMobile: 'Enter a valid 10-digit mobile number.',
+        invalidEmail: 'Enter a valid email address.',
+        sendOtpFailedFallback: 'Failed to send verification code. Please retry.',
+      },
+    },
+    step3: {
+      title: 'Verify Email Address',
+      subtitlePrefix: 'Enter the 6-digit verification code sent to ',
+      verifyOtpCta: 'Verify OTP',
+      resendCountdown: (seconds: number) => `Resend code in ${seconds}s`,
+      resendCta: 'Resend OTP Code',
+      errors: {
+        incompleteOtp: 'Enter the 6-digit verification code sent to your email.',
+        invalidOtpFallback: 'Invalid verification code.',
+      },
+    },
+    step4: {
+      title: 'Set Security MPIN',
+      subtitle: 'Create a 6-digit PIN used to quickly unlock your application.',
+      enterMpinLabel: 'Enter 6-Digit MPIN',
+      confirmMpinLabel: 'Confirm 6-Digit MPIN',
+      completeCta: 'Complete Signup',
+      errors: {
+        mpinLength: 'MPIN must be exactly 6 digits.',
+        mpinMismatch: 'MPINs do not match. Please re-enter.',
+        signupFailedFallback: 'Signup failed. Please try again.',
+      },
+    },
+    existingAccountPrompt: 'Already have an account?',
+    existingAccountLink: 'Log In',
+  },
+  forgotPassword: {
+    title: 'Reset Security MPIN',
+    subtitle: 'Verify your registered identity to reset your lock screen PIN.',
+    identifierLabel: 'Mobile Number or Email',
+    identifierPlaceholder: 'Enter registered mobile or email',
+    sendResetOtpCta: 'Send Reset OTP',
+    otpLabel: 'Enter 6-Digit Verification Code',
+    newMpinLabel: 'New 6-Digit MPIN',
+    confirmNewMpinLabel: 'Confirm New 6-Digit MPIN',
+    saveAndLoginCta: 'Save New MPIN & Log In',
+    saveAndLoginA11y: 'Save New MPIN and Log In',
+    errors: {
+      missingIdentifier: 'Please enter your registered mobile or email.',
+      sendOtpFailedFallback: 'Unable to send OTP. Please check your details.',
+      incompleteOtp: 'Enter the 6-digit verification code.',
+      mpinLength: 'New MPIN must be 6 digits.',
+      mpinMismatch: 'MPINs do not match.',
+      resetFailedFallback: 'MPIN reset failed. Please retry.',
+    },
+  },
+  profileSetup: {
+    title: 'Financial Baseline Setup',
+    subtitle: 'Helps calculate your monthly budget thresholds and savings rate.',
+    monthlyIncomeLabel: (currencySymbol: string) => `Monthly Net Income (${currencySymbol})`,
+    monthlyIncomePlaceholder: 'Enter monthly net income',
+    allocationTitle: 'Target Allocation Limits',
+    needsLabel: 'Needs',
+    wantsLabel: 'Wants',
+    savingsLabel: 'Savings',
+    primaryGoalLabel: 'Primary Financial Goal',
+    employmentTypeLabel: 'Income Type',
+    completeLaunchCta: 'Complete & Launch App',
+    alerts: {
+      invalidAllocationTitle: 'Invalid Allocation Total',
+      invalidAllocationBody: (totalPct: number, diff: number) => {
+        const advice =
+          diff > 0
+            ? `Please decrease your targets by ${diff}%.`
+            : `Please increase your targets by ${Math.abs(diff)}%.`;
+        return `Your Needs, Wants, and Savings targets must total exactly 100%. Currently they add up to ${totalPct}%.\n\n${advice}`;
+      },
+      invalidIncomeTitle: 'Invalid Monthly Income',
+      invalidIncomeBody: 'Please enter a valid monthly income amount greater than 0.',
+      saveFailedTitle: 'Save Failed',
+      saveFailedFallback: 'Unable to save financial profile to server. Please retry.',
+    },
+  },
+} as const;

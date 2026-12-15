@@ -1,0 +1,88 @@
+export const dashboardCopy = {
+  screen: {
+    scopeTitle: 'Home',
+    accountsScopeTitle: 'Accounts',
+    toasts: {
+      deleted: 'Transaction deleted',
+      deleteFailed: 'Unable to delete transaction',
+      updateFailed: 'Unable to update transaction',
+      calibrateFailed: 'Unable to calibrate balance',
+      trackingOnlyInfo: 'Account set to tracking only',
+      updateAccountModeFailed: 'Unable to update account mode',
+      recorded: 'Transaction recorded',
+      addFailed: 'Unable to add transaction',
+    },
+    splitCard: {
+      owesYou: (name: string, amt: string) => `${name} owes you ${amt}`,
+      youOwe: (name: string, amt: string) => `You owe ${name} ${amt}`,
+      balanced: (name: string) => `Balanced with ${name}`,
+      unsettledSubtitle: (count: number) =>
+        `${count} unsettled split${count === 1 ? '' : 's'} • Tap to review & settle`,
+    },
+    deleteModal: {
+      title: 'Delete Transaction',
+      description: (merchantName: string) =>
+        `Are you sure you want to delete "${merchantName}"? This action cannot be undone.`,
+      confirmLabel: 'Delete Transaction',
+    },
+  },
+  topHeader: {
+    greeting: 'Namaste,',
+    showBalancesA11y: 'Show balances',
+    hideBalancesA11y: 'Hide balances',
+    notificationsA11y: 'Notifications',
+  },
+  balanceCard: {
+    headers: {
+      monthlyOutflow: 'MONTHLY OUTFLOW',
+      safeAvailableCash: 'SAFE AVAILABLE CASH',
+      availableInBank: 'AVAILABLE IN BANK',
+    },
+    modes: {
+      spend: 'Spend',
+      balance: 'Balance',
+    },
+    maskedHero: '₹ ••••••',
+    spendPacingHidden: 'Spend Pacing',
+    spendRatioOfIncome: (pct: number) => `${pct}% of Income Used`,
+    owedToYouHidden: '+•••• owed to you',
+    owedToYouPill: (compactAmt: string) => `+${compactAmt} owed to you`,
+    bankHidden: 'Bank ••••',
+    bankPill: (compactAmt: string) => `Bank ${compactAmt}`,
+    cardDuesHidden: '−•••• card',
+    cardDuesPill: (compactAmt: string) => `−${compactAmt} card dues`,
+    youOweHidden: '−•••• owed',
+    youOwePill: (compactAmt: string) => `−${compactAmt} you owe`,
+    pendingBackHidden: '+•••• pending',
+    pendingBackPill: (compactAmt: string) => `+${compactAmt} pending back`,
+    uncalibrated: {
+      title: 'Tracking Outflows Only',
+      subtitle: 'Initial balance not set. Connect-free & private.',
+      calibrateCta: 'Calibrate',
+    },
+    subCards: {
+      income: 'Income',
+      netSavings: 'Net Savings',
+      spent: 'Spent',
+    },
+  },
+  budgetProgress: {
+    title: 'Spending Pace',
+    subtitle: 'Month progress vs burn rate',
+    onTrackBadge: 'On Track',
+    pacingHighBadge: 'Pacing High',
+    dailyPaceLabel: 'Daily Pace',
+    monthOutflowLabel: 'Month Outflow',
+    dayProgress: (current: number, total: number) => `Day ${current} of ${total}`,
+    elapsedPct: (pct: number) => `${pct}% elapsed`,
+    cashBurnLabel: 'Cash Burn',
+    benchmarkPct: (pct: number) => `${pct}% benchmark`,
+  },
+  recentActivity: {
+    title: 'Recent Activity',
+    seeAllCta: 'See All',
+    emptyTitle: 'No recent transactions',
+    emptyDescription: 'Your transactions will appear here once recorded.',
+    emptyCta: '+ Add Transaction',
+  },
+} as const;

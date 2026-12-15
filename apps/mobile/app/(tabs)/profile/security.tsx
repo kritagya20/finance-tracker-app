@@ -1,173 +1,361 @@
 import React, { useState } from 'react';
-import { View, Text, SafeAreaView, Pressable, ScrollView } from 'react-native';
+import {
+  View,
+  Text,
+  SafeAreaView,
+  Pressable,
+  ScrollView,
+  ActivityIndicator,
+  Modal,
+  StyleSheet,
+  Platform,
+} from 'react-native';
 import { useRouter } from 'expo-router';
-import { Key, Fingerprint, ShieldAlert, CheckCircle2 } from '../../../components/icons';
-import * as LocalAuthentication from 'expo-local-authentication';
-import { setSecureItem, deleteSecureItem } from '@/lib/secureStorage';
+import * as Haptics from 'expo-haptics';
+import { Key, ShieldAlert, Trash2, ChevronRight, X } from '../../../components/icons';
 import { MpinInput } from '../../../components/ui/MpinInput';
-import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
+import { ChangeMpinDrawer } from '../../../components/profile/ChangeMpinDrawer';
 import { useTheme } from '../../../context/ThemeContext';
+import { AuthService } from '@/services/AuthService';
+import { ApiError } from '@/lib/apiClient';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
+import { COPY } from '@/constants/copy';
 
 export default function SecurityScreen() {
   const router = useRouter();
   const { colors, isDark } = useTheme();
-  const [biometricsEnabled, setBiometricsEnabled] = useState(true);
-  const [isChangingMpin, setIsChangingMpin] = useState(false);
-  const [mpinStep, setMpinStep] = useState<'CURRENT' | 'NEW' | 'CONFIRM'>('CURRENT');
-  const [mpinValue, setMpinValue] = useState('');
-  const [newMpin, setNewMpin] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
 
-  const handleBiometricChallenge = async () => {
+  const [isMpinDrawerOpen, setIsMpinDrawerOpen] = useState(false);
+  const [isDeleteDrawerOpen, setIsDeleteDrawerOpen] = useState(false);
+  const [deleteMpin, setDeleteMpin] = useState('');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const closeDeleteDrawer = () => {
+    setIsDeleteDrawerOpen(false);
+    setDeleteMpin('');
+    setDeleteError(null);
+  };
+
+  const { execute: runDeleteAccount, isSubmitting: isDeletingSubmitting } = useGuardedMutation(async () => {
+    if (deleteMpin.length !== 6) return;
+    setDeleteError(null);
     try {
-      const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Verify identity to change MPIN',
-      });
-      if (result.success) {
-        setMpinStep('NEW');
-      }
-    } catch {
-      // fallback
+      await AuthService.deleteAccount(deleteMpin);
+      closeDeleteDrawer();
+      router.replace('/(auth)');
+    } catch (err: any) {
+      setDeleteError(
+        err instanceof ApiError
+          ? err.message
+          : COPY.profile.security.deleteFailedFallback
+      );
     }
+  });
+
+  const handleDeleteAccount = () => {
+    void runDeleteAccount();
   };
 
-  const handleMpinSubmit = async (pin: string) => {
-    if (mpinStep === 'CURRENT') {
-      setMpinStep('NEW');
-    } else if (mpinStep === 'NEW') {
-      setNewMpin(pin);
-      setMpinStep('CONFIRM');
-    } else if (mpinStep === 'CONFIRM') {
-      if (pin === newMpin) {
-        try {
-          await setSecureItem('user_mpin', newMpin);
-          await deleteSecureItem('is_authenticated');
-        } catch {
-          // fallback
-        }
-        setIsChangingMpin(false);
-        setMpinStep('CURRENT');
-        setSuccessMsg('');
-        router.replace('/(auth)');
-      }
-    }
-  };
+  const canConfirmDelete = deleteMpin.length === 6 && !isDeletingSubmitting;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgApp }}>
-      <View style={{ borderBottomColor: colors.borderDivider, backgroundColor: colors.bgApp }} className="px-4 py-3 border-b">
-        <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-          Security & Privacy
-        </Text>
-        <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-          Biometric lock & 6-digit MPIN management
-        </Text>
-      </View>
-
-      <ScrollView className="flex-1 p-4 gap-y-4">
-        {/* Security Options Grouped Card */}
-        <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border overflow-hidden shadow-sm">
-          {/* Biometrics Status Row */}
-          <View style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }} className="p-4 flex-row items-center justify-between">
-            <View className="flex-row items-center gap-x-3.5 flex-1 mr-3">
-              <View className="size-10 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 items-center justify-center">
-                <Fingerprint size={20} color="#34d399" />
-              </View>
-              <View className="flex-1">
-                <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                  Face ID / Biometric Lock
-                </Text>
-                <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                  Biometric unlock {biometricsEnabled ? 'enabled' : 'disabled'}
-                </Text>
-              </View>
-            </View>
-            <ToggleSwitch
-              value={biometricsEnabled}
-              onValueChange={setBiometricsEnabled}
-              accessibilityLabel="Toggle Face ID or Biometric Lock"
-            />
-          </View>
-
-          {/* Change MPIN Row */}
-          <Pressable
-            onPress={() => setIsChangingMpin(!isChangingMpin)}
-            accessibilityRole="button"
-            accessibilityLabel="Change 6-Digit MPIN"
-            className="p-4 flex-row items-center justify-between active:opacity-75"
-          >
-            <View className="flex-row items-center gap-x-3.5">
-              <View className="size-10 rounded-2xl bg-violet-500/10 border border-violet-500/20 items-center justify-center">
-                <Key size={20} color="#c084fc" />
-              </View>
-              <View>
-                <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                  Change 6-Digit MPIN
-                </Text>
-                <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                  Update your personal security PIN
-                </Text>
-              </View>
-            </View>
-            <Text className="text-violet-400 text-xs font-semibold font-sans">
-              {isChangingMpin ? 'Hide' : 'Update'}
-            </Text>
-          </Pressable>
+      <View style={{ flex: 1, width: '100%', maxWidth: 500, alignSelf: 'center' }}>
+        {/* Clean Header without Back Icon */}
+        <View
+          style={{ borderBottomColor: colors.borderDivider, backgroundColor: colors.bgApp }}
+          className="px-4 py-3 border-b"
+        >
+          <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
+            {COPY.profile.security.title}
+          </Text>
+          <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+            {COPY.profile.security.subtitle}
+          </Text>
         </View>
 
-        {/* Change MPIN Interactive Section */}
-        {isChangingMpin && (
-          <View style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }} className="p-5 rounded-3xl border gap-y-4 shadow-sm">
-            <View style={{ borderBottomColor: colors.borderDivider }} className="flex-row items-center justify-between pb-3 border-b">
-              <Text style={{ color: colors.textPrimary }} className="font-bold font-sans text-sm">
-                {mpinStep === 'CURRENT' && 'Step 1: Enter Current MPIN'}
-                {mpinStep === 'NEW' && 'Step 2: Enter New 6-Digit MPIN'}
-                {mpinStep === 'CONFIRM' && 'Step 3: Confirm New MPIN'}
-              </Text>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ padding: 16, gap: 20, paddingBottom: 40 }}
+        >
+          {/* Credentials Section */}
+          <View className="gap-y-2">
+            <Text
+              style={{ color: colors.textMuted }}
+              className="text-[11px] font-bold font-sans uppercase tracking-wider px-1"
+            >
+              {COPY.profile.security.passcodeSection}
+            </Text>
+
+            <View
+              style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
+              className="rounded-2xl border overflow-hidden"
+            >
               <Pressable
-                onPress={() => setIsChangingMpin(false)}
-                className="px-2.5 py-1 rounded-full bg-slate-800/80"
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setIsMpinDrawerOpen(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={COPY.profile.security.changeMpinTitle}
+                style={({ pressed }) => ({
+                  backgroundColor: pressed
+                    ? isDark
+                      ? 'rgba(255, 255, 255, 0.04)'
+                      : 'rgba(0, 0, 0, 0.03)'
+                    : 'transparent',
+                })}
+                className="p-4 flex-row items-center justify-between"
               >
-                <Text className="text-slate-400 text-xs font-sans">Cancel</Text>
+                <View className="flex-row items-center gap-x-3.5 flex-1 mr-3">
+                  <View
+                    style={{
+                      backgroundColor: colors.primaryBg,
+                      borderColor: colors.primaryBorder,
+                    }}
+                    className="size-10 rounded-2xl border items-center justify-center"
+                  >
+                    <Key size={19} color={colors.primaryLight} />
+                  </View>
+                  <View className="flex-1">
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
+                      {COPY.profile.security.changeMpinTitle}
+                    </Text>
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+                      {COPY.profile.security.changeMpinSubtitle}
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={16} color={colors.textMuted} />
+              </Pressable>
+            </View>
+          </View>
+
+          {/* Danger Zone Section */}
+          <View className="gap-y-2">
+            <Text
+              style={{ color: colors.expense }}
+              className="text-[11px] font-bold font-sans uppercase tracking-wider px-1"
+            >
+              {COPY.profile.security.dangerSection}
+            </Text>
+
+            <View
+              style={{
+                backgroundColor: colors.bgCard,
+                borderColor: colors.expenseBorder,
+              }}
+              className="rounded-2xl border overflow-hidden"
+            >
+              <Pressable
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setDeleteMpin('');
+                  setDeleteError(null);
+                  setIsDeleteDrawerOpen(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={COPY.profile.security.deleteAccountA11y}
+                style={({ pressed }) => ({
+                  backgroundColor: pressed
+                    ? isDark
+                      ? 'rgba(244, 63, 94, 0.08)'
+                      : 'rgba(244, 63, 94, 0.05)'
+                    : 'transparent',
+                })}
+                className="p-4 flex-row items-center justify-between"
+              >
+                <View className="flex-row items-center gap-x-3.5 flex-1 mr-3">
+                  <View
+                    style={{
+                      backgroundColor: colors.expenseBg,
+                      borderColor: colors.expenseBorder,
+                    }}
+                    className="size-10 rounded-2xl border items-center justify-center"
+                  >
+                    <Trash2 size={19} color={colors.expense} />
+                  </View>
+                  <View className="flex-1">
+                    <Text style={{ color: colors.expense }} className="text-sm font-semibold font-sans">
+                      {COPY.profile.security.deleteAccountTitle}
+                    </Text>
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+                      {COPY.profile.security.deleteAccountSubtitle}
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={16} color={colors.textMuted} />
+              </Pressable>
+            </View>
+          </View>
+        </ScrollView>
+      </View>
+
+      {/* Change 6-Digit MPIN Wizard Drawer */}
+      <ChangeMpinDrawer
+        visible={isMpinDrawerOpen}
+        onClose={() => setIsMpinDrawerOpen(false)}
+        onSuccess={() => {
+          setIsMpinDrawerOpen(false);
+          router.replace('/(auth)');
+        }}
+      />
+
+      {/* Delete Account Confirmation Centered Modal */}
+      <Modal
+        visible={isDeleteDrawerOpen}
+        transparent
+        animationType="fade"
+        presentationStyle="overFullScreen"
+        statusBarTranslucent
+        onRequestClose={() => {
+          if (!isDeletingSubmitting) closeDeleteDrawer();
+        }}
+      >
+        <View style={styles.confirmBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => {
+              if (!isDeletingSubmitting) closeDeleteDrawer();
+            }}
+          />
+          <View
+            style={[
+              styles.confirmCard,
+              { backgroundColor: colors.bgCard, borderColor: colors.border },
+            ]}
+          >
+            <View className="flex-row items-start justify-between gap-x-3 mb-4">
+              <View className="flex-row items-center gap-x-3 flex-1">
+                <View
+                  style={{
+                    backgroundColor: colors.expenseBg,
+                    borderColor: colors.expenseBorder,
+                  }}
+                  className="size-10 rounded-2xl border items-center justify-center flex-shrink-0"
+                >
+                  <ShieldAlert size={20} color={colors.expense} />
+                </View>
+                <View className="flex-1">
+                  <Text style={{ color: colors.textPrimary }} className="text-base font-bold font-sans">
+                    {COPY.profile.security.deleteAccountTitle}
+                  </Text>
+                  <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
+                    {COPY.profile.security.deleteModalSubtitle}
+                  </Text>
+                </View>
+              </View>
+              <Pressable
+                onPress={closeDeleteDrawer}
+                disabled={isDeletingSubmitting}
+                hitSlop={8}
+                className="p-1"
+                accessibilityRole="button"
+                accessibilityLabel={COPY.profile.security.closeDeleteModalA11y}
+              >
+                <X size={18} color={colors.textMuted} />
               </Pressable>
             </View>
 
-            {successMsg ? (
-              <View className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 items-center my-2">
-                <Text className="text-emerald-400 font-bold font-sans text-sm">
-                  {successMsg}
-                </Text>
-              </View>
-            ) : (
-              <>
-                {mpinStep === 'CURRENT' && (
-                  <Pressable
-                    onPress={handleBiometricChallenge}
-                    className="p-3 rounded-2xl bg-violet-600/15 border border-violet-500/25 flex-row items-center justify-center gap-x-2 my-1"
-                  >
-                    <Fingerprint size={16} color="#c084fc" />
-                    <Text className="text-violet-300 font-semibold text-xs font-sans">
-                      Verify with Biometrics Instead
-                    </Text>
-                  </Pressable>
-                )}
+            <View
+              style={{
+                backgroundColor: colors.expenseBg,
+                borderColor: colors.expenseBorder,
+              }}
+              className="p-3.5 rounded-2xl border mb-4"
+            >
+              <Text style={{ color: colors.textPrimary }} className="text-xs font-sans leading-relaxed">
+                {COPY.profile.security.deleteModalWarning}
+              </Text>
+            </View>
 
-                <MpinInput
-                  length={6}
-                  value={mpinValue}
-                  onChange={(val) => {
-                    setMpinValue(val);
-                    if (val.length === 6) {
-                      handleMpinSubmit(val);
-                      setMpinValue('');
-                    }
-                  }}
-                />
-              </>
-            )}
+            <View className="items-center py-1 mb-5">
+              <Text style={{ color: colors.textSecondary }} className="text-xs font-medium font-sans mb-3">
+                {COPY.profile.security.enterMpinPrompt}
+              </Text>
+              <MpinInput
+                length={6}
+                value={deleteMpin}
+                hasError={Boolean(deleteError)}
+                onChange={(val) => {
+                  setDeleteMpin(val);
+                  if (deleteError) setDeleteError(null);
+                }}
+              />
+              {deleteError ? (
+                <Text style={{ color: colors.expense }} className="text-xs font-sans text-center mt-2">
+                  {deleteError}
+                </Text>
+              ) : null}
+            </View>
+
+            <View className="flex-row gap-x-2.5">
+              <Pressable
+                onPress={closeDeleteDrawer}
+                disabled={isDeletingSubmitting}
+                style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
+                className="flex-1 h-11 rounded-xl border items-center justify-center active:opacity-80"
+              >
+                <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
+                  {COPY.common.actions.cancel}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={handleDeleteAccount}
+                disabled={!canConfirmDelete}
+                style={{
+                  backgroundColor: colors.expense,
+                  opacity: canConfirmDelete ? 1 : 0.45,
+                }}
+                className="flex-[2] h-11 rounded-xl items-center justify-center active:scale-[0.98]"
+                accessibilityRole="button"
+                accessibilityLabel={COPY.profile.security.confirmDeleteA11y}
+              >
+                {isDeletingSubmitting ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text className="text-white text-xs font-bold font-sans">
+                    {COPY.profile.security.confirmDeleteCta}
+                  </Text>
+                )}
+              </Pressable>
+            </View>
           </View>
-        )}
-      </ScrollView>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  confirmBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.78)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+    zIndex: 9999,
+    elevation: 24,
+  },
+  confirmCard: {
+    width: '100%',
+    maxWidth: 400,
+    borderRadius: 24,
+    borderWidth: 1,
+    padding: 20,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 14 },
+        shadowOpacity: 0.45,
+        shadowRadius: 28,
+      },
+      android: {
+        elevation: 24,
+      },
+      web: {
+        boxShadow: '0 24px 48px rgba(0, 0, 0, 0.45)',
+      },
+    }),
+  },
+});

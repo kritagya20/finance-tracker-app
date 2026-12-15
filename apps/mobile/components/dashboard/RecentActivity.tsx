@@ -3,13 +3,15 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Receipt } from '../icons';
-import { Transaction } from '@/domain/models/types';
+import { Category, Transaction } from '@/domain/models/types';
 import { TransactionItem } from '../common/TransactionItem';
 import { EmptyState } from '../common/EmptyState';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 
 interface RecentActivityProps {
   transactions?: Transaction[];
+  categories?: Category[];
   hideBalances: boolean;
   onSeeAll?: () => void;
   onSelectTransaction?: (tx: Transaction) => void;
@@ -18,6 +20,7 @@ interface RecentActivityProps {
 
 export const RecentActivity: React.FC<RecentActivityProps> = ({
   transactions = [],
+  categories = [],
   hideBalances,
   onSeeAll,
   onSelectTransaction,
@@ -47,7 +50,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({
     <View style={styles.container}>
       {/* Header Row */}
       <View style={styles.headerRow}>
-        <Text style={[styles.title, { color: colors.textPrimary }]}>Recent Activity</Text>
+        <Text style={[styles.title, { color: colors.textPrimary }]}>{COPY.dashboard.recentActivity.title}</Text>
         {transactions.length > 0 && (
           <Pressable
             onPress={handleSeeAll}
@@ -55,7 +58,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({
             className="active:opacity-70"
             hitSlop={8}
           >
-            <Text style={[styles.seeAllText, { color: colors.primaryLight }]}>See All</Text>
+            <Text style={[styles.seeAllText, { color: colors.primaryLight }]}>{COPY.dashboard.recentActivity.seeAllCta}</Text>
           </Pressable>
         )}
       </View>
@@ -64,9 +67,9 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({
       {transactions.length === 0 ? (
         <EmptyState
           icon={Receipt}
-          title="No recent transactions"
-          description="Your transactions will appear here once recorded."
-          actionLabel={onOpenAddModal ? '+ Add Transaction' : undefined}
+          title={COPY.dashboard.recentActivity.emptyTitle}
+          description={COPY.dashboard.recentActivity.emptyDescription}
+          actionLabel={onOpenAddModal ? COPY.dashboard.recentActivity.emptyCta : undefined}
           onAction={onOpenAddModal}
         />
       ) : (
@@ -75,6 +78,8 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({
             <TransactionItem
               key={tx.id}
               transaction={tx}
+              category={categories.find((c) => c.id === tx.categoryId)}
+              categories={categories}
               variant="activity"
               hideBalances={hideBalances}
               onClick={handleSelect}

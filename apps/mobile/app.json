@@ -3,6 +3,9 @@
     "name": "Ledger Finance Tracker",
     "slug": "finance-tracker-app",
     "version": "1.0.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "financetracker",
@@ -11,8 +14,9 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.financetracker.app",
-      "infoPlist": {
-        "NSFaceIDUsageDescription": "Use Face ID for fast, secure access to your financial data."
+      "buildNumber": "1",
+      "config": {
+        "usesNonExemptEncryption": false
       }
     },
     "android": {
@@ -21,11 +25,11 @@
         "backgroundColor": "#020617"
       },
       "package": "com.financetracker.app",
+      "versionCode": 1,
       "permissions": [
         "RECEIVE_SMS",
-        "READ_SMS",
-        "USE_BIOMETRIC",
-        "USE_FINGERPRINT"
+        "POST_NOTIFICATIONS",
+        "RECEIVE_BOOT_COMPLETED"
       ]
     },
     "web": {
@@ -41,9 +45,14 @@
         }
       ],
       "expo-font",
-      "expo-sqlite",
-      "expo-secure-store",
-      "expo-local-authentication"
+      "expo-notifications",
+      "./plugins/withAndroidSmsAutoCapture",
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": false
+        }
+      ]
     ]
   }
 }

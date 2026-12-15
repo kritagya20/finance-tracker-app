@@ -7,11 +7,15 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import * as SecureStore from 'expo-secure-store';
 import { MpinInput, MpinInputRef } from '../../components/ui/MpinInput';
 import { useTheme } from '../../context/ThemeContext';
+import { AuthService } from '../../services/AuthService';
+import { ApiError } from '../../lib/apiClient';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
+import { COPY, resolveCopyErrorMessage } from '@/constants/copy';
 
 export default function SignupScreen() {
   const router = useRouter();
@@ -30,6 +34,7 @@ export default function SignupScreen() {
   const [otp, setOtp] = useState('');
   const [resendTimer, setResendTimer] = useState(30);
   const [otpError, setOtpError] = useState('');
+  const [contactError, setContactError] = useState('');
 
   // Step 4: 6-Digit MPIN
   const [mpin, setMpin] = useState('');
@@ -38,7 +43,7 @@ export default function SignupScreen() {
 
   // Resend OTP Countdown Timer
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    let interval: ReturnType<typeof setInterval>;
     if (step === 3 && resendTimer > 0) {
       interval = setInterval(() => {
         setResendTimer((prev) => prev - 1);
@@ -52,47 +57,92 @@ export default function SignupScreen() {
     setStep(2);
   };
 
-  const handleStep2Submit = () => {
-    if (mobile.length < 10 || !email.includes('@')) return;
-    setResendTimer(30);
-    setOtp('');
-    setOtpError('');
-    setStep(3);
+  const handleStep2Submit = async () => {
+    setContactError('');
+    if (mobile.replace(/\D/g, '').length < 10) {
+      setContactError(COPY.auth.signup.step2.errors.invalidMobile);
+      return;
+    }
+    if (!email.includes('@')) {
+      setContactError(COPY.auth.signup.step2.errors.invalidEmail);
+      return;
+    }
+    void runStep2Next();
   };
+
+  const { execute: runStep2Next, isSubmitting: isSendingOtp } = useGuardedMutation(async () => {
+    try {
+      await AuthService.sendSignupOtp(email);
+      setResendTimer(30);
+      setOtp('');
+      setOtpError('');
+      setStep(3);
+    } catch (err: any) {
+      setContactError(
+        err instanceof ApiError ? resolveCopyErrorMessage(err) : COPY.auth.signup.step2.errors.sendOtpFailedFallback
+      );
+    }
+  });
+
+  const { execute: runStep3VerifyOtp, isSubmitting: isVerifyingOtp } = useGuardedMutation(async () => {
+    if (otp.length !== 6) {
+      setOtpError(COPY.auth.signup.step3.errors.incompleteOtp);
+      return;
+    }
+    setOtpError('');
+    try {
+      await AuthService.verifyOtp(email, otp, 'SIGNUP');
+      setStep(4);
+    } catch (err: any) {
+      setOtpError(
+        err instanceof ApiError ? resolveCopyErrorMessage(err) : COPY.auth.signup.step3.errors.invalidOtpFallback
+      );
+    }
+  });
+
+  const { execute: runStep4Complete, isSubmitting: isSigningUp } = useGuardedMutation(
+    async ({ idempotencyKey }) => {
+      if (mpin.length !== 6) {
+        setMpinError(COPY.auth.signup.step4.errors.mpinLength);
+        return;
+      }
+      if (mpin !== confirmMpin) {
+        setMpinError(COPY.auth.signup.step4.errors.mpinMismatch);
+        return;
+      }
+
+      setMpinError('');
+      try {
+        await AuthService.signup({
+          name: fullName,
+          email,
+          mobile,
+          mpin,
+          idempotencyKey,
+        });
+        router.replace('/(auth)/profile-setup');
+      } catch (err: any) {
+        setMpinError(
+          err instanceof ApiError ? resolveCopyErrorMessage(err) : COPY.auth.signup.step4.errors.signupFailedFallback
+        );
+        throw err;
+      }
+    },
+    {
+      idempotent: true,
+      payloadSignature: `${fullName.trim()}:${email.trim()}:${mobile.trim()}:${mpin}`,
+      onError: () => {},
+    }
+  );
+
+  const isSubmitting = isSendingOtp || isVerifyingOtp || isSigningUp;
 
   const handleStep3VerifyOtp = () => {
-    if (otp === '1234' || otp.length === 4) {
-      setOtpError('');
-      setStep(4);
-    } else {
-      setOtpError('Invalid OTP. Enter 1234 for demo verification.');
-    }
+    void runStep3VerifyOtp();
   };
 
-  const handleStep4Complete = async () => {
-    if (mpin.length !== 6) {
-      setMpinError('MPIN must be exactly 6 digits.');
-      return;
-    }
-    if (mpin !== confirmMpin) {
-      setMpinError('MPINs do not match. Please re-enter.');
-      return;
-    }
-
-    try {
-      const userPayload = {
-        identifier: email || mobile,
-        displayName: fullName,
-        mobile,
-        email,
-      };
-      await SecureStore.setItemAsync('ledger_last_user', JSON.stringify(userPayload));
-      await SecureStore.setItemAsync('user_mpin', mpin);
-    } catch {
-      // fallback
-    }
-
-    router.replace('/(auth)/profile-setup');
+  const handleStep4Complete = () => {
+    void runStep4Complete();
   };
 
   return (
@@ -133,20 +183,21 @@ export default function SignupScreen() {
           {step === 1 && (
             <View style={{ gap: 16 }}>
               <Text style={{ fontSize: 24, fontWeight: '700', color: colors.textPrimary, fontFamily: 'Inter-Bold' }}>
-                What is your name?
+                {COPY.auth.signup.step1.title}
               </Text>
               <Text style={{ fontSize: 13, color: colors.textSecondary, fontFamily: 'Inter-Regular' }}>
-                Your name will be used to personalize your encrypted financial ledger.
+                {COPY.auth.signup.step1.subtitle}
               </Text>
               <View style={{ gap: 6, paddingTop: 8 }}>
                 <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
-                  Full Name <Text style={{ color: colors.expense }}>*</Text>
+                  {COPY.auth.signup.step1.nameLabel} <Text style={{ color: colors.expense }}>*</Text>
                 </Text>
                 <TextInput
                   value={fullName}
                   onChangeText={setFullName}
-                  placeholder="e.g. Alex Morgan"
+                  placeholder={COPY.auth.signup.step1.namePlaceholder}
                   placeholderTextColor={colors.textMuted}
+                  autoComplete="name"
                   style={[
                     {
                       height: 48,
@@ -169,7 +220,7 @@ export default function SignupScreen() {
               <Pressable
                 onPress={handleStep1Submit}
                 accessibilityRole="button"
-                accessibilityLabel="Continue"
+                accessibilityLabel={COPY.common.actions.continue}
                 style={{
                   height: 48,
                   width: '100%',
@@ -180,7 +231,7 @@ export default function SignupScreen() {
                   marginTop: 16,
                 }}
               >
-                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Continue</Text>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>{COPY.common.actions.continue}</Text>
               </Pressable>
             </View>
           )}
@@ -188,21 +239,22 @@ export default function SignupScreen() {
           {step === 2 && (
             <View style={{ gap: 16 }}>
               <Text style={{ fontSize: 24, fontWeight: '700', color: colors.textPrimary, fontFamily: 'Inter-Bold' }}>
-                Contact Details
+                {COPY.auth.signup.step2.title}
               </Text>
               <Text style={{ fontSize: 13, color: colors.textSecondary, fontFamily: 'Inter-Regular' }}>
-                Used strictly for account recovery and instant mobile security.
+                {COPY.auth.signup.step2.subtitle}
               </Text>
               <View style={{ gap: 6, paddingTop: 8 }}>
                 <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
-                  Mobile Number <Text style={{ color: colors.expense }}>*</Text>
+                  {COPY.auth.signup.step2.mobileLabel} <Text style={{ color: colors.expense }}>*</Text>
                 </Text>
                 <TextInput
                   value={mobile}
                   onChangeText={setMobile}
                   keyboardType="phone-pad"
-                  placeholder="10-digit mobile number"
+                  placeholder={COPY.auth.signup.step2.mobilePlaceholder}
                   placeholderTextColor={colors.textMuted}
+                  autoComplete="tel"
                   style={[
                     {
                       height: 48,
@@ -224,14 +276,15 @@ export default function SignupScreen() {
               </View>
               <View style={{ gap: 6 }}>
                 <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
-                  Email Address <Text style={{ color: colors.expense }}>*</Text>
+                  {COPY.auth.signup.step2.emailLabel} <Text style={{ color: colors.expense }}>*</Text>
                 </Text>
                 <TextInput
                   value={email}
                   onChangeText={setEmail}
                   keyboardType="email-address"
                   autoCapitalize="none"
-                  placeholder="alex.morgan@example.com"
+                  autoComplete="email"
+                  placeholder={COPY.auth.signup.step2.emailPlaceholder}
                   placeholderTextColor={colors.textMuted}
                   style={[
                     {
@@ -252,10 +305,14 @@ export default function SignupScreen() {
                   className="outline-none"
                 />
               </View>
+              {contactError ? (
+                <Text style={{ fontSize: 12, color: colors.expense }}>{contactError}</Text>
+              ) : null}
               <Pressable
                 onPress={handleStep2Submit}
+                disabled={isSubmitting}
                 accessibilityRole="button"
-                accessibilityLabel="Send OTP Verification"
+                accessibilityLabel={COPY.auth.signup.step2.sendOtpCta}
                 style={{
                   height: 48,
                   width: '100%',
@@ -263,10 +320,15 @@ export default function SignupScreen() {
                   justifyContent: 'center',
                   borderRadius: 12,
                   backgroundColor: colors.primary,
+                  opacity: isSubmitting ? 0.65 : 1,
                   marginTop: 16,
                 }}
               >
-                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Send OTP Verification</Text>
+                {isSubmitting ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>{COPY.auth.signup.step2.sendOtpCta}</Text>
+                )}
               </Pressable>
             </View>
           )}
@@ -274,14 +336,14 @@ export default function SignupScreen() {
           {step === 3 && (
             <View style={{ gap: 16 }}>
               <Text style={{ fontSize: 24, fontWeight: '700', color: colors.textPrimary, fontFamily: 'Inter-Bold' }}>
-                Verify Mobile Number
+                {COPY.auth.signup.step3.title}
               </Text>
               <Text style={{ fontSize: 13, color: colors.textSecondary, fontFamily: 'Inter-Regular' }}>
-                Enter the 4-digit code sent to <Text style={{ fontFamily: 'JetBrainsMono-Bold', color: colors.textPrimary }}>{mobile}</Text> (Demo OTP: <Text style={{ fontFamily: 'JetBrainsMono-Bold', color: colors.primary }}>1234</Text>).
+                {COPY.auth.signup.step3.subtitlePrefix}<Text style={{ fontFamily: 'JetBrainsMono-Bold', color: colors.textPrimary }}>{email}</Text>.
               </Text>
               <View style={{ paddingTop: 8 }}>
                 <MpinInput
-                  length={4}
+                  length={6}
                   value={otp}
                   onChange={setOtp}
                   hasError={!!otpError}
@@ -293,8 +355,9 @@ export default function SignupScreen() {
               </View>
               <Pressable
                 onPress={handleStep3VerifyOtp}
+                disabled={isSubmitting}
                 accessibilityRole="button"
-                accessibilityLabel="Verify OTP"
+                accessibilityLabel={COPY.auth.signup.step3.verifyOtpCta}
                 style={{
                   height: 48,
                   width: '100%',
@@ -302,20 +365,25 @@ export default function SignupScreen() {
                   justifyContent: 'center',
                   borderRadius: 12,
                   backgroundColor: colors.primary,
+                  opacity: isSubmitting ? 0.65 : 1,
                   marginTop: 16,
                 }}
               >
-                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Verify OTP</Text>
+                {isSubmitting ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>{COPY.auth.signup.step3.verifyOtpCta}</Text>
+                )}
               </Pressable>
               <View style={{ alignItems: 'center', marginTop: 8 }}>
                 {resendTimer > 0 ? (
                   <Text style={{ fontSize: 12, fontFamily: 'JetBrainsMono-Regular', color: colors.textMuted }}>
-                    Resend code in {resendTimer}s
+                    {COPY.auth.signup.step3.resendCountdown(resendTimer)}
                   </Text>
                 ) : (
-                  <Pressable onPress={() => setResendTimer(30)}>
+                  <Pressable onPress={() => handleStep2Submit()}>
                     <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>
-                      Resend OTP Code
+                      {COPY.auth.signup.step3.resendCta}
                     </Text>
                   </Pressable>
                 )}
@@ -326,14 +394,14 @@ export default function SignupScreen() {
           {step === 4 && (
             <View style={{ gap: 16 }}>
               <Text style={{ fontSize: 24, fontWeight: '700', color: colors.textPrimary, fontFamily: 'Inter-Bold' }}>
-                Set Security MPIN
+                {COPY.auth.signup.step4.title}
               </Text>
               <Text style={{ fontSize: 13, color: colors.textSecondary, fontFamily: 'Inter-Regular' }}>
-                Create a 6-digit PIN used to quickly unlock your application.
+                {COPY.auth.signup.step4.subtitle}
               </Text>
               <View style={{ gap: 12, paddingTop: 8 }}>
                 <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
-                  Enter 6-Digit MPIN <Text style={{ color: colors.expense }}>*</Text>
+                  {COPY.auth.signup.step4.enterMpinLabel} <Text style={{ color: colors.expense }}>*</Text>
                 </Text>
                 <MpinInput
                   length={6}
@@ -362,7 +430,7 @@ export default function SignupScreen() {
                     paddingTop: 8,
                   }}
                 >
-                  Confirm 6-Digit MPIN <Text style={{ color: colors.expense }}>*</Text>
+                  {COPY.auth.signup.step4.confirmMpinLabel} <Text style={{ color: colors.expense }}>*</Text>
                 </Text>
                 <MpinInput
                   ref={confirmMpinRef}
@@ -381,8 +449,9 @@ export default function SignupScreen() {
 
               <Pressable
                 onPress={handleStep4Complete}
+                disabled={isSubmitting}
                 accessibilityRole="button"
-                accessibilityLabel="Complete Signup"
+                accessibilityLabel={COPY.auth.signup.step4.completeCta}
                 style={{
                   height: 48,
                   width: '100%',
@@ -390,10 +459,15 @@ export default function SignupScreen() {
                   justifyContent: 'center',
                   borderRadius: 12,
                   backgroundColor: colors.primary,
+                  opacity: isSubmitting ? 0.65 : 1,
                   marginTop: 16,
                 }}
               >
-                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Complete Signup</Text>
+                {isSubmitting ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>{COPY.auth.signup.step4.completeCta}</Text>
+                )}
               </Pressable>
             </View>
           )}
@@ -403,9 +477,9 @@ export default function SignupScreen() {
         <View style={{ alignItems: 'center', marginVertical: 16 }}>
           <Pressable onPress={() => router.push('/(auth)')}>
             <Text style={{ fontSize: 12, color: colors.textSecondary, fontFamily: 'Inter-Regular' }}>
-              Already have an account?{' '}
+              {COPY.auth.signup.existingAccountPrompt}{' '}
               <Text style={{ fontWeight: '600', color: colors.primary }}>
-                Log In
+                {COPY.auth.signup.existingAccountLink}
               </Text>
             </Text>
           </Pressable>

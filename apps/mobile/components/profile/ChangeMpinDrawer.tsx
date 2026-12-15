@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { View, Text, Pressable, ActivityIndicator } from 'react-native';
 import { Lock, Shield, CheckCircle2 } from '../icons';
 import { MpinInput } from '../ui/MpinInput';
 import { DrawerShell } from '../ui/DrawerShell';
 import { DrawerHeader } from '../ui/DrawerHeader';
 import { useTheme } from '../../context/ThemeContext';
+import { AuthService } from '@/services/AuthService';
+import { ApiError } from '@/lib/apiClient';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
+import { COPY } from '@/constants/copy';
 
 interface ChangeMpinDrawerProps {
   visible: boolean;
@@ -21,42 +25,86 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
 }) => {
   const { colors } = useTheme();
   const [stage, setStage] = useState<Stage>('CHALLENGE');
+  const [pinInput, setPinInput] = useState('');
   const [oldMpin, setOldMpin] = useState('');
   const [newMpin, setNewMpin] = useState('');
-  const [confirmMpin, setConfirmMpin] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  const { execute: runChangeMpin, isSubmitting } = useGuardedMutation(
+    async (_meta, oldPin: string, nextPin: string) => {
+      try {
+        await AuthService.changeMpin(oldPin, nextPin);
+        setStage('SUCCESS');
+        onSuccess(nextPin);
+      } catch (err: any) {
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : COPY.profile.changeMpinDrawer.errors.updateFailedFallback
+        );
+        setPinInput('');
+        setOldMpin('');
+        setNewMpin('');
+        setStage('CHALLENGE');
+      }
+    }
+  );
 
   const handleReset = () => {
     setStage('CHALLENGE');
+    setPinInput('');
     setOldMpin('');
     setNewMpin('');
-    setConfirmMpin('');
     setError(null);
   };
 
-  const handleVerifyCurrent = (pin: string) => {
-    setOldMpin(pin);
+  const handleBackStep = () => {
     setError(null);
-    setStage('NEW_MPIN');
+    setPinInput('');
+    if (stage === 'CONFIRM_MPIN') {
+      setStage('NEW_MPIN');
+    } else if (stage === 'NEW_MPIN') {
+      setStage('CHALLENGE');
+    }
   };
 
-  const handleSetNew = (pin: string) => {
-    setNewMpin(pin);
+  const handlePinComplete = async (pin: string) => {
     setError(null);
-    setStage('CONFIRM_MPIN');
-  };
 
-  const handleConfirmNew = (pin: string) => {
-    setConfirmMpin(pin);
-    if (pin !== newMpin) {
-      setError('MPIN confirmation does not match. Try again.');
+    if (stage === 'CHALLENGE') {
+      setOldMpin(pin);
+      setPinInput('');
+      setStage('NEW_MPIN');
       return;
     }
 
-    setError(null);
-    setStage('SUCCESS');
-    onSuccess(pin);
+    if (stage === 'NEW_MPIN') {
+      setNewMpin(pin);
+      setPinInput('');
+      setStage('CONFIRM_MPIN');
+      return;
+    }
+
+    if (stage === 'CONFIRM_MPIN') {
+      if (pin !== newMpin) {
+        setError(COPY.profile.changeMpinDrawer.errors.mismatch);
+        setPinInput('');
+        setNewMpin('');
+        setStage('NEW_MPIN');
+        return;
+      }
+      await runChangeMpin(oldMpin, pin);
+    }
   };
+
+  const stepSubtitle =
+    stage === 'CHALLENGE'
+      ? COPY.profile.changeMpinDrawer.stepSubtitles.verifyCurrent
+      : stage === 'NEW_MPIN'
+      ? COPY.profile.changeMpinDrawer.stepSubtitles.enterNew
+      : stage === 'CONFIRM_MPIN'
+      ? COPY.profile.changeMpinDrawer.stepSubtitles.confirmNew
+      : COPY.profile.changeMpinDrawer.stepSubtitles.done;
 
   return (
     <DrawerShell
@@ -65,90 +113,108 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
         handleReset();
         onClose();
       }}
+      onRequestClose={() => {
+        if (stage === 'CONFIRM_MPIN' || stage === 'NEW_MPIN') {
+          handleBackStep();
+        } else {
+          handleReset();
+          onClose();
+        }
+      }}
       header={
         <DrawerHeader
-          title="Security & MPIN Update"
-          subtitle="Identity-isolated credential management"
+          title={COPY.profile.changeMpinDrawer.title}
+          subtitle={stepSubtitle}
           onClose={() => {
             handleReset();
             onClose();
           }}
-          showBack={stage !== 'CHALLENGE'}
-          onBack={() => {
-            if (stage === 'NEW_MPIN') setStage('CHALLENGE');
-            if (stage === 'CONFIRM_MPIN') setStage('NEW_MPIN');
-          }}
+          showBack={stage === 'NEW_MPIN' || stage === 'CONFIRM_MPIN'}
+          onBack={handleBackStep}
         />
       }
     >
       <View className="py-2">
-        {stage === 'CHALLENGE' && (
-          <View className="items-center py-4">
-            <View className="size-14 rounded-2xl bg-violet-500/15 items-center justify-center mb-3 border border-violet-500/30">
-              <Shield size={28} color="#8b5cf6" />
+        {stage !== 'SUCCESS' ? (
+          <View className="items-center py-3">
+            <View
+              style={{
+                backgroundColor:
+                  stage === 'NEW_MPIN'
+                    ? colors.incomeBg
+                    : stage === 'CONFIRM_MPIN'
+                    ? 'rgba(56, 189, 248, 0.12)'
+                    : colors.primaryBg,
+                borderColor:
+                  stage === 'NEW_MPIN'
+                    ? colors.incomeBorder
+                    : stage === 'CONFIRM_MPIN'
+                    ? 'rgba(56, 189, 248, 0.3)'
+                    : colors.primaryBorder,
+              }}
+              className="size-14 rounded-2xl border items-center justify-center mb-3"
+            >
+              {stage === 'CHALLENGE' ? (
+                <Shield size={26} color={colors.primaryLight} />
+              ) : (
+                <Lock size={26} color={stage === 'NEW_MPIN' ? colors.income : '#38bdf8'} />
+              )}
             </View>
-            <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans mb-1">
-              Verify Current Identity
-            </Text>
-            <Text style={{ color: colors.textSecondary }} className="text-xs font-sans text-center mb-6">
-              Enter your current 6-digit MPIN to authorize security modifications.
-            </Text>
-            <MpinInput
-              length={6}
-              onComplete={handleVerifyCurrent}
-            />
-          </View>
-        )}
 
-        {stage === 'NEW_MPIN' && (
-          <View className="items-center py-4">
-            <View className="size-14 rounded-2xl bg-emerald-500/15 items-center justify-center mb-3 border border-emerald-500/30">
-              <Lock size={28} color="#34d399" />
-            </View>
-            <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans mb-1">
-              Enter New 6-Digit MPIN
+            <Text style={{ color: colors.textPrimary }} className="text-base font-bold font-sans mb-1">
+              {stage === 'CHALLENGE'
+                ? COPY.profile.changeMpinDrawer.prompts.currentTitle
+                : stage === 'NEW_MPIN'
+                ? COPY.profile.changeMpinDrawer.prompts.newTitle
+                : COPY.profile.changeMpinDrawer.prompts.confirmTitle}
             </Text>
-            <Text style={{ color: colors.textSecondary }} className="text-xs font-sans text-center mb-6">
-              Choose a secure 6-digit passcode for local-first encryption.
+            <Text style={{ color: colors.textSecondary }} className="text-xs font-sans text-center mb-5">
+              {stage === 'CHALLENGE'
+                ? COPY.profile.changeMpinDrawer.prompts.currentBody
+                : stage === 'NEW_MPIN'
+                ? COPY.profile.changeMpinDrawer.prompts.newBody
+                : COPY.profile.changeMpinDrawer.prompts.confirmBody}
             </Text>
-            <MpinInput
-              length={6}
-              onComplete={handleSetNew}
-            />
-          </View>
-        )}
 
-        {stage === 'CONFIRM_MPIN' && (
-          <View className="items-center py-4">
-            <View className="size-14 rounded-2xl bg-sky-500/15 items-center justify-center mb-3 border border-sky-500/30">
-              <Lock size={28} color="#38bdf8" />
-            </View>
-            <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans mb-1">
-              Confirm New MPIN
-            </Text>
-            <Text style={{ color: colors.textSecondary }} className="text-xs font-sans text-center mb-4">
-              Re-enter your new 6-digit MPIN to confirm.
-            </Text>
             {error ? (
-              <Text className="text-rose-400 text-xs font-sans mb-4">{error}</Text>
+              <Text style={{ color: colors.expense }} className="text-xs font-sans text-center mb-3">
+                {error}
+              </Text>
             ) : null}
-            <MpinInput
-              length={6}
-              onComplete={handleConfirmNew}
-            />
-          </View>
-        )}
 
-        {stage === 'SUCCESS' && (
+            {isSubmitting ? (
+              <View className="py-4">
+                <ActivityIndicator size="small" color={colors.primary} />
+              </View>
+            ) : (
+              <MpinInput
+                key={stage}
+                length={6}
+                value={pinInput}
+                hasError={Boolean(error)}
+                onChange={(val) => {
+                  setPinInput(val);
+                  if (error) setError(null);
+                  if (val.length === 6) {
+                    handlePinComplete(val);
+                  }
+                }}
+              />
+            )}
+          </View>
+        ) : (
           <View className="items-center py-6">
-            <View className="size-16 rounded-full bg-emerald-500/20 items-center justify-center mb-4 border border-emerald-500/40">
-              <CheckCircle2 size={36} color="#34d399" />
+            <View
+              style={{ backgroundColor: colors.incomeBg, borderColor: colors.incomeBorder }}
+              className="size-14 rounded-full border items-center justify-center mb-3"
+            >
+              <CheckCircle2 size={30} color={colors.income} />
             </View>
-            <Text style={{ color: colors.textPrimary }} className="text-xl font-bold font-sans mb-2">
-              MPIN Updated Successfully
+            <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans mb-1">
+              {COPY.profile.changeMpinDrawer.successTitle}
             </Text>
             <Text style={{ color: colors.textSecondary }} className="text-xs font-sans text-center mb-6">
-              Your security credentials have been updated and encrypted locally.
+              {COPY.profile.changeMpinDrawer.successBody}
             </Text>
             <Pressable
               onPress={() => {
@@ -156,13 +222,11 @@ export const ChangeMpinDrawer: React.FC<ChangeMpinDrawerProps> = ({
                 onClose();
               }}
               accessibilityRole="button"
-              accessibilityLabel="Done"
+              accessibilityLabel={COPY.common.actions.done}
               style={{ backgroundColor: colors.primary }}
-              className="w-full h-12 rounded-xl items-center justify-center active:scale-97 shadow-lg"
+              className="w-full h-12 rounded-2xl items-center justify-center active:scale-[0.98]"
             >
-              <Text className="text-white text-sm font-bold font-sans">
-                Done
-              </Text>
+              <Text className="text-white text-sm font-bold font-sans">{COPY.common.actions.done}</Text>
             </Pressable>
           </View>
         )}

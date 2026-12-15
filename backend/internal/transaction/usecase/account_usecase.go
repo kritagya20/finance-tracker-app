@@ -10,21 +10,29 @@ import (
 )
 
 type CreateAccountRequest struct {
-	Name            string              `json:"name"`
-	Type            domain.AccountType  `json:"type"`
-	MaskNumber      *string             `json:"mask_number,omitempty"`
-	StartingBalance domain.IntegerMoney `json:"starting_balance"` // in paise
-	Currency        string              `json:"currency"`
-	InstitutionName *string             `json:"institution_name,omitempty"`
-	Color           *string             `json:"color,omitempty"`
+	Name                 string               `json:"name"`
+	Type                 domain.AccountType   `json:"type"`
+	MaskNumber           *string              `json:"mask_number,omitempty"`
+	StartingBalance      domain.IntegerMoney  `json:"starting_balance"` // in paise
+	CreditLimit          *domain.IntegerMoney `json:"credit_limit,omitempty"`
+	AvailableCreditLimit *domain.IntegerMoney `json:"available_credit_limit,omitempty"`
+	IsBalanceCalibrated  *bool                `json:"is_balance_calibrated,omitempty"`
+	Currency             string               `json:"currency"`
+	InstitutionName      *string              `json:"institution_name,omitempty"`
+	Color                *string              `json:"color,omitempty"`
 }
 
 type UpdateAccountRequest struct {
-	Name            *string `json:"name,omitempty"`
-	MaskNumber      *string `json:"mask_number,omitempty"`
-	InstitutionName *string `json:"institution_name,omitempty"`
-	Color           *string `json:"color,omitempty"`
-	IsActive        *bool   `json:"is_active,omitempty"`
+	Name                 *string              `json:"name,omitempty"`
+	MaskNumber           *string              `json:"mask_number,omitempty"`
+	InstitutionName      *string              `json:"institution_name,omitempty"`
+	Color                *string              `json:"color,omitempty"`
+	CurrentBalance       *domain.IntegerMoney `json:"current_balance,omitempty"`
+	CreditLimit          *domain.IntegerMoney `json:"credit_limit,omitempty"`
+	AvailableCreditLimit *domain.IntegerMoney `json:"available_credit_limit,omitempty"`
+	IsBalanceCalibrated  *bool                `json:"is_balance_calibrated,omitempty"`
+	ReconciliationNotes  *string              `json:"reconciliation_notes,omitempty"`
+	IsActive             *bool                `json:"is_active,omitempty"`
 }
 
 type AccountUseCase struct {
@@ -49,19 +57,33 @@ func (uc *AccountUseCase) CreateAccount(ctx context.Context, userID uuid.UUID, r
 	}
 
 	now := time.Now().UTC()
+	calibrated := true
+	if req.IsBalanceCalibrated != nil {
+		calibrated = *req.IsBalanceCalibrated
+	}
+	var reconciledAt *time.Time
+	if calibrated {
+		reconciledAt = &now
+	}
+
 	acc := &domain.Account{
-		ID:              uuid.New(),
-		UserID:          userID,
-		Name:            name,
-		Type:            req.Type,
-		MaskNumber:      req.MaskNumber,
-		CurrentBalance:  req.StartingBalance,
-		Currency:        curr,
-		InstitutionName: req.InstitutionName,
-		Color:           req.Color,
-		IsActive:        true,
-		CreatedAt:       now,
-		UpdatedAt:       now,
+		ID:                   uuid.New(),
+		UserID:               userID,
+		Name:                 name,
+		Type:                 req.Type,
+		MaskNumber:           req.MaskNumber,
+		CurrentBalance:       req.StartingBalance,
+		InitialBalance:       req.StartingBalance,
+		CreditLimit:          req.CreditLimit,
+		AvailableCreditLimit: req.AvailableCreditLimit,
+		IsBalanceCalibrated:  calibrated,
+		LastReconciledAt:     reconciledAt,
+		Currency:             curr,
+		InstitutionName:      req.InstitutionName,
+		Color:                req.Color,
+		IsActive:             true,
+		CreatedAt:            now,
+		UpdatedAt:            now,
 	}
 
 	if err := uc.accountRepo.Create(ctx, acc); err != nil {
@@ -98,6 +120,27 @@ func (uc *AccountUseCase) UpdateAccount(ctx context.Context, userID, id uuid.UUI
 	}
 	if req.IsActive != nil {
 		existing.IsActive = *req.IsActive
+	}
+	if req.CurrentBalance != nil {
+		existing.CurrentBalance = *req.CurrentBalance
+		now := time.Now().UTC()
+		existing.LastReconciledAt = &now
+	}
+	if req.CreditLimit != nil {
+		existing.CreditLimit = req.CreditLimit
+	}
+	if req.AvailableCreditLimit != nil {
+		existing.AvailableCreditLimit = req.AvailableCreditLimit
+	}
+	if req.IsBalanceCalibrated != nil {
+		existing.IsBalanceCalibrated = *req.IsBalanceCalibrated
+		if *req.IsBalanceCalibrated {
+			now := time.Now().UTC()
+			existing.LastReconciledAt = &now
+		}
+	}
+	if req.ReconciliationNotes != nil {
+		existing.ReconciliationNotes = req.ReconciliationNotes
 	}
 
 	existing.UpdatedAt = time.Now().UTC()

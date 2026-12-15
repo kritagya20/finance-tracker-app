@@ -1,0 +1,121 @@
+name: CI
+
+on:
+  push:
+    branches: [main, frontend-development]
+  pull_request:
+    branches: [main, frontend-development]
+
+jobs:
+  backend-ci:
+    name: Backend Go Build, Migrate & Race Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_password
+          POSTGRES_DB: finance_tracker_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d finance_tracker_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go 1.26
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: backend/go.sum
+
+      - name: Apply & verify idempotent SQL migrations (000001-000003)
+        env:
+          DATABASE_URL: postgres://postgres:postgres_ci_password@127.0.0.1:5432/finance_tracker_ci?sslmode=disable
+        run: |
+          go run ./cmd/migrate
+          go run ./cmd/migrate
+
+      - name: Verify Go vet & binaries compile
+        run: |
+          go vet ./...
+          go build ./...
+
+      - name: Run Go race & integration test suite
+        env:
+          APP_ENV: test
+          DATABASE_URL: postgres://postgres:postgres_ci_password@127.0.0.1:5432/finance_tracker_ci?sslmode=disable
+          REDIS_URL: 127.0.0.1:6379
+          JWT_SECRET: ci-test-jwt-secret-key-minimum-32-bytes-long!
+        run: go test -race -count=1 ./...
+
+  mobile-ci:
+    name: Mobile Type-Check, Unit Tests & Web Export
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Install dependencies cleanly
+        run: npm ci
+
+      - name: Run TypeScript type check
+        run: npm run type-check
+
+      - name: Run domain and service unit tests
+        run: npm test
+
+      - name: Validate app.json & eas.json manifests
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('app.json', 'utf8')); JSON.parse(require('fs').readFileSync('eas.json', 'utf8')); console.log('Expo manifests valid');"
+
+      - name: Export Expo production web bundle
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          CI: '1'
+        run: npx expo export --platform web --output-dir /tmp/expo-web-dist
+
+  docker-and-hygiene-ci:
+    name: Container Build & Secret Hygiene Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify no committed .env secrets
+        run: |
+          if git ls-files | grep -E '(^|/)\.env(\..+)?$' | grep -v '\.env\.example$'; then
+            echo "ERROR: Environment file with potential secrets is tracked by git!"
+            exit 1
+          fi
+          echo "Secret hygiene passed: zero tracked .env files."
+
+      - name: Build production API Docker image
+        run: docker build -t finance-tracker-api:ci ./backend

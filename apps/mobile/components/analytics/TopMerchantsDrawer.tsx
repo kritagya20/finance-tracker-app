@@ -1,14 +1,14 @@
 import React from 'react';
 import { View, Text, Modal, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { Store } from '../icons';
-import { Transaction } from '@/domain/models/types';
+import { Category, Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { getEffectiveExpenseAmount, getEffectiveIncomeAmount } from '@/domain/engine/splitUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
-import { getCategoryById } from '@/domain/engine/categories';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { commonDrawerStyles } from '../ui/DrawerShell';
+import { COPY } from '@/constants/copy';
 
 interface TopMerchantsDrawerProps {
   visible: boolean;
@@ -16,6 +16,7 @@ interface TopMerchantsDrawerProps {
   merchantName: string | null;
   isIncome?: boolean;
   transactions: Transaction[];
+  categories?: Category[];
   onSelectTransaction?: (tx: Transaction) => void;
 }
 
@@ -25,10 +26,16 @@ export const TopMerchantsDrawer: React.FC<TopMerchantsDrawerProps> = ({
   merchantName,
   isIncome = false,
   transactions,
+  categories = [],
   onSelectTransaction,
 }) => {
   const { colors } = useTheme();
   const { hideBalances } = usePrivacy();
+  const categoryNameMap = React.useMemo(() => {
+    const map = new Map<string, string>();
+    categories.forEach((c) => map.set(c.id, c.name));
+    return map;
+  }, [categories]);
   const matchingTxList = React.useMemo(() => {
     if (!visible || !merchantName) return [];
     const target = merchantName.trim().toLowerCase();
@@ -58,10 +65,10 @@ export const TopMerchantsDrawer: React.FC<TopMerchantsDrawerProps> = ({
           {/* Header */}
           <View style={{ borderBottomColor: colors.borderDivider }} className="px-5 py-3.5 border-b">
             <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-              {merchantName || 'Merchant Details'}
+              {merchantName || COPY.analytics.topMerchantsDrawer.titleFallback}
             </Text>
             <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-              {matchingTxList.length} Transactions • {isIncome ? 'Income Source' : 'Spending Destination'}
+              {COPY.analytics.topMerchantsDrawer.subtitle(matchingTxList.length, isIncome)}
             </Text>
           </View>
 
@@ -69,29 +76,32 @@ export const TopMerchantsDrawer: React.FC<TopMerchantsDrawerProps> = ({
           <View style={{ borderBottomColor: colors.borderDivider }} className="p-4 flex-row gap-x-3 border-b">
             <View style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }} className="flex-1 p-3.5 rounded-2xl border">
               <Text style={{ color: colors.textSecondary }} className="text-xs font-sans font-medium uppercase tracking-wider">
-                {isIncome ? 'Total Inflow' : 'Total Outflow'}
+                {isIncome ? COPY.analytics.topMerchantsDrawer.totalInflow : COPY.analytics.topMerchantsDrawer.totalOutflow}
               </Text>
               <Text className={`${isIncome ? 'text-emerald-400' : 'text-rose-400'} font-mono text-xl font-bold mt-0.5`}>
-                {hideBalances ? '••••••' : formatCurrency(totalAmount)}
+                {hideBalances ? COPY.common.privacy.maskedAmount : formatCurrency(totalAmount)}
               </Text>
             </View>
             <View style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }} className="flex-1 p-3.5 rounded-2xl border">
               <Text style={{ color: colors.textSecondary }} className="text-xs font-sans font-medium uppercase tracking-wider">
-                {isIncome ? 'Avg per Credit' : 'Avg per Order'}
+                {isIncome ? COPY.analytics.topMerchantsDrawer.avgPerCredit : COPY.analytics.topMerchantsDrawer.avgPerOrder}
               </Text>
               <Text style={{ color: colors.primaryLight }} className="font-mono text-xl font-bold mt-0.5">
-                {hideBalances ? '••••••' : formatCurrency(avgAmount)}
+                {hideBalances ? COPY.common.privacy.maskedAmount : formatCurrency(avgAmount)}
               </Text>
             </View>
           </View>
 
           {/* Transaction History */}
-          <ScrollView className="flex-1 p-4 gap-y-2">
+          <ScrollView
+            className="flex-1"
+            contentContainerStyle={{ padding: 16, gap: 10 }}
+          >
             {matchingTxList.length === 0 ? (
               <View className="items-center justify-center py-12">
                 <Store size={32} color={colors.textMuted} />
                 <Text style={{ color: colors.textSecondary }} className="text-sm font-medium font-sans mt-3">
-                  No records found for this merchant
+                  {COPY.analytics.topMerchantsDrawer.empty}
                 </Text>
               </View>
             ) : (
@@ -107,7 +117,7 @@ export const TopMerchantsDrawer: React.FC<TopMerchantsDrawerProps> = ({
                       {tx.merchantName}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      {formatDateDDMMYYYY(tx.date)} • {getCategoryById(tx.categoryId).name}
+                      {formatDateDDMMYYYY(tx.date)} • {categoryNameMap.get(tx.categoryId) || COPY.analytics.topMerchantsDrawer.categoryFallback}
                     </Text>
                   </View>
                   <Text
@@ -117,7 +127,7 @@ export const TopMerchantsDrawer: React.FC<TopMerchantsDrawerProps> = ({
                     className="font-mono text-sm font-bold"
                   >
                     {hideBalances
-                      ? '••••••'
+                      ? COPY.common.privacy.maskedAmount
                       : `${isIncome ? '+' : '-'}${formatCurrency(
                           isIncome ? getEffectiveIncomeAmount(tx) : getEffectiveExpenseAmount(tx)
                         )}`}

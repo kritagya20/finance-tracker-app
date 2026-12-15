@@ -3,8 +3,9 @@ import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Circle, G } from 'react-native-svg';
 import { TrendingUp, TrendingDown, Info } from '../icons';
 import { IntegerMoney } from '@/domain/models/types';
-import { formatAdaptiveCardCurrency, formatCurrency } from '@/domain/engine/moneyUtils';
+import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 
 interface SavingsRateRingProps {
   totalIncome: IntegerMoney;
@@ -14,6 +15,9 @@ interface SavingsRateRingProps {
   previousPeriodRate?: number | null;
   hideBalances?: boolean;
 }
+
+const formatWholeCurrency = (amountPaise: IntegerMoney) =>
+  formatCurrency(Math.round(amountPaise / 100) * 100, undefined, false);
 
 export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
   totalIncome,
@@ -34,9 +38,9 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
             <Info size={20} color={colors.primaryLight || colors.primary} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>Savings Rate</Text>
+            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>{COPY.analytics.savingsRate.title}</Text>
             <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-              Log income transactions for this period to see how much of your earnings you retained.
+              {COPY.analytics.savingsRate.emptySubtitle}
             </Text>
           </View>
         </View>
@@ -53,7 +57,7 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
   const savingsRate = Math.round(rawRate);
   const ringRate = Math.max(0, Math.min(100, savingsRate));
 
-  const size = 104;
+  const size = 94;
   const strokeWidth = 8.5;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -65,59 +69,70 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
   const targetMarkerX = size / 2 + radius * Math.cos(targetRad);
   const targetMarkerY = size / 2 + radius * Math.sin(targetRad);
 
-  let ringStrokeColor = colors.primary;
-  if (isNetNegative) {
-    ringStrokeColor = colors.expense;
-  } else if (savingsRate >= targetPct) {
-    ringStrokeColor = colors.income;
-  }
+  const isOnTrack = !isNetNegative && savingsRate >= targetPct;
+  const ringStrokeColor = isNetNegative
+    ? colors.expense
+    : isOnTrack
+    ? colors.income
+    : colors.primary;
+
+  const statusTextColor = isNetNegative
+    ? colors.expense
+    : isOnTrack
+    ? (isDark ? '#34d399' : '#059669')
+    : (isDark ? '#fbbf24' : '#b45309');
+  const statusBgColor = isNetNegative
+    ? colors.expenseBg
+    : isOnTrack
+    ? colors.incomeBg
+    : 'rgba(245, 158, 11, 0.12)';
+  const statusBorderColor = isNetNegative
+    ? colors.expenseBorder
+    : isOnTrack
+    ? colors.incomeBorder
+    : 'rgba(245, 158, 11, 0.3)';
+  const statusLabel = isNetNegative
+    ? COPY.analytics.savingsRate.deficitBadge
+    : isOnTrack
+    ? COPY.analytics.savingsRate.onTrackBadge(targetPct)
+    : COPY.analytics.savingsRate.goalBadge(targetPct);
 
   const hasTrend = previousPeriodRate !== null && previousPeriodRate !== undefined;
   const trendDiff = hasTrend ? savingsRate - (previousPeriodRate as number) : 0;
   const isImproving = trendDiff >= 0;
 
   const spentPct = hasIncome ? Math.round((totalExpense / totalIncome) * 100) : 0;
-
   const formattedSaved = hideBalances
-    ? `${savingsRate}%`
-    : formatAdaptiveCardCurrency(Math.abs(netSaved), true, undefined, true);
-  const formattedIncome = hideBalances
-    ? '100%'
-    : formatAdaptiveCardCurrency(totalIncome, true, undefined, true);
-  const formattedExpense = hideBalances
-    ? `${spentPct}%`
-    : formatAdaptiveCardCurrency(totalExpense, true, undefined, true);
+    ? `${Math.abs(savingsRate)}%`
+    : formatWholeCurrency(Math.abs(netSaved));
+  const formattedIncome = hideBalances ? '100%' : formatWholeCurrency(totalIncome);
+  const formattedExpense = hideBalances ? `${spentPct}%` : formatWholeCurrency(totalExpense);
 
   return (
     <View style={[styles.cardContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
-      {/* Header */}
+      {/* Header: Title + Single Outcome Status Badge */}
       <View style={styles.cardHeader}>
         <View style={styles.headerTitleRow}>
           <View style={[styles.headerIconWrapper, { backgroundColor: colors.incomeBg }]}>
             <TrendingUp size={16} color={colors.income} />
           </View>
-          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Savings Rate</Text>
+          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{COPY.analytics.savingsRate.title}</Text>
         </View>
-        <Text
+        <View
           style={[
-            styles.targetBadge,
-            {
-              backgroundColor: colors.bgApp,
-              borderColor: colors.border,
-              color: colors.textSecondary,
-            },
+            styles.statusPill,
+            { backgroundColor: statusBgColor, borderColor: statusBorderColor },
           ]}
         >
-          Target: {targetPct}%
-        </Text>
+          <Text style={[styles.statusPillText, { color: statusTextColor }]}>{statusLabel}</Text>
+        </View>
       </View>
 
+      {/* Main Row: Ring + Single Headline & Formula Line */}
       <View style={styles.bodyRow}>
-        {/* SVG Progress Ring */}
         <View style={styles.ringWrapper}>
           <Svg width={size} height={size}>
             <G rotation="-90" origin={`${size / 2}, ${size / 2}`}>
-              {/* Background Track */}
               <Circle
                 cx={size / 2}
                 cy={size / 2}
@@ -126,7 +141,6 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
                 strokeWidth={strokeWidth}
                 fill="none"
               />
-              {/* Progress Arc */}
               <Circle
                 cx={size / 2}
                 cy={size / 2}
@@ -139,7 +153,6 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
                 fill="none"
               />
             </G>
-            {/* Target Marker Dot */}
             <Circle
               cx={targetMarkerX}
               cy={targetMarkerY}
@@ -150,92 +163,62 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
             />
           </Svg>
 
-          {/* Center Percentage Display */}
           <View style={styles.ringCenterText}>
             <Text style={[styles.ringPercentText, { color: ringStrokeColor }]}>
               {savingsRate}%
             </Text>
-            <Text style={[styles.ringSubText, { color: colors.textSecondary }]}>RETAINED</Text>
+            <Text style={[styles.ringSubText, { color: colors.textSecondary }]}>{COPY.analytics.savingsRate.savedRingLabel}</Text>
           </View>
         </View>
 
-        {/* Right Details Block: Clean, Structured & Useful */}
-        <View style={styles.detailsBlock}>
-          <View style={[styles.detailCard, { backgroundColor: colors.bgApp, borderColor: colors.border }]}>
-            {/* Net Amount Header with Trend Pill */}
-            <View style={styles.detailCardHeader}>
-              <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>
-                {isNetNegative ? 'NET DEFICIT' : 'NET RETAINED'}
-              </Text>
-
-              {hasTrend && (
-                <View
-                  style={[
-                    styles.trendPill,
-                    {
-                      backgroundColor: isImproving ? 'rgba(16, 185, 129, 0.12)' : 'rgba(244, 63, 94, 0.12)',
-                      borderColor: isImproving ? 'rgba(16, 185, 129, 0.25)' : 'rgba(244, 63, 94, 0.25)',
-                    },
-                  ]}
-                >
-                  {isImproving ? (
-                    <TrendingUp size={10} color={colors.income} />
-                  ) : (
-                    <TrendingDown size={10} color={colors.expense} />
-                  )}
-                  <Text
-                    style={[
-                      styles.trendText,
-                      { color: isImproving ? colors.income : colors.expense },
-                    ]}
-                  >
-                    {trendDiff > 0 ? `+${trendDiff}%` : `${trendDiff}%`}
-                  </Text>
-                </View>
-              )}
-            </View>
-
-            {/* Big Net Retained Amount */}
+        <View style={styles.summaryRow}>
+          <View style={styles.netSavedCol}>
+            <Text style={[styles.summaryKicker, { color: colors.textSecondary }]}>
+              {isNetNegative ? COPY.analytics.savingsRate.netDeficit : COPY.analytics.savingsRate.netSaved}
+            </Text>
             <Text
               style={[
-                styles.detailValue,
-                { color: isNetNegative ? colors.expense : colors.income },
+                styles.summaryHeadline,
+                { color: isNetNegative ? colors.expense : statusTextColor },
               ]}
               numberOfLines={1}
+              adjustsFontSizeToFit
             >
-              {isNetNegative ? '-' : '+'}{formattedSaved}
+              {isNetNegative ? `-${formattedSaved}` : `+${formattedSaved}`}
             </Text>
+          </View>
 
-            {/* Income & Expense Breakdown Row */}
-            <View style={[styles.flowSplitRow, { borderTopColor: colors.borderDivider || colors.border }]}>
-              {/* Inflow */}
-              <View style={styles.flowSplitCol}>
-                <View style={styles.flowDotRow}>
-                  <View style={[styles.miniDot, { backgroundColor: '#10b981' }]} />
-                  <Text style={[styles.flowLabel, { color: colors.textMuted }]}>INCOME</Text>
-                </View>
-                <Text style={[styles.flowValue, { color: colors.textPrimary }]} numberOfLines={1}>
-                  {formattedIncome}
-                </Text>
-              </View>
-
-              <View style={[styles.flowDivider, { backgroundColor: colors.borderDivider || colors.border }]} />
-
-              {/* Outflow */}
-              <View style={styles.flowSplitCol}>
-                <View style={styles.flowDotRow}>
-                  <View style={[styles.miniDot, { backgroundColor: '#f43f5e' }]} />
-                  <Text style={[styles.flowLabel, { color: colors.textMuted }]}>SPENT</Text>
-                </View>
-                <Text style={[styles.flowValue, { color: colors.textPrimary }]} numberOfLines={1}>
-                  {formattedExpense}
-                </Text>
-              </View>
-            </View>
+          <View style={styles.breakdownCol}>
+            <Text style={[styles.formulaLine, { color: colors.textSecondary }]} numberOfLines={1}>
+              {COPY.analytics.savingsRate.incomeLabel}{' '}
+              <Text style={{ color: colors.textPrimary, fontFamily: 'JetBrainsMono-Bold' }}>
+                {formattedIncome}
+              </Text>
+            </Text>
+            <Text style={[styles.formulaLine, { color: colors.textSecondary }]} numberOfLines={1}>
+              {COPY.analytics.savingsRate.spentLabel}{' '}
+              <Text style={{ color: colors.textPrimary, fontFamily: 'JetBrainsMono-Bold' }}>
+                {formattedExpense}
+              </Text>
+            </Text>
           </View>
         </View>
       </View>
 
+      {hasTrend && (
+        <View style={styles.trendRow}>
+          {isImproving ? (
+            <TrendingUp size={12} color={statusTextColor} />
+          ) : (
+            <TrendingDown size={12} color={colors.expense} />
+          )}
+          <Text style={[styles.trendCaption, { color: colors.textSecondary }]}>
+            {COPY.analytics.savingsRate.trendVsLast(trendDiff > 0 ? `+${trendDiff}%` : `${trendDiff}%`)}
+          </Text>
+        </View>
+      )}
+
+      {/* Split Receivables Context Banner */}
       {pendingReceivables > 0 && (
         <View
           style={[
@@ -248,10 +231,15 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
         >
           <Text style={[styles.receivablesText, { color: isDark ? '#c4b5fd' : '#6d28d9' }]}>
             {hideBalances
-              ? `Pending split receivables • Actual cash retained: ${actualCashPct}%`
-              : `${formatCurrency(pendingReceivables, 'INR', 'auto')} pending from splits  •  Cash in hand: ${
-                  actualCashRetained >= 0 ? '+' : '-'
-                }${formatCurrency(Math.abs(actualCashRetained), 'INR', 'auto')}`}
+              ? COPY.analytics.savingsRate.pendingSplitsTitle
+              : COPY.analytics.savingsRate.paidOnFriendsSplits(formatWholeCurrency(pendingReceivables))}
+          </Text>
+          <Text style={[styles.receivablesText, { color: isDark ? '#c4b5fd' : '#6d28d9', textAlign: 'right' }]}>
+            {hideBalances
+              ? COPY.analytics.savingsRate.cashInBankPct(actualCashPct)
+              : COPY.analytics.savingsRate.cashInBankAmt(
+                  `${actualCashRetained >= 0 ? '+' : '-'}${formatWholeCurrency(Math.abs(actualCashRetained))}`
+                )}
           </Text>
         </View>
       )}
@@ -261,10 +249,8 @@ export const SavingsRateRing: React.FC<SavingsRateRingProps> = ({
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: '#0f172a',
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: '#1e293b',
     padding: 18,
     marginVertical: 8,
   },
@@ -283,26 +269,24 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 10,
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   cardTitle: {
-    color: '#f8fafc',
     fontSize: 15,
     fontWeight: '700',
     letterSpacing: -0.3,
   },
-  targetBadge: {
-    color: '#94a3b8',
-    fontSize: 11,
-    fontFamily: 'JetBrainsMono-Bold',
-    backgroundColor: '#020617',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
+  statusPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#1e293b',
+  },
+  statusPillText: {
+    fontSize: 11,
+    fontFamily: 'Inter-SemiBold',
+    fontWeight: '600',
   },
   bodyRow: {
     flexDirection: 'row',
@@ -311,8 +295,8 @@ const styles = StyleSheet.create({
   },
   ringWrapper: {
     position: 'relative',
-    width: 104,
-    height: 104,
+    width: 94,
+    height: 94,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -322,97 +306,58 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   ringPercentText: {
-    fontSize: 22,
+    fontSize: 21,
     fontWeight: '700',
     fontFamily: 'JetBrainsMono-Bold',
   },
   ringSubText: {
-    color: '#64748b',
     fontSize: 8,
     fontWeight: '700',
     letterSpacing: 0.6,
     marginTop: 1,
   },
-  detailsBlock: {
+  summaryRow: {
     flex: 1,
-  },
-  detailCard: {
-    backgroundColor: '#020617',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#1e293b',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  detailCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 2,
+    gap: 10,
   },
-  detailLabel: {
-    color: '#64748b',
-    fontSize: 9,
-    fontWeight: '700',
-    fontFamily: 'Inter-SemiBold',
-    letterSpacing: 0.6,
+  netSavedCol: {
+    flexShrink: 1,
+    gap: 2,
   },
-  trendPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    borderWidth: 1,
-  },
-  trendText: {
-    fontSize: 10,
-    fontFamily: 'JetBrainsMono-Bold',
-    fontWeight: '700',
-  },
-  detailValue: {
-    fontSize: 18,
-    fontWeight: '700',
-    fontFamily: 'JetBrainsMono-Bold',
-    marginBottom: 8,
-  },
-  flowSplitRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 8,
-    borderTopWidth: 1,
-  },
-  flowSplitCol: {
-    flex: 1,
-  },
-  flowDotRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  breakdownCol: {
+    alignItems: 'flex-end',
+    justifyContent: 'center',
     gap: 4,
-    marginBottom: 2,
   },
-  miniDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
+  summaryKicker: {
+    fontSize: 11,
+    fontFamily: 'Inter-Medium',
   },
-  flowLabel: {
-    fontSize: 9,
-    fontWeight: '600',
-    fontFamily: 'Inter-SemiBold',
-    letterSpacing: 0.5,
-  },
-  flowValue: {
-    fontSize: 12,
+  summaryHeadline: {
+    fontSize: 22,
     fontWeight: '700',
     fontFamily: 'JetBrainsMono-Bold',
+    letterSpacing: -0.4,
   },
-  flowDivider: {
-    width: 1,
-    height: 22,
-    marginHorizontal: 8,
+  formulaLine: {
+    fontSize: 12,
+    fontFamily: 'Inter-Regular',
+    lineHeight: 17,
+    textAlign: 'right',
+  },
+  trendRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    marginTop: 12,
+  },
+  trendCaption: {
+    fontSize: 11,
+    fontFamily: 'Inter-Medium',
   },
   emptyContainer: {
     flexDirection: 'row',
@@ -424,31 +369,34 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 14,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   emptyTitle: {
-    color: '#ffffff',
     fontSize: 14,
     fontWeight: '600',
   },
   emptySubtitle: {
-    color: '#94a3b8',
     fontSize: 12,
     marginTop: 2,
     lineHeight: 16,
   },
   receivablesBanner: {
-    marginTop: 12,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 10,
+    marginTop: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
     borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   receivablesText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
     fontFamily: 'Inter-SemiBold',
+    lineHeight: 16,
   },
 });

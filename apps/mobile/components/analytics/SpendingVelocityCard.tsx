@@ -2,21 +2,23 @@ import React, { useState, useMemo, useCallback } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import Svg, { Path, Line, Circle, Defs, LinearGradient, Stop, Text as SvgText, G } from 'react-native-svg';
 import { Activity, Calendar, ChevronRight } from '../icons';
-import { Transaction } from '@/domain/models/types';
-import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
+import { Category, Transaction } from '@/domain/models/types';
+import { formatAdaptiveCardCurrency, formatCurrency } from '@/domain/engine/moneyUtils';
 import { getEffectiveExpenseAmount } from '@/domain/engine/splitUtils';
-import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
+import { formatDateDDMMYYYY, toLocalYMD } from '@/domain/engine/dateUtils';
 import { VelocitySpendDrawer } from './VelocitySpendDrawer';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 
 interface SpendingVelocityCardProps {
   transactions: Transaction[];
+  categories?: Category[];
   totalExpense: number;
   totalBudget?: number;
   periodStart: Date;
   periodEnd: Date;
   hideBalances?: boolean;
-  timeframe?: 'WEEK' | 'MONTH' | 'QUARTER' | 'YEAR';
+  timeframe?: 'MONTH' | 'QUARTER' | 'YEAR';
   periodLabel?: string;
   onSelectTransaction?: (tx: Transaction) => void;
 }
@@ -24,6 +26,7 @@ interface SpendingVelocityCardProps {
 interface DataPoint {
   day: number;
   dateStr: string;
+  isoDate: string;
   cumulative: number;
   daily: number;
 }
@@ -81,6 +84,7 @@ function calculateNiceYScale(highestPaise: number, numIntervals: number = 4): {
 
 export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
   transactions,
+  categories,
   totalExpense,
   totalBudget = 0,
   periodStart,
@@ -95,7 +99,7 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   const timePrefix = useMemo(() => {
-    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const monthNames = COPY.common.dates.monthsShort;
     if (periodLabel) {
       const parts = periodLabel.split(' ');
       if (parts.length === 2 && parts[1].length === 4) {
@@ -171,12 +175,14 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
       const pointDate = new Date(periodStart);
       pointDate.setDate(periodStart.getDate() + (day - 1));
       const dateStr = formatDateDDMMYYYY(pointDate);
+      const isoDate = toLocalYMD(pointDate);
       const dayAmount = dailyMap.get(day) || 0;
       running += dayAmount;
 
       points.push({
         day,
         dateStr,
+        isoDate,
         cumulative: running,
         daily: dayAmount,
       });
@@ -331,15 +337,13 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
     if (activeDays <= 1) {
       const d = new Date(periodStart);
       const label =
-        timeframe === 'WEEK'
-          ? d.toLocaleDateString('en-US', { weekday: 'short' })
-          : timeframe === 'YEAR'
-            ? d.toLocaleDateString('en-US', { month: 'short' })
-            : `${d.getDate()}`;
+        timeframe === 'YEAR'
+          ? d.toLocaleDateString('en-US', { month: 'short' })
+          : `${d.getDate()}`;
       return [{ day: 1, label, x: paddingLeft + plotWidth / 2 }];
     }
 
-    if (timeframe === 'WEEK' || totalDays <= 7) {
+    if (totalDays <= 7) {
       // Days that have occurred up to activeDays
       const allDays = Array.from({ length: activeDays }, (_, i) => i + 1);
       const stepInterval = activeDays > 4 ? 2 : 1;
@@ -432,16 +436,16 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.cardTitle, { color: colors.textPrimary }]} numberOfLines={1}>
-              Spending Velocity
+              {COPY.analytics.velocityCard.title}
             </Text>
             <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-              {timePrefix} (Cumulative trajectory & pace)
+              {COPY.analytics.velocityCard.subtitle(timePrefix)}
             </Text>
           </View>
         </View>
 
         <Text style={[styles.headerAmount, { color: colors.textPrimary }]}>
-          {hideBalances ? '••••••' : formatAdaptiveCardCurrency(totalExpense, true, undefined, true)}
+          {hideBalances ? COPY.common.privacy.maskedAmount : formatAdaptiveCardCurrency(totalExpense, true, undefined, true)}
         </Text>
       </View>
 
@@ -544,16 +548,23 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
             <View style={[styles.calendarIconCircle, { backgroundColor: colors.primaryBg }]}>
               <Calendar size={14} color={colors.primaryLight || colors.primary} />
             </View>
-            <View>
-              <Text style={[styles.bannerDateText, { color: colors.textPrimary }]}>{selectedPoint.dateStr}</Text>
-              <Text style={[styles.bannerSpendText, { color: colors.textSecondary }]}>
-                Day Spend: {hideBalances ? `${totalExpense > 0 ? Math.round((selectedPoint.daily / totalExpense) * 100) : 0}%` : formatAdaptiveCardCurrency(selectedPoint.daily, true, undefined, true)} • Cumulative: {hideBalances ? `${totalExpense > 0 ? Math.round((selectedPoint.cumulative / totalExpense) * 100) : 0}%` : formatAdaptiveCardCurrency(selectedPoint.cumulative, true, undefined, true)}
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.bannerDateText, { color: colors.textPrimary }]} numberOfLines={1}>
+                {selectedPoint.dateStr}
+              </Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 11, fontFamily: 'Inter-Regular', marginTop: 1 }} numberOfLines={1}>
+                {hideBalances
+                  ? COPY.analytics.velocityCard.bannerTapHint
+                  : COPY.analytics.velocityCard.bannerSummary(
+                      formatCurrency(selectedPoint.daily),
+                      formatCurrency(selectedPoint.cumulative)
+                    )}
               </Text>
             </View>
           </View>
 
           <View style={styles.bannerRight}>
-            <Text style={[styles.bannerActionText, { color: colors.primaryLight || colors.primary }]}>View Day</Text>
+            <Text style={[styles.bannerActionText, { color: colors.primaryLight || colors.primary }]}>{COPY.analytics.velocityCard.viewDetailsCta}</Text>
             <ChevronRight size={14} color={colors.primaryLight || colors.primary} />
           </View>
         </Pressable>
@@ -566,6 +577,8 @@ export const SpendingVelocityCard: React.FC<SpendingVelocityCardProps> = ({
           onClose={() => setIsDrawerOpen(false)}
           dayPoint={selectedPoint}
           transactions={transactions}
+          categories={categories}
+          periodStart={periodStart}
           onSelectTransaction={onSelectTransaction}
         />
       )}
@@ -657,11 +670,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     fontFamily: 'JetBrainsMono-Bold',
-  },
-  bannerSpendText: {
-    color: '#94a3b8',
-    fontSize: 10,
-    marginTop: 1,
   },
   bannerRight: {
     flexDirection: 'row',

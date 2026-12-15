@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   Modal,
@@ -18,6 +19,7 @@ import {
   X,
 } from '../icons';
 import { SegmentedTabs } from '../ui/SegmentedTabs';
+import { COPY } from '@/constants/copy';
 import { IntegerMoney, SplitContact, Transaction } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import {
@@ -31,6 +33,8 @@ import {
 } from '@/domain/engine/splitUtils';
 import { getAvatarColor } from '../common/TransactionItem';
 import { useTheme } from '../../context/ThemeContext';
+import { useReferenceData } from '../../context/ReferenceDataContext';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 
 export type SplitMode = 'EQUAL' | 'EXACT' | 'SHARES' | 'PERCENT';
 
@@ -111,8 +115,8 @@ interface SplitExpenseContentProps {
   merchantName?: string;
   contacts: SplitContact[];
   initialConfig: SplitConfiguration | null;
-  onApply: (config: SplitConfiguration) => void;
-  onClearSplit: () => void;
+  onApply: (config: SplitConfiguration) => void | Promise<void>;
+  onClearSplit: () => void | Promise<void>;
   onCancel: () => void;
   onAddContact: (name: string) => Promise<SplitContact | null>;
 }
@@ -128,11 +132,16 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
   onAddContact,
 }) => {
   const { colors, isDark } = useTheme();
+  const { getOptions } = useReferenceData();
+  const splitModeTabs = getOptions('split_mode').map((o) => ({
+    key: o.value,
+    label: o.label,
+  }));
 
   const defaultFlatmateId =
     contacts.find((c) => c.isDefaultFlatmate)?.id ||
     contacts[0]?.id ||
-    'contact_flatmate';
+    '';
 
   const [mode, setMode] = useState<SplitMode>(initialConfig?.mode || 'EQUAL');
   const [paidById, setPaidById] = useState<string>(
@@ -141,7 +150,9 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
   const [checkedIds, setCheckedIds] = useState<string[]>(
     initialConfig?.checkedIds && initialConfig.checkedIds.length > 0
       ? initialConfig.checkedIds
-      : [SELF_PARTICIPANT_ID, defaultFlatmateId]
+      : defaultFlatmateId
+      ? [SELF_PARTICIPANT_ID, defaultFlatmateId]
+      : [SELF_PARTICIPANT_ID]
   );
   const [showPayerPicker, setShowPayerPicker] = useState(false);
 
@@ -178,13 +189,13 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
   // Add person inline form
   const [isAddingPerson, setIsAddingPerson] = useState(false);
   const [newPersonName, setNewPersonName] = useState('');
+  const [applyError, setApplyError] = useState<string | null>(null);
 
-  // Ensure initial default contacts if list had none
   const allParticipants = useMemo(() => {
-    const friendList: Array<{ id: string; name: string; isSelf?: boolean }> =
-      contacts.length > 0
-        ? contacts.map((c) => ({ id: c.id, name: c.name }))
-        : [{ id: 'contact_flatmate', name: 'Flatmate' }];
+    const friendList: Array<{ id: string; name: string; isSelf?: boolean }> = contacts.map((c) => ({
+      id: c.id,
+      name: c.name,
+    }));
     return [{ id: SELF_PARTICIPANT_ID, name: 'You', isSelf: true }, ...friendList];
   }, [contacts]);
 
@@ -221,11 +232,11 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
     const nextExact =
       initialConfig?.mode === 'EXACT' && initialConfig.allocationsByParticipantPaise
         ? allParticipants.reduce<Record<string, string>>((acc, p) => {
-            const isChecked = checkedIds.includes(p.id);
-            const paise = initialConfig.allocationsByParticipantPaise[p.id] || 0;
-            acc[p.id] = isChecked && paise > 0 ? formatPaiseInput(paise) : '';
-            return acc;
-          }, {})
+          const isChecked = checkedIds.includes(p.id);
+          const paise = initialConfig.allocationsByParticipantPaise[p.id] || 0;
+          acc[p.id] = isChecked && paise > 0 ? formatPaiseInput(paise) : '';
+          return acc;
+        }, {})
         : buildDefaultExactInputs(checkedIds);
 
     const nextShares: Record<string, number> = {};
@@ -241,11 +252,11 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
     const nextPct =
       initialConfig?.mode === 'PERCENT' && initialConfig.percentById
         ? allParticipants.reduce<Record<string, string>>((acc, p) => {
-            const isChecked = checkedIds.includes(p.id);
-            const pct = initialConfig.percentById?.[p.id] || 0;
-            acc[p.id] = isChecked && pct > 0 ? pct.toString() : '';
-            return acc;
-          }, {})
+          const isChecked = checkedIds.includes(p.id);
+          const pct = initialConfig.percentById?.[p.id] || 0;
+          acc[p.id] = isChecked && pct > 0 ? pct.toString() : '';
+          return acc;
+        }, {})
         : buildDefaultPercentInputs(checkedIds);
 
     setExactRupeesById(nextExact);
@@ -253,9 +264,23 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
     setPercentTextById(nextPct);
   }, []);
 
+  // When contacts load from backend, include default peer if only SELF is selected initially
+  useEffect(() => {
+    if (contacts.length === 0) return;
+    const realDefaultId =
+      contacts.find((c) => c.isDefaultFlatmate)?.id || contacts[0].id;
+    if (!realDefaultId) return;
+    setCheckedIds((prev) => {
+      if (prev.length === 1 && prev[0] === SELF_PARTICIPANT_ID) {
+        return [SELF_PARTICIPANT_ID, realDefaultId];
+      }
+      return prev;
+    });
+  }, [contacts]);
+
   // Toggle participant without wiping custom amounts/percentages for existing participants
   const handleToggleParticipant = (id: string) => {
-    Haptics.selectionAsync().catch(() => {});
+    Haptics.selectionAsync().catch(() => { });
     setPinnedIds([]);
     setCheckedIds((prev) => {
       const exists = prev.includes(id);
@@ -290,7 +315,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
   };
 
   const handleModeSwitch = (nextMode: SplitMode) => {
-    Haptics.selectionAsync().catch(() => {});
+    Haptics.selectionAsync().catch(() => { });
     setMode(nextMode);
     setPinnedIds([]);
 
@@ -393,37 +418,43 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
     });
   };
 
-  const handleSaveNewPerson = async () => {
-    const trimmed = newPersonName.trim();
-    if (!trimmed) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    const created = await onAddContact(trimmed);
-    setNewPersonName('');
-    setIsAddingPerson(false);
-    if (created) {
-      setPinnedIds([]);
-      const nextChecked = checkedIds.includes(created.id)
-        ? checkedIds
-        : [...checkedIds, created.id];
-      setCheckedIds(nextChecked);
-      setSharesById((prev) => ({ ...prev, [created.id]: 1 }));
+  const { execute: runSaveNewPerson, isSubmitting: isAddingPersonSubmitting } = useGuardedMutation(
+    async () => {
+      const trimmed = newPersonName.trim();
+      if (!trimmed) return;
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
+      const created = await onAddContact(trimmed);
+      setNewPersonName('');
+      setIsAddingPerson(false);
+      if (created) {
+        setPinnedIds([]);
+        const nextChecked = checkedIds.includes(created.id)
+          ? checkedIds
+          : [...checkedIds, created.id];
+        setCheckedIds(nextChecked);
+        setSharesById((prev) => ({ ...prev, [created.id]: 1 }));
 
-      if (hasCustomExactEdits) {
-        setExactRupeesById((prev) => ({ ...prev, [created.id]: '' }));
-      } else {
-        setExactRupeesById(buildDefaultExactInputs(nextChecked));
-      }
+        if (hasCustomExactEdits) {
+          setExactRupeesById((prev) => ({ ...prev, [created.id]: '' }));
+        } else {
+          setExactRupeesById(buildDefaultExactInputs(nextChecked));
+        }
 
-      if (hasCustomPercentEdits) {
-        setPercentTextById((prev) => ({ ...prev, [created.id]: '' }));
-      } else {
-        setPercentTextById(buildDefaultPercentInputs(nextChecked));
+        if (hasCustomPercentEdits) {
+          setPercentTextById((prev) => ({ ...prev, [created.id]: '' }));
+        } else {
+          setPercentTextById(buildDefaultPercentInputs(nextChecked));
+        }
       }
     }
+  );
+
+  const handleSaveNewPerson = () => {
+    void runSaveNewPerson();
   };
 
   const handleClearModeInputs = () => {
-    Haptics.selectionAsync().catch(() => {});
+    Haptics.selectionAsync().catch(() => { });
     setPinnedIds([]);
     if (mode === 'EXACT') {
       setHasCustomExactEdits(false);
@@ -453,7 +484,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
     if (checkedIds.length === 0) {
       return {
         allocationsByParticipantPaise: {} as Record<string, IntegerMoney>,
-        validationMessage: 'Select at least one person to split with',
+        validationMessage: COPY.splits.splitExpense.validation.selectAtLeastOne,
         isValid: false,
         remainingPaise: 0,
         remainingTenths: 0,
@@ -468,8 +499,8 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
       return {
         allocationsByParticipantPaise: map,
         validationMessage: hasAnyOther
-          ? `Split evenly across ${checkedIds.length} ${checkedIds.length === 1 ? 'person' : 'people'}`
-          : 'Select a friend to split with',
+          ? COPY.splits.splitExpense.validation.equalAcross(checkedIds.length)
+          : COPY.splits.splitExpense.validation.selectFriend,
         isValid: totalAmountPaise > 0 && hasAnyOther,
         remainingPaise: 0,
         remainingTenths: 0,
@@ -492,12 +523,12 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
       return {
         allocationsByParticipantPaise: map,
         validationMessage: !hasFriendShare
-          ? 'Select a friend to split with'
+          ? COPY.splits.splitExpense.validation.selectFriend
           : diff === 0
-          ? '100% of amount assigned ✓'
-          : diff > 0
-          ? `${formatCurrency(diff, 'INR', 'auto')} left to assign`
-          : `${formatCurrency(Math.abs(diff), 'INR', 'auto')} over total bill`,
+            ? COPY.splits.splitExpense.validation.exactMatched
+            : diff > 0
+              ? COPY.splits.splitExpense.validation.exactRemaining(formatCurrency(diff, 'INR', 'auto'))
+              : COPY.splits.splitExpense.validation.exactOver(formatCurrency(Math.abs(diff), 'INR', 'auto')),
         isValid: valid,
         remainingPaise: Math.max(0, diff),
         remainingTenths: 0,
@@ -514,10 +545,10 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
         allocationsByParticipantPaise: map,
         validationMessage:
           totalShares <= 0
-            ? 'Assign at least 1 share'
+            ? COPY.splits.splitExpense.validation.assignOneShare
             : !hasFriendShare
-            ? 'Select a friend to split with'
-            : `${totalShares} total ${totalShares === 1 ? 'share' : 'shares'} • Exact split ✓`,
+              ? COPY.splits.splitExpense.validation.selectFriend
+              : COPY.splits.splitExpense.validation.sharesMatched(totalShares),
         isValid: totalShares > 0 && totalAmountPaise > 0 && hasFriendShare,
         remainingPaise: 0,
         remainingTenths: 0,
@@ -543,12 +574,12 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
     return {
       allocationsByParticipantPaise: map,
       validationMessage: !hasFriendShare
-        ? 'Select a friend to split with'
+        ? COPY.splits.splitExpense.validation.selectFriend
         : Math.abs(diffPct) < 0.05
-        ? '100% allocated ✓'
-        : diffPct > 0
-        ? `${diffPct}% left to assign (${roundedTotalPct}% / 100%)`
-        : `${Math.abs(diffPct)}% over 100% (${roundedTotalPct}%)`,
+          ? COPY.splits.splitExpense.validation.percentMatched
+          : diffPct > 0
+            ? COPY.splits.splitExpense.validation.percentRemaining(diffPct, roundedTotalPct)
+            : COPY.splits.splitExpense.validation.percentOver(Math.abs(diffPct), roundedTotalPct),
       isValid: valid,
       remainingPaise: 0,
       remainingTenths: remainingT,
@@ -564,28 +595,48 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
   ]);
 
   const paidByName =
-    allParticipants.find((p) => p.id === paidById)?.name || 'You';
+    allParticipants.find((p) => p.id === paidById)?.name || COPY.splits.splitExpense.selfLabel;
 
   const totalSharesCount = checkedIds.reduce(
     (s, id) => s + Math.max(0, sharesById[id] || 0),
     0
   );
 
-  const handleConfirm = () => {
+  const { execute: runConfirm, isSubmitting: isApplying } = useGuardedMutation(async () => {
     if (!isValid) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    const pctRecord: Record<string, number> = {};
-    checkedIds.forEach((id) => {
-      pctRecord[id] = parseFloat(percentTextById[id] || '0') || 0;
-    });
-    onApply({
-      mode,
-      paidById,
-      checkedIds,
-      allocationsByParticipantPaise,
-      sharesById,
-      percentById: pctRecord,
-    });
+    setApplyError(null);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
+
+    try {
+      let resolvedPaidById = paidById;
+      let resolvedCheckedIds = [...checkedIds];
+      let resolvedAllocations = { ...allocationsByParticipantPaise };
+      let resolvedShares = { ...sharesById };
+      const pctRecord: Record<string, number> = {};
+      checkedIds.forEach((id) => {
+        pctRecord[id] = parseFloat(percentTextById[id] || '0') || 0;
+      });
+
+      if (resolvedCheckedIds.filter((id) => id !== SELF_PARTICIPANT_ID).length === 0) {
+        setApplyError(COPY.splits.splitExpense.validation.requireContactBeforeSave);
+        return;
+      }
+
+      await onApply({
+        mode,
+        paidById: resolvedPaidById,
+        checkedIds: resolvedCheckedIds,
+        allocationsByParticipantPaise: resolvedAllocations,
+        sharesById: resolvedShares,
+        percentById: pctRecord,
+      });
+    } catch (err: any) {
+      setApplyError(err?.message || COPY.splits.splitExpense.validation.saveFailedFallback);
+    }
+  });
+
+  const handleConfirm = () => {
+    void runConfirm();
   };
 
   return (
@@ -604,22 +655,22 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
         <View className="flex-row items-center gap-x-3">
           <Pressable
             onPress={() => {
-              Haptics.selectionAsync().catch(() => {});
+              Haptics.selectionAsync().catch(() => { });
               onCancel();
             }}
             style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
             className="size-9 rounded-full border items-center justify-center active:scale-95"
             accessibilityRole="button"
-            accessibilityLabel="Back to Transaction"
+            accessibilityLabel={COPY.splits.splitExpense.backA11y}
           >
             <ArrowLeft size={16} color={colors.textPrimary} />
           </Pressable>
           <View>
             <Text style={{ color: colors.textPrimary }} className="text-base font-bold font-sans">
-              Split Expense
+              {COPY.splits.splitExpense.title}
             </Text>
             <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
-              {merchantName?.trim() ? merchantName.trim() : 'Shared expense'}
+              {merchantName?.trim() ? merchantName.trim() : COPY.splits.splitExpense.subtitleFallback}
             </Text>
           </View>
         </View>
@@ -627,14 +678,14 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
         {initialConfig && (
           <Pressable
             onPress={() => {
-              Haptics.selectionAsync().catch(() => {});
+              Haptics.selectionAsync().catch(() => { });
               onClearSplit();
             }}
             style={{ backgroundColor: colors.expenseBg, borderColor: colors.expenseBorder }}
             className="px-3 py-1.5 rounded-full border active:opacity-80"
           >
             <Text style={{ color: colors.expense }} className="text-xs font-semibold font-sans">
-              Remove Split
+              {COPY.splits.splitExpense.removeSplitCta}
             </Text>
           </Pressable>
         )}
@@ -650,7 +701,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
         {/* Centered Amount Hero & Payer Selector */}
         <View className="items-center mb-4">
           <Text style={{ color: colors.textMuted }} className="text-[11px] font-medium font-sans uppercase tracking-wider">
-            Total Bill to Split
+            {COPY.splits.splitExpense.totalBillLabel}
           </Text>
           <Text style={{ color: colors.textPrimary }} className="text-3xl font-bold font-mono mt-1">
             {formatCurrency(totalAmountPaise, 'INR', 'auto')}
@@ -658,7 +709,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
 
           <Pressable
             onPress={() => {
-              Haptics.selectionAsync().catch(() => {});
+              Haptics.selectionAsync().catch(() => { });
               setShowPayerPicker((prev) => !prev);
             }}
             style={{
@@ -668,7 +719,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
             className="mt-2.5 px-3.5 py-1.5 rounded-full border flex-row items-center gap-x-1.5 active:opacity-80"
           >
             <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
-              Paid by:
+              {COPY.splits.splitExpense.paidByPrefix}
             </Text>
             <Text
               style={{ color: paidById === SELF_PARTICIPANT_ID ? colors.textPrimary : colors.expense }}
@@ -686,7 +737,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                   <Pressable
                     key={p.id}
                     onPress={() => {
-                      Haptics.selectionAsync().catch(() => {});
+                      Haptics.selectionAsync().catch(() => { });
                       setPaidById(p.id);
                       if (!checkedIds.includes(p.id)) {
                         handleToggleParticipant(p.id);
@@ -719,12 +770,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
             showIcons={false}
             activeTab={mode}
             onTabChange={(key) => handleModeSwitch(key as SplitMode)}
-            tabs={[
-              { key: 'EQUAL', label: 'Equal' },
-              { key: 'EXACT', label: 'Amount' },
-              { key: 'SHARES', label: 'Shares' },
-              { key: 'PERCENT', label: 'Percent' },
-            ]}
+            tabs={splitModeTabs}
           />
         </View>
 
@@ -736,12 +782,12 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
             numberOfLines={1}
           >
             {mode === 'EQUAL'
-              ? 'Split evenly'
+              ? COPY.splits.splitExpense.modeHeaders.equal
               : mode === 'EXACT'
-              ? 'Exact amounts per person'
-              : mode === 'SHARES'
-              ? 'By shares (Pie slices)'
-              : 'By percentage (%)'}
+                ? COPY.splits.splitExpense.modeHeaders.exact
+                : mode === 'SHARES'
+                  ? COPY.splits.splitExpense.modeHeaders.shares
+                  : COPY.splits.splitExpense.modeHeaders.percent}
           </Text>
 
           <View className="flex-row items-center gap-x-2">
@@ -754,10 +800,10 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                   onPress={handleClearModeInputs}
                   className="px-2 py-1.5 active:opacity-70"
                   accessibilityRole="button"
-                  accessibilityLabel="Clear split amounts"
+                  accessibilityLabel={COPY.splits.splitExpense.clearAmountsA11y}
                 >
                   <Text style={{ color: colors.textMuted }} className="text-xs font-semibold font-sans">
-                    Clear
+                    {COPY.splits.splitExpense.clearCta}
                   </Text>
                 </Pressable>
               )}
@@ -769,7 +815,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
             >
               <Plus size={14} color={colors.primaryLight} />
               <Text style={{ color: colors.primaryLight }} className="text-xs font-semibold font-sans">
-                Add person
+                {COPY.splits.splitExpense.addPersonCta}
               </Text>
             </Pressable>
           </View>
@@ -781,8 +827,9 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
             <TextInput
               value={newPersonName}
               onChangeText={setNewPersonName}
-              placeholder="Enter friend or flatmate name..."
+              placeholder={COPY.splits.splitExpense.addPersonPlaceholder}
               placeholderTextColor={colors.textMuted}
+              autoComplete="off"
               returnKeyType="done"
               onSubmitEditing={handleSaveNewPerson}
               autoFocus
@@ -797,14 +844,23 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                 },
                 Platform.select({ web: { outlineStyle: 'none' } as any }),
               ]}
-              className="flex-1 px-4 rounded-xl border"
+              className="flex-1 px-4 rounded-xl border outline-none input-bg-app"
             />
             <Pressable
               onPress={handleSaveNewPerson}
-              style={{ backgroundColor: colors.primary, height: 46 }}
+              disabled={isAddingPersonSubmitting || !newPersonName.trim()}
+              style={{
+                backgroundColor: colors.primary,
+                height: 46,
+                opacity: isAddingPersonSubmitting || !newPersonName.trim() ? 0.6 : 1,
+              }}
               className="px-4 rounded-xl items-center justify-center active:opacity-90"
             >
-              <Text className="text-white text-sm font-bold font-sans">Add</Text>
+              {isAddingPersonSubmitting ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <Text className="text-white text-sm font-bold font-sans">{COPY.splits.splitExpense.addCta}</Text>
+              )}
             </Pressable>
             <Pressable
               onPress={() => {
@@ -895,13 +951,13 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                     {mode === 'EXACT' && checkedIds.length >= 3 && isChecked && isExactZero && remainingPaise > 0 && (
                       <Pressable
                         onPress={() => {
-                          Haptics.selectionAsync().catch(() => {});
+                          Haptics.selectionAsync().catch(() => { });
                           handleExactAmountChange(person.id, formatPaiseInput(remainingPaise));
                         }}
                         className="mt-0.5 self-start active:opacity-70"
                       >
                         <Text style={{ color: colors.primaryLight }} className="text-[11px] font-semibold font-sans">
-                          + Fill {formatCurrency(remainingPaise, 'INR', 'auto')}
+                          {COPY.splits.splitExpense.fillAmt(formatCurrency(remainingPaise, 'INR', 'auto'))}
                         </Text>
                       </Pressable>
                     )}
@@ -910,13 +966,13 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                       checkedIds.length >= 3 && isPctZero && remainingTenths > 0 ? (
                         <Pressable
                           onPress={() => {
-                            Haptics.selectionAsync().catch(() => {});
+                            Haptics.selectionAsync().catch(() => { });
                             handlePercentChange(person.id, formatTenthsInput(remainingTenths));
                           }}
                           className="mt-0.5 self-start active:opacity-70"
                         >
                           <Text style={{ color: colors.primaryLight }} className="text-[11px] font-semibold font-sans">
-                            + Fill {formatTenthsInput(remainingTenths)}%
+                            {COPY.splits.splitExpense.fillPct(formatTenthsInput(remainingTenths))}
                           </Text>
                         </Pressable>
                       ) : (
@@ -955,6 +1011,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                       onChangeText={(t) => handleExactAmountChange(person.id, t)}
                       selectTextOnFocus
                       keyboardType="decimal-pad"
+                      autoComplete="off"
                       placeholder="0"
                       placeholderTextColor={colors.textMuted}
                       style={[
@@ -971,7 +1028,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                     <Pressable
                       disabled={!isChecked || shareUnits <= 0}
                       onPress={() => {
-                        Haptics.selectionAsync().catch(() => {});
+                        Haptics.selectionAsync().catch(() => { });
                         setSharesById((prev) => ({
                           ...prev,
                           [person.id]: Math.max(0, (prev[person.id] || 0) - 1),
@@ -1001,7 +1058,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                     <Pressable
                       disabled={!isChecked}
                       onPress={() => {
-                        Haptics.selectionAsync().catch(() => {});
+                        Haptics.selectionAsync().catch(() => { });
                         setSharesById((prev) => ({
                           ...prev,
                           [person.id]: (prev[person.id] || 0) + 1,
@@ -1035,6 +1092,7 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
                       onChangeText={(t) => handlePercentChange(person.id, t)}
                       selectTextOnFocus
                       keyboardType="decimal-pad"
+                      autoComplete="off"
                       placeholder="0"
                       placeholderTextColor={colors.textMuted}
                       style={[
@@ -1054,30 +1112,30 @@ export const SplitExpenseSheetContent: React.FC<SplitExpenseContentProps> = ({
         </View>
       </ScrollView>
 
-      {/* Pinned Footer: Error Hint (only when invalid) & Apply Split CTA */}
+      {/* Pinned Footer: Error Hint (only when invalid or submit error) & Apply Split CTA */}
       <View style={{ borderTopColor: colors.borderDivider }} className="pt-3 border-t gap-y-2">
-        {!isValid && (
+        {(!isValid || applyError) && (
           <Text
             style={{ color: colors.expense }}
             className="text-xs font-semibold font-sans text-center"
           >
-            {validationMessage}
+            {applyError || validationMessage}
           </Text>
         )}
 
         <Pressable
           onPress={handleConfirm}
-          disabled={!isValid}
+          disabled={!isValid || isApplying}
           accessibilityRole="button"
-          accessibilityLabel="Apply Split"
+          accessibilityLabel={COPY.splits.splitExpense.applyA11y}
           style={{
             backgroundColor: colors.primary,
-            opacity: isValid ? 1 : 0.45,
+            opacity: isValid && !isApplying ? 1 : 0.45,
           }}
           className="h-12 rounded-xl items-center justify-center active:scale-[0.98]"
         >
           <Text className="text-white font-bold font-sans text-sm">
-            Apply Split
+            {isApplying ? COPY.splits.splitExpense.applyingCta : COPY.splits.splitExpense.applyCta}
           </Text>
         </Pressable>
       </View>

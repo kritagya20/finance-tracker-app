@@ -1,28 +1,21 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, Modal, Pressable, ScrollView, StyleSheet, Platform, ActivityIndicator } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { X, Pencil, Trash2, Tag, Building2, Calendar, FileText, Users, CheckCircle2 } from '../icons';
-import { Transaction, Category, Account, SplitContact } from '@/domain/models/types';
+import { X, Pencil, Trash2, Tag, Building2, Calendar, FileText, Users, CheckCircle2, ArrowLeft, Repeat } from '../icons';
+import { Transaction, Category, Account, SplitContact, RecurringSeriesWithStats } from '@/domain/models/types';
 import { formatDateTimeDDMMYYYY } from '@/domain/engine/dateUtils';
-import { getCategoryById } from '@/domain/engine/categories';
+import { formatCurrency } from '@/domain/engine/moneyUtils';
 import {
-  buildEqualPeerSplit,
-  buildMultiPeerSplitPayload,
   computeContactLedgers,
   findSuggestedSettlementMatch,
   getEffectiveExpenseAmount,
   getRemainingSplitAmount,
   getTransactionPeerSplits,
 } from '@/domain/engine/splitUtils';
-import { SqliteFinanceRepository } from '@/services/SqliteFinanceRepository';
-import {
-  SplitExpenseSheetContent,
-  SplitConfiguration,
-  recomputeSplitAllocations,
-  splitConfigurationFromTransaction,
-} from '../splits/SplitExpenseDrawer';
+import { FinanceService } from '@/services/FinanceService';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
+import { COPY } from '@/constants/copy';
 
 interface TransactionDetailDrawerProps {
   visible: boolean;
@@ -30,10 +23,11 @@ interface TransactionDetailDrawerProps {
   categories?: Category[];
   accounts?: Account[];
   onClose: () => void;
+  showBack?: boolean;
+  onBack?: () => void;
   onEdit?: (transaction: Transaction) => void;
   onDelete?: (id: string) => void;
   onTransactionUpdated?: (updated?: Transaction) => void;
-  onOpenSplitsLedger?: (contactId: string) => void;
 }
 
 export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = ({
@@ -42,37 +36,45 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
   categories = [],
   accounts = [],
   onClose,
+  showBack,
+  onBack,
   onEdit,
   onDelete,
   onTransactionUpdated,
-  onOpenSplitsLedger,
 }) => {
   const { colors, isDark } = useTheme();
   const { hideBalances } = usePrivacy();
   const [contacts, setContacts] = useState<SplitContact[]>([]);
+  const [recurringSeriesList, setRecurringSeriesList] = useState<RecurringSeriesWithStats[]>([]);
   const [allTransactions, setAllTransactions] = useState<Transaction[]>([]);
   const [isApplyingSplit, setIsApplyingSplit] = useState(false);
   const [localTx, setLocalTx] = useState<Transaction | null>(transaction);
-  const [isSplitMode, setIsSplitMode] = useState(false);
-  const [sheetHeight, setSheetHeight] = useState<number | undefined>(undefined);
 
   useEffect(() => {
     setLocalTx(transaction);
-    setIsSplitMode(false);
   }, [transaction]);
 
   useEffect(() => {
     let mounted = true;
     if (visible && transaction) {
-      const repo = new SqliteFinanceRepository();
-      Promise.all([repo.getSplitContacts(), repo.getTransactions()])
-        .then(([c, txs]) => {
+      const repo = FinanceService.getRepo();
+      Promise.all([
+        repo.getSplitContacts(),
+        repo.getTransactions(),
+        repo.getTransactionById(transaction.id).catch(() => null),
+        transaction.recurringSeriesId ? repo.getRecurringSeries().catch(() => []) : Promise.resolve([]),
+      ])
+        .then(([c, txs, freshTx, recList]) => {
           if (mounted) {
             setContacts(c);
             setAllTransactions(txs);
+            setRecurringSeriesList(recList || []);
+            if (freshTx) {
+              setLocalTx(freshTx);
+            }
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     }
     return () => {
       mounted = false;
@@ -81,23 +83,19 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
 
   const activeTx = localTx || transaction;
 
-  const primaryContact: SplitContact = useMemo(
-    () =>
-      contacts.find((c) => c.isDefaultFlatmate) ||
-      contacts[0] || {
-        id: 'contact_flatmate',
-        name: 'Flatmate',
-        isDefaultFlatmate: true,
-        createdAt: Date.now(),
-      },
-    [contacts]
-  );
-
   const settlementSuggestion = useMemo(() => {
     if (!activeTx || activeTx.type !== 'INCOME' || activeTx.isSettlement) return null;
     const ledgers = computeContactLedgers(allTransactions, contacts);
     return findSuggestedSettlementMatch(activeTx, ledgers);
   }, [activeTx, allTransactions, contacts]);
+
+  const linkedSeriesTitle = useMemo(() => {
+    if (!activeTx?.recurringSeriesId) return null;
+    return (
+      recurringSeriesList.find((s) => s.id === activeTx.recurringSeriesId)?.title ||
+      COPY.activity.transactionDetail.linkedSeriesFallback
+    );
+  }, [activeTx?.recurringSeriesId, recurringSeriesList]);
 
   if (!activeTx) return null;
 
@@ -108,79 +106,12 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
       ? getEffectiveExpenseAmount(activeTx)
       : activeTx.amount;
 
-  const handleApplyMultiSplit = async (config: SplitConfiguration) => {
-    if (isApplyingSplit) return;
-    setIsApplyingSplit(true);
-    try {
-      const repo = new SqliteFinanceRepository();
-      const allocations = recomputeSplitAllocations(config, activeTx.amount);
-      const built = buildMultiPeerSplitPayload({
-        totalAmountPaise: activeTx.amount,
-        contacts,
-        allocationsByParticipantPaise: allocations,
-        paidById: config.paidById,
-      });
-      const updated = await repo.updateTransaction(activeTx.id, {
-        personalShareAmount: built.personalShareAmount,
-        paidByContactId: built.paidByContactId,
-        peerSplit: built.peerSplit,
-        peerSplits: built.peerSplits,
-      });
-      setLocalTx(updated);
-      setIsSplitMode(false);
-      onTransactionUpdated?.(updated);
-    } finally {
-      setIsApplyingSplit(false);
-    }
-  };
-
-  const handleClearMultiSplit = async () => {
-    if (isApplyingSplit) return;
-    setIsApplyingSplit(true);
-    try {
-      const repo = new SqliteFinanceRepository();
-      const updated = await repo.updateTransaction(activeTx.id, {
-        personalShareAmount: undefined,
-        paidByContactId: undefined,
-        peerSplit: undefined,
-        peerSplits: undefined,
-      });
-      setLocalTx(updated);
-      setIsSplitMode(false);
-      onTransactionUpdated?.(updated);
-    } finally {
-      setIsApplyingSplit(false);
-    }
-  };
-
-  const handleQuickHalfSplit = async () => {
-    if (isApplyingSplit) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    setIsApplyingSplit(true);
-    try {
-      const repo = new SqliteFinanceRepository();
-      const built = buildEqualPeerSplit(activeTx.amount, primaryContact, false);
-      const updated = await repo.updateTransaction(activeTx.id, {
-        personalShareAmount: built.personalShareAmount,
-        peerSplit: built.peerSplit,
-        peerSplits: [built.peerSplit],
-      });
-      setLocalTx(updated);
-      onTransactionUpdated?.(updated);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    } catch {
-      // ignore fallback error
-    } finally {
-      setIsApplyingSplit(false);
-    }
-  };
-
   const handleLinkSettlement = async () => {
     if (!settlementSuggestion || isApplyingSplit) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
     setIsApplyingSplit(true);
     try {
-      const repo = new SqliteFinanceRepository();
+      const repo = FinanceService.getRepo();
       const res = await repo.settleContactBalance({
         contactId: settlementSuggestion.contactId,
         amountPaise: activeTx.amount,
@@ -191,58 +122,35 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
         setLocalTx(res.settlementTransaction);
       }
       onTransactionUpdated?.(res.settlementTransaction || undefined);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => { });
     } finally {
       setIsApplyingSplit(false);
     }
   };
 
   const formatRupees = (paise: number) => {
-    return `₹${(paise / 100).toLocaleString('en-IN', {
-      minimumFractionDigits: 2,
-    })}`;
+    return formatCurrency(paise, undefined, true);
   };
 
   const getCategoryName = () => {
     const matched = categories.find((c) => c.id === activeTx.categoryId);
-    if (matched) return matched.name;
-    const fromDomain = getCategoryById(activeTx.categoryId);
-    if (fromDomain && fromDomain.name && fromDomain.id !== 'cat_other') return fromDomain.name;
-    // Fallback format from id e.g. cat_fuel -> Fuel & Transport
-    const raw = activeTx.categoryId || '';
-    if (raw.toLowerCase().includes('fuel')) return 'Fuel & Transport';
-    if (raw.toLowerCase().includes('food') || raw.toLowerCase().includes('dining')) return 'Food & Dining';
-    if (raw.toLowerCase().includes('groc')) return 'Groceries';
-    if (raw.toLowerCase().includes('shop')) return 'Shopping';
-    if (raw.toLowerCase().includes('sal')) return 'Salary';
-    return raw.replace(/^cat_/, '').replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()) || 'General';
+    return matched?.name || COPY.activity.transactionDetail.uncategorizedFallback;
   };
 
   const getAccountName = () => {
     if (activeTx.paidByContactId) {
-      return `Paid by ${activeTx.peerSplit?.contactName || 'Flatmate'}`;
+      return COPY.activity.transactionDetail.paidByContact(
+        activeTx.peerSplit?.contactName || COPY.activity.transactionDetail.contactFallback
+      );
     }
     const matched = accounts.find((a) => a.id === activeTx.accountId);
-    if (matched) return matched.name;
-    // Fallback format from id e.g. acc_hdfc -> HDFC Bank
-    const raw = activeTx.accountId || '';
-    if (raw.toLowerCase().includes('hdfc')) return 'HDFC Bank';
-    if (raw.toLowerCase().includes('icici')) return 'ICICI Bank';
-    if (raw.toLowerCase().includes('sbi')) return 'State Bank of India';
-    if (raw.toLowerCase().includes('axis')) return 'Axis Bank';
-    return raw.replace(/^acc_/, '').replace(/_/g, ' ').toUpperCase() || 'Primary Account';
+    return matched?.name || COPY.activity.transactionDetail.accountFallback;
   };
 
   const getDestinationAccountName = () => {
     if (!activeTx.destinationAccountId) return null;
     const matched = accounts.find((a) => a.id === activeTx.destinationAccountId);
-    if (matched) return matched.name;
-    const raw = activeTx.destinationAccountId || '';
-    if (raw.toLowerCase().includes('hdfc')) return 'HDFC Bank';
-    if (raw.toLowerCase().includes('icici')) return 'ICICI Bank';
-    if (raw.toLowerCase().includes('sbi')) return 'State Bank of India';
-    if (raw.toLowerCase().includes('axis')) return 'Axis Bank';
-    return raw.replace(/^acc_/, '').replace(/_/g, ' ').toUpperCase() || 'Target Account';
+    return matched?.name || COPY.activity.transactionDetail.targetAccountFallback;
   };
 
   return (
@@ -251,8 +159,8 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
       transparent
       animationType="slide"
       onRequestClose={() => {
-        if (isSplitMode) {
-          setIsSplitMode(false);
+        if (showBack && onBack) {
+          onBack();
         } else {
           onClose();
         }
@@ -262,58 +170,37 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
         {/* Backdrop dismissal */}
         <Pressable
           style={StyleSheet.absoluteFill}
-          onPress={() => {
-            if (isSplitMode) {
-              setIsSplitMode(false);
-            } else {
-              onClose();
-            }
-          }}
+          onPress={onClose}
         />
 
         {/* Sheet Container */}
         <View
-          onLayout={(e) => {
-            const h = Math.round(e.nativeEvent.layout.height);
-            if (!isSplitMode && h > 0 && h !== sheetHeight) {
-              setSheetHeight(h);
-            }
-          }}
           style={[
             styles.sheetContainer,
             { backgroundColor: colors.bgCard, borderColor: colors.border },
-            isSplitMode && sheetHeight ? { height: sheetHeight } : undefined,
           ]}
         >
-          {isSplitMode ? (
-            <SplitExpenseSheetContent
-              totalAmountPaise={activeTx.amount}
-              merchantName={activeTx.merchantName}
-              contacts={contacts}
-              initialConfig={splitConfigurationFromTransaction(activeTx)}
-              onApply={handleApplyMultiSplit}
-              onClearSplit={handleClearMultiSplit}
-              onCancel={() => setIsSplitMode(false)}
-              onAddContact={async (name) => {
-                try {
-                  const repo = new SqliteFinanceRepository();
-                  const created = await repo.addSplitContact({ name });
-                  setContacts((prev) => [...prev, created]);
-                  return created;
-                } catch {
-                  return null;
-                }
-              }}
-            />
-          ) : (
-            <>
-              {/* Pull Handle */}
+          {/* Pull Handle */}
               <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto mb-4" />
 
-              {/* Clean Title Bar */}
-              <View style={{ borderBottomColor: colors.borderDivider }} className="pb-4 border-b">
+              {/* Clean Title Bar (with contextual Back icon when opened from another drawer) */}
+              <View style={{ borderBottomColor: colors.borderDivider }} className="pb-4 border-b flex-row items-center gap-x-2.5">
+                {showBack && onBack ? (
+                  <Pressable
+                    onPress={() => {
+                      Haptics.selectionAsync().catch(() => {});
+                      onBack();
+                    }}
+                    style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.border }}
+                    className="size-8 rounded-full border items-center justify-center active:opacity-75"
+                    accessibilityRole="button"
+                    accessibilityLabel={COPY.activity.transactionDetail.backA11y}
+                  >
+                    <ArrowLeft size={16} color={colors.textPrimary} />
+                  </Pressable>
+                ) : null}
                 <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-                  Transaction Details
+                  {COPY.activity.transactionDetail.title}
                 </Text>
               </View>
 
@@ -323,16 +210,26 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                   <View style={styles.amountLeftCol}>
                     <Text style={[styles.amountLabelText, { color: colors.textPrimary }]}>
                       {activeTx.isSettlement
-                        ? 'Settlement'
-                        : isIncome
-                        ? 'Income'
-                        : activeTx.type === 'TRANSFER'
-                        ? 'Transfer'
-                        : 'Expense'}
+                        ? COPY.activity.transactionDetail.typeLabels.settlement
+                        : activeTx.isRefund
+                          ? COPY.activity.transactionDetail.typeLabels.refund
+                          : isIncome
+                            ? COPY.activity.transactionDetail.typeLabels.income
+                            : activeTx.type === 'TRANSFER'
+                              ? COPY.activity.transactionDetail.typeLabels.transfer
+                              : COPY.activity.transactionDetail.typeLabels.expense}
                     </Text>
                     {activeSplits.length > 0 && (
                       <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
-                        Your share ({formatRupees(activeTx.amount)} total)
+                        {COPY.activity.transactionDetail.shareSubtitle(formatRupees(activeTx.amount))}
+                      </Text>
+                    )}
+                    {!activeTx.isRefund && (activeTx.refundedAmount || 0) > 0 && (
+                      <Text style={{ color: colors.income }} className="text-[11px] font-sans mt-0.5">
+                        {COPY.activity.transactionDetail.refundedSubtitle(
+                          formatRupees(activeTx.refundedAmount || 0),
+                          formatRupees(activeTx.amount)
+                        )}
                       </Text>
                     )}
                   </View>
@@ -343,15 +240,15 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                         isIncome
                           ? styles.amountIncomeText
                           : activeTx.type === 'TRANSFER'
-                          ? { color: colors.primaryLight }
-                          : { color: colors.textPrimary },
+                            ? { color: colors.primaryLight }
+                            : { color: colors.textPrimary },
                       ]}
                     >
                       {hideBalances
-                        ? '••••••'
+                        ? COPY.common.privacy.maskedAmount
                         : activeTx.type === 'TRANSFER'
-                        ? formatRupees(activeTx.amount)
-                        : `${isIncome ? '+' : '-'}${formatRupees(effectiveShare)}`}
+                          ? formatRupees(activeTx.amount)
+                          : `${isIncome ? '+' : '-'}${formatRupees(effectiveShare)}`}
                     </Text>
                     <Text style={[styles.amountMerchantText, { color: colors.textSecondary }]} numberOfLines={1}>
                       {activeTx.merchantName}
@@ -359,7 +256,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                   </View>
                 </View>
 
-                {/* Peer Split Breakdown OR 1-Tap Quick Split Action */}
+                {/* Peer Split Breakdown (when transaction is already split) */}
                 {activeSplits.length > 0 ? (
                   <View
                     style={{
@@ -370,39 +267,30 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                     }}
                     className="p-4 rounded-2xl border mb-4"
                   >
-                    <View className="flex-row items-center justify-between mb-2">
-                      <View className="flex-row items-center gap-x-2 flex-1 mr-2">
-                        <Users size={15} color={colors.primaryLight} />
-                        <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans" numberOfLines={1}>
-                          Split with {activeSplits.map((s) => s.contactName).join(', ')}
-                        </Text>
-                      </View>
-                      <Pressable
-                        onPress={() => setIsSplitMode(true)}
-                        style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-                        className="px-2.5 py-1 rounded-full border"
-                      >
-                        <Text style={{ color: colors.primaryLight }} className="text-[10px] font-bold font-sans">
-                          Edit Split
-                        </Text>
-                      </Pressable>
-                    </View>
-
-                    <View className="flex-row justify-between py-1">
-                      <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
-                        Total Paid ({activeTx.paidByContactId ? activeSplits[0]?.contactName : getAccountName()})
-                      </Text>
-                      <Text style={{ color: colors.textPrimary }} className="text-xs font-mono font-semibold">
-                        {hideBalances ? '••••' : formatRupees(activeTx.amount)}
+                    <View className="flex-row items-center gap-x-2 mb-2">
+                      <Users size={15} color={colors.primaryLight} />
+                      <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans flex-1" numberOfLines={1}>
+                        {COPY.activity.transactionDetail.splitWith(activeSplits.map((s) => s.contactName).join(', '))}
                       </Text>
                     </View>
 
                     <View className="flex-row justify-between py-1">
                       <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
-                        Your Share
+                        {COPY.activity.transactionDetail.totalPaidBy(
+                          activeTx.paidByContactId ? activeSplits[0]?.contactName : getAccountName()
+                        )}
                       </Text>
                       <Text style={{ color: colors.textPrimary }} className="text-xs font-mono font-semibold">
-                        {hideBalances ? '••••' : formatRupees(effectiveShare)}
+                        {hideBalances ? COPY.common.privacy.maskedShort : formatRupees(activeTx.amount)}
+                      </Text>
+                    </View>
+
+                    <View className="flex-row justify-between py-1">
+                      <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
+                        {COPY.activity.transactionDetail.yourShare}
+                      </Text>
+                      <Text style={{ color: colors.textPrimary }} className="text-xs font-mono font-semibold">
+                        {hideBalances ? COPY.common.privacy.maskedShort : formatRupees(effectiveShare)}
                       </Text>
                     </View>
 
@@ -410,8 +298,8 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                       <View key={split.contactId} className="flex-row justify-between items-center py-1">
                         <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
                           {split.direction === 'YOU_OWE'
-                            ? `You Owe ${split.contactName}`
-                            : `${split.contactName} Owes You`}
+                            ? COPY.activity.transactionDetail.youOwe(split.contactName)
+                            : COPY.activity.transactionDetail.owesYou(split.contactName)}
                         </Text>
                         <View className="flex-row items-center gap-x-1.5">
                           <Text
@@ -420,16 +308,16 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                                 split.status === 'SETTLED'
                                   ? colors.income
                                   : split.direction === 'YOU_OWE'
-                                  ? colors.expense
-                                  : colors.investment,
+                                    ? colors.expense
+                                    : colors.investment,
                             }}
                             className="text-xs font-mono font-bold"
                           >
                             {hideBalances
-                              ? '••••'
+                              ? COPY.common.privacy.maskedShort
                               : split.status === 'SETTLED'
-                              ? formatRupees(split.owedAmount)
-                              : formatRupees(getRemainingSplitAmount(activeTx, split.contactId))}
+                                ? formatRupees(split.owedAmount)
+                                : formatRupees(getRemainingSplitAmount(activeTx, split.contactId))}
                           </Text>
                           <View
                             style={{
@@ -450,271 +338,245 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
                         </View>
                       </View>
                     ))}
-
-                    {onOpenSplitsLedger && (
-                      <Pressable
-                        onPress={() => {
-                          const cid = activeSplits[0].contactId;
-                          onClose();
-                          onOpenSplitsLedger(cid);
-                        }}
-                        style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-                        className="mt-2.5 py-2 rounded-xl border items-center"
-                      >
-                        <Text style={{ color: colors.primaryLight }} className="text-xs font-semibold font-sans">
-                          Open Split Ledger →
-                        </Text>
-                      </Pressable>
-                    )}
-                  </View>
-                ) : activeTx.type === 'EXPENSE' && !activeTx.isSettlement ? (
-                  <View
-                    style={{
-                      backgroundColor: colors.primaryBg,
-                      borderColor: colors.primaryBorder,
-                    }}
-                    className="p-3.5 rounded-2xl border mb-4 gap-y-2.5"
-                  >
-                    <View className="flex-row items-center gap-x-2.5">
-                      <Users size={16} color={colors.primaryLight} />
-                      <View className="flex-1">
-                        <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
-                          Shared Expense?
-                        </Text>
-                        <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
-                          Split 50/50 with {primaryContact.name} or customize by amount, %, or pie shares.
-                        </Text>
-                      </View>
-                    </View>
-                    <View className="flex-row gap-x-2">
-                      <Pressable
-                        onPress={handleQuickHalfSplit}
-                        disabled={isApplyingSplit}
-                        style={{ backgroundColor: colors.primary }}
-                        className="flex-1 py-2 rounded-xl items-center justify-center active:opacity-85"
-                      >
-                        {isApplyingSplit ? (
-                          <ActivityIndicator size="small" color="#ffffff" />
-                        ) : (
-                          <Text className="text-white text-xs font-bold font-sans">
-                            Quick 50/50 · {primaryContact.name}
-                          </Text>
-                        )}
-                      </Pressable>
-                      <Pressable
-                        onPress={() => setIsSplitMode(true)}
-                        style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-                        className="px-3.5 py-2 rounded-xl border items-center justify-center active:opacity-80"
-                      >
-                        <Text style={{ color: colors.primaryLight }} className="text-xs font-bold font-sans">
-                          Customize
-                        </Text>
-                      </Pressable>
-                    </View>
                   </View>
                 ) : null}
 
-            {/* Smart SMS Settlement Match for Unlinked Incoming Credits */}
-            {settlementSuggestion && (
-              <Pressable
-                onPress={handleLinkSettlement}
-                disabled={isApplyingSplit}
-                style={{
-                  backgroundColor: colors.incomeBg,
-                  borderColor: colors.incomeBorder,
-                }}
-                className="p-3.5 rounded-2xl border mb-4 flex-row items-center justify-between active:opacity-80"
-              >
-                <View className="flex-row items-center gap-x-2.5 flex-1 mr-2">
-                  <CheckCircle2 size={17} color={colors.income} />
-                  <View className="flex-1">
-                    <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
-                      Settlement from {settlementSuggestion.contactName}?
-                    </Text>
-                    <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
-                      Open balance is {formatRupees(settlementSuggestion.netBalance)}. Link & exclude from Income.
-                    </Text>
-                  </View>
-                </View>
-                {isApplyingSplit ? (
-                  <ActivityIndicator size="small" color={colors.income} />
-                ) : (
-                  <View style={{ backgroundColor: colors.income }} className="px-3 py-1.5 rounded-xl">
-                    <Text className="text-white text-xs font-bold font-sans">Mark Settled</Text>
-                  </View>
+                {/* Smart SMS Settlement Match for Unlinked Incoming Credits */}
+                {settlementSuggestion && (
+                  <Pressable
+                    onPress={handleLinkSettlement}
+                    disabled={isApplyingSplit}
+                    style={{
+                      backgroundColor: colors.incomeBg,
+                      borderColor: colors.incomeBorder,
+                    }}
+                    className="p-3.5 rounded-2xl border mb-4 flex-row items-center justify-between active:opacity-80"
+                  >
+                    <View className="flex-row items-center gap-x-2.5 flex-1 mr-2">
+                      <CheckCircle2 size={17} color={colors.income} />
+                      <View className="flex-1">
+                        <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
+                          {COPY.activity.transactionDetail.settlementSuggestionTitle(settlementSuggestion.contactName)}
+                        </Text>
+                        <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
+                          {COPY.activity.transactionDetail.settlementSuggestionBody(formatRupees(settlementSuggestion.netBalance))}
+                        </Text>
+                      </View>
+                    </View>
+                    {isApplyingSplit ? (
+                      <ActivityIndicator size="small" color={colors.income} />
+                    ) : (
+                      <View style={{ backgroundColor: colors.income }} className="px-3 py-1.5 rounded-xl">
+                        <Text className="text-white text-xs font-bold font-sans">{COPY.activity.transactionDetail.markSettledCta}</Text>
+                      </View>
+                    )}
+                  </Pressable>
                 )}
-              </Pressable>
-            )}
 
-            {/* Metadata Rows */}
-            <View style={[styles.metadataCard, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
-              {activeTx.type === 'TRANSFER' ? (
-                <>
-                  <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
+                {/* Metadata Rows */}
+                <View style={[styles.metadataCard, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
+                  {activeTx.type === 'TRANSFER' ? (
+                    <>
+                      <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
+                        <View style={styles.metadataLabelGroup}>
+                          <Building2 size={16} color={colors.textSecondary} />
+                          <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>{COPY.activity.transactionDetail.metadata.fromAccount}</Text>
+                        </View>
+                        <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
+                          {getAccountName()}
+                        </Text>
+                      </View>
+
+                      <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
+                        <View style={styles.metadataLabelGroup}>
+                          <Building2 size={16} color={colors.textSecondary} />
+                          <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>{COPY.activity.transactionDetail.metadata.toAccount}</Text>
+                        </View>
+                        <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
+                          {getDestinationAccountName() || COPY.activity.transactionDetail.metadata.destinationFallback}
+                        </Text>
+                      </View>
+                    </>
+                  ) : (
+                    <>
+                      <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
+                        <View style={styles.metadataLabelGroup}>
+                          <Tag size={16} color={colors.textSecondary} />
+                          <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>{COPY.activity.transactionDetail.metadata.category}</Text>
+                        </View>
+                        <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
+                          {getCategoryName()}
+                        </Text>
+                      </View>
+
+                      <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
+                        <View style={styles.metadataLabelGroup}>
+                          <Building2 size={16} color={colors.textSecondary} />
+                          <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>{COPY.activity.transactionDetail.metadata.account}</Text>
+                        </View>
+                        <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
+                          {getAccountName()}
+                        </Text>
+                      </View>
+                    </>
+                  )}
+
+                  <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }, !activeTx.notes && !activeTx.recurringSeriesId && { borderBottomWidth: 0 }]}>
                     <View style={styles.metadataLabelGroup}>
-                      <Building2 size={16} color={colors.textSecondary} />
-                      <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>From Account</Text>
+                      <Calendar size={16} color={colors.textSecondary} />
+                      <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>{COPY.activity.transactionDetail.metadata.timestamp}</Text>
                     </View>
-                    <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
-                      {getAccountName()}
+                    {/* Date display format invariant: DD-MM-YYYY, hh:mm A in font-mono */}
+                    <Text style={[styles.metadataValueMono, { color: colors.textPrimary }]}>
+                      {formatDateTimeDDMMYYYY(activeTx.date)}
                     </Text>
                   </View>
 
-                  <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
-                    <View style={styles.metadataLabelGroup}>
-                      <Building2 size={16} color={colors.textSecondary} />
-                      <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>To Account</Text>
+                  {activeTx.recurringSeriesId ? (
+                    <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }, !activeTx.notes && { borderBottomWidth: 0 }]}>
+                      <View style={styles.metadataLabelGroup}>
+                        <Repeat size={16} color={colors.textSecondary} />
+                        <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>{COPY.activity.transactionDetail.metadata.series}</Text>
+                      </View>
+                      <Text style={[styles.metadataValueText, { color: colors.primaryLight }]} numberOfLines={1}>
+                        {linkedSeriesTitle}
+                      </Text>
                     </View>
-                    <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
-                      {getDestinationAccountName() || 'Destination Account'}
-                    </Text>
-                  </View>
-                </>
-              ) : (
-                <>
-                  <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
-                    <View style={styles.metadataLabelGroup}>
-                      <Tag size={16} color={colors.textSecondary} />
-                      <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Category</Text>
-                    </View>
-                    <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
-                      {getCategoryName()}
-                    </Text>
-                  </View>
+                  ) : null}
 
-                  <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }]}>
-                    <View style={styles.metadataLabelGroup}>
-                      <Building2 size={16} color={colors.textSecondary} />
-                      <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Account</Text>
-                    </View>
-                    <Text style={[styles.metadataValueText, { color: colors.textPrimary }]} numberOfLines={1}>
-                      {getAccountName()}
-                    </Text>
-                  </View>
-                </>
-              )}
-
-              <View style={[styles.metadataRow, { borderBottomColor: colors.borderDivider }, !activeTx.notes && { borderBottomWidth: 0 }]}>
-                <View style={styles.metadataLabelGroup}>
-                  <Calendar size={16} color={colors.textSecondary} />
-                  <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Timestamp</Text>
-                </View>
-                {/* Date display format invariant: DD-MM-YYYY, hh:mm A in font-mono */}
-                <Text style={[styles.metadataValueMono, { color: colors.textPrimary }]}>
-                  {formatDateTimeDDMMYYYY(activeTx.date)}
-                </Text>
-              </View>
-
-              {activeTx.notes ? (
-                <View
-                  style={[
-                    styles.metadataRow,
-                    {
-                      borderBottomWidth: 0,
-                      alignItems: 'flex-start',
-                      paddingVertical: 12,
-                    },
-                  ]}
-                >
-                  <View style={[styles.metadataLabelGroup, { paddingTop: 2 }]}>
-                    <FileText size={16} color={colors.textSecondary} />
-                    <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>Notes</Text>
-                  </View>
-                  <View style={{ flex: 1, paddingLeft: 24, alignItems: 'flex-end' }}>
-                    <Text
+                  {activeTx.notes ? (
+                    <View
                       style={[
-                        styles.metadataValueText,
+                        styles.metadataRow,
                         {
-                          color: colors.textPrimary,
-                          textAlign: 'left',
-                          maxWidth: '100%',
-                          lineHeight: 20,
+                          borderBottomWidth: 0,
+                          alignItems: 'flex-start',
+                          paddingVertical: 12,
                         },
-                        Platform.select({
-                          web: { wordBreak: 'break-word', overflowWrap: 'anywhere' } as any,
-                        }),
                       ]}
-                      selectable
                     >
-                      {activeTx.notes}
-                    </Text>
-                  </View>
-                </View>
-              ) : null}
-            </View>
-
-            {/* Stepper Timeline & Audit Trail (Mathematically Centered Rail) */}
-            <View style={[styles.timelineCard, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
-              <Text style={[styles.timelineTitle, { color: colors.textSecondary }]}>
-                Timeline & Audit Trail
-              </Text>
-              
-              <View style={styles.timelineContainer}>
-                {/* Top active state: Current State */}
-                <View style={styles.timelineItem}>
-                  <View style={styles.timelineRail}>
-                    <View style={[styles.timelineLine, { backgroundColor: isDark ? '#475569' : '#cbd5e1' }]} />
-                    <View style={styles.timelineDotActive} />
-                  </View>
-                  <View style={styles.timelineContent}>
-                    <Text style={[styles.timelineStateTitle, { color: colors.textPrimary }]}>
-                      Current State
-                    </Text>
-                    <Text style={[styles.timelineStateTime, { color: colors.textSecondary }]}>
-                      {formatDateTimeDDMMYYYY(activeTx.updatedAt || activeTx.createdAt)}
-                    </Text>
-                  </View>
+                      <View style={[styles.metadataLabelGroup, { paddingTop: 2 }]}>
+                        <FileText size={16} color={colors.textSecondary} />
+                        <Text style={[styles.metadataLabelText, { color: colors.textSecondary }]}>{COPY.activity.transactionDetail.metadata.notes}</Text>
+                      </View>
+                      <View style={{ flex: 1, paddingLeft: 24, alignItems: 'flex-end' }}>
+                        <Text
+                          style={[
+                            styles.metadataValueText,
+                            {
+                              color: colors.textPrimary,
+                              textAlign: 'left',
+                              maxWidth: '100%',
+                              lineHeight: 20,
+                            },
+                            Platform.select({
+                              web: { wordBreak: 'break-word', overflowWrap: 'anywhere' } as any,
+                            }),
+                          ]}
+                          selectable
+                        >
+                          {activeTx.notes}
+                        </Text>
+                      </View>
+                    </View>
+                  ) : null}
                 </View>
 
-                {/* Created state */}
-                <View style={[styles.timelineItem, { minHeight: 0 }]}>
-                  <View style={styles.timelineRail}>
-                    <View style={styles.timelineDotPast} />
-                  </View>
-                  <View style={styles.timelineContent}>
-                    <Text style={[styles.timelineStatePastTitle, { color: colors.textSecondary }]}>
-                      Created via {activeTx.source}
-                    </Text>
-                    <Text style={[styles.timelineStatePastTime, { color: colors.textMuted }]}>
-                      {formatDateTimeDDMMYYYY(activeTx.createdAt)}
-                    </Text>
+                {/* Stepper Timeline & Audit Trail (Mathematically Centered Rail) */}
+                <View style={[styles.timelineCard, { backgroundColor: colors.bgCardSubtle, borderColor: colors.border }]}>
+                  <Text style={[styles.timelineTitle, { color: colors.textSecondary }]}>
+                    {COPY.activity.transactionDetail.timeline.title}
+                  </Text>
+
+                  <View style={styles.timelineContainer}>
+                    {/* Top active state: Current State */}
+                    <View style={styles.timelineItem}>
+                      <View style={styles.timelineRail}>
+                        <View style={[styles.timelineLine, { backgroundColor: isDark ? '#475569' : '#cbd5e1' }]} />
+                        <View style={styles.timelineDotActive} />
+                      </View>
+                      <View style={styles.timelineContent}>
+                        <Text style={[styles.timelineStateTitle, { color: colors.textPrimary }]}>
+                          {COPY.activity.transactionDetail.timeline.currentState}
+                        </Text>
+                        <Text style={[styles.timelineStateTime, { color: colors.textSecondary }]}>
+                          {formatDateTimeDDMMYYYY(activeTx.updatedAt || activeTx.createdAt)}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Audit & Refund History Entries */}
+                    {activeTx.editHistory &&
+                      [...activeTx.editHistory]
+                        .sort((a, b) => {
+                          const timeDiff = b.timestamp - a.timestamp;
+                          if (timeDiff !== 0) return timeDiff;
+                          return (b.revisionNumber ?? 0) - (a.revisionNumber ?? 0);
+                        })
+                        .map((entry, idx) => (
+                          <View key={`${entry.timestamp}-${idx}`} style={styles.timelineItem}>
+                            <View style={styles.timelineRail}>
+                              <View style={[styles.timelineLine, { backgroundColor: isDark ? '#475569' : '#cbd5e1' }]} />
+                              <View style={[styles.timelineDotPast, { backgroundColor: colors.primaryLight }]} />
+                            </View>
+                            <View style={styles.timelineContent}>
+                              <Text style={[styles.timelineStatePastTitle, { color: colors.textPrimary }]}>
+                                {entry.summary}
+                              </Text>
+                              <Text style={[styles.timelineStatePastTime, { color: colors.textMuted }]}>
+                                {formatDateTimeDDMMYYYY(entry.timestamp)}
+                              </Text>
+                            </View>
+                          </View>
+                        ))}
+
+                    {/* Created state */}
+                    <View style={[styles.timelineItem, { minHeight: 0 }]}>
+                      <View style={styles.timelineRail}>
+                        <View style={styles.timelineDotPast} />
+                      </View>
+                      <View style={styles.timelineContent}>
+                        <Text style={[styles.timelineStatePastTitle, { color: colors.textSecondary }]}>
+                          {COPY.activity.transactionDetail.timeline.createdVia(activeTx.source)}
+                        </Text>
+                        <Text style={[styles.timelineStatePastTime, { color: colors.textMuted }]}>
+                          {formatDateTimeDDMMYYYY(activeTx.createdAt)}
+                        </Text>
+                      </View>
+                    </View>
                   </View>
                 </View>
+              </ScrollView>
+
+              {/* Action CTAs */}
+              <View className="flex-row gap-x-3 pt-2">
+                <Pressable
+                  onPress={() => {
+                    onClose();
+                    if (onEdit) onEdit(activeTx);
+                  }}
+                  style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.borderSubtle }}
+                  className="flex-1 h-12 rounded-xl border flex-row items-center justify-center gap-x-2 active:scale-[0.98]"
+                >
+                  <Pencil size={16} color={colors.primaryLight} />
+                  <Text style={{ color: colors.textPrimary }} className="font-semibold font-sans text-sm">
+                    {COPY.activity.transactionDetail.actions.edit}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => {
+                    onClose();
+                    if (onDelete) onDelete(activeTx.id);
+                  }}
+                  className="h-12 px-5 rounded-xl bg-rose-500/10 border border-rose-500/30 flex-row items-center justify-center gap-x-2 active:scale-[0.98]"
+                >
+                  <Trash2 size={16} color="#fb7185" />
+                  <Text className="text-rose-400 font-semibold font-sans text-sm">
+                    {COPY.activity.transactionDetail.actions.delete}
+                  </Text>
+                </Pressable>
               </View>
-            </View>
-          </ScrollView>
-
-          {/* Action CTAs */}
-          <View className="flex-row gap-x-3 pt-2">
-            <Pressable
-              onPress={() => {
-                onClose();
-                if (onEdit) onEdit(activeTx);
-              }}
-              style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.borderSubtle }}
-              className="flex-1 h-12 rounded-xl border flex-row items-center justify-center gap-x-2 active:scale-[0.98]"
-            >
-              <Pencil size={16} color={colors.primaryLight} />
-              <Text style={{ color: colors.textPrimary }} className="font-semibold font-sans text-sm">
-                Edit
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => {
-                onClose();
-                if (onDelete) onDelete(activeTx.id);
-              }}
-              className="h-12 px-5 rounded-xl bg-rose-500/10 border border-rose-500/30 flex-row items-center justify-center gap-x-2 active:scale-[0.98]"
-            >
-              <Trash2 size={16} color="#fb7185" />
-              <Text className="text-rose-400 font-semibold font-sans text-sm">
-                Delete
-              </Text>
-            </Pressable>
-          </View>
-            </>
-          )}
         </View>
       </View>
     </Modal>

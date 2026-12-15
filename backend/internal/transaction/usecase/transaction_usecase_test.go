@@ -299,3 +299,202 @@ func TestBudgetsAndAnalyticsReports(t *testing.T) {
 		t.Errorf("expected daily average > 0, got %d", vel.DailyAverage)
 	}
 }
+
+func TestSmsIngestHardening(t *testing.T) {
+	ctx := context.Background()
+	_, _, accUC, _, _, _, smsUC := setupTestSubsystem()
+	userID := uuid.New()
+
+	hdfc, _ := accUC.CreateAccount(ctx, userID, usecase.CreateAccountRequest{
+		Name:            "HDFC Bank",
+		Type:            domain.AccountSavings,
+		StartingBalance: 5000000, // ₹50,000
+		Currency:        "INR",
+		MaskNumber:      strPtr("4102"),
+	})
+	card, _ := accUC.CreateAccount(ctx, userID, usecase.CreateAccountRequest{
+		Name:            "ICICI Card",
+		Type:            domain.AccountCreditCard,
+		StartingBalance: -500000, // -₹5,000 owed
+		Currency:        "INR",
+		MaskNumber:      strPtr("8819"),
+	})
+
+	// 1. Reject OTP, due reminder, and failed SMS alerts
+	ignoredPayloads := []string{
+		"Your OTP is 482910 for Rs.5,000 purchase at Amazon. Do not share.",
+		"Reminder: Your ICICI Credit Card bill of Rs.5,000 is due on 10-Oct-26.",
+		"Transaction of Rs.1,200 from HDFC Bank A/C **4102 failed due to insufficient balance.",
+	}
+	for _, body := range ignoredPayloads {
+		_, err := smsUC.IngestSMS(ctx, userID, usecase.IngestSmsRequest{Sender: "VM-HDFCBK", Body: body})
+		if err != domain.ErrInvalidSmsPayload {
+			t.Fatalf("expected ErrInvalidSmsPayload for non-tx SMS %q, got %v", body, err)
+		}
+	}
+
+	// 2. Credit Card bill payment debit -> TRANSFER (HDFC -> ICICI Card)
+	billTx, err := smsUC.IngestSMS(ctx, userID, usecase.IngestSmsRequest{
+		Sender: "VM-HDFCBK",
+		Body:   "Debited Rs.5,000.00 from HDFC Bank A/C **4102 towards CRED ICICI Card. UPI Ref: CRED778811",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error ingesting CC bill payment: %v", err)
+	}
+	if billTx.Type != domain.TypeTransfer {
+		t.Errorf("expected TRANSFER for CRED CC bill pay, got %s", billTx.Type)
+	}
+	if billTx.DestinationAccountID == nil || *billTx.DestinationAccountID != card.ID {
+		t.Errorf("expected DestinationAccountID to target card %s", card.ID)
+	}
+
+	updatedHdfc, _ := accUC.GetAccount(ctx, userID, hdfc.ID)
+	updatedCard, _ := accUC.GetAccount(ctx, userID, card.ID)
+	if updatedHdfc.CurrentBalance != 4500000 {
+		t.Errorf("expected HDFC balance 4500000, got %d", updatedHdfc.CurrentBalance)
+	}
+	if updatedCard.CurrentBalance != 0 {
+		t.Errorf("expected Card dues cleared to 0, got %d", updatedCard.CurrentBalance)
+	}
+}
+
+func TestBatchCreateTransactions_DedupAndBalance(t *testing.T) {
+	ctx := context.Background()
+	_, txUC, accUC, _, _, _, _ := setupTestSubsystem()
+	userID := uuid.New()
+
+	acc, err := accUC.CreateAccount(ctx, userID, usecase.CreateAccountRequest{
+		Name:            "HDFC Savings",
+		Type:            domain.AccountSavings,
+		StartingBalance: 1000000, // ₹10,000
+		Currency:        "INR",
+	})
+	if err != nil {
+		t.Fatalf("create account: %v", err)
+	}
+
+	catID := uuid.MustParse("00000000-0000-0000-0001-000000000001")
+	ref1 := "CSV-UTR-1"
+	ref2 := "CSV-UTR-2"
+
+	res1, err := txUC.BatchCreateTransactions(ctx, userID, []usecase.CreateTransactionRequest{
+		{AccountID: acc.ID, CategoryID: catID, Type: domain.TypeExpense, Amount: 120000, MerchantName: "Zomato", Source: domain.SourceCSVImport, SmsReferenceID: &ref1},
+		{AccountID: acc.ID, CategoryID: catID, Type: domain.TypeIncome, Amount: 50000, MerchantName: "Refund", Source: domain.SourceCSVImport, SmsReferenceID: &ref2, IsRefund: true},
+		{AccountID: acc.ID, CategoryID: catID, Type: domain.TypeExpense, Amount: 120000, MerchantName: "Zomato Dup", Source: domain.SourceCSVImport, SmsReferenceID: &ref1},
+	})
+	if err != nil {
+		t.Fatalf("batch import 1 failed: %v", err)
+	}
+	if res1.ImportedCount != 2 || res1.SkippedDuplicates != 1 {
+		t.Fatalf("expected 2 imported & 1 duplicate skipped, got imported=%d skipped=%d", res1.ImportedCount, res1.SkippedDuplicates)
+	}
+
+	gotAcc, _ := accUC.GetAccount(ctx, userID, acc.ID)
+	// ₹10,000 - ₹1,200 + ₹500 = ₹9,300
+	if gotAcc.CurrentBalance != 930000 {
+		t.Fatalf("expected balance 930000, got %d", gotAcc.CurrentBalance)
+	}
+
+	// Re-importing same batch must skip all existing references
+	res2, err := txUC.BatchCreateTransactions(ctx, userID, []usecase.CreateTransactionRequest{
+		{AccountID: acc.ID, CategoryID: catID, Type: domain.TypeExpense, Amount: 120000, MerchantName: "Zomato", Source: domain.SourceCSVImport, SmsReferenceID: &ref1},
+		{AccountID: acc.ID, CategoryID: catID, Type: domain.TypeIncome, Amount: 50000, MerchantName: "Refund", Source: domain.SourceCSVImport, SmsReferenceID: &ref2},
+	})
+	if err != nil {
+		t.Fatalf("batch import 2 failed: %v", err)
+	}
+	if res2.ImportedCount != 0 || res2.SkippedDuplicates != 2 {
+		t.Fatalf("expected 0 imported & 2 skipped on re-import, got imported=%d skipped=%d", res2.ImportedCount, res2.SkippedDuplicates)
+	}
+}
+
+func TestUpdateTransaction_AuditTrailTracksNotesAndMultiFieldEdits(t *testing.T) {
+	ctx := context.Background()
+	_, txUC, accUC, catUC, _, _, _ := setupTestSubsystem()
+	userID := uuid.New()
+
+	acc1, err := accUC.CreateAccount(ctx, userID, usecase.CreateAccountRequest{
+		Name:            "Axis Bank",
+		Type:            domain.AccountSavings,
+		StartingBalance: 1000000,
+		Currency:        "INR",
+	})
+	if err != nil {
+		t.Fatalf("create account: %v", err)
+	}
+	catFood, err := catUC.CreateCategory(ctx, userID, usecase.CreateCategoryRequest{
+		Name:           "Dining",
+		Classification: domain.ClassWants,
+	})
+	if err != nil {
+		t.Fatalf("create cat1: %v", err)
+	}
+	catTravel, err := catUC.CreateCategory(ctx, userID, usecase.CreateCategoryRequest{
+		Name:           "Travel",
+		Classification: domain.ClassNeeds,
+	})
+	if err != nil {
+		t.Fatalf("create cat2: %v", err)
+	}
+
+	tx, err := txUC.CreateTransaction(ctx, userID, usecase.CreateTransactionRequest{
+		AccountID:    acc1.ID,
+		CategoryID:   catFood.ID,
+		Type:         domain.TypeExpense,
+		Amount:       50000,
+		MerchantName: "Cafe Coffee Day",
+		Notes:        strPtr("Excel Dec26 (Axis Bank)"),
+		Date:         time.Now().UTC(),
+	})
+	if err != nil {
+		t.Fatalf("create tx: %v", err)
+	}
+
+	// 1. Editing only notes records a notes revision and returns it on both Update & Get
+	updatedNote := "Excel Dec26 (Axis Bank) updated"
+	res1, err := txUC.UpdateTransaction(ctx, userID, tx.ID, usecase.UpdateTransactionRequest{
+		Notes: &updatedNote,
+	})
+	if err != nil {
+		t.Fatalf("update notes failed: %v", err)
+	}
+	if len(res1.EditHistory) != 1 {
+		t.Fatalf("expected 1 edit history entry after notes update, got %d", len(res1.EditHistory))
+	}
+	if res1.EditHistory[0].FieldChanged == nil || *res1.EditHistory[0].FieldChanged != "notes" {
+		t.Fatalf("expected field_changed=notes, got %v", res1.EditHistory[0].FieldChanged)
+	}
+
+	// 2. Multi-field edit (merchant + category + clearing notes) records 3 separate ordered entries
+	newMerchant := "Airport Lounge"
+	emptyNote := ""
+	res2, err := txUC.UpdateTransaction(ctx, userID, tx.ID, usecase.UpdateTransactionRequest{
+		MerchantName: &newMerchant,
+		CategoryID:   &catTravel.ID,
+		Notes:        &emptyNote,
+	})
+	if err != nil {
+		t.Fatalf("multi-field update failed: %v", err)
+	}
+	if res2.Notes != nil {
+		t.Fatalf("expected cleared notes to become nil, got %q", *res2.Notes)
+	}
+	if len(res2.EditHistory) != 4 {
+		t.Fatalf("expected 4 cumulative edit history entries, got %d", len(res2.EditHistory))
+	}
+	for i, entry := range res2.EditHistory {
+		if entry.RevisionNumber != i+1 {
+			t.Fatalf("expected revision_number %d at index %d, got %d", i+1, i, entry.RevisionNumber)
+		}
+	}
+
+	fetched, err := txUC.GetTransaction(ctx, userID, tx.ID)
+	if err != nil {
+		t.Fatalf("get tx failed: %v", err)
+	}
+	if len(fetched.EditHistory) != 4 {
+		t.Fatalf("expected 4 persisted edit logs on GetTransaction, got %d", len(fetched.EditHistory))
+	}
+}
+
+func strPtr(s string) *string { return &s }

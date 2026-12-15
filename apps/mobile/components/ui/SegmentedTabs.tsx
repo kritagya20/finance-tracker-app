@@ -16,6 +16,8 @@ export interface SegmentedTabsProps {
   onTabChange: (key: string) => void;
   size?: 'sm' | 'md';
   showIcons?: boolean;
+  accentColor?: string;
+  containerBorderColor?: string;
 }
 
 export const SegmentedTabs: React.FC<SegmentedTabsProps> = ({
@@ -24,6 +26,8 @@ export const SegmentedTabs: React.FC<SegmentedTabsProps> = ({
   onTabChange,
   size = 'md',
   showIcons = false,
+  accentColor = '#7c3aed',
+  containerBorderColor,
 }) => {
   const { colors } = useTheme();
   const isSm = size === 'sm';
@@ -33,7 +37,7 @@ export const SegmentedTabs: React.FC<SegmentedTabsProps> = ({
       style={[
         styles.container,
         isSm ? styles.containerSm : styles.containerMd,
-        { backgroundColor: colors.bgCardSubtle, borderColor: colors.border },
+        { backgroundColor: colors.bgCardSubtle, borderColor: containerBorderColor || colors.border },
       ]}
       accessibilityRole="tablist"
     >
@@ -55,7 +59,16 @@ export const SegmentedTabs: React.FC<SegmentedTabsProps> = ({
             style={[
               styles.tabButton,
               isSm ? styles.tabButtonSm : styles.tabButtonMd,
-              isActive ? styles.tabButtonActive : styles.tabButtonInactive,
+              isActive
+                ? [
+                    styles.tabButtonActive,
+                    { backgroundColor: accentColor },
+                    Platform.select({
+                      ios: { shadowColor: accentColor },
+                      web: { boxShadow: `0 2px 8px ${accentColor}59` } as any,
+                    }),
+                  ]
+                : styles.tabButtonInactive,
             ]}
           >
             {showIcons && Icon && (

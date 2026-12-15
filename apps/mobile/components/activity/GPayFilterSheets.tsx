@@ -37,6 +37,8 @@ import {
 } from '../icons';
 import { Account, Category } from '@/domain/models/types';
 import { useTheme } from '../../context/ThemeContext';
+import { useReferenceData } from '../../context/ReferenceDataContext';
+import { COPY } from '@/constants/copy';
 
 // ============================================================================
 // COMMON BOTTOM SHEET CONTAINER (GPay Look & Feel)
@@ -104,7 +106,7 @@ export const GPaySheetWrapper: React.FC<GPaySheetWrapperProps> = ({
               accessibilityRole="button"
             >
               <Text style={styles.applyBtnText}>
-                Apply
+                {COPY.common.actions.apply}
               </Text>
             </Pressable>
 
@@ -121,7 +123,7 @@ export const GPaySheetWrapper: React.FC<GPaySheetWrapperProps> = ({
                 accessibilityRole="button"
               >
                 <Text style={[styles.clearBtnText, { color: colors.textSecondary }]}>
-                  Clear all
+                  {COPY.activity.filterSheets.clearAll}
                 </Text>
               </Pressable>
             ) : null}
@@ -151,82 +153,81 @@ export const GPayPaymentTypeFilterSheet: React.FC<PaymentTypeFilterSheetProps> =
   onSelect,
 }) => {
   const { colors } = useTheme();
+  const { getOptions } = useReferenceData();
   const [tempVal, setTempVal] = useState<PaymentTypeOption>(value);
 
   useEffect(() => {
     if (visible) setTempVal(value);
   }, [visible, value]);
 
-  const CARDS: { key: PaymentTypeOption; label: string; icon: React.ReactNode; desc: string }[] = [
-    {
-      key: 'MONEY_SENT',
-      label: 'Money sent',
-      desc: 'Expenses & debits',
-      icon: <ArrowUpRight size={22} color="#f43f5e" strokeWidth={2.2} />,
-    },
-    {
-      key: 'MONEY_RECEIVED',
-      label: 'Money received',
-      desc: 'Salary & income',
-      icon: <ArrowDownLeft size={22} color="#10b981" strokeWidth={2.2} />,
-    },
-    {
-      key: 'INVESTMENT',
-      label: 'Investment',
-      desc: 'SIPs, Stocks & Wealth',
-      icon: <TrendingUp size={22} color="#8b5cf6" strokeWidth={2.2} />,
-    },
-    {
-      key: 'SELF_TRANSFER',
-      label: 'Self transfer',
-      desc: 'Between accounts',
-      icon: <ArrowLeftRight size={22} color="#38bdf8" strokeWidth={2.2} />,
-    },
-  ];
+  const iconForKey: Record<string, React.ReactNode> = {
+    ALL: <CircleDollarSign size={18} color="#94a3b8" />,
+    MONEY_SENT: <ArrowUpRight size={18} color="#f43f5e" strokeWidth={2.2} />,
+    MONEY_RECEIVED: <ArrowDownLeft size={18} color="#10b981" strokeWidth={2.2} />,
+    INVESTMENT: <TrendingUp size={18} color="#8b5cf6" strokeWidth={2.2} />,
+    SELF_TRANSFER: <ArrowLeftRight size={18} color="#38bdf8" strokeWidth={2.2} />,
+  };
+
+  const OPTIONS: { key: PaymentTypeOption; label: string; icon: React.ReactNode }[] =
+    getOptions('payment_type_filter').map((opt) => ({
+      key: opt.value as PaymentTypeOption,
+      label: opt.label,
+      icon: iconForKey[opt.value] || <CircleDollarSign size={18} color="#94a3b8" />,
+    }));
 
   return (
     <GPaySheetWrapper
       visible={visible}
-      title="Payment type"
+      title={COPY.activity.filterSheets.titles.paymentType}
       onClose={onClose}
       onApply={() => {
         onSelect(tempVal);
         onClose();
       }}
     >
-      {/* 2x2 Grid of cards (GPay Pattern) */}
-      <View className="flex-row flex-wrap gap-3">
-        {CARDS.map((card) => {
-          const isSelected = value === card.key;
+      {/* Single-column list matching Category & Date filter sheets */}
+      <View className="gap-y-2">
+        {OPTIONS.map((opt) => {
+          const isSelected = value === opt.key;
           return (
             <Pressable
-              key={card.key}
+              key={opt.key}
               onPress={() => {
                 Haptics.selectionAsync().catch(() => {});
-                onSelect(card.key);
+                onSelect(opt.key);
                 onClose();
               }}
               style={[
-                styles.gridCard,
                 {
-                  backgroundColor: isSelected ? colors.primaryBg : colors.bgCardSubtle,
+                  backgroundColor: isSelected ? colors.primaryBg : colors.bgApp,
                   borderColor: isSelected ? colors.primaryBorder : colors.border,
                 },
               ]}
-              className="p-3.5 rounded-2xl border active:scale-98"
+              className="flex-row items-center justify-between p-3.5 rounded-2xl border active:opacity-80"
             >
-              <View
-                style={{ backgroundColor: colors.bgCard, borderColor: colors.borderSubtle }}
-                className="size-10 rounded-xl border items-center justify-center mb-2"
-              >
-                {card.icon}
+              <View className="flex-row items-center gap-x-3.5">
+                <View
+                  style={{ backgroundColor: colors.bgCardSubtle }}
+                  className="size-8 rounded-full items-center justify-center"
+                >
+                  {opt.icon}
+                </View>
+                <Text style={{ color: colors.textPrimary }} className="text-[15px] font-sans font-medium">
+                  {opt.label}
+                </Text>
               </View>
-              <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                {card.label}
-              </Text>
-              <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
-                {card.desc}
-              </Text>
+
+              {/* Radio Indicator */}
+              <View
+                style={{
+                  borderColor: isSelected ? colors.primary : colors.borderSubtle,
+                }}
+                className="size-5 rounded-full border-2 items-center justify-center"
+              >
+                {isSelected && (
+                  <View style={{ backgroundColor: colors.primary }} className="size-2.5 rounded-full" />
+                )}
+              </View>
             </Pressable>
           );
         })}
@@ -263,7 +264,7 @@ export const GPayCategoryFilterSheet: React.FC<CategoryFilterSheetProps> = ({
   return (
     <GPaySheetWrapper
       visible={visible}
-      title="Category"
+      title={COPY.activity.filterSheets.titles.category}
       onClose={onClose}
       onApply={() => {
         onSelect(tempId);
@@ -291,7 +292,7 @@ export const GPayCategoryFilterSheet: React.FC<CategoryFilterSheetProps> = ({
               <Tag size={16} color={colors.textSecondary} />
             </View>
             <Text style={{ color: colors.textPrimary }} className="text-[15px] font-sans font-medium">
-              All Categories
+              {COPY.activity.filterSheets.allCategories}
             </Text>
           </View>
           <View
@@ -374,37 +375,31 @@ export const GPaySourceFilterSheet: React.FC<SourceFilterSheetProps> = ({
   onSelect,
 }) => {
   const { colors } = useTheme();
+  const { getOptions } = useReferenceData();
   const [tempVal, setTempVal] = useState<SourceFilterOption>(value);
 
   useEffect(() => {
     if (visible) setTempVal(value);
   }, [visible, value]);
 
-  const OPTIONS: { key: SourceFilterOption; label: string; desc: string; icon: React.ReactNode }[] = [
-    {
-      key: 'ALL',
-      label: 'All Sources',
-      desc: 'All tracked sources',
-      icon: <CircleDollarSign size={18} color="#94a3b8" />,
-    },
-    {
-      key: 'AUTO_SMS',
-      label: 'SMS Auto-Detected',
-      desc: 'Parsed from bank SMS',
-      icon: <BellRing size={18} color="#c084fc" />,
-    },
-    {
-      key: 'MANUAL',
-      label: 'Manual Entry',
-      desc: 'User logged transactions',
-      icon: <Pencil size={18} color="#38bdf8" />,
-    },
-  ];
+  const iconForSource: Record<string, React.ReactNode> = {
+    ALL: <CircleDollarSign size={18} color="#94a3b8" />,
+    AUTO_SMS: <BellRing size={18} color="#c084fc" />,
+    MANUAL: <Pencil size={18} color="#38bdf8" />,
+  };
+
+  const OPTIONS: { key: SourceFilterOption; label: string; desc: string; icon: React.ReactNode }[] =
+    getOptions('transaction_source_filter').map((opt) => ({
+      key: opt.value as SourceFilterOption,
+      label: opt.label,
+      desc: opt.description || '',
+      icon: iconForSource[opt.value] || <CircleDollarSign size={18} color="#94a3b8" />,
+    }));
 
   return (
     <GPaySheetWrapper
       visible={visible}
-      title="Transaction Source"
+      title={COPY.activity.filterSheets.titles.source}
       onClose={onClose}
       onApply={() => {
         onSelect(tempVal);
@@ -490,25 +485,23 @@ export const GPayDateFilterSheet: React.FC<DateFilterSheetProps> = ({
   onSelect,
 }) => {
   const { colors } = useTheme();
+  const { getOptions } = useReferenceData();
   const [tempVal, setTempVal] = useState<DateFilterOption>(value);
 
   useEffect(() => {
     if (visible) setTempVal(value);
   }, [visible, value]);
 
-  const OPTIONS: { key: DateFilterOption; label: string }[] = [
-    { key: 'LAST_30_DAYS', label: 'Last 30 days' },
-    { key: 'LAST_3_MONTHS', label: 'Last 3 months' },
-    { key: 'LAST_6_MONTHS', label: 'Last 6 months' },
-    { key: 'THIS_MONTH', label: 'This Month' },
-    { key: 'THIS_YEAR', label: 'This Year' },
-    { key: 'ALL', label: 'All time' },
-  ];
+  const OPTIONS: { key: DateFilterOption; label: string }[] =
+    getOptions('date_filter_preset').map((opt) => ({
+      key: opt.value as DateFilterOption,
+      label: opt.label,
+    }));
 
   return (
     <GPaySheetWrapper
       visible={visible}
-      title="Date Range"
+      title={COPY.activity.filterSheets.titles.dateRange}
       onClose={onClose}
       onApply={() => {
         onSelect(tempVal);
@@ -581,19 +574,18 @@ export const GPayAmountFilterSheet: React.FC<AmountFilterSheetProps> = ({
   onApply,
 }) => {
   const { colors } = useTheme();
+  const { getOptions } = useReferenceData();
   const [tempBuckets, setTempBuckets] = useState<AmountBucket[]>(selectedBuckets);
 
   useEffect(() => {
     if (visible) setTempBuckets(selectedBuckets);
   }, [visible, selectedBuckets]);
 
-  const OPTIONS: { key: AmountBucket; label: string }[] = [
-    { key: 'UP_TO_200', label: 'Up to ₹200' },
-    { key: '200_TO_500', label: '₹200 - ₹500' },
-    { key: '500_TO_2000', label: '₹500 - ₹2,000' },
-    { key: '2000_TO_5000', label: '₹2,000 - ₹5,000' },
-    { key: 'ABOVE_5000', label: 'Above ₹5,000' },
-  ];
+  const OPTIONS: { key: AmountBucket; label: string }[] =
+    getOptions('amount_filter_bucket').map((opt) => ({
+      key: opt.value as AmountBucket,
+      label: opt.label,
+    }));
 
   const toggleBucket = (bucket: AmountBucket) => {
     Haptics.selectionAsync().catch(() => {});
@@ -605,7 +597,7 @@ export const GPayAmountFilterSheet: React.FC<AmountFilterSheetProps> = ({
   return (
     <GPaySheetWrapper
       visible={visible}
-      title="Amount"
+      title={COPY.activity.filterSheets.titles.amount}
       onClose={onClose}
       onApply={() => {
         onApply(tempBuckets);
@@ -683,7 +675,7 @@ export const GPayAccountFilterSheet: React.FC<AccountFilterSheetProps> = ({
   return (
     <GPaySheetWrapper
       visible={visible}
-      title="Bank Account"
+      title={COPY.activity.filterSheets.titles.bankAccount}
       onClose={onClose}
       onApply={() => {
         onSelect(tempId);
@@ -711,7 +703,7 @@ export const GPayAccountFilterSheet: React.FC<AccountFilterSheetProps> = ({
               <Wallet size={16} color={colors.textSecondary} />
             </View>
             <Text style={{ color: colors.textPrimary }} className="text-[15px] font-sans font-medium">
-              All Accounts
+              {COPY.activity.filterSheets.allAccounts}
             </Text>
           </View>
           <View

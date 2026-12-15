@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AddTransactionDrawer } from '@/components/activity/AddTransactionDrawer';
-import { SqliteFinanceRepository } from '@/services/SqliteFinanceRepository';
+import { FinanceService } from '@/services/FinanceService';
 import { useTheme } from '@/context/ThemeContext';
 
 export default function AddModalTrigger() {
@@ -21,7 +21,7 @@ export default function AddModalTrigger() {
 
   const handleAdd = async (newTx: any) => {
     try {
-      const repo = new SqliteFinanceRepository();
+      const repo = FinanceService.getRepo();
       await repo.addTransaction(newTx);
     } catch {
       // fallback

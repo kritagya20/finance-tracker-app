@@ -9,21 +9,27 @@ import { RecentActivity } from '../../components/dashboard/RecentActivity';
 import { AddTransactionDrawer } from '../../components/activity/AddTransactionDrawer';
 import { TransactionDetailDrawer } from '../../components/activity/TransactionDetailDrawer';
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
+import { ConfirmDeleteModal } from '../../components/common/ConfirmDeleteModal';
 import { SplitsLedgerDrawer } from '../../components/splits/SplitsLedgerDrawer';
 import { ReconcileAccountModal } from '../../components/profile/ReconcileAccountModal';
 import { Users, ArrowRight } from '../../components/icons';
-import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository';
+import { FinanceService } from '@/services/FinanceService';
+import { AuthService } from '@/services/AuthService';
 import { NotificationService } from '../../services/NotificationService';
 import { Transaction, Category, Account, SplitContact } from '@/domain/models/types';
-import { computeContactLedgers } from '@/domain/engine/splitUtils';
+import { computeContactLedgers, computeTotalCreditCardDues } from '@/domain/engine/splitUtils';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
+import { useToast } from '../../context/ToastContext';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
+import { COPY } from '@/constants/copy';
 
 export default function HomeScreen() {
   const router = useRouter();
   const { colors, isDark } = useTheme();
   const { hideBalances, togglePrivacyMode: toggleHideBalances } = usePrivacy();
+  const toast = useToast();
   const [refreshing, setRefreshing] = useState(false);
 
   // Modal / Drawer states
@@ -33,13 +39,17 @@ export default function HomeScreen() {
   const [isReconcileOpen, setIsReconcileOpen] = useState(false);
   const [isSplitsOpen, setIsSplitsOpen] = useState(false);
   const [splitsContactId, setSplitsContactId] = useState<string | null>(null);
+  const [detailReturnContactId, setDetailReturnContactId] = useState<string | null>(null);
+  const [editReturnTx, setEditReturnTx] = useState<Transaction | null>(null);
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [splitContacts, setSplitContacts] = useState<SplitContact[]>([]);
+  const [userName, setUserName] = useState<string>('');
   const [unreadCount, setUnreadCount] = useState(2);
   const [summary, setSummary] = useState({
     totalBalance: 14285000,
@@ -49,9 +59,10 @@ export default function HomeScreen() {
     isBalanceCalibrated: true,
     totalOwedToYou: 0,
     totalYouOwe: 0,
+    totalCreditCardDues: 0,
   });
 
-  const repo = useMemo(() => new SqliteFinanceRepository(), []);
+  const repo = useMemo(() => FinanceService.getRepo(), []);
 
   useEffect(() => {
     let mounted = true;
@@ -67,15 +78,19 @@ export default function HomeScreen() {
     };
   }, []);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (forceRefresh = false) => {
     try {
-      const [sumData, txs, cats, accs, contacts] = await Promise.all([
-        repo.getSummary(),
-        repo.getTransactions(),
-        repo.getCategories(),
-        repo.getAccounts(),
-        repo.getSplitContacts(),
+      const [sumData, txs, cats, accs, contacts, profile] = await Promise.all([
+        repo.getSummary({ forceRefresh }),
+        repo.getTransactions(undefined, { forceRefresh }),
+        repo.getCategories({ forceRefresh }),
+        repo.getAccounts({ forceRefresh }),
+        repo.getSplitContacts({ forceRefresh }),
+        repo.getProfile({ forceRefresh }).catch(() => null),
       ]);
+      if (profile?.name) {
+        setUserName(profile.name);
+      }
 
       if (sumData) {
         setSummary({
@@ -86,6 +101,7 @@ export default function HomeScreen() {
           isBalanceCalibrated: sumData.isBalanceCalibrated !== false,
           totalOwedToYou: sumData.totalOwedToYou ?? 0,
           totalYouOwe: sumData.totalYouOwe ?? 0,
+          totalCreditCardDues: sumData.totalCreditCardDues ?? 0,
         });
       }
       if (txs) {
@@ -105,13 +121,9 @@ export default function HomeScreen() {
     }
   }, [repo]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
   useFocusEffect(
     useCallback(() => {
-      loadData();
+      loadData(false);
     }, [loadData])
   );
 
@@ -133,49 +145,71 @@ export default function HomeScreen() {
     [openSplitLedgers]
   );
 
+  const liveTotalCardDues = useMemo(
+    () => computeTotalCreditCardDues(accounts),
+    [accounts]
+  );
+
   const balanceCardSummary = useMemo(
     () => ({
       ...summary,
       totalOwedToYou: transactions.length > 0 ? liveTotalOwedToYou : (summary.totalOwedToYou ?? 0),
       totalYouOwe: transactions.length > 0 ? liveTotalYouOwe : (summary.totalYouOwe ?? 0),
+      totalCreditCardDues: accounts.length > 0 ? liveTotalCardDues : (summary.totalCreditCardDues ?? 0),
     }),
-    [summary, transactions.length, liveTotalOwedToYou, liveTotalYouOwe]
+    [summary, transactions.length, accounts.length, liveTotalOwedToYou, liveTotalYouOwe, liveTotalCardDues]
   );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await loadData();
+    await loadData(true);
     setRefreshing(false);
   }, [loadData]);
 
-  const handleDelete = async (id: string) => {
-    try {
-      await repo.deleteTransaction(id);
-      await loadData();
-    } catch {
-      setTransactions((prev) => prev.filter((t) => t.id !== id));
-    }
+  const handleDelete = (id: string) => {
+    const target = transactions.find((t) => t.id === id) || selectedTx;
+    if (!target) return;
     setIsDetailOpen(false);
     setSelectedTx(null);
+    setDeletingTransaction(target);
+  };
+
+  const { execute: runConfirmDelete, isSubmitting: isDeletingTx } = useGuardedMutation(async () => {
+    if (!deletingTransaction) return;
+    try {
+      await repo.deleteTransaction(deletingTransaction.id);
+      await loadData();
+      setDeletingTransaction(null);
+      toast.success(COPY.dashboard.screen.toasts.deleted, COPY.dashboard.screen.scopeTitle);
+    } catch (err) {
+      setDeletingTransaction(null);
+      toast.fromError(err, COPY.dashboard.screen.toasts.deleteFailed);
+    }
+  });
+
+  const handleConfirmDelete = () => {
+    void runConfirmDelete();
   };
 
   const handleSaveEdit = async (updated: Transaction) => {
     try {
       await repo.updateTransaction(updated.id, updated);
       await loadData();
-    } catch {
-      setTransactions((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+      setIsEditOpen(false);
+      setEditingTx(null);
+      setEditReturnTx(null);
+    } catch (err) {
+      toast.fromError(err, COPY.dashboard.screen.toasts.updateFailed);
+      throw err;
     }
-    setIsEditOpen(false);
-    setEditingTx(null);
   };
 
   const handleReconcile = async (accountId: string, amountPaise: number, notes?: string) => {
     try {
       await repo.reconcileAccountBalance(accountId, amountPaise, notes);
       await loadData();
-    } catch {
-      // fallback
+    } catch (err) {
+      toast.fromError(err, COPY.dashboard.screen.toasts.calibrateFailed);
     }
   };
 
@@ -183,8 +217,9 @@ export default function HomeScreen() {
     try {
       await repo.updateAccount(accountId, { isBalanceCalibrated: false });
       await loadData();
-    } catch {
-      // fallback
+      toast.info(COPY.dashboard.screen.toasts.trackingOnlyInfo, COPY.dashboard.screen.accountsScopeTitle);
+    } catch (err) {
+      toast.fromError(err, COPY.dashboard.screen.toasts.updateAccountModeFailed);
     }
   };
 
@@ -193,7 +228,7 @@ export default function HomeScreen() {
       <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={colors.bgApp} />
       <View style={[styles.appContainer, { backgroundColor: colors.bgApp }]}>
         <TopHeader
-          userName="Alex"
+          userName={userName}
           hideBalances={hideBalances}
           onToggleHideBalances={toggleHideBalances}
           onProfileClick={() => router.push('/(tabs)/profile')}
@@ -218,7 +253,7 @@ export default function HomeScreen() {
             hideBalances={hideBalances}
             onCalibratePress={() => setIsReconcileOpen(true)}
             onSplitsPress={() => {
-              setSplitsContactId(primarySplitLedger?.contact.id || null);
+              setSplitsContactId(null);
               setIsSplitsOpen(true);
             }}
           />
@@ -230,7 +265,7 @@ export default function HomeScreen() {
           {primarySplitLedger && (
             <Pressable
               onPress={() => {
-                setSplitsContactId(primarySplitLedger.contact.id);
+                setSplitsContactId(null);
                 setIsSplitsOpen(true);
               }}
               style={{
@@ -270,26 +305,23 @@ export default function HomeScreen() {
                 <View className="flex-1">
                   <Text style={{ color: colors.textPrimary }} className="text-xs font-bold font-sans">
                     {primarySplitLedger.netBalance > 0
-                      ? `${primarySplitLedger.contact.name} owes you ${
+                      ? COPY.dashboard.screen.splitCard.owesYou(
+                          primarySplitLedger.contact.name,
                           hideBalances
-                            ? '••••'
+                            ? COPY.common.privacy.maskedShort
                             : formatCurrency(primarySplitLedger.netBalance, 'INR', 'auto')
-                        }`
+                        )
                       : primarySplitLedger.netBalance < 0
-                      ? `You owe ${primarySplitLedger.contact.name} ${
-                          hideBalances
-                            ? '••••'
-                            : formatCurrency(
-                                Math.abs(primarySplitLedger.netBalance),
-                                'INR',
-                                'auto'
-                              )
-                        }`
-                      : `Balanced with ${primarySplitLedger.contact.name}`}
+                        ? COPY.dashboard.screen.splitCard.youOwe(
+                            primarySplitLedger.contact.name,
+                            hideBalances
+                              ? COPY.common.privacy.maskedShort
+                              : formatCurrency(Math.abs(primarySplitLedger.netBalance), 'INR', 'auto')
+                          )
+                        : COPY.dashboard.screen.splitCard.balanced(primarySplitLedger.contact.name)}
                   </Text>
                   <Text style={{ color: colors.textSecondary }} className="text-[11px] font-sans mt-0.5">
-                    {primarySplitLedger.unsettledCount} unsettled split
-                    {primarySplitLedger.unsettledCount === 1 ? '' : 's'} • Tap to review & settle
+                    {COPY.dashboard.screen.splitCard.unsettledSubtitle(primarySplitLedger.unsettledCount)}
                   </Text>
                 </View>
               </View>
@@ -301,6 +333,7 @@ export default function HomeScreen() {
             hideBalances={hideBalances}
             onSeeAll={() => router.push('/(tabs)/activity')}
             onSelectTransaction={(tx) => {
+              setDetailReturnContactId(null);
               setSelectedTx(tx);
               setIsDetailOpen(true);
             }}
@@ -315,16 +348,27 @@ export default function HomeScreen() {
         transaction={selectedTx}
         categories={categories}
         accounts={accounts}
-        onClose={() => setIsDetailOpen(false)}
+        showBack={detailReturnContactId !== null}
+        onBack={() => {
+          const cid = detailReturnContactId;
+          setIsDetailOpen(false);
+          setDetailReturnContactId(null);
+          setSplitsContactId(cid);
+          setIsSplitsOpen(true);
+        }}
+        onClose={() => {
+          setDetailReturnContactId(null);
+          setIsDetailOpen(false);
+        }}
         onEdit={(tx) => {
+          setEditReturnTx(tx);
+          setIsDetailOpen(false);
           setEditingTx(tx);
           setIsEditOpen(true);
         }}
         onDelete={handleDelete}
-        onTransactionUpdated={loadData}
-        onOpenSplitsLedger={(cid) => {
-          setSplitsContactId(cid);
-          setIsSplitsOpen(true);
+        onTransactionUpdated={() => {
+          void loadData(true);
         }}
       />
 
@@ -336,12 +380,12 @@ export default function HomeScreen() {
         contacts={splitContacts}
         accounts={accounts}
         initialContactId={splitsContactId}
-        onSettle={async (payload) => {
-          await repo.settleContactBalance(payload);
+        onSettle={async (payload, opts) => {
+          await repo.settleContactBalance(payload, opts);
           await loadData();
         }}
-        onAddContact={async (name) => {
-          const created = await repo.addSplitContact({ name });
+        onAddContact={async (name, opts) => {
+          const created = await repo.addSplitContact({ name }, opts);
           await loadData();
           return created;
         }}
@@ -349,8 +393,9 @@ export default function HomeScreen() {
           await repo.updateSplitContact(id, { name });
           await loadData();
         }}
-        onSelectTransaction={(tx) => {
+        onSelectTransaction={(tx, contactId) => {
           setIsSplitsOpen(false);
+          setDetailReturnContactId(contactId ?? '');
           setSelectedTx(tx);
           setIsDetailOpen(true);
         }}
@@ -360,14 +405,16 @@ export default function HomeScreen() {
       <AddTransactionDrawer
         visible={isAddOpen}
         onClose={() => setIsAddOpen(false)}
-        onAdd={async (newTx) => {
+        onAdd={async (newTx, opts) => {
           try {
-            await repo.addTransaction(newTx as any);
+            await repo.addTransaction(newTx as any, opts);
             await loadData();
-          } catch {
-            // fallback
+            setIsAddOpen(false);
+            toast.success(COPY.dashboard.screen.toasts.recorded, COPY.dashboard.screen.scopeTitle);
+          } catch (err) {
+            toast.fromError(err, COPY.dashboard.screen.toasts.addFailed);
+            throw err;
           }
-          setIsAddOpen(false);
         }}
       />
 
@@ -375,7 +422,21 @@ export default function HomeScreen() {
       <EditTransactionDrawer
         visible={isEditOpen}
         transaction={editingTx}
-        onClose={() => setIsEditOpen(false)}
+        showBack={!!editReturnTx}
+        onBack={() => {
+          const ret = editReturnTx;
+          setIsEditOpen(false);
+          setEditingTx(null);
+          setEditReturnTx(null);
+          if (ret) {
+            setSelectedTx(ret);
+            setIsDetailOpen(true);
+          }
+        }}
+        onClose={() => {
+          setEditReturnTx(null);
+          setIsEditOpen(false);
+        }}
         onSave={handleSaveEdit}
       />
 
@@ -386,6 +447,19 @@ export default function HomeScreen() {
         accounts={accounts}
         onReconcile={handleReconcile}
         onSetTrackingOnly={handleSetTrackingOnly}
+      />
+
+      {/* Centered Delete Confirmation Modal */}
+      <ConfirmDeleteModal
+        visible={!!deletingTransaction}
+        title={COPY.dashboard.screen.deleteModal.title}
+        description={COPY.dashboard.screen.deleteModal.description(deletingTransaction?.merchantName || '')}
+        confirmLabel={COPY.dashboard.screen.deleteModal.confirmLabel}
+        isLoading={isDeletingTx}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          if (!isDeletingTx) setDeletingTransaction(null);
+        }}
       />
     </SafeAreaView>
   );

@@ -4,6 +4,36 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: dark;
+  --bg-app: #020617;
+  --bg-card: #0f172a;
+  --bg-card-subtle: #1e293b;
+  --bg-card-hover: #334155;
+  --bg-input: #0f172a;
+  --bg-elevated: #1e293b;
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --border-subtle: #1e293b;
+  --border-divider: #172033;
+}
+
+:root[data-theme="light"], :root.light {
+  color-scheme: light;
+  --bg-app: #f8fafc;
+  --bg-card: #ffffff;
+  --bg-card-subtle: #f1f5f9;
+  --bg-card-hover: #e2e8f0;
+  --bg-input: #ffffff;
+  --bg-elevated: #ffffff;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+  --border-subtle: #e2e8f0;
+  --border-divider: #f1f5f9;
+}
+
 /* Universal outline reset for web: removes browser-default blue focus outlines on all inputs and interactive elements */
 input,
 textarea,
@@ -34,6 +64,79 @@ button:focus,
   box-shadow: none !important;
 }
 
+/* Prevent Chromium/Safari/Edge/Firefox autofill from turning dark/light inputs pale blue/white */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:focus-visible,
+input:-webkit-autofill:active,
+textarea:-webkit-autofill,
+textarea:-webkit-autofill:hover,
+textarea:-webkit-autofill:focus,
+textarea:-webkit-autofill:focus-visible,
+textarea:-webkit-autofill:active,
+select:-webkit-autofill,
+select:-webkit-autofill:hover,
+select:-webkit-autofill:focus,
+select:-webkit-autofill:focus-visible,
+select:-webkit-autofill:active {
+  -webkit-text-fill-color: var(--text-primary) !important;
+  color: var(--text-primary) !important;
+  caret-color: var(--text-primary) !important;
+  -webkit-box-shadow: 0 0 0 1000px var(--bg-input) inset !important;
+  box-shadow: 0 0 0 1000px var(--bg-input) inset !important;
+  transition: background-color 2147483647s ease-in-out 0s, color 2147483647s ease-in-out 0s !important;
+}
+
+input:autofill,
+textarea:autofill,
+select:autofill {
+  background-color: var(--bg-input) !important;
+  color: var(--text-primary) !important;
+  filter: none !important;
+  box-shadow: 0 0 0 1000px var(--bg-input) inset !important;
+}
+
+/* Exact surface overrides for inputs styled with bgApp or bgCardSubtle or transparent wrappers */
+.input-bg-app:-webkit-autofill,
+.input-bg-app:-webkit-autofill:hover,
+.input-bg-app:-webkit-autofill:focus,
+.input-bg-app:-webkit-autofill:focus-visible,
+.input-bg-app:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px var(--bg-app) inset !important;
+  box-shadow: 0 0 0 1000px var(--bg-app) inset !important;
+}
+
+.input-bg-app:autofill {
+  background-color: var(--bg-app) !important;
+  box-shadow: 0 0 0 1000px var(--bg-app) inset !important;
+}
+
+.input-bg-subtle:-webkit-autofill,
+.input-bg-subtle:-webkit-autofill:hover,
+.input-bg-subtle:-webkit-autofill:focus,
+.input-bg-subtle:-webkit-autofill:focus-visible,
+.input-bg-subtle:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px var(--bg-card-subtle) inset !important;
+  box-shadow: 0 0 0 1000px var(--bg-card-subtle) inset !important;
+}
+
+.input-bg-subtle:autofill {
+  background-color: var(--bg-card-subtle) !important;
+  box-shadow: 0 0 0 1000px var(--bg-card-subtle) inset !important;
+}
+
+.input-bg-transparent:-webkit-autofill,
+.input-bg-transparent:-webkit-autofill:hover,
+.input-bg-transparent:-webkit-autofill:focus,
+.input-bg-transparent:-webkit-autofill:focus-visible,
+.input-bg-transparent:-webkit-autofill:active {
+  -webkit-box-shadow: none !important;
+  box-shadow: none !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+}
+
 html, body, #root {
   background-color: var(--bg-app) !important;
   color: var(--text-primary);
@@ -43,32 +146,4 @@ html, body, #root {
   width: 100%;
   display: flex;
   flex-direction: column;
-}
-
-:root {
-  --bg-app: #020617;
-  --bg-card: #0f172a;
-  --bg-card-subtle: #1e293b;
-  --bg-card-hover: #334155;
-  --bg-input: #1e293b;
-  --bg-elevated: #0f172a;
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --border-subtle: #1e293b;
-  --border-divider: #172033;
-}
-
-:root[data-theme="light"], :root.light {
-  --bg-app: #f8fafc;
-  --bg-card: #ffffff;
-  --bg-card-subtle: #f1f5f9;
-  --bg-card-hover: #e2e8f0;
-  --bg-input: #ffffff;
-  --bg-elevated: #ffffff;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #94a3b8;
-  --border-subtle: #e2e8f0;
-  --border-divider: #f1f5f9;
 }

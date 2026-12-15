@@ -1,41 +1,36 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, Modal, Pressable, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Landmark, Wallet, CreditCard, Users, X } from '../icons';
-import { Transaction, TransactionType, Account, Category, SplitContact } from '@/domain/models/types';
-import { parseKeypadToPaise, formatCurrency } from '@/domain/engine/moneyUtils';
+import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Landmark, Wallet, CreditCard, Users, Sparkles, X } from '../icons';
+import { Transaction, TransactionType, Account, Category, SplitContact, RecurringSeriesWithStats } from '@/domain/models/types';
+import { parseKeypadToPaise, formatCurrency, getActiveCurrencyCode } from '@/domain/engine/moneyUtils';
 import { buildMultiPeerSplitPayload, SELF_PARTICIPANT_ID } from '@/domain/engine/splitUtils';
-import { SqliteFinanceRepository } from '@/services/SqliteFinanceRepository';
+import { FinanceService } from '@/services/FinanceService';
+import { ParsedSmsResult } from '@/domain/parsers/smsParser';
+import { QuickDetectSmsSheetContent } from './QuickDetectSmsDrawer';
 import {
   SplitExpenseSheetContent,
   SplitConfiguration,
   recomputeSplitAllocations,
 } from '../splits/SplitExpenseDrawer';
-import {
-  DEFAULT_CATEGORIES,
-  DEFAULT_EXPENSE_CATEGORIES,
-  DEFAULT_INCOME_CATEGORIES,
-  TRANSFER_CATEGORY,
-} from '@/domain/engine/categories';
 import { Dropdown, DropdownOption } from '../ui/Dropdown';
+import { ActionButton } from '../ui/ActionButton';
 import { useTheme } from '../../context/ThemeContext';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
+import { COPY } from '@/constants/copy';
 
 interface AddTransactionDrawerProps {
   visible?: boolean;
   isOpen?: boolean;
   onClose: () => void;
-  onAdd?: (transaction: Partial<Transaction>) => void;
+  onAdd?: (
+    transaction: Partial<Transaction>,
+    options?: { idempotencyKey?: string }
+  ) => Promise<void> | void;
   onTransactionCreated?: () => void;
   initialType?: TransactionType;
   defaultType?: TransactionType;
 }
-
-const FALLBACK_ACCOUNTS: Account[] = [
-  { id: 'acc_hdfc', name: 'HDFC Bank', type: 'SAVINGS', currency: 'INR', maskNumber: '4102', currentBalance: 9545000, isActive: true },
-  { id: 'acc_icici', name: 'ICICI Salary', type: 'SAVINGS', currency: 'INR', maskNumber: '9821', currentBalance: 3500000, isActive: true },
-  { id: 'acc_cash', name: 'Cash Wallet', type: 'CASH', currency: 'INR', maskNumber: '7721', currentBalance: 1240000, isActive: true },
-  { id: 'acc_axis', name: 'Axis Bank', type: 'CREDIT_CARD', currency: 'INR', maskNumber: '1094', currentBalance: 0, isActive: true },
-];
 
 export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
   visible,
@@ -53,18 +48,27 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
   const [type, setType] = useState<TransactionType>(activeInitialType);
   const [merchantName, setMerchantName] = useState('');
   const [amountInput, setAmountInput] = useState('');
-  const [categoryId, setCategoryId] = useState('cat_groceries');
-  const [fromAccountId, setFromAccountId] = useState('acc_hdfc');
-  const [toAccountId, setToAccountId] = useState('acc_icici');
+  const [categoryId, setCategoryId] = useState('');
+  const [fromAccountId, setFromAccountId] = useState('');
+  const [toAccountId, setToAccountId] = useState('');
   const [notes, setNotes] = useState('');
 
   // Loaded database accounts, categories and split contacts
-  const [accounts, setAccounts] = useState<Account[]>(FALLBACK_ACCOUNTS);
-  const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [splitContacts, setSplitContacts] = useState<SplitContact[]>([]);
+  const [recurringSeriesList, setRecurringSeriesList] = useState<RecurringSeriesWithStats[]>([]);
+  const [recurringSeriesId, setRecurringSeriesId] = useState<string | undefined>(undefined);
   const [splitConfig, setSplitConfig] = useState<SplitConfiguration | null>(null);
   const [isSplitDrawerOpen, setIsSplitDrawerOpen] = useState(false);
+  const splitContactsRef = React.useRef<SplitContact[]>(splitContacts);
+  splitContactsRef.current = splitContacts;
   const [sheetHeight, setSheetHeight] = useState<number | undefined>(undefined);
+  const [isSmsDrawerOpen, setIsSmsDrawerOpen] = useState(false);
+  const [smsDraftText, setSmsDraftText] = useState('');
+  const [smsStatusMsg, setSmsStatusMsg] = useState<string | null>(null);
+  const [smsRefId, setSmsRefId] = useState<string | undefined>(undefined);
+  const [isRefundFlag, setIsRefundFlag] = useState(false);
 
   // Validation state
   const [merchantError, setMerchantError] = useState('');
@@ -77,13 +81,15 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
     if (isDrawerOpen) {
       const loadOptions = async () => {
         try {
-          const repo = new SqliteFinanceRepository();
-          const [accs, cats, contacts] = await Promise.all([
+          const repo = FinanceService.getRepo();
+          const [accs, cats, contacts, recSeries] = await Promise.all([
             repo.getAccounts(),
             repo.getCategories(),
             repo.getSplitContacts(),
+            repo.getRecurringSeries().catch(() => []),
           ]);
           if (isMounted) {
+            if (recSeries) setRecurringSeriesList(recSeries);
             if (accs && accs.length > 0) {
               setAccounts(accs);
               if (!accs.some((a) => a.id === fromAccountId)) {
@@ -95,6 +101,15 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
             }
             if (cats && cats.length > 0) {
               setCategories(cats);
+              if (!cats.some((c) => c.id === categoryId)) {
+                const defaultCat =
+                  type === 'INCOME'
+                    ? cats.find((c) => !!c.isIncome && c.name.toLowerCase() !== 'transfer') || cats[0]
+                    : type === 'TRANSFER'
+                      ? cats.find((c) => c.name.toLowerCase() === 'transfer' || c.name.toLowerCase() === 'other') || cats[0]
+                      : cats.find((c) => !c.isIncome && c.name.toLowerCase() !== 'transfer') || cats[0];
+                if (defaultCat) setCategoryId(defaultCat.id);
+              }
             }
             if (contacts) {
               setSplitContacts(contacts);
@@ -113,12 +128,12 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
 
   // Segregated categories
   const expenseCategories = useMemo(
-    () => categories.filter((c) => !c.isIncome && c.id !== 'cat_transfer'),
+    () => categories.filter((c) => !c.isIncome && c.name.toLowerCase() !== 'transfer'),
     [categories]
   );
 
   const incomeCategories = useMemo(
-    () => categories.filter((c) => !!c.isIncome && c.id !== 'cat_transfer'),
+    () => categories.filter((c) => !!c.isIncome && c.name.toLowerCase() !== 'transfer'),
     [categories]
   );
 
@@ -135,10 +150,19 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
         label: `${acc.name}${acc.maskNumber ? ` (••${acc.maskNumber})` : ''}`,
         value: acc.id,
         icon,
-        subtitle: `Balance: ${formatCurrency(acc.currentBalance)}`,
+        subtitle: COPY.activity.transactionForm.fields.accountBalancePrefix(
+          formatCurrency(acc.currentBalance)
+        ),
       };
     });
   }, [accounts]);
+
+  const resolveTransferCategoryId = () => {
+    const match =
+      categories.find((c) => c.name.toLowerCase() === 'transfer') ||
+      categories.find((c) => c.name.toLowerCase() === 'other');
+    return match?.id || categories[0]?.id || '';
+  };
 
   // Type change handler with automatic category realignment
   const handleTypeChange = (newType: TransactionType) => {
@@ -153,15 +177,14 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
 
     if (newType === 'EXPENSE') {
       if (!expenseCategories.some((c) => c.id === categoryId)) {
-        setCategoryId(expenseCategories[0]?.id || 'cat_groceries');
+        setCategoryId(expenseCategories[0]?.id || categories[0]?.id || '');
       }
     } else if (newType === 'INCOME') {
       if (!incomeCategories.some((c) => c.id === categoryId)) {
-        setCategoryId(incomeCategories[0]?.id || 'cat_salary');
+        setCategoryId(incomeCategories[0]?.id || categories[0]?.id || '');
       }
     } else if (newType === 'TRANSFER') {
-      setCategoryId('cat_transfer');
-      // Ensure from and to accounts are not identical if multiple accounts exist
+      setCategoryId(resolveTransferCategoryId());
       if (fromAccountId === toAccountId && accounts.length > 1) {
         const otherAcc = accounts.find((a) => a.id !== fromAccountId);
         if (otherAcc) setToAccountId(otherAcc.id);
@@ -173,8 +196,8 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
     if (!merchantName.trim()) {
       setMerchantError(
         type === 'TRANSFER'
-          ? 'Please enter a transfer description'
-          : 'Please enter a merchant or description'
+          ? COPY.activity.transactionForm.validation.transferDescriptionRequired
+          : COPY.activity.transactionForm.validation.merchantRequired
       );
       return false;
     }
@@ -185,7 +208,7 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
   const validateAmount = () => {
     const num = parseFloat(amountInput);
     if (isNaN(num) || num <= 0) {
-      setAmountError('Please enter a valid amount greater than 0');
+      setAmountError(COPY.activity.transactionForm.validation.invalidAmount);
       return false;
     }
     setAmountError('');
@@ -195,11 +218,11 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
   const validateAccounts = () => {
     if (type === 'TRANSFER') {
       if (!fromAccountId || !toAccountId) {
-        setAccountError('Please select both source and destination accounts');
+        setAccountError(COPY.activity.transactionForm.validation.accountsRequired);
         return false;
       }
       if (fromAccountId === toAccountId) {
-        setAccountError('Source and destination accounts must be different');
+        setAccountError(COPY.activity.transactionForm.validation.accountsMustDiffer);
         return false;
       }
     }
@@ -207,59 +230,68 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
     return true;
   };
 
-  const handleSubmit = () => {
-    const isMValid = validateMerchant();
-    const isAValid = validateAmount();
-    const isAccValid = validateAccounts();
+  const currentAmountPaise = parseKeypadToPaise(amountInput);
+  const addPayloadSig = `${type}:${merchantName.trim()}:${currentAmountPaise}:${categoryId}:${fromAccountId}:${toAccountId}:${notes.trim()}:${recurringSeriesId || ''}`;
 
-    if (!isMValid || !isAValid || !isAccValid) return;
+  const { execute: runAdd, isSubmitting } = useGuardedMutation(
+    async ({ idempotencyKey }) => {
+      const isMValid = validateMerchant();
+      const isAValid = validateAmount();
+      const isAccValid = validateAccounts();
 
-    const amountPaise = parseKeypadToPaise(amountInput);
+      if (!isMValid || !isAValid || !isAccValid) return;
 
-    let splitFields: Partial<Transaction> = {};
-    if (type === 'EXPENSE' && splitConfig) {
-      const resolvedAllocations = recomputeSplitAllocations(splitConfig, amountPaise);
-      const payload = buildMultiPeerSplitPayload({
-        totalAmountPaise: amountPaise,
-        contacts: splitContacts,
-        allocationsByParticipantPaise: resolvedAllocations,
-        paidById: splitConfig.paidById,
-      });
-      splitFields = payload;
-    }
+      const amountPaise = parseKeypadToPaise(amountInput);
 
-    const newTx: Partial<Transaction> = {
-      id: `tx-${Date.now()}`,
-      merchantName: merchantName.trim(),
-      amount: amountPaise,
-      type: type,
-      categoryId: type === 'TRANSFER' ? 'cat_transfer' : categoryId,
-      accountId: fromAccountId,
-      destinationAccountId: type === 'TRANSFER' ? toAccountId : undefined,
-      currency: 'INR',
-      date: new Date().toISOString(),
-      source: 'MANUAL',
-      notes: notes.trim().slice(0, 256) || undefined,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      ...splitFields,
-    };
-
-    if (onAdd) {
-      onAdd(newTx);
-    } else {
-      try {
-        const repo = new SqliteFinanceRepository();
-        repo.addTransaction(newTx as any);
-      } catch {
-        // fallback
+      let splitFields: Partial<Transaction> = {};
+      if (type === 'EXPENSE' && splitConfig) {
+        const resolvedAllocations = recomputeSplitAllocations(splitConfig, amountPaise);
+        const payload = buildMultiPeerSplitPayload({
+          totalAmountPaise: amountPaise,
+          contacts: splitContactsRef.current,
+          allocationsByParticipantPaise: resolvedAllocations,
+          paidById: splitConfig.paidById,
+        });
+        splitFields = payload;
       }
-    }
-    if (onTransactionCreated) {
-      onTransactionCreated();
-    }
-    resetForm();
-    onClose();
+
+      const newTx: Partial<Transaction> = {
+        id: `tx-${Date.now()}`,
+        merchantName: merchantName.trim(),
+        amount: amountPaise,
+        type: type,
+        categoryId: type === 'TRANSFER' ? resolveTransferCategoryId() : categoryId,
+        accountId: fromAccountId,
+        destinationAccountId: type === 'TRANSFER' ? toAccountId : undefined,
+        currency: getActiveCurrencyCode(),
+        date: new Date().toISOString(),
+        source: smsRefId ? 'AUTO_SMS' : 'MANUAL',
+        smsReferenceId: smsRefId,
+        isRefund: isRefundFlag,
+        recurringSeriesId: type !== 'TRANSFER' ? recurringSeriesId : undefined,
+        notes: notes.trim().slice(0, 256) || undefined,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        ...splitFields,
+      };
+
+      if (onAdd) {
+        await onAdd(newTx, { idempotencyKey });
+      } else {
+        const repo = FinanceService.getRepo();
+        await repo.addTransaction(newTx as any, { idempotencyKey });
+      }
+      if (onTransactionCreated) {
+        onTransactionCreated();
+      }
+      resetForm();
+      onClose();
+    },
+    { idempotent: true, payloadSignature: addPayloadSig }
+  );
+
+  const handleSubmit = () => {
+    void runAdd();
   };
 
   const resetForm = () => {
@@ -271,14 +303,19 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
     setAccountError('');
     setSplitConfig(null);
     setIsSplitDrawerOpen(false);
+    setIsSmsDrawerOpen(false);
+    setSmsDraftText('');
+    setSmsStatusMsg(null);
+    setSmsRefId(undefined);
+    setIsRefundFlag(false);
+    setRecurringSeriesId(undefined);
     if (type === 'EXPENSE') {
-      setCategoryId(expenseCategories[0]?.id || 'cat_groceries');
+      setCategoryId(expenseCategories[0]?.id || categories[0]?.id || '');
     } else if (type === 'INCOME') {
-      setCategoryId(incomeCategories[0]?.id || 'cat_salary');
+      setCategoryId(incomeCategories[0]?.id || categories[0]?.id || '');
     }
   };
 
-  const currentAmountPaise = parseKeypadToPaise(amountInput);
   const currentSplitPayload = useMemo(() => {
     if (!splitConfig || type !== 'EXPENSE' || currentAmountPaise <= 0) return null;
     const allocations = recomputeSplitAllocations(splitConfig, currentAmountPaise);
@@ -296,7 +333,10 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
       transparent
       animationType="slide"
       onRequestClose={() => {
-        if (isSplitDrawerOpen) {
+        if (isSubmitting) return;
+        if (isSmsDrawerOpen) {
+          setIsSmsDrawerOpen(false);
+        } else if (isSplitDrawerOpen) {
           setIsSplitDrawerOpen(false);
         } else {
           onClose();
@@ -307,7 +347,10 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={() => {
-            if (isSplitDrawerOpen) {
+            if (isSubmitting) return;
+            if (isSmsDrawerOpen) {
+              setIsSmsDrawerOpen(false);
+            } else if (isSplitDrawerOpen) {
               setIsSplitDrawerOpen(false);
             } else {
               onClose();
@@ -318,17 +361,46 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
         <View
           onLayout={(e) => {
             const h = Math.round(e.nativeEvent.layout.height);
-            if (!isSplitDrawerOpen && h > 0 && h !== sheetHeight) {
+            if (!isSplitDrawerOpen && !isSmsDrawerOpen && h > 0 && h !== sheetHeight) {
               setSheetHeight(h);
             }
           }}
           style={[
             styles.sheetContainer,
             { backgroundColor: colors.bgCard, borderColor: colors.border },
-            isSplitDrawerOpen && sheetHeight ? { height: sheetHeight } : undefined,
+            (isSplitDrawerOpen || isSmsDrawerOpen) && sheetHeight
+              ? { height: sheetHeight }
+              : undefined,
           ]}
         >
-          {isSplitDrawerOpen ? (
+          {isSmsDrawerOpen ? (
+            <QuickDetectSmsSheetContent
+              accounts={accounts}
+              initialText={smsDraftText}
+              onBack={() => setIsSmsDrawerOpen(false)}
+              onApply={(parsed: ParsedSmsResult, rawText: string) => {
+                setSmsDraftText(rawText);
+                handleTypeChange(parsed.type);
+                setAmountInput((parsed.amount / 100).toFixed(2).replace(/\.00$/, ''));
+                setMerchantName(parsed.merchantName || '');
+                setSmsRefId(parsed.smsReferenceId);
+                setIsRefundFlag(Boolean(parsed.isRefund));
+                if (parsed.accountMask) {
+                  const matched = accounts.find(
+                    (a) => a.maskNumber?.replace(/\*/g, '') === parsed.accountMask
+                  );
+                  if (matched) setFromAccountId(matched.id);
+                }
+                setSmsStatusMsg(
+                  COPY.activity.transactionForm.sms.parsedStatus(
+                    parsed.type,
+                    formatCurrency(parsed.amount)
+                  )
+                );
+                setIsSmsDrawerOpen(false);
+              }}
+            />
+          ) : isSplitDrawerOpen ? (
             <SplitExpenseSheetContent
               totalAmountPaise={currentAmountPaise}
               merchantName={merchantName}
@@ -345,9 +417,14 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
               onCancel={() => setIsSplitDrawerOpen(false)}
               onAddContact={async (name) => {
                 try {
-                  const repo = new SqliteFinanceRepository();
-                  const created = await repo.addSplitContact({ name });
-                  setSplitContacts((prev) => [...prev, created]);
+                  const repo = FinanceService.getRepo();
+                  const created = await repo.addSplitContact({
+                    name,
+                    isDefaultFlatmate: splitContactsRef.current.length === 0,
+                  });
+                  const nextContacts = [...splitContactsRef.current, created];
+                  splitContactsRef.current = nextContacts;
+                  setSplitContacts(nextContacts);
                   return created;
                 } catch {
                   return null;
@@ -360,354 +437,435 @@ export const AddTransactionDrawer: React.FC<AddTransactionDrawerProps> = ({
               <View style={{ backgroundColor: colors.borderSubtle }} className="w-9 h-1 rounded-full mx-auto mb-4" />
 
               {/* Header */}
-              <View style={{ borderBottomColor: colors.borderDivider }} className="pb-4 border-b">
+              <View style={{ borderBottomColor: colors.borderDivider }} className="pb-4 border-b flex-row items-center justify-between">
                 <Text style={{ color: colors.textPrimary }} className="text-lg font-bold font-sans">
-                  Add New Transaction
+                  {COPY.activity.transactionForm.addTitle}
                 </Text>
+                <Pressable
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    setIsSmsDrawerOpen(true);
+                  }}
+                  style={{ backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }}
+                  className="px-2.5 py-1.5 rounded-full border flex-row items-center gap-x-1.5"
+                >
+                  <Sparkles size={12} color={colors.primaryLight} />
+                  <Text style={{ color: colors.primaryLight }} className="text-[11px] font-semibold font-sans">
+                    {COPY.activity.transactionForm.sms.quickDetect}
+                  </Text>
+                </Pressable>
               </View>
+
+              {smsStatusMsg ? (
+                <Text style={{ color: colors.primaryLight }} className="text-[11px] font-medium font-sans mt-2">
+                  {smsStatusMsg}
+                </Text>
+              ) : null}
 
               <ScrollView showsVerticalScrollIndicator={false} className="my-4 gap-y-4">
-            {/* Transaction Type Segment Selector */}
-            <View style={{ backgroundColor: colors.bgApp, borderColor: colors.border }} className="flex-row p-1 rounded-xl border mb-2">
-              <Pressable
-                onPress={() => handleTypeChange('EXPENSE')}
-                className={`flex-1 py-2.5 rounded-lg items-center active:scale-95 ${
-                  type === 'EXPENSE' ? 'bg-rose-500/20 border border-rose-500/40' : ''
-                }`}
-              >
-                <Text
-                  className={`text-xs font-sans font-bold ${
-                    type === 'EXPENSE' ? 'text-rose-400' : 'text-slate-400'
-                  }`}
-                >
-                  Expense
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => handleTypeChange('INCOME')}
-                className={`flex-1 py-2.5 rounded-lg items-center active:scale-95 ${
-                  type === 'INCOME' ? 'bg-emerald-500/20 border border-emerald-500/40' : ''
-                }`}
-              >
-                <Text
-                  className={`text-xs font-sans font-bold ${
-                    type === 'INCOME' ? 'text-emerald-400' : 'text-slate-400'
-                  }`}
-                >
-                  Income
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => handleTypeChange('TRANSFER')}
-                className={`flex-1 py-2.5 rounded-lg items-center active:scale-95 ${
-                  type === 'TRANSFER' ? 'bg-indigo-500/20 border border-indigo-500/40' : ''
-                }`}
-              >
-                <Text
-                  className={`text-xs font-sans font-bold ${
-                    type === 'TRANSFER' ? 'text-indigo-400' : 'text-slate-400'
-                  }`}
-                >
-                  Transfer
-                </Text>
-              </Pressable>
-            </View>
-
-            {/* Merchant / Description Field */}
-            <View className="mb-2">
-              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                {type === 'TRANSFER' ? 'Transfer Description' : 'Merchant / Description'}
-                <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
-              </Text>
-              <TextInput
-                value={merchantName}
-                onChangeText={setMerchantName}
-                onBlur={validateMerchant}
-                placeholder={
-                  type === 'TRANSFER'
-                    ? 'e.g. Savings transfer, Self transfer'
-                    : type === 'INCOME'
-                    ? 'e.g. Salary, Client payment, Freelance'
-                    : 'e.g. Swiggy, Amazon, Groceries'
-                }
-                placeholderTextColor={colors.textMuted}
-                style={[
-                  { backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary },
-                  Platform.select({ web: { outlineStyle: 'none' } as any }),
-                ]}
-                className="px-4 py-3 rounded-xl border font-sans text-sm outline-none"
-              />
-              {merchantError.length > 0 && (
-                <Text className="text-rose-400 text-xs font-sans mt-1">
-                  {merchantError}
-                </Text>
-              )}
-            </View>
-
-            {/* Amount Input Field with inline Split Expense button */}
-            <View className="mb-2">
-              <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                Amount (₹)
-                <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
-              </Text>
-              <View
-                style={{ backgroundColor: colors.bgApp, borderColor: colors.border }}
-                className="flex-row items-center rounded-xl border pr-2"
-              >
-                <TextInput
-                  value={amountInput}
-                  onChangeText={setAmountInput}
-                  onBlur={validateAmount}
-                  placeholder="0.00"
-                  placeholderTextColor={colors.textMuted}
-                  keyboardType="decimal-pad"
-                  style={[
-                    { color: colors.textPrimary },
-                    Platform.select({ web: { outlineStyle: 'none' } as any }),
-                  ]}
-                  className="flex-1 px-4 py-3 font-mono text-base font-bold outline-none"
-                />
-                {type === 'EXPENSE' && (
+                {/* Transaction Type Segment Selector */}
+                <View style={{ backgroundColor: colors.bgApp, borderColor: colors.border }} className="flex-row p-1 rounded-xl border mb-2">
                   <Pressable
-                    disabled={currentAmountPaise <= 0}
-                    onPress={() => {
-                      Haptics.selectionAsync().catch(() => {});
-                      setIsSplitDrawerOpen(true);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel="Split Expense"
-                    accessibilityState={{ disabled: currentAmountPaise <= 0 }}
-                    style={{
-                      backgroundColor: splitConfig
-                        ? colors.primaryBg
-                        : currentAmountPaise > 0
-                        ? isDark
-                          ? 'rgba(139, 92, 246, 0.16)'
-                          : 'rgba(124, 58, 237, 0.08)'
-                        : colors.bgCardSubtle,
-                      borderColor:
-                        splitConfig || currentAmountPaise > 0
-                          ? colors.primaryBorder
-                          : colors.border,
-                      opacity: currentAmountPaise > 0 ? 1 : 0.45,
-                    }}
-                    className="px-3 py-1.5 rounded-lg border flex-row items-center gap-x-1.5 active:scale-95"
+                    onPress={() => handleTypeChange('EXPENSE')}
+                    className={`flex-1 py-2.5 rounded-lg items-center active:scale-95 ${type === 'EXPENSE' ? 'bg-rose-500/20 border border-rose-500/40' : ''
+                      }`}
                   >
-                    <Users
-                      size={13}
-                      color={currentAmountPaise > 0 ? colors.primaryLight : colors.textMuted}
-                    />
                     <Text
-                      style={{
-                        color: currentAmountPaise > 0 ? colors.primaryLight : colors.textMuted,
-                      }}
-                      className="text-xs font-semibold font-sans"
+                      className={`text-xs font-sans font-bold ${type === 'EXPENSE' ? 'text-rose-400' : 'text-slate-400'
+                        }`}
                     >
-                      {splitConfig ? `Split (${splitConfig.checkedIds.length})` : 'Split Expense'}
+                      {COPY.activity.transactionForm.types.expense}
                     </Text>
                   </Pressable>
-                )}
-              </View>
 
-              {currentSplitPayload && (
-                <View
-                  style={{
-                    backgroundColor: currentSplitPayload.paidByContactId
-                      ? colors.expenseBg
-                      : colors.primaryBg,
-                    borderColor: currentSplitPayload.paidByContactId
-                      ? colors.expenseBorder
-                      : colors.primaryBorder,
-                  }}
-                  className="mt-2 px-3 py-2 rounded-xl border flex-row items-center justify-between"
-                >
-                  <Text style={{ color: colors.textPrimary }} className="text-[11px] font-sans flex-1 mr-2" numberOfLines={1}>
-                    {currentSplitPayload.paidByContactId
-                      ? `Paid by ${currentSplitPayload.peerSplits[0]?.contactName || 'Flatmate'} • You owe ${formatCurrency(currentSplitPayload.personalShareAmount, 'INR', 'auto')}`
-                      : `Your spend: ${formatCurrency(currentSplitPayload.personalShareAmount, 'INR', 'auto')} • ${currentSplitPayload.peerSplits.map((s) => `${s.contactName} ${formatCurrency(s.owedAmount, 'INR', 'auto')}`).join(', ')}`}
-                  </Text>
                   <Pressable
-                    onPress={() => setSplitConfig(null)}
-                    hitSlop={6}
-                    accessibilityLabel="Clear split"
+                    onPress={() => handleTypeChange('INCOME')}
+                    className={`flex-1 py-2.5 rounded-lg items-center active:scale-95 ${type === 'INCOME' ? 'bg-emerald-500/20 border border-emerald-500/40' : ''
+                      }`}
                   >
-                    <X size={13} color={colors.textSecondary} />
+                    <Text
+                      className={`text-xs font-sans font-bold ${type === 'INCOME' ? 'text-emerald-400' : 'text-slate-400'
+                        }`}
+                    >
+                      {COPY.activity.transactionForm.types.income}
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => handleTypeChange('TRANSFER')}
+                    className={`flex-1 py-2.5 rounded-lg items-center active:scale-95 ${type === 'TRANSFER' ? 'bg-indigo-500/20 border border-indigo-500/40' : ''
+                      }`}
+                  >
+                    <Text
+                      className={`text-xs font-sans font-bold ${type === 'TRANSFER' ? 'text-indigo-400' : 'text-slate-400'
+                        }`}
+                    >
+                      {COPY.activity.transactionForm.types.transfer}
+                    </Text>
                   </Pressable>
                 </View>
-              )}
 
-              {amountError.length > 0 && (
-                <Text className="text-rose-400 text-xs font-sans mt-1">
-                  {amountError}
-                </Text>
-              )}
-            </View>
-
-            {/* Category Selector Grid - ONLY for EXPENSE and INCOME */}
-            {type !== 'TRANSFER' && (
-              <View className="mb-2">
-                <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                  Category
-                  <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
-                </Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
-                  {(type === 'EXPENSE' ? expenseCategories : incomeCategories).map((cat) => {
-                    const isSelected = categoryId === cat.id;
-                    return (
-                      <Pressable
-                        key={cat.id}
-                        onPress={() => setCategoryId(cat.id)}
-                        style={[
-                          {
-                            backgroundColor: isSelected
-                              ? type === 'INCOME'
-                                ? 'rgba(16, 185, 129, 0.2)'
-                                : 'rgba(124, 58, 237, 0.2)'
-                              : colors.bgApp,
-                            borderColor: isSelected
-                              ? type === 'INCOME'
-                                ? '#10b981'
-                                : colors.primary
-                              : colors.border,
-                          },
-                        ]}
-                        className="mr-2 px-3.5 py-2 rounded-xl border active:scale-95"
-                      >
-                        <Text
-                          style={{
-                            color: isSelected
-                              ? type === 'INCOME'
-                                ? '#34d399'
-                                : colors.primaryLight
-                              : colors.textSecondary,
-                          }}
-                          className="text-xs font-sans font-medium"
-                        >
-                          {cat.name}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-              </View>
-            )}
-
-            {/* Registered Payment Methods / Accounts Section */}
-            {type === 'TRANSFER' ? (
-              /* DUAL DROPDOWNS: FROM BANK AND TO BANK (SELF-TRANSFER) */
-              <View className="gap-y-3 mb-2">
-                {/* From Bank Dropdown */}
-                <View>
-                  <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                    From Bank / Account (Debit)
-                    <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
-                  </Text>
-                  <Dropdown
-                    label="Select Source Bank"
-                    options={accountOptions}
-                    selectedValue={fromAccountId}
-                    onSelect={(val) => {
-                      setFromAccountId(val);
-                      setAccountError('');
-                    }}
-                    variant="form"
-                    inline={true}
-                  />
-                </View>
-
-                {/* To Bank Dropdown */}
-                <View>
-                  <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                    To Bank / Account (Credit)
-                    <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
-                  </Text>
-                  <Dropdown
-                    label="Select Destination Bank"
-                    options={accountOptions}
-                    selectedValue={toAccountId}
-                    onSelect={(val) => {
-                      setToAccountId(val);
-                      setAccountError('');
-                    }}
-                    variant="form"
-                    inline={true}
-                  />
-                </View>
-
-                {accountError.length > 0 && (
-                  <Text className="text-rose-400 text-xs font-sans mt-0.5">
-                    {accountError}
-                  </Text>
-                )}
-              </View>
-            ) : (
-              /* SINGLE PAYMENT ACCOUNT DROPDOWN FOR EXPENSE / INCOME */
-              !(splitConfig && splitConfig.paidById !== SELF_PARTICIPANT_ID) ? (
+                {/* Merchant / Description Field */}
                 <View className="mb-2">
                   <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
-                    Payment Account
+                    {type === 'TRANSFER'
+                      ? COPY.activity.transactionForm.fields.transferDescriptionLabel
+                      : COPY.activity.transactionForm.fields.merchantDescriptionLabel}
                     <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
                   </Text>
-                  <Dropdown
-                    label="Select Account"
-                    options={accountOptions}
-                    selectedValue={fromAccountId}
-                    onSelect={(val) => setFromAccountId(val)}
-                    variant="form"
-                    inline={true}
+                  <TextInput
+                    value={merchantName}
+                    onChangeText={setMerchantName}
+                    onBlur={validateMerchant}
+                    placeholder={
+                      type === 'TRANSFER'
+                        ? COPY.activity.transactionForm.fields.transferPlaceholder
+                        : type === 'INCOME'
+                          ? COPY.activity.transactionForm.fields.incomePlaceholder
+                          : COPY.activity.transactionForm.fields.expensePlaceholder
+                    }
+                    placeholderTextColor={colors.textMuted}
+                    autoComplete="off"
+                    style={[
+                      { backgroundColor: colors.bgApp, borderColor: colors.border, color: colors.textPrimary },
+                      Platform.select({ web: { outlineStyle: 'none' } as any }),
+                    ]}
+                    className="px-4 py-3 rounded-xl border font-sans text-sm outline-none input-bg-app"
+                  />
+                  {merchantError.length > 0 && (
+                    <Text className="text-rose-400 text-xs font-sans mt-1">
+                      {merchantError}
+                    </Text>
+                  )}
+                </View>
+
+                {/* Amount Input Field with inline Split Expense button */}
+                <View className="mb-2">
+                  <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
+                    {COPY.activity.transactionForm.fields.amountLabel}
+                    <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
+                  </Text>
+                  <View
+                    style={{ backgroundColor: colors.bgApp, borderColor: colors.border }}
+                    className="flex-row items-center rounded-xl border pr-2"
+                  >
+                    <TextInput
+                      value={amountInput}
+                      onChangeText={setAmountInput}
+                      onBlur={validateAmount}
+                      placeholder={COPY.activity.transactionForm.fields.amountPlaceholder}
+                      placeholderTextColor={colors.textMuted}
+                      keyboardType="decimal-pad"
+                      autoComplete="off"
+                      style={[
+                        { color: colors.textPrimary },
+                        Platform.select({ web: { outlineStyle: 'none' } as any }),
+                      ]}
+                      className="flex-1 px-4 py-3 font-mono text-base font-bold outline-none input-bg-app"
+                    />
+                    {type === 'EXPENSE' && (
+                      <Pressable
+                        disabled={currentAmountPaise <= 0}
+                        onPress={() => {
+                          Haptics.selectionAsync().catch(() => { });
+                          setIsSplitDrawerOpen(true);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={COPY.activity.transactionForm.fields.splitExpense}
+                        accessibilityState={{ disabled: currentAmountPaise <= 0 }}
+                        style={{
+                          backgroundColor: splitConfig
+                            ? colors.primaryBg
+                            : currentAmountPaise > 0
+                              ? isDark
+                                ? 'rgba(139, 92, 246, 0.16)'
+                                : 'rgba(124, 58, 237, 0.08)'
+                              : colors.bgCardSubtle,
+                          borderColor:
+                            splitConfig || currentAmountPaise > 0
+                              ? colors.primaryBorder
+                              : colors.border,
+                          opacity: currentAmountPaise > 0 ? 1 : 0.45,
+                        }}
+                        className="px-3 py-1.5 rounded-lg border flex-row items-center gap-x-1.5 active:scale-95"
+                      >
+                        <Users
+                          size={13}
+                          color={currentAmountPaise > 0 ? colors.primaryLight : colors.textMuted}
+                        />
+                        <Text
+                          style={{
+                            color: currentAmountPaise > 0 ? colors.primaryLight : colors.textMuted,
+                          }}
+                          className="text-xs font-semibold font-sans"
+                        >
+                          {splitConfig
+                            ? COPY.activity.transactionForm.fields.splitCount(splitConfig.checkedIds.length)
+                            : COPY.activity.transactionForm.fields.splitExpense}
+                        </Text>
+                      </Pressable>
+                    )}
+                  </View>
+
+                  {currentSplitPayload && (
+                    <View
+                      style={{
+                        backgroundColor: currentSplitPayload.paidByContactId
+                          ? colors.expenseBg
+                          : colors.primaryBg,
+                        borderColor: currentSplitPayload.paidByContactId
+                          ? colors.expenseBorder
+                          : colors.primaryBorder,
+                      }}
+                      className="mt-2 px-3 py-2 rounded-xl border flex-row items-center justify-between"
+                    >
+                      <Text style={{ color: colors.textPrimary }} className="text-[11px] font-sans flex-1 mr-2" numberOfLines={1}>
+                        {currentSplitPayload.paidByContactId
+                          ? COPY.activity.transactionForm.fields.splitPaidBySummary(
+                              currentSplitPayload.peerSplits[0]?.contactName || COPY.activity.transactionForm.fields.contactFallback,
+                              formatCurrency(currentSplitPayload.personalShareAmount, undefined, 'auto')
+                            )
+                          : COPY.activity.transactionForm.fields.splitSelfPaidSummary(
+                              formatCurrency(currentSplitPayload.personalShareAmount, undefined, 'auto'),
+                              currentSplitPayload.peerSplits
+                                .map((s) => `${s.contactName} ${formatCurrency(s.owedAmount, undefined, 'auto')}`)
+                                .join(', ')
+                            )}
+                      </Text>
+                      <Pressable
+                        onPress={() => setSplitConfig(null)}
+                        hitSlop={6}
+                        accessibilityLabel={COPY.activity.transactionForm.fields.clearSplitA11y}
+                      >
+                        <X size={13} color={colors.textSecondary} />
+                      </Pressable>
+                    </View>
+                  )}
+
+                  {amountError.length > 0 && (
+                    <Text className="text-rose-400 text-xs font-sans mt-1">
+                      {amountError}
+                    </Text>
+                  )}
+                </View>
+
+                {/* Category Selector Grid - ONLY for EXPENSE and INCOME */}
+                {type !== 'TRANSFER' && (
+                  <View className="mb-2">
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
+                      {COPY.activity.transactionForm.fields.categoryLabel}
+                      <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
+                    </Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
+                      {(type === 'EXPENSE' ? expenseCategories : incomeCategories).map((cat) => {
+                        const isSelected = categoryId === cat.id;
+                        return (
+                          <Pressable
+                            key={cat.id}
+                            onPress={() => setCategoryId(cat.id)}
+                            style={[
+                              {
+                                backgroundColor: isSelected
+                                  ? type === 'INCOME'
+                                    ? 'rgba(16, 185, 129, 0.2)'
+                                    : 'rgba(124, 58, 237, 0.2)'
+                                  : colors.bgApp,
+                                borderColor: isSelected
+                                  ? type === 'INCOME'
+                                    ? '#10b981'
+                                    : colors.primary
+                                  : colors.border,
+                              },
+                            ]}
+                            className="mr-2 px-3.5 py-2 rounded-xl border active:scale-95"
+                          >
+                            <Text
+                              style={{
+                                color: isSelected
+                                  ? type === 'INCOME'
+                                    ? '#34d399'
+                                    : colors.primaryLight
+                                  : colors.textSecondary,
+                              }}
+                              className="text-xs font-sans font-medium"
+                            >
+                              {cat.name}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                )}
+
+                {/* Registered Payment Methods / Accounts Section */}
+                {type === 'TRANSFER' ? (
+                  /* DUAL DROPDOWNS: FROM BANK AND TO BANK (SELF-TRANSFER) */
+                  <View className="gap-y-3 mb-2">
+                    {/* From Bank Dropdown */}
+                    <View>
+                      <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
+                        {COPY.activity.transactionForm.fields.fromAccountLabel}
+                        <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
+                      </Text>
+                      <Dropdown
+                        label={COPY.activity.transactionForm.fields.fromAccountPlaceholder}
+                        options={accountOptions}
+                        selectedValue={fromAccountId}
+                        onSelect={(val) => {
+                          setFromAccountId(val);
+                          setAccountError('');
+                        }}
+                        variant="form"
+                        inline={true}
+                      />
+                    </View>
+
+                    {/* To Bank Dropdown */}
+                    <View>
+                      <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
+                        {COPY.activity.transactionForm.fields.toAccountLabel}
+                        <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
+                      </Text>
+                      <Dropdown
+                        label={COPY.activity.transactionForm.fields.toAccountPlaceholder}
+                        options={accountOptions}
+                        selectedValue={toAccountId}
+                        onSelect={(val) => {
+                          setToAccountId(val);
+                          setAccountError('');
+                        }}
+                        variant="form"
+                        inline={true}
+                      />
+                    </View>
+
+                    {accountError.length > 0 && (
+                      <Text className="text-rose-400 text-xs font-sans mt-0.5">
+                        {accountError}
+                      </Text>
+                    )}
+                  </View>
+                ) : (
+                  /* SINGLE PAYMENT ACCOUNT DROPDOWN FOR EXPENSE / INCOME */
+                  !(splitConfig && splitConfig.paidById !== SELF_PARTICIPANT_ID) ? (
+                    <View className="mb-2">
+                      <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans mb-1.5">
+                        {COPY.activity.transactionForm.fields.paymentAccountLabel}
+                        <Text className="text-rose-500 ml-0.5" aria-hidden={true}>*</Text>
+                      </Text>
+                      <Dropdown
+                        label={COPY.activity.transactionForm.fields.paymentAccountPlaceholder}
+                        options={accountOptions}
+                        selectedValue={fromAccountId}
+                        onSelect={(val) => setFromAccountId(val)}
+                        variant="form"
+                        inline={true}
+                      />
+                    </View>
+                  ) : null
+                )}
+
+                {/* Recurring Series Linker */}
+                {type !== 'TRANSFER' && recurringSeriesList.length > 0 ? (
+                  <View className="mb-3">
+                    <Text style={{ color: colors.textSecondary, fontFamily: 'Inter-SemiBold' }} className="text-xs mb-1.5">
+                      {COPY.activity.transactionForm.fields.recurringSeriesLabel}
+                    </Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                      <View className="flex-row gap-x-2">
+                        <Pressable
+                          onPress={() => setRecurringSeriesId(undefined)}
+                          style={{
+                            backgroundColor: !recurringSeriesId ? colors.primaryBg : colors.bgApp,
+                            borderColor: !recurringSeriesId ? colors.primary : colors.border,
+                          }}
+                          className="px-3 py-1.5 rounded-xl border"
+                        >
+                          <Text
+                            style={{
+                              color: !recurringSeriesId ? colors.primaryLight : colors.textSecondary,
+                              fontFamily: 'Inter-SemiBold',
+                            }}
+                            className="text-xs"
+                          >
+                            {COPY.activity.transactionForm.fields.recurringAutoMatch}
+                          </Text>
+                        </Pressable>
+                        {recurringSeriesList
+                          .filter((s) => s.type === type && s.status !== 'ARCHIVED')
+                          .map((s) => {
+                            const selected = recurringSeriesId === s.id;
+                            return (
+                              <Pressable
+                                key={s.id}
+                                onPress={() => setRecurringSeriesId(selected ? undefined : s.id)}
+                                style={{
+                                  backgroundColor: selected ? colors.primaryBg : colors.bgApp,
+                                  borderColor: selected ? colors.primary : colors.border,
+                                }}
+                                className="px-3 py-1.5 rounded-xl border"
+                              >
+                                <Text
+                                  style={{
+                                    color: selected ? colors.primaryLight : colors.textSecondary,
+                                    fontFamily: 'Inter-SemiBold',
+                                  }}
+                                  className="text-xs"
+                                >
+                                  {s.title}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                      </View>
+                    </ScrollView>
+                  </View>
+                ) : null}
+
+                {/* Notes Field */}
+                <View className="mb-2">
+                  <View className="flex-row items-center justify-between mb-1.5">
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
+                      {COPY.activity.transactionForm.fields.notesLabel}
+                    </Text>
+                    <Text style={{ color: colors.textMuted }} className="text-[10px] font-mono">
+                      {notes.length}/256
+                    </Text>
+                  </View>
+                  <TextInput
+                    value={notes}
+                    onChangeText={(t) => setNotes(t.slice(0, 256))}
+                    maxLength={256}
+                    placeholder={COPY.activity.transactionForm.fields.notesPlaceholder}
+                    placeholderTextColor={colors.textMuted}
+                    multiline
+                    numberOfLines={2}
+                    textAlignVertical="top"
+                    autoComplete="off"
+                    style={[
+                      {
+                        backgroundColor: colors.bgApp,
+                        borderColor: colors.border,
+                        color: colors.textPrimary,
+                        minHeight: 64,
+                        textAlignVertical: 'top',
+                      },
+                      Platform.select({ web: { outlineStyle: 'none' } as any }),
+                    ]}
+                    className="px-4 py-3 rounded-xl border font-sans text-sm outline-none input-bg-app"
                   />
                 </View>
-              ) : null
-            )}
+              </ScrollView>
 
-            {/* Notes Field */}
-            <View className="mb-2">
-              <View className="flex-row items-center justify-between mb-1.5">
-                <Text style={{ color: colors.textSecondary }} className="text-xs font-semibold font-sans">
-                  Notes
-                </Text>
-                <Text style={{ color: colors.textMuted }} className="text-[10px] font-mono">
-                  {notes.length}/256
-                </Text>
-              </View>
-              <TextInput
-                value={notes}
-                onChangeText={(t) => setNotes(t.slice(0, 256))}
-                maxLength={256}
-                placeholder="Add additional remarks or tags..."
-                placeholderTextColor={colors.textMuted}
-                multiline
-                numberOfLines={2}
-                textAlignVertical="top"
-                style={[
-                  {
-                    backgroundColor: colors.bgApp,
-                    borderColor: colors.border,
-                    color: colors.textPrimary,
-                    minHeight: 64,
-                    textAlignVertical: 'top',
-                  },
-                  Platform.select({ web: { outlineStyle: 'none' } as any }),
-                ]}
-                className="px-4 py-3 rounded-xl border font-sans text-sm outline-none"
+              {/* Primary CTA Button */}
+              <ActionButton
+                onPress={handleSubmit}
+                isLoading={isSubmitting}
+                label={COPY.activity.transactionForm.saveTransactionCta}
+                accessibilityLabel={COPY.activity.transactionForm.saveTransactionCta}
+                style={{ marginTop: 8 }}
               />
-            </View>
-          </ScrollView>
-
-          {/* Primary CTA Button */}
-          <Pressable
-            onPress={handleSubmit}
-            accessibilityRole="button"
-            accessibilityLabel="Save Transaction"
-            style={{ backgroundColor: colors.primary }}
-            className="h-12 rounded-xl items-center justify-center active:scale-[0.97] mt-2 shadow-lg"
-          >
-            <Text className="text-white font-bold font-sans text-base">
-              Save Transaction
-            </Text>
-          </Pressable>
             </>
           )}
         </View>

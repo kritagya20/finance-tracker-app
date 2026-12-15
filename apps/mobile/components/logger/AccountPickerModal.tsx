@@ -2,6 +2,7 @@ import React from 'react';
 import { Modal, View, Text, Pressable, ScrollView, StyleSheet, Platform } from 'react-native';
 import { CreditCard, Check, X } from '../icons';
 import { Account } from '@/domain/models/types';
+import { COPY } from '@/constants/copy';
 
 interface AccountPickerModalProps {
   visible: boolean;
@@ -28,7 +29,7 @@ export const AccountPickerModal: React.FC<AccountPickerModalProps> = ({
             <View className="flex-row items-center gap-x-2">
               <CreditCard size={20} color="#38bdf8" />
               <Text className="text-white text-lg font-bold font-sans">
-                Select Payment Account
+                {COPY.activity.logger.accountPicker.title}
               </Text>
             </View>
           </View>
@@ -59,8 +60,10 @@ export const AccountPickerModal: React.FC<AccountPickerModalProps> = ({
                       </Text>
                       <Text className="text-slate-400 text-xs font-mono mt-0.5">
                         {acc.isBalanceCalibrated === false
-                          ? 'Tracking Outflows'
-                          : `Balance: ₹${((acc.currentBalance || 0) / 100).toLocaleString('en-IN')}`}
+                          ? COPY.activity.logger.accountPicker.trackingOutflows
+                          : COPY.activity.logger.accountPicker.balancePrefix(
+                              `₹${((acc.currentBalance || 0) / 100).toLocaleString('en-IN')}`
+                            )}
                       </Text>
                     </View>
                   </View>

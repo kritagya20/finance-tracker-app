@@ -1,13 +1,25 @@
 import { useEffect } from 'react';
 import { Platform, View, ActivityIndicator, StyleSheet } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { JetBrainsMono_400Regular, JetBrainsMono_500Medium, JetBrainsMono_700Bold } from '@expo-google-fonts/jetbrains-mono';
 import * as SplashScreen from 'expo-splash-screen';
+import * as Notifications from 'expo-notifications';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider, useTheme } from '../context/ThemeContext';
 import { PrivacyProvider } from '../context/PrivacyContext';
+import { ToastProvider, ToastViewport } from '../context/ToastContext';
+import { ReferenceDataProvider } from '../context/ReferenceDataContext';
+import { PermissionService } from '../services/PermissionService';
+import { apiClient } from '../lib/apiClient';
 import '../global.css';
+
+const ALLOWED_NOTIFICATION_ROUTES = new Set([
+  '/(tabs)/activity',
+  '/(tabs)/profile/recurring',
+  '/notifications',
+]);
 
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
   const styleId = 'disable-focus-outlines';
@@ -35,10 +47,48 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
 
 if (Platform.OS !== 'web') {
   SplashScreen.preventAutoHideAsync().catch(() => {});
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    }),
+  });
 }
 
 function RootLayoutNav() {
   const { colors, isDark } = useTheme();
+  const router = useRouter();
+
+  useEffect(() => {
+    apiClient.setOnSessionExpired(() => {
+      router.replace('/(auth)');
+    });
+    return () => apiClient.setOnSessionExpired(undefined);
+  }, [router]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    PermissionService.ensureAndroidNotificationChannels().catch(() => {});
+
+    const navigateFromNotification = (response: Notifications.NotificationResponse | null | undefined) => {
+      const route = response?.notification?.request?.content?.data?.route;
+      if (typeof route === 'string' && ALLOWED_NOTIFICATION_ROUTES.has(route)) {
+        router.push(route as any);
+      }
+    };
+
+    Notifications.getLastNotificationResponseAsync()
+      .then((last) => navigateFromNotification(last))
+      .catch(() => {});
+
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      navigateFromNotification(response);
+    });
+    return () => {
+      sub.remove();
+    };
+  }, [router]);
 
   return (
     <View style={[styles.rootBackground, { backgroundColor: colors.bgApp }]}>
@@ -68,8 +118,10 @@ function RootLayoutNav() {
           <Stack.Screen name="index" />
           <Stack.Screen name="(auth)" />
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="ingest" />
           <Stack.Screen name="notifications" options={{ presentation: 'card', animation: 'slide_from_right' }} />
         </Stack>
+        <ToastViewport />
       </View>
     </View>
   );
@@ -112,11 +164,17 @@ export default function RootLayout() {
   }
 
   return (
-    <ThemeProvider>
-      <PrivacyProvider>
-        <RootLayoutNav />
-      </PrivacyProvider>
-    </ThemeProvider>
+    <SafeAreaProvider>
+      <ReferenceDataProvider>
+        <ThemeProvider>
+          <PrivacyProvider>
+            <ToastProvider>
+              <RootLayoutNav />
+            </ToastProvider>
+          </PrivacyProvider>
+        </ThemeProvider>
+      </ReferenceDataProvider>
+    </SafeAreaProvider>
   );
 }
 

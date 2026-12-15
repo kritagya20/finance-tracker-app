@@ -5,7 +5,6 @@ import {
   ScrollView,
   Pressable,
   Dimensions,
-  Alert,
   NativeSyntheticEvent,
   NativeScrollEvent,
   Platform,
@@ -13,7 +12,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import * as SecureStore from 'expo-secure-store';
 import {
   Pencil,
   ChevronRight,
@@ -31,25 +29,28 @@ import {
   BellRing,
   Globe,
   UserCheck,
-  RotateCcw,
+  Download,
+  Upload,
   KeyRound,
   Cloud,
+  Repeat,
 } from '../../../components/icons';
 import { ChangeMpinDrawer } from '../../../components/profile/ChangeMpinDrawer';
 import { ReportBugDrawer } from '../../../components/profile/ReportBugDrawer';
 import { AboutModal } from '../../../components/profile/AboutModal';
 import { SupportModal } from '../../../components/profile/SupportModal';
 import { EditAccountDetailsDrawer } from '../../../components/profile/EditAccountDetailsDrawer';
+import { SmsAutomationDrawer } from '../../../components/profile/SmsAutomationDrawer';
 import { ToggleSwitch } from '../../../components/ui/ToggleSwitch';
 import { useTheme } from '../../../context/ThemeContext';
 import { usePrivacy } from '../../../context/PrivacyContext';
-import { setSecureItem, deleteSecureItem } from '@/lib/secureStorage';
+import { useReferenceData } from '../../../context/ReferenceDataContext';
+import { useToast } from '../../../context/ToastContext';
+import { FinanceService } from '@/services/FinanceService';
+import { AuthService } from '@/services/AuthService';
 import { UserProfile } from '@/domain/models/types';
-import {
-  getActiveCurrencyCode,
-  getActiveCurrencySymbol,
-  getActiveNumberingSystem,
-} from '@/domain/engine/moneyUtils';
+import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
+import { COPY } from '@/constants/copy';
 
 interface CarouselSlide {
   id: string;
@@ -63,239 +64,238 @@ interface CarouselSlide {
 export default function ProfileMainScreen() {
   const router = useRouter();
   const screenWidth = Dimensions.get('window').width;
-  const containerWidth = Math.min(screenWidth, 500) - 32; // 16px padding on each side
+  const initialCarouselWidth = Math.min(screenWidth, 500) - 32; // 16px padding on each side
+  const [carouselWidth, setCarouselWidth] = useState(initialCarouselWidth);
 
-  // User Profile State
   const [profile, setProfile] = useState<UserProfile>({
-    id: 'user-default',
-    name: 'Alex',
-    email: 'alex@example.com',
-    mobile: '+91 98765 43210',
+    id: '',
+    name: '',
+    email: '',
+    mobile: '',
     currency: 'INR',
     currencySymbol: '₹',
-    monthlyIncome: 8500000,
+    monthlyIncome: 0,
     primaryGoal: 'SAVINGS_INVESTING',
     employmentType: 'SALARIED',
     savingsTargetPercent: 20,
+    targetNeedsPercent: 50,
+    targetWantsPercent: 30,
     budgetStartDay: 1,
-    onboardingCompleted: true,
-    createdAt: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString(),
-    updatedAt: new Date().toISOString(),
+    onboardingCompleted: false,
+    autoDetectSms: true,
+    autoBackupEnabled: false,
+    createdAt: '',
+    updatedAt: '',
   });
 
-  // Theme & Privacy from central contexts
-  const { isDark: isDarkMode, toggleTheme, colors } = useTheme();
-  const { hideBalances, setPrivacyMode } = usePrivacy();
-  const [autoDetectSms, setAutoDetectSms] = useState(true);
-  const [isVaultBackedUp, setIsVaultBackedUp] = useState(true);
-  const [currencySubtitle, setCurrencySubtitle] = useState('INR (₹) • Lakhs & Crores');
+  const { isDark: isDarkMode, toggleTheme, colors, applyServerTheme } = useTheme();
+  const { hideBalances, setPrivacyMode, applyServerPrivacy } = usePrivacy();
+  const { getOptions, getAppMeta } = useReferenceData();
+  const toast = useToast();
+  const appMeta = getAppMeta();
+
+  const repo = useMemo(() => FinanceService.getRepo(), []);
 
   useFocusEffect(
     useCallback(() => {
       let isMounted = true;
       (async () => {
         try {
-          let curr: string | null = null;
-          let num: string | null = null;
-          if (Platform.OS === 'web') {
-            curr = (typeof localStorage !== 'undefined' ? localStorage.getItem('app_currency_code') : null) || getActiveCurrencyCode();
-            num = (typeof localStorage !== 'undefined' ? localStorage.getItem('app_numbering_system') : null) || getActiveNumberingSystem();
-          } else {
-            curr = (await SecureStore.getItemAsync('app_currency_code')) || getActiveCurrencyCode();
-            num = (await SecureStore.getItemAsync('app_numbering_system')) || getActiveNumberingSystem();
-          }
-          if (isMounted) {
-            const sym = getActiveCurrencySymbol();
-            const sysLabel = num === 'international' ? 'Millions & Billions' : 'Lakhs & Crores';
-            setCurrencySubtitle(`${curr} (${sym}) • ${sysLabel}`);
+          const remoteProfile = await repo.getProfile();
+          if (isMounted && remoteProfile) {
+            setProfile(remoteProfile);
+            applyServerTheme(remoteProfile.themePreference);
+            applyServerPrivacy(remoteProfile.privacyHideBalances);
           }
         } catch {
-          // fallback
+          // ignore offline error
         }
       })();
 
       return () => {
         isMounted = false;
       };
-    }, [])
+    }, [repo, applyServerTheme, applyServerPrivacy])
   );
 
-  // Carousel State & Continuous Auto-Scroll
+  const autoDetectSms = profile.autoDetectSms !== false;
+  const isVaultBackedUp = Boolean(profile.lastBackupAt);
+  const currencySubtitle = COPY.profile.hub.currencySummary(
+    profile.currency || 'INR',
+    profile.currencySymbol || '₹',
+    profile.numberingSystem === 'international'
+      ? COPY.profile.hub.groupingWords.international
+      : COPY.profile.hub.groupingWords.indian
+  );
+
+  // Carousel State & Auto-Scroll (stops permanently on any manual swipe or dot click)
   const carouselScrollRef = useRef<ScrollView>(null);
   const [activeSlide, setActiveSlide] = useState(0);
+  const activeSlideRef = useRef(0);
+  activeSlideRef.current = activeSlide;
   const [isAutoScrollActive, setIsAutoScrollActive] = useState(true);
   const isProgrammaticScrollRef = useRef(false);
-  const pauseTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const suppressCardPressUntilRef = useRef(0);
 
   // Modal / Drawer States
   const [isEditAccountOpen, setIsEditAccountOpen] = useState(false);
   const [isMpinDrawerOpen, setIsMpinDrawerOpen] = useState(false);
+  const [isSmsDrawerOpen, setIsSmsDrawerOpen] = useState(false);
   const [isBugDrawerOpen, setIsBugDrawerOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [isSupportOpen, setIsSupportOpen] = useState(false);
 
-  // Toast State
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  // Highlight slides fetched from backend ref_dropdown_options (profile_highlight_slide)
+  const slides: CarouselSlide[] = useMemo(() => {
+    const rawSlides = getOptions('profile_highlight_slide');
+    const needs = String(profile.targetNeedsPercent ?? 50);
+    const wants = String(profile.targetWantsPercent ?? 30);
+    const savings = String(profile.savingsTargetPercent ?? 20);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
-  };
+    return rawSlides.map((s) => {
+      const routePath = String(s.metadata?.route || '/(tabs)/profile');
+      const subtitle = (s.description || '')
+        .replace('{needs}', needs)
+        .replace('{wants}', wants)
+        .replace('{savings}', savings);
 
-  // Top 3 highest-priority profile management highlights without duplicating lists below
-  const slides: CarouselSlide[] = useMemo(() => [
-    {
-      id: 'baseline',
-      icon: (
-        <View className="size-9 items-center justify-center rounded-xl bg-sky-500/15 border border-sky-500/30">
-          <SlidersHorizontal size={17} color="#38bdf8" />
-        </View>
-      ),
-      title: 'Financial Baseline',
-      subtitle: 'Income, Savings Target & Goals',
-      action: () => router.push('/(auth)/profile-setup'),
-    },
-    {
-      id: 'security',
-      icon: (
-        <View className="size-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30">
-          <ShieldCheck size={17} color="#34d399" />
-        </View>
-      ),
-      title: 'Security & MPIN',
-      subtitle: 'Biometrics & 6-Digit Protection',
-      action: () => router.push('/(tabs)/profile/security'),
-    },
-    {
-      id: 'backup',
-      icon: (
-        <View className="size-9 items-center justify-center rounded-xl bg-indigo-500/15 border border-indigo-500/30">
-          <Cloud size={17} color="#6366f1" />
-        </View>
-      ),
-      title: 'Backup Data',
-      subtitle: 'Zero-Knowledge Encrypted Backup',
-      trailing: (
-        <View
-          className={`size-2.5 rounded-full ${isVaultBackedUp ? 'bg-emerald-400' : 'bg-amber-400'
-            }`}
-        />
-      ),
-      action: () => router.push('/(tabs)/profile/backup'),
-    },
-  ], [isVaultBackedUp, router]);
+      const icon =
+        s.value === 'baseline' ? (
+          <View className="size-9 items-center justify-center rounded-xl bg-sky-500/15 border border-sky-500/30">
+            <SlidersHorizontal size={17} color="#38bdf8" />
+          </View>
+        ) : s.value === 'security' ? (
+          <View className="size-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30">
+            <ShieldCheck size={17} color="#34d399" />
+          </View>
+        ) : (
+          <View className="size-9 items-center justify-center rounded-xl bg-violet-500/15 border border-violet-500/30">
+            <Cloud size={17} color="#a78bfa" />
+          </View>
+        );
 
-  // Pause auto-scroll temporarily on user interaction, then resume after 5 seconds
-  const pauseAutoScrollTemporarily = useCallback(() => {
+      return {
+        id: s.value,
+        icon,
+        title: s.label,
+        subtitle,
+        action: () => router.push(routePath as any),
+      };
+    });
+  }, [getOptions, profile.targetNeedsPercent, profile.targetWantsPercent, profile.savingsTargetPercent, router]);
+
+  const stopAutoScroll = useCallback(() => {
     setIsAutoScrollActive(false);
-    if (pauseTimerRef.current) clearTimeout(pauseTimerRef.current);
-    pauseTimerRef.current = setTimeout(() => {
-      setIsAutoScrollActive(true);
-    }, 5000);
   }, []);
 
   const scrollToSlide = useCallback(
     (idx: number) => {
-      if (!carouselScrollRef.current) return;
-      isProgrammaticScrollRef.current = true;
-      carouselScrollRef.current.scrollTo({
-        x: idx * containerWidth,
-        animated: true,
-      });
-      setActiveSlide(idx);
-      setTimeout(() => {
-        isProgrammaticScrollRef.current = false;
-      }, 500);
+      const clamped = Math.max(0, Math.min(slides.length - 1, idx));
+      if (carouselScrollRef.current && carouselWidth > 0) {
+        isProgrammaticScrollRef.current = true;
+        carouselScrollRef.current.scrollTo({
+          x: clamped * carouselWidth,
+          animated: true,
+        });
+        setTimeout(() => {
+          isProgrammaticScrollRef.current = false;
+        }, 450);
+      }
+      setActiveSlide(clamped);
     },
-    [containerWidth]
+    [carouselWidth, slides.length]
   );
 
-  // Auto-scroll continuously every 4.5 seconds
+  // Auto-scroll until the user manually interacts with the carousel
   useEffect(() => {
-    if (!isAutoScrollActive) return;
+    if (!isAutoScrollActive || carouselWidth <= 0) return;
 
     const timer = setInterval(() => {
-      setActiveSlide((prev) => {
-        const next = (prev + 1) % slides.length;
-        if (carouselScrollRef.current) {
-          isProgrammaticScrollRef.current = true;
-          carouselScrollRef.current.scrollTo({
-            x: next * containerWidth,
-            animated: true,
-          });
-          setTimeout(() => {
-            isProgrammaticScrollRef.current = false;
-          }, 500);
-        }
-        return next;
-      });
+      const next = (activeSlideRef.current + 1) % slides.length;
+      if (carouselScrollRef.current) {
+        isProgrammaticScrollRef.current = true;
+        carouselScrollRef.current.scrollTo({
+          x: next * carouselWidth,
+          animated: true,
+        });
+        setTimeout(() => {
+          isProgrammaticScrollRef.current = false;
+        }, 450);
+      }
+      setActiveSlide(next);
     }, 4500);
 
     return () => clearInterval(timer);
-  }, [isAutoScrollActive, containerWidth, slides.length]);
+  }, [isAutoScrollActive, carouselWidth, slides.length]);
 
   const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const x = e.nativeEvent.contentOffset.x;
-    if (containerWidth > 0) {
-      const newIndex = Math.round(x / containerWidth);
+    if (carouselWidth > 0) {
+      const newIndex = Math.round(x / carouselWidth);
       if (newIndex >= 0 && newIndex < slides.length && newIndex !== activeSlide) {
         setActiveSlide(newIndex);
       }
     }
     if (!isProgrammaticScrollRef.current) {
-      pauseAutoScrollTemporarily();
+      stopAutoScroll();
     }
   };
 
   const handleDotClick = (idx: number) => {
-    pauseAutoScrollTemporarily();
+    Haptics.selectionAsync().catch(() => { });
+    stopAutoScroll();
     scrollToSlide(idx);
   };
 
-  const handleResetSession = () => {
-    Alert.alert(
-      'Reset Demo Session Data',
-      'Are you sure you want to reset demo session data? This clears all local cache and restarts demo state.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Reset Data',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              if (Platform.OS === 'web') {
-                const savedTheme = typeof localStorage !== 'undefined' ? localStorage.getItem('app_theme_preference') : null;
-                localStorage.clear();
-                if (savedTheme) {
-                  localStorage.setItem('app_theme_preference', savedTheme);
-                }
-              }
-              await SecureStore.deleteItemAsync('is_authenticated');
-            } catch {
-              // fallback
-            }
-            showToast('Demo data reset successfully');
-            router.replace('/(auth)');
-          },
-        },
-      ]
-    );
-  };
+  const handleWebMouseDown = useCallback(
+    (e: any) => {
+      if (Platform.OS !== 'web' || typeof window === 'undefined' || carouselWidth <= 0) return;
+      stopAutoScroll();
+      const startX = e.clientX;
+      const startIndex = activeSlideRef.current;
+      const startOffset = startIndex * carouselWidth;
+      const maxOffset = (slides.length - 1) * carouselWidth;
+      let didDrag = false;
+
+      const onMouseMove = (moveEv: MouseEvent) => {
+        const dx = moveEv.clientX - startX;
+        if (Math.abs(dx) > 6) didDrag = true;
+        if (didDrag) {
+          isProgrammaticScrollRef.current = true;
+          const nextOffset = Math.max(0, Math.min(maxOffset, startOffset - dx));
+          carouselScrollRef.current?.scrollTo({ x: nextOffset, animated: false });
+        }
+      };
+
+      const onMouseUp = (upEv: MouseEvent) => {
+        window.removeEventListener('mousemove', onMouseMove);
+        window.removeEventListener('mouseup', onMouseUp);
+        isProgrammaticScrollRef.current = false;
+        if (!didDrag) return;
+        suppressCardPressUntilRef.current = Date.now() + 200;
+        const dx = upEv.clientX - startX;
+        if (dx < -35) {
+          scrollToSlide(startIndex + 1);
+        } else if (dx > 35) {
+          scrollToSlide(startIndex - 1);
+        } else {
+          scrollToSlide(startIndex);
+        }
+      };
+
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+    },
+    [carouselWidth, slides.length, scrollToSlide, stopAutoScroll]
+  );
 
   const handleLogout = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
-    try {
-      await SecureStore.deleteItemAsync('is_authenticated');
-      if (Platform.OS === 'web') {
-        localStorage.removeItem('is_authenticated');
-      }
-    } catch {
-      // fallback
-    }
+    await AuthService.logout();
     router.replace('/(auth)');
   };
 
-  const userInitial = profile.name ? profile.name.charAt(0).toUpperCase() : 'A';
+  const userInitial = profile.name ? profile.name.charAt(0).toUpperCase() : 'U';
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgApp }}>
@@ -304,7 +304,7 @@ export default function ProfileMainScreen() {
         <View style={{ borderBottomColor: colors.border }} className="px-4 py-3 border-b flex-row items-center justify-between">
           <View>
             <Text style={{ color: colors.textPrimary }} className="text-xl font-bold font-sans">
-              Profile & Settings
+              {COPY.profile.hub.title}
             </Text>
           </View>
         </View>
@@ -329,7 +329,9 @@ export default function ProfileMainScreen() {
                   {profile.name}
                 </Text>
                 <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                  Member since Sep 2026
+                  {profile.createdAt
+                    ? COPY.profile.hub.memberSince(formatDateDDMMYYYY(profile.createdAt))
+                    : (profile.email || '')}
                 </Text>
               </View>
             </View>
@@ -341,7 +343,7 @@ export default function ProfileMainScreen() {
                 setIsEditAccountOpen(true);
               }}
               accessibilityRole="button"
-              accessibilityLabel="Edit Account Details"
+              accessibilityLabel={COPY.profile.hub.rows.editAccountDetails.title}
               style={{ backgroundColor: colors.bgCardSubtle, borderColor: colors.borderSubtle }}
               className="size-10 rounded-full border items-center justify-center active:scale-95 shadow-sm"
               hitSlop={8}
@@ -350,33 +352,44 @@ export default function ProfileMainScreen() {
             </Pressable>
           </View>
 
-          {/* 2. Highlight Carousel with Continuous Auto-Scroll & Swipe Support */}
-          <View className="mb-2">
+          {/* 2. Highlight Carousel with Auto-Scroll (stops on manual swipe/dot tap) */}
+          <View
+            className="mb-2"
+            onLayout={(e) => {
+              const w = Math.round(e.nativeEvent.layout.width);
+              if (w > 0 && w !== carouselWidth) setCarouselWidth(w);
+            }}
+            {...(Platform.OS === 'web'
+              ? ({ onMouseDown: handleWebMouseDown, style: { userSelect: 'none' } } as any)
+              : {})}
+          >
             <ScrollView
               ref={carouselScrollRef}
               horizontal
               pagingEnabled
-              snapToInterval={containerWidth}
+              snapToInterval={carouselWidth}
               decelerationRate="fast"
               showsHorizontalScrollIndicator={false}
               onScroll={handleScroll}
-              onScrollBeginDrag={pauseAutoScrollTemporarily}
+              onScrollBeginDrag={stopAutoScroll}
+              onTouchStart={stopAutoScroll}
               scrollEventThrottle={16}
-              style={{ width: containerWidth }}
+              style={{ width: carouselWidth }}
             >
               {slides.map((slide) => (
                 <View
                   key={slide.id}
-                  style={{ width: containerWidth }}
+                  style={{ width: carouselWidth }}
                   className="px-0.5"
                 >
                   <Pressable
                     onPress={() => {
+                      if (Date.now() < suppressCardPressUntilRef.current) return;
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
                       slide.action();
                     }}
                     accessibilityRole="button"
-                    accessibilityLabel={`${slide.title}: ${slide.subtitle}`}
+                    accessibilityLabel={COPY.profile.hub.carouselSlideA11y(slide.title, slide.subtitle)}
                     style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
                     className="flex-row items-center justify-between p-4 rounded-3xl border shadow-sm"
                   >
@@ -401,27 +414,36 @@ export default function ProfileMainScreen() {
               ))}
             </ScrollView>
 
-            {/* Pagination Dots */}
-            <View className="flex-row justify-center items-center gap-x-1.5 pt-2.5">
-              {slides.map((slide, idx) => (
-                <Pressable
-                  key={slide.id}
-                  onPress={() => handleDotClick(idx)}
-                  hitSlop={6}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Go to slide ${idx + 1}: ${slide.title}`}
-                  className={`h-1.5 rounded-full ${activeSlide === idx ? 'w-5 bg-violet-500' : 'w-1.5'
-                    }`}
-                  style={activeSlide !== idx ? { backgroundColor: colors.borderSubtle } : undefined}
-                />
-              ))}
+            {/* Clickable Pagination Dots */}
+            <View className="flex-row justify-center items-center gap-x-1 pt-1.5">
+              {slides.map((slide, idx) => {
+                const isActive = activeSlide === idx;
+                return (
+                  <Pressable
+                    key={slide.id}
+                    onPress={() => handleDotClick(idx)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={COPY.profile.hub.carouselDotA11y(idx, slide.title)}
+                    style={[
+                      { paddingHorizontal: 5, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
+                      Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
+                    ]}
+                  >
+                    <View
+                      className={`h-2 rounded-full ${isActive ? 'w-6 bg-violet-500' : 'w-2'}`}
+                      style={!isActive ? { backgroundColor: colors.borderSubtle } : undefined}
+                    />
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
 
           {/* 3. Grouped Section: PREFERENCES & MANAGEMENT */}
           <View className="gap-y-1.5 mb-2">
             <Text style={{ color: colors.textSecondary }} className="text-[11px] font-bold font-sans uppercase tracking-wider px-1">
-              Preferences & Management
+              {COPY.profile.hub.sections.preferences}
             </Text>
 
             <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border overflow-hidden shadow-sm">
@@ -429,7 +451,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => router.push('/(tabs)/profile/categories')}
                 accessibilityRole="button"
-                accessibilityLabel="Categories"
+                accessibilityLabel={COPY.profile.hub.rows.categories.title}
                 style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
                 className="flex-row items-center justify-between p-4"
               >
@@ -439,10 +461,34 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Categories
+                      {COPY.profile.hub.rows.categories.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Manage & Add Categories
+                      {COPY.profile.hub.rows.categories.subtitle}
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={16} color={colors.textMuted} />
+              </Pressable>
+
+              {/* Recurring & Series */}
+              <Pressable
+                onPress={() => router.push('/(tabs)/profile/recurring')}
+                accessibilityRole="button"
+                accessibilityLabel={COPY.profile.hub.rows.recurring.a11y}
+                style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
+                className="flex-row items-center justify-between p-4"
+              >
+                <View className="flex-row items-center gap-x-3">
+                  <View className="size-9 rounded-xl bg-violet-500/15 border border-violet-500/30 items-center justify-center">
+                    <Repeat size={18} color="#a78bfa" />
+                  </View>
+                  <View>
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
+                      {COPY.profile.hub.rows.recurring.title}
+                    </Text>
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+                      {COPY.profile.hub.rows.recurring.subtitle}
                     </Text>
                   </View>
                 </View>
@@ -453,7 +499,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => router.push('/(tabs)/profile/accounts')}
                 accessibilityRole="button"
-                accessibilityLabel="Payment Options"
+                accessibilityLabel={COPY.profile.hub.rows.paymentOptions.title}
                 style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
                 className="flex-row items-center justify-between p-4"
               >
@@ -463,10 +509,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Payment Options
+                      {COPY.profile.hub.rows.paymentOptions.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Bank Accounts, Cards & Wallets
+                      {COPY.profile.hub.rows.paymentOptions.subtitle}
                     </Text>
                   </View>
                 </View>
@@ -477,7 +523,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => router.push('/(auth)/profile-setup')}
                 accessibilityRole="button"
-                accessibilityLabel="Financial Baseline"
+                accessibilityLabel={COPY.profile.hub.rows.financialBaseline.title}
                 className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
@@ -486,10 +532,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Financial Baseline
+                      {COPY.profile.hub.rows.financialBaseline.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Income, Savings Target & Primary Goal
+                      {COPY.profile.hub.rows.financialBaseline.subtitle}
                     </Text>
                   </View>
                 </View>
@@ -501,7 +547,7 @@ export default function ProfileMainScreen() {
           {/* 4. Grouped Section: GENERAL SETTINGS */}
           <View className="gap-y-1.5 mb-2">
             <Text style={{ color: colors.textSecondary }} className="text-[11px] font-bold font-sans uppercase tracking-wider px-1">
-              General Settings
+              {COPY.profile.hub.sections.general}
             </Text>
 
             <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border overflow-hidden shadow-sm">
@@ -513,10 +559,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Theme
+                      {COPY.profile.hub.rows.theme.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      {isDarkMode ? 'Dark Mode' : 'Light Mode'}
+                      {isDarkMode ? COPY.profile.hub.rows.theme.darkMode : COPY.profile.hub.rows.theme.lightMode}
                     </Text>
                   </View>
                 </View>
@@ -528,7 +574,7 @@ export default function ProfileMainScreen() {
                   }}
                   inactiveTrackColor={colors.borderSubtle}
                   inactiveBorderColor={colors.border}
-                  accessibilityLabel="Toggle Dark Mode"
+                  accessibilityLabel={COPY.profile.hub.rows.theme.a11y}
                 />
               </View>
 
@@ -540,10 +586,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Privacy Mode
+                      {COPY.profile.hub.rows.privacyMode.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Mask Sensitive Balance Figures
+                      {COPY.profile.hub.rows.privacyMode.subtitle}
                     </Text>
                   </View>
                 </View>
@@ -555,37 +601,58 @@ export default function ProfileMainScreen() {
                   }}
                   inactiveTrackColor={colors.borderSubtle}
                   inactiveBorderColor={colors.border}
-                  accessibilityLabel="Toggle Privacy Mode"
+                  accessibilityLabel={COPY.profile.hub.rows.privacyMode.a11y}
                 />
               </View>
 
               {/* SMS & Bank Detection */}
-              <View style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }} className="flex-row items-center justify-between p-4">
-                <View className="flex-row items-center gap-x-3">
+              <Pressable
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setIsSmsDrawerOpen(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={COPY.profile.hub.rows.smsDetection.a11y}
+                style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
+                className="flex-row items-center justify-between p-4"
+              >
+                <View className="flex-row items-center gap-x-3 flex-1 mr-2">
                   <View className="size-9 rounded-xl bg-teal-500/15 border border-teal-500/30 items-center justify-center">
                     <BellRing size={18} color="#2dd4bf" />
                   </View>
-                  <View>
+                  <View className="flex-1">
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      SMS & Bank Detection
+                      {COPY.profile.hub.rows.smsDetection.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Parse Financial SMS & Statements Locally
+                      {COPY.profile.hub.rows.smsDetection.subtitle}
                     </Text>
                   </View>
                 </View>
-                <ToggleSwitch
-                  value={autoDetectSms}
-                  onValueChange={(val) => setAutoDetectSms(val)}
-                  accessibilityLabel="Toggle SMS and Bank Detection"
-                />
-              </View>
+                <View className="flex-row items-center gap-x-2">
+                  <View
+                    style={{
+                      backgroundColor: autoDetectSms ? colors.incomeBg : colors.bgCardSubtle,
+                      borderColor: autoDetectSms ? colors.incomeBorder : colors.border,
+                    }}
+                    className="px-2 py-0.5 rounded-full border"
+                  >
+                    <Text
+                      style={{ color: autoDetectSms ? colors.income : colors.textMuted, fontFamily: 'Inter-SemiBold' }}
+                      className="text-[10px]"
+                    >
+                      {autoDetectSms ? COPY.profile.hub.rows.smsDetection.statusActive : COPY.profile.hub.rows.smsDetection.statusOff}
+                    </Text>
+                  </View>
+                  <ChevronRight size={16} color={colors.textMuted} />
+                </View>
+              </Pressable>
 
               {/* Currency & Numbering */}
               <Pressable
                 onPress={() => router.push('/(tabs)/profile/currency')}
                 accessibilityRole="button"
-                accessibilityLabel="Currency & Numbering"
+                accessibilityLabel={COPY.profile.hub.rows.currency.title}
                 className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
@@ -594,7 +661,7 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Currency & Numbering
+                      {COPY.profile.hub.rows.currency.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
                       {currencySubtitle}
@@ -609,7 +676,7 @@ export default function ProfileMainScreen() {
           {/* 5. Grouped Section: SECURITY & PRIVACY */}
           <View className="gap-y-1.5 mb-2">
             <Text style={{ color: colors.textSecondary }} className="text-[11px] font-bold font-sans uppercase tracking-wider px-1">
-              Security & Privacy
+              {COPY.profile.hub.sections.security}
             </Text>
 
             <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border overflow-hidden shadow-sm">
@@ -617,7 +684,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => router.push('/(tabs)/profile/security')}
                 accessibilityRole="button"
-                accessibilityLabel="Security & Data Storage"
+                accessibilityLabel={COPY.profile.hub.rows.securityStorage.title}
                 style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
                 className="flex-row items-center justify-between p-4"
               >
@@ -627,17 +694,17 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Security & Data Storage
+                      {COPY.profile.hub.rows.securityStorage.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Local-First On-Device Encrypted Storage
+                      {COPY.profile.hub.rows.securityStorage.subtitle}
                     </Text>
                   </View>
                 </View>
                 <View className="flex-row items-center gap-x-2">
                   <View className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5">
                     <Text className="text-emerald-400 font-mono text-[10px] font-semibold">
-                      Active
+                      {COPY.profile.hub.rows.securityStorage.statusActive}
                     </Text>
                   </View>
                   <ChevronRight size={16} color={colors.textMuted} />
@@ -648,7 +715,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => setIsMpinDrawerOpen(true)}
                 accessibilityRole="button"
-                accessibilityLabel="Change Security MPIN"
+                accessibilityLabel={COPY.profile.hub.rows.changeMpin.title}
                 style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
                 className="flex-row items-center justify-between p-4"
               >
@@ -658,10 +725,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Change Security MPIN
+                      {COPY.profile.hub.rows.changeMpin.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Verify With Biometrics Or OTP To Update PIN
+                      {COPY.profile.hub.rows.changeMpin.subtitle}
                     </Text>
                   </View>
                 </View>
@@ -672,7 +739,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => router.push('/(tabs)/profile/backup')}
                 accessibilityRole="button"
-                accessibilityLabel="Backup Data"
+                accessibilityLabel={COPY.profile.hub.rows.backup.title}
                 style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
                 className="flex-row items-center justify-between p-4"
               >
@@ -682,10 +749,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Backup Data
+                      {COPY.profile.hub.rows.backup.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Secure Encrypted Backup
+                      {COPY.profile.hub.rows.backup.subtitle}
                     </Text>
                   </View>
                 </View>
@@ -702,7 +769,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => setIsSupportOpen(true)}
                 accessibilityRole="button"
-                accessibilityLabel="Support & Guidance"
+                accessibilityLabel={COPY.profile.hub.rows.support.title}
                 style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
                 className="flex-row items-center justify-between p-4"
               >
@@ -712,10 +779,10 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Support & Guidance
+                      {COPY.profile.hub.rows.support.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      FAQs, Privacy & Helpdesk
+                      {COPY.profile.hub.rows.support.subtitle}
                     </Text>
                   </View>
                 </View>
@@ -726,7 +793,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => setIsAboutOpen(true)}
                 accessibilityRole="button"
-                accessibilityLabel="About Finance Tracker"
+                accessibilityLabel={COPY.profile.hub.rows.about.title}
                 className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
@@ -735,10 +802,12 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      About Finance Tracker
+                      {COPY.profile.hub.rows.about.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Version 1.0.0 • Developer & App Info
+                      {appMeta.version
+                        ? COPY.profile.hub.rows.about.subtitleWithVersion(appMeta.version)
+                        : COPY.profile.hub.rows.about.subtitleFallback}
                     </Text>
                   </View>
                 </View>
@@ -750,7 +819,7 @@ export default function ProfileMainScreen() {
           {/* 6. Grouped Section: ACCOUNT */}
           <View className="gap-y-1.5 mb-2">
             <Text style={{ color: colors.textSecondary }} className="text-[11px] font-bold font-sans uppercase tracking-wider px-1">
-              Account
+              {COPY.profile.hub.sections.account}
             </Text>
 
             <View style={{ backgroundColor: colors.bgCard, borderColor: colors.border }} className="rounded-3xl border overflow-hidden shadow-sm">
@@ -758,7 +827,7 @@ export default function ProfileMainScreen() {
               <Pressable
                 onPress={() => setIsEditAccountOpen(true)}
                 accessibilityRole="button"
-                accessibilityLabel="Edit Account Details"
+                accessibilityLabel={COPY.profile.hub.rows.editAccountDetails.title}
                 style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
                 className="flex-row items-center justify-between p-4"
               >
@@ -768,45 +837,75 @@ export default function ProfileMainScreen() {
                   </View>
                   <View>
                     <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                      Edit Account Details
+                      {COPY.profile.hub.rows.editAccountDetails.title}
                     </Text>
                     <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
-                      Name, Email & Security Credentials
+                      {COPY.profile.hub.rows.editAccountDetails.subtitle}
                     </Text>
                   </View>
                 </View>
                 <ChevronRight size={16} color={colors.textMuted} />
               </Pressable>
 
-              {/* Reset Session Data */}
+              {/* Upload Statement */}
               <Pressable
-                onPress={handleResetSession}
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                  router.push('/(tabs)/profile/import');
+                }}
                 accessibilityRole="button"
-                accessibilityLabel="Reset Session Data"
+                accessibilityLabel={COPY.profile.hub.rows.uploadStatement.title}
                 style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
-                className="flex-row items-center justify-between p-4 active:bg-rose-500/10"
+                className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
-                  <View className="size-9 rounded-xl bg-rose-500/15 border border-rose-500/30 items-center justify-center">
-                    <RotateCcw size={18} color="#fb7185" />
+                  <View className="size-9 rounded-xl bg-sky-500/15 border border-sky-500/30 items-center justify-center">
+                    <Upload size={18} color="#38bdf8" />
                   </View>
                   <View>
-                    <Text className="text-rose-400 text-sm font-semibold font-sans">
-                      Reset Session Data
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
+                      {COPY.profile.hub.rows.uploadStatement.title}
                     </Text>
-                    <Text className="text-rose-400/70 text-xs font-sans mt-0.5">
-                      Clears Local Storage And Reloads Demo State
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+                      {COPY.profile.hub.rows.uploadStatement.subtitle}
                     </Text>
                   </View>
                 </View>
-                <ChevronRight size={16} color="#fb7185" />
+                <ChevronRight size={16} color={colors.textMuted} />
+              </Pressable>
+
+              {/* Download Report */}
+              <Pressable
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
+                  router.push('/(tabs)/profile/reports');
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={COPY.profile.hub.rows.downloadReport.title}
+                style={{ borderBottomColor: colors.borderDivider, borderBottomWidth: 1 }}
+                className="flex-row items-center justify-between p-4"
+              >
+                <View className="flex-row items-center gap-x-3">
+                  <View className="size-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 items-center justify-center">
+                    <Download size={18} color="#10b981" />
+                  </View>
+                  <View>
+                    <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
+                      {COPY.profile.hub.rows.downloadReport.title}
+                    </Text>
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans mt-0.5">
+                      {COPY.profile.hub.rows.downloadReport.subtitle}
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={16} color={colors.textMuted} />
               </Pressable>
 
               {/* Sign Out */}
               <Pressable
                 onPress={handleLogout}
                 accessibilityRole="button"
-                accessibilityLabel="Sign Out"
+                accessibilityLabel={COPY.profile.hub.rows.signOut}
                 className="flex-row items-center justify-between p-4"
               >
                 <View className="flex-row items-center gap-x-3">
@@ -814,7 +913,7 @@ export default function ProfileMainScreen() {
                     <LogOut size={18} color={colors.textSecondary} />
                   </View>
                   <Text style={{ color: colors.textPrimary }} className="text-sm font-semibold font-sans">
-                    Sign Out
+                    {COPY.profile.hub.rows.signOut}
                   </Text>
                 </View>
                 <ChevronRight size={16} color={colors.textMuted} />
@@ -824,39 +923,38 @@ export default function ProfileMainScreen() {
         </ScrollView>
       </View>
 
-      {/* Floating Toast Notification */}
-      {toastMessage && (
-        <View style={{ backgroundColor: colors.bgElevated, borderColor: colors.primaryBorder }} className="absolute bottom-6 left-6 right-6 self-center max-w-sm rounded-2xl border px-4 py-3 shadow-2xl items-center">
-          <Text style={{ color: colors.textPrimary }} className="text-xs font-sans font-medium text-center">
-            {toastMessage}
-          </Text>
-        </View>
-      )}
-
       {/* Drawers & Modals */}
       <EditAccountDetailsDrawer
         isOpen={isEditAccountOpen}
         onClose={() => setIsEditAccountOpen(false)}
         profile={profile}
         onSave={async (updates) => {
-          setProfile((prev) => ({ ...prev, ...updates }));
-          showToast('Account details updated successfully');
+          try {
+            const updated = await repo.updateProfile({ name: updates.name });
+            setProfile((prev) => ({ ...prev, ...updated, name: updated.name || updates.name || prev.name }));
+            toast.success(COPY.profile.hub.toasts.accountUpdated, COPY.profile.hub.toasts.accountScope);
+          } catch (err) {
+            toast.fromError(err, COPY.profile.hub.toasts.accountSaveFailed);
+          }
         }}
       />
 
       <ChangeMpinDrawer
         visible={isMpinDrawerOpen}
         onClose={() => setIsMpinDrawerOpen(false)}
-        onSuccess={async (newPin) => {
+        onSuccess={async () => {
           setIsMpinDrawerOpen(false);
-          try {
-            await setSecureItem('user_mpin', newPin);
-            await deleteSecureItem('is_authenticated');
-          } catch {
-            // fallback
-          }
           router.replace('/(auth)');
         }}
+      />
+
+      <SmsAutomationDrawer
+        visible={isSmsDrawerOpen}
+        autoDetectSms={autoDetectSms}
+        onClose={() => setIsSmsDrawerOpen(false)}
+        onAutoDetectChanged={(nextVal) =>
+          setProfile((prev) => ({ ...prev, autoDetectSms: nextVal }))
+        }
       />
 
       <ReportBugDrawer

@@ -7,12 +7,16 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import * as SecureStore from 'expo-secure-store';
 import { ArrowLeft } from '../../components/icons';
 import { MpinInput, MpinInputRef } from '../../components/ui/MpinInput';
 import { useTheme } from '../../context/ThemeContext';
+import { AuthService } from '../../services/AuthService';
+import { ApiError } from '../../lib/apiClient';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
+import { COPY, resolveCopyErrorMessage } from '@/constants/copy';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
@@ -25,36 +29,55 @@ export default function ForgotPasswordScreen() {
   const [confirmMpin, setConfirmMpin] = useState('');
   const [error, setError] = useState('');
 
-  const handleSendOtp = () => {
+  const { execute: runSendOtp, isSubmitting: isSendingOtp } = useGuardedMutation(async () => {
     if (!identifier.trim()) {
-      setError('Please enter your mobile or email.');
+      setError(COPY.auth.forgotPassword.errors.missingIdentifier);
       return;
     }
     setError('');
-    setStep(2);
-  };
+    try {
+      await AuthService.requestResetOtp(identifier);
+      setStep(2);
+    } catch (err: any) {
+      setError(
+        err instanceof ApiError ? resolveCopyErrorMessage(err) : COPY.auth.forgotPassword.errors.sendOtpFailedFallback
+      );
+    }
+  });
 
-  const handleResetComplete = async () => {
-    if (otp !== '1234' && otp.length !== 4) {
-      setError('Invalid OTP code. Enter 1234 for demo verification.');
+  const { execute: runResetComplete, isSubmitting: isResetting } = useGuardedMutation(async () => {
+    if (otp.length !== 6) {
+      setError(COPY.auth.forgotPassword.errors.incompleteOtp);
       return;
     }
     if (newMpin.length !== 6) {
-      setError('New MPIN must be 6 digits.');
+      setError(COPY.auth.forgotPassword.errors.mpinLength);
       return;
     }
     if (newMpin !== confirmMpin) {
-      setError('MPINs do not match.');
+      setError(COPY.auth.forgotPassword.errors.mpinMismatch);
       return;
     }
 
+    setError('');
     try {
-      await SecureStore.setItemAsync('user_mpin', newMpin);
-    } catch {
-      // fallback
+      await AuthService.resetMpin(identifier, otp, newMpin);
+      router.replace('/(auth)');
+    } catch (err: any) {
+      setError(
+        err instanceof ApiError ? resolveCopyErrorMessage(err) : COPY.auth.forgotPassword.errors.resetFailedFallback
+      );
     }
+  });
 
-    router.replace('/(auth)');
+  const isSubmitting = isSendingOtp || isResetting;
+
+  const handleSendOtp = () => {
+    void runSendOtp();
+  };
+
+  const handleResetComplete = () => {
+    void runResetComplete();
   };
 
   return (
@@ -78,7 +101,7 @@ export default function ForgotPasswordScreen() {
           <Pressable
             onPress={() => router.back()}
             accessibilityRole="button"
-            accessibilityLabel="Go back"
+            accessibilityLabel={COPY.common.actions.back}
             style={{
               width: 38,
               height: 38,
@@ -97,22 +120,24 @@ export default function ForgotPasswordScreen() {
 
         <View style={{ marginVertical: 'auto', gap: 16 }}>
           <Text style={{ fontSize: 24, fontWeight: '700', color: colors.textPrimary, fontFamily: 'Inter-Bold' }}>
-            Reset Security MPIN
+            {COPY.auth.forgotPassword.title}
           </Text>
           <Text style={{ fontSize: 13, color: colors.textSecondary, fontFamily: 'Inter-Regular' }}>
-            Verify your registered identity to reset your lock screen PIN.
+            {COPY.auth.forgotPassword.subtitle}
           </Text>
 
           {step === 1 ? (
             <View style={{ gap: 12, paddingTop: 8 }}>
               <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
-                Mobile Number or Email <Text style={{ color: colors.expense }}>*</Text>
+                {COPY.auth.forgotPassword.identifierLabel} <Text style={{ color: colors.expense }}>*</Text>
               </Text>
               <TextInput
                 value={identifier}
                 onChangeText={setIdentifier}
-                placeholder="Enter registered mobile or email"
+                placeholder={COPY.auth.forgotPassword.identifierPlaceholder}
                 placeholderTextColor={colors.textMuted}
+                autoCapitalize="none"
+                autoComplete="username"
                 style={[
                   {
                     height: 48,
@@ -134,8 +159,9 @@ export default function ForgotPasswordScreen() {
               {error ? <Text style={{ fontSize: 12, color: colors.expense }}>{error}</Text> : null}
               <Pressable
                 onPress={handleSendOtp}
+                disabled={isSubmitting}
                 accessibilityRole="button"
-                accessibilityLabel="Send Reset OTP"
+                accessibilityLabel={COPY.auth.forgotPassword.sendResetOtpCta}
                 style={{
                   height: 48,
                   width: '100%',
@@ -143,21 +169,26 @@ export default function ForgotPasswordScreen() {
                   justifyContent: 'center',
                   borderRadius: 12,
                   backgroundColor: colors.primary,
+                  opacity: isSubmitting ? 0.65 : 1,
                   marginTop: 12,
                 }}
               >
-                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Send Reset OTP</Text>
+                {isSubmitting ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>{COPY.auth.forgotPassword.sendResetOtpCta}</Text>
+                )}
               </Pressable>
             </View>
           ) : (
             <View style={{ gap: 16, paddingTop: 8 }}>
               <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium' }}>
-                Enter 4-Digit OTP Code (Demo: <Text style={{ fontFamily: 'JetBrainsMono-Bold', color: colors.primary }}>1234</Text>) <Text style={{ color: colors.expense }}>*</Text>
+                {COPY.auth.forgotPassword.otpLabel} <Text style={{ color: colors.expense }}>*</Text>
               </Text>
-              <MpinInput length={4} value={otp} onChange={setOtp} showValue={true} />
+              <MpinInput length={6} value={otp} onChange={setOtp} showValue={true} />
 
               <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary, fontFamily: 'Inter-Medium', paddingTop: 8 }}>
-                New 6-Digit MPIN <Text style={{ color: colors.expense }}>*</Text>
+                {COPY.auth.forgotPassword.newMpinLabel} <Text style={{ color: colors.expense }}>*</Text>
               </Text>
               <MpinInput
                 length={6}
@@ -186,7 +217,7 @@ export default function ForgotPasswordScreen() {
                   paddingTop: 8,
                 }}
               >
-                Confirm New 6-Digit MPIN <Text style={{ color: colors.expense }}>*</Text>
+                {COPY.auth.forgotPassword.confirmNewMpinLabel} <Text style={{ color: colors.expense }}>*</Text>
               </Text>
               <MpinInput
                 ref={confirmMpinRef}
@@ -203,7 +234,7 @@ export default function ForgotPasswordScreen() {
               <Pressable
                 onPress={handleResetComplete}
                 accessibilityRole="button"
-                accessibilityLabel="Save New MPIN and Log In"
+                accessibilityLabel={COPY.auth.forgotPassword.saveAndLoginA11y}
                 style={{
                   height: 48,
                   width: '100%',
@@ -214,7 +245,7 @@ export default function ForgotPasswordScreen() {
                   marginTop: 16,
                 }}
               >
-                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>Save New MPIN & Log In</Text>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffffff', fontFamily: 'Inter-SemiBold' }}>{COPY.auth.forgotPassword.saveAndLoginCta}</Text>
               </Pressable>
             </View>
           )}

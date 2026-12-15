@@ -19,6 +19,7 @@ type UserRepository interface {
 	ResetFailedAttempts(ctx context.Context, id uuid.UUID) error
 	LockAccount(ctx context.Context, id uuid.UUID, lockedUntil time.Time) error
 	SetVerified(ctx context.Context, id uuid.UUID, isVerified bool) error
+	Delete(ctx context.Context, id uuid.UUID) error
 }
 
 // TokenRepository defines persistence operations for Refresh Tokens.
@@ -76,4 +77,13 @@ type SessionCache interface {
 // NotificationService defines dispatching OTP SMS or email challenges.
 type NotificationService interface {
 	SendOTP(ctx context.Context, recipient, otp string, purpose OTPPurpose) error
+}
+
+// IngestKeyRepository defines persistence operations for scoped background/shortcut SMS ingest keys.
+type IngestKeyRepository interface {
+	CreateOrRotate(ctx context.Context, userID uuid.UUID, platform string) (*IngestKey, string, error)
+	FindActiveByHash(ctx context.Context, keyHash string) (*IngestKey, error)
+	GetStatusByUser(ctx context.Context, userID uuid.UUID) (*IngestKeyStatus, error)
+	RevokeByUser(ctx context.Context, userID uuid.UUID) error
+	TouchLastUsed(ctx context.Context, id uuid.UUID) error
 }

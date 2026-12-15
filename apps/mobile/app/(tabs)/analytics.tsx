@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { View, Text, SafeAreaView, ScrollView, Pressable, TouchableOpacity, StyleSheet, Modal, Platform } from 'react-native';
+import Svg, { Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
 import {
   PieChart,
   TrendingUp,
@@ -21,7 +22,6 @@ import { SpendingVelocityCard } from '../../components/analytics/SpendingVelocit
 import { SpendingCalendar } from '../../components/analytics/SpendingCalendar';
 import { TopMerchantsCard, MerchantSpendItem } from '../../components/analytics/TopMerchantsCard';
 import { NeedsWantsCapsule } from '../../components/analytics/NeedsWantsCapsule';
-import { SpendingPaceCard } from '../../components/analytics/SpendingPaceCard';
 import { BudgetEnvelopesSection } from '../../components/analytics/BudgetEnvelopesSection';
 import { SavingsRateRing } from '../../components/analytics/SavingsRateRing';
 import { CategorySpendDrawer } from '../../components/analytics/CategorySpendDrawer';
@@ -30,9 +30,12 @@ import { DateSpendDrawer } from '../../components/analytics/DateSpendDrawer';
 import { TopMerchantsDrawer } from '../../components/analytics/TopMerchantsDrawer';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
+import { useToast } from '../../context/ToastContext';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
 import { TransactionDetailDrawer } from '../../components/activity/TransactionDetailDrawer';
 import { EditTransactionDrawer } from '../../components/activity/EditTransactionDrawer';
-import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository';
+import { ConfirmDeleteModal } from '../../components/common/ConfirmDeleteModal';
+import { FinanceService } from '@/services/FinanceService';
 import { Category, Budget, Transaction, IntegerMoney } from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import {
@@ -41,11 +44,88 @@ import {
   getTransactionPeerSplits,
 } from '@/domain/engine/splitUtils';
 import { formatDateDDMMYYYY, formatDateRangeDDMMYYYY } from '@/domain/engine/dateUtils';
-import { router, useFocusEffect } from 'expo-router';
-import { getSecureItem } from '../../lib/secureStorage';
+import { useFocusEffect } from 'expo-router';
+import { useReferenceData } from '../../context/ReferenceDataContext';
+import { COPY } from '@/constants/copy';
 
-export type AnalyticsTimeframe = 'WEEK' | 'MONTH' | 'QUARTER' | 'YEAR';
+export type AnalyticsTimeframe = 'MONTH' | 'QUARTER' | 'YEAR';
 export type DomainTab = 'spending' | 'income' | 'trends' | 'habits';
+
+interface TimeframeModeTheme {
+  modeWord: string;
+  accent: string;
+  tabFill: string;
+  glowOpacity: number;
+  pillBg: string;
+  border: string;
+  headerBorder: string;
+}
+
+const TIMEFRAME_MODE_THEMES: Record<
+  AnalyticsTimeframe,
+  { light: TimeframeModeTheme; dark: TimeframeModeTheme }
+> = {
+  MONTH: {
+    light: {
+      modeWord: COPY.analytics.screen.modes.monthly,
+      accent: '#7c3aed',
+      tabFill: '#7c3aed',
+      glowOpacity: 0.08,
+      pillBg: 'rgba(124, 58, 237, 0.10)',
+      border: 'rgba(124, 58, 237, 0.42)',
+      headerBorder: 'rgba(124, 58, 237, 0.25)',
+    },
+    dark: {
+      modeWord: COPY.analytics.screen.modes.monthly,
+      accent: '#a78bfa',
+      tabFill: '#7c3aed',
+      glowOpacity: 0.2,
+      pillBg: 'rgba(167, 139, 250, 0.14)',
+      border: 'rgba(167, 139, 250, 0.55)',
+      headerBorder: 'rgba(167, 139, 250, 0.35)',
+    },
+  },
+  QUARTER: {
+    light: {
+      modeWord: COPY.analytics.screen.modes.quarterly,
+      accent: '#b45309',
+      tabFill: '#b45309',
+      glowOpacity: 0.09,
+      pillBg: 'rgba(217, 119, 6, 0.11)',
+      border: 'rgba(217, 119, 6, 0.45)',
+      headerBorder: 'rgba(217, 119, 6, 0.28)',
+    },
+    dark: {
+      modeWord: COPY.analytics.screen.modes.quarterly,
+      accent: '#fbbf24',
+      tabFill: '#b45309',
+      glowOpacity: 0.2,
+      pillBg: 'rgba(251, 191, 36, 0.15)',
+      border: 'rgba(251, 191, 36, 0.55)',
+      headerBorder: 'rgba(251, 191, 36, 0.35)',
+    },
+  },
+  YEAR: {
+    light: {
+      modeWord: COPY.analytics.screen.modes.yearly,
+      accent: '#4338ca',
+      tabFill: '#4338ca',
+      glowOpacity: 0.08,
+      pillBg: 'rgba(67, 56, 202, 0.10)',
+      border: 'rgba(67, 56, 202, 0.42)',
+      headerBorder: 'rgba(67, 56, 202, 0.25)',
+    },
+    dark: {
+      modeWord: COPY.analytics.screen.modes.yearly,
+      accent: '#818cf8',
+      tabFill: '#4338ca',
+      glowOpacity: 0.2,
+      pillBg: 'rgba(129, 140, 248, 0.15)',
+      border: 'rgba(129, 140, 248, 0.55)',
+      headerBorder: 'rgba(129, 140, 248, 0.35)',
+    },
+  },
+};
 
 interface PeriodDetails {
   start: Date;
@@ -60,29 +140,6 @@ function getPeriodDetails(
   referenceDate: Date = new Date()
 ): PeriodDetails {
   const d = new Date(referenceDate);
-
-  if (timeframe === 'WEEK') {
-    const day = d.getDay();
-    const diffToMon = (day === 0 ? -6 : 1) - day;
-    const start = new Date(d);
-    start.setDate(d.getDate() + diffToMon);
-    start.setHours(0, 0, 0, 0);
-
-    const end = new Date(start);
-    end.setDate(start.getDate() + 6);
-    end.setHours(23, 59, 59, 999);
-
-    const sDDMM = `${String(start.getDate()).padStart(2, '0')}/${String(start.getMonth() + 1).padStart(2, '0')}`;
-    const eDDMM = `${String(end.getDate()).padStart(2, '0')}/${String(end.getMonth() + 1).padStart(2, '0')}`;
-    const label = `${sDDMM} – ${eDDMM}`;
-
-    const prevStart = new Date(start);
-    prevStart.setDate(start.getDate() - 7);
-    const prevEnd = new Date(end);
-    prevEnd.setDate(end.getDate() - 7);
-
-    return { start, end, label, prevStart, prevEnd };
-  }
 
   if (timeframe === 'QUARTER') {
     const quarterIdx = Math.floor(d.getMonth() / 3);
@@ -113,7 +170,7 @@ function getPeriodDetails(
   // MONTH
   const start = new Date(d.getFullYear(), d.getMonth(), 1, 0, 0, 0, 0);
   const end = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthNames = COPY.common.dates.monthsShort;
   const label = `${monthNames[d.getMonth()]} ${d.getFullYear()}`;
 
   const prevStart = new Date(d.getFullYear(), d.getMonth() - 1, 1, 0, 0, 0, 0);
@@ -125,6 +182,8 @@ function getPeriodDetails(
 export default function AnalyticsScreen() {
   const { colors, isDark } = useTheme();
   const { hideBalances } = usePrivacy();
+  const toast = useToast();
+  const { getOptions } = useReferenceData();
   const [activeTab, setActiveTab] = useState<DomainTab>('spending');
   const [timeframe, setTimeframe] = useState<AnalyticsTimeframe>('MONTH');
   const [referenceDate, setReferenceDate] = useState<Date>(() => new Date());
@@ -141,6 +200,9 @@ export default function AnalyticsScreen() {
 
   const [inspectingTx, setInspectingTx] = useState<Transaction | null>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
+  const [detailReturnSource, setDetailReturnSource] = useState<'DATE' | 'MERCHANT' | null>(null);
+  const [editReturnTx, setEditReturnTx] = useState<Transaction | null>(null);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
@@ -151,39 +213,58 @@ export default function AnalyticsScreen() {
   const [targetWantsPct, setTargetWantsPct] = useState(30);
   const [targetSavingsPct, setTargetSavingsPct] = useState(20);
 
-  const repo = useMemo(() => new SqliteFinanceRepository(), []);
+  const repo = useMemo(() => FinanceService.getRepo(), []);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (forceRefresh = false) => {
     try {
-      const [cats, bdgts, txs] = await Promise.all([
-        repo.getCategories(),
-        repo.getBudgets(),
-        repo.getTransactions(),
+      const [cats, bdgts, txs, profile] = await Promise.all([
+        repo.getCategories({ forceRefresh }),
+        repo.getBudgets({ forceRefresh }),
+        repo.getTransactions(undefined, { forceRefresh }),
+        repo.getProfile({ forceRefresh }).catch(() => null),
       ]);
-      if (cats && cats.length > 0) setCategories(cats);
+      if (cats) setCategories(cats);
       if (bdgts) setBudgets(bdgts);
       if (txs) setTransactions(txs);
+      if (profile) {
+        if (profile.targetNeedsPercent != null) setTargetNeedsPct(profile.targetNeedsPercent);
+        if (profile.targetWantsPercent != null) setTargetWantsPct(profile.targetWantsPercent);
+        if (profile.savingsTargetPercent != null) setTargetSavingsPct(profile.savingsTargetPercent);
+      }
     } catch {
-      // fallback
-    }
-
-    try {
-      const [storedNeeds, storedWants, storedSavings] = await Promise.all([
-        getSecureItem('user_target_needs_pct'),
-        getSecureItem('user_target_wants_pct'),
-        getSecureItem('user_target_savings_pct'),
-      ]);
-      if (storedNeeds) setTargetNeedsPct(parseInt(storedNeeds, 10) || 50);
-      if (storedWants) setTargetWantsPct(parseInt(storedWants, 10) || 30);
-      if (storedSavings) setTargetSavingsPct(parseInt(storedSavings, 10) || 20);
-    } catch {
-      // fallback
+      // ignore load failure
     }
   }, [repo]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  const requestDeleteTransaction = useCallback(
+    (id: string) => {
+      const target =
+        transactions.find((t) => t.id === id) ||
+        (inspectingTx?.id === id ? inspectingTx : null);
+      if (!target) return;
+      setDetailReturnSource(null);
+      setInspectingTx(null);
+      setDeletingTransaction(target);
+    },
+    [transactions, inspectingTx]
+  );
+
+  const { execute: runConfirmDelete, isSubmitting: isDeletingTx } = useGuardedMutation(async () => {
+    if (!deletingTransaction) return;
+    try {
+      await repo.deleteTransaction(deletingTransaction.id);
+      await loadData();
+      setDeletingTransaction(null);
+      toast.success(COPY.analytics.screen.toasts.deleted, COPY.analytics.screen.scopeTitle);
+    } catch (err) {
+      setDeletingTransaction(null);
+      toast.fromError(err, COPY.analytics.screen.toasts.deleteFailed);
+    }
+  });
+
+  const handleConfirmDelete = () => {
+    void runConfirmDelete();
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -192,9 +273,12 @@ export default function AnalyticsScreen() {
   );
 
   // Period details (Habits domain displays current year spending month-wise)
+  const effectiveTimeframe: AnalyticsTimeframe = activeTab === 'habits' ? 'MONTH' : timeframe;
+  const modeTheme = TIMEFRAME_MODE_THEMES[effectiveTimeframe][isDark ? 'dark' : 'light'];
+
   const period = useMemo(
-    () => getPeriodDetails(activeTab === 'habits' ? 'MONTH' : timeframe, referenceDate),
-    [timeframe, referenceDate, activeTab]
+    () => getPeriodDetails(effectiveTimeframe, referenceDate),
+    [effectiveTimeframe, referenceDate]
   );
 
   // Period transactions
@@ -257,7 +341,7 @@ export default function AnalyticsScreen() {
   // Total Budget
   const totalBudget = useMemo(() => {
     const overall = budgets.find((b) => b.categoryId === 'ALL');
-    let base = 5000000;
+    let base = 0;
     if (overall && overall.limitAmount > 0) {
       base = overall.limitAmount;
     } else {
@@ -268,22 +352,8 @@ export default function AnalyticsScreen() {
     }
     if (timeframe === 'YEAR') return base * 12;
     if (timeframe === 'QUARTER') return base * 3;
-    if (timeframe === 'WEEK') return Math.round(base / 4);
     return base;
   }, [budgets, timeframe]);
-
-  const totalDaysInPeriod = useMemo(() => {
-    const diffTime = Math.abs(period.end.getTime() - period.start.getTime());
-    return Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
-  }, [period.start, period.end]);
-
-  const remainingDays = useMemo(() => {
-    const today = new Date();
-    if (today > period.end) return 1;
-    if (today < period.start) return totalDaysInPeriod;
-    const diffTime = Math.abs(period.end.getTime() - today.getTime());
-    return Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
-  }, [period.start, period.end, totalDaysInPeriod]);
 
   // Category Spending Breakdown
   const categorySpending = useMemo<CategorySpendItem[]>(() => {
@@ -331,13 +401,13 @@ export default function AnalyticsScreen() {
     }
 
     if (otherExpenseTotal > 0) {
-      const existingOther = list.find((c) => c.id === 'cat_other' || c.name.toLowerCase() === 'other');
+      const existingOther = list.find((c) => c.name.toLowerCase() === 'other');
       if (existingOther) {
         existingOther.total += otherExpenseTotal;
       } else {
         list.push({
-          id: 'cat_other',
-          name: 'Other',
+          id: 'unassigned',
+          name: COPY.analytics.screen.fallbackCategory,
           total: otherExpenseTotal,
           colorHex: '#94a3b8',
           isIncome: false,
@@ -413,40 +483,12 @@ export default function AnalyticsScreen() {
       const cat = categoryMap.get(catId);
       if (cat?.categoryType) return cat.categoryType;
       if (cat?.isInvestment) return 'SAVING';
-
-      const catName = (cat?.name || '').toLowerCase();
-      if (
-        catId === 'cat_groceries' ||
-        catId === 'cat_bills' ||
-        catId === 'cat_fuel' ||
-        catName.includes('rent') ||
-        catName.includes('bill') ||
-        catName.includes('utility') ||
-        catName.includes('grocery') ||
-        catName.includes('fuel') ||
-        catName.includes('emi')
-      ) {
-        return 'NEED';
-      }
-      if (
-        catName.includes('invest') ||
-        catName.includes('saving') ||
-        catName.includes('deposit') ||
-        catName.includes('mutual') ||
-        catName.includes('stock')
-      ) {
-        return 'SAVING';
-      }
       return 'WANT';
     };
 
     for (const t of periodTransactions) {
       if (t.type === 'TRANSFER') {
-        // Only investment transfers count as explicit savings; internal account transfers do not inflate savings
-        if (
-          t.categoryId === 'cat_investment' ||
-          classifyCategory(t.categoryId) === 'SAVING'
-        ) {
+        if (classifyCategory(t.categoryId) === 'SAVING') {
           explicitSavings += t.amount;
         }
         continue;
@@ -486,7 +528,7 @@ export default function AnalyticsScreen() {
     for (const t of periodTransactions) {
       const effAmt = getEffectiveExpenseAmount(t);
       if (t.type !== 'EXPENSE' || effAmt <= 0) continue;
-      const rawName = (t.merchantName || 'Unnamed Expense').trim();
+      const rawName = (t.merchantName || COPY.analytics.screen.fallbackExpenseMerchant).trim();
       const current = merchantMap.get(rawName) || { amount: 0, count: 0 };
       current.amount += effAmt;
       current.count += 1;
@@ -510,7 +552,7 @@ export default function AnalyticsScreen() {
     for (const t of periodTransactions) {
       const effIncome = getEffectiveIncomeAmount(t);
       if (t.type !== 'INCOME' || effIncome <= 0) continue;
-      const rawName = (t.merchantName || 'Unnamed Income Source').trim();
+      const rawName = (t.merchantName || COPY.analytics.screen.fallbackIncomeSource).trim();
       const current = sourceMap.get(rawName) || { amount: 0, count: 0 };
       current.amount += effIncome;
       current.count += 1;
@@ -568,7 +610,7 @@ export default function AnalyticsScreen() {
       }
     } else if (timeframe === 'YEAR') {
       const yearNum = period.start.getFullYear();
-      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const monthNames = COPY.common.dates.monthsShort;
       for (let m = 0; m < 12; m++) {
         const mStart = new Date(yearNum, m, 1, 0, 0, 0);
         const mEnd = new Date(yearNum, m + 1, 0, 23, 59, 59);
@@ -592,7 +634,7 @@ export default function AnalyticsScreen() {
     } else if (timeframe === 'QUARTER') {
       const yearNum = period.start.getFullYear();
       const startMonth = period.start.getMonth();
-      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const monthNames = COPY.common.dates.monthsShort;
       for (let i = 0; i < 3; i++) {
         const m = startMonth + i;
         const mStart = new Date(yearNum, m, 1, 0, 0, 0, 0);
@@ -610,30 +652,6 @@ export default function AnalyticsScreen() {
         points.push({
           label: monthNames[m],
           fullLabel: formatDateRangeDDMMYYYY(mStart, mEnd),
-          income,
-          expense,
-        });
-      }
-    } else {
-      // WEEK
-      const ref = new Date(period.start);
-      const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-      for (let i = 0; i < 7; i++) {
-        const dStart = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + i, 0, 0, 0, 0);
-        const dEnd = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + i, 23, 59, 59, 999);
-
-        let income = 0;
-        let expense = 0;
-        for (const t of transactions) {
-          const d = new Date(t.date);
-          if (d >= dStart && d <= dEnd) {
-            if (t.type === 'INCOME') income += getEffectiveIncomeAmount(t);
-            if (t.type === 'EXPENSE') expense += getEffectiveExpenseAmount(t);
-          }
-        }
-        points.push({
-          label: dayNames[dStart.getDay()],
-          fullLabel: formatDateDDMMYYYY(dStart),
           income,
           expense,
         });
@@ -656,60 +674,91 @@ export default function AnalyticsScreen() {
   }, [periodTransactions]);
 
   const domainTabs: Array<{ id: DomainTab; label: string; icon: any }> = [
-    { id: 'spending', label: 'Spending', icon: PieChart },
-    { id: 'income', label: 'Income', icon: TrendingUp },
-    { id: 'trends', label: 'Trends', icon: Activity },
-    { id: 'habits', label: 'Habits', icon: Calendar },
+    { id: 'spending', label: COPY.analytics.screen.domainTabs.spending, icon: PieChart },
+    { id: 'income', label: COPY.analytics.screen.domainTabs.income, icon: TrendingUp },
+    { id: 'trends', label: COPY.analytics.screen.domainTabs.trends, icon: Activity },
+    { id: 'habits', label: COPY.analytics.screen.domainTabs.habits, icon: Calendar },
   ];
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bgApp }]}>
       <View style={[styles.appContainer, { backgroundColor: colors.bgApp }]}>
-        {/* Screen Header Bar */}
-        <View style={[styles.headerBar, { borderBottomColor: colors.borderDivider }]}>
-          <View style={styles.headerTitleCol}>
-            <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Analytics</Text>
-            <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-              Financial velocity & cash flow breakdown
-            </Text>
+        {/* Header & Tab Strip with Luminous Overhead Horizon Accent */}
+        <View style={styles.topModeZone}>
+          <View style={StyleSheet.absoluteFill} pointerEvents="none">
+            <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100">
+              <Defs>
+                <LinearGradient id="analyticsModeGlow" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0%" stopColor={modeTheme.accent} stopOpacity={modeTheme.glowOpacity} />
+                  <Stop offset="100%" stopColor={modeTheme.accent} stopOpacity={0} />
+                </LinearGradient>
+              </Defs>
+              <Rect x="0" y="0" width="100" height="100" fill="url(#analyticsModeGlow)" />
+            </Svg>
           </View>
 
-          {activeTab !== 'habits' && (
-            <TouchableOpacity
-              onPress={() => {
-                if (selectedCategoryDialId) setSelectedCategoryDialId(null);
-                setIsTimeframeModalOpen(true);
-              }}
-              activeOpacity={0.8}
-              style={[styles.timeframeButton, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
-              accessibilityRole="button"
-              accessibilityLabel={`Select timeframe: currently ${period.label}`}
-            >
-              <Text style={[styles.timeframeButtonText, { color: colors.textPrimary }]}>{period.label}</Text>
-              <View style={styles.timeframeChevronWrapper}>
-                <ChevronDown size={12} color={colors.textSecondary} strokeWidth={2.4} />
-              </View>
-            </TouchableOpacity>
-          )}
-        </View>
+          {/* Crisp 2.5px Top Overhead Light Edge */}
+          <View style={[styles.topHorizonStripe, { backgroundColor: modeTheme.accent }]} />
 
-        {/* 4 In-Page Domain Segmented Tabs (Spending | Income | Trends | Habits) */}
-        <View style={[styles.tabBarContainer, { backgroundColor: colors.bgApp }]}>
-          <SegmentedTabs
-            tabs={[
-              { key: 'spending', label: 'Spending', icon: PieChart },
-              { key: 'income', label: 'Income', icon: TrendingUp },
-              { key: 'trends', label: 'Trends', icon: Activity },
-              { key: 'habits', label: 'Habits', icon: Calendar },
-            ]}
-            activeTab={activeTab}
-            onTabChange={(tab) => {
-              if (selectedCategoryDialId) setSelectedCategoryDialId(null);
-              setActiveTab(tab as DomainTab);
-            }}
-            showIcons={false}
-            size="md"
-          />
+          {/* Screen Header Bar */}
+          <View style={[styles.headerBar, { borderBottomColor: modeTheme.headerBorder }]}>
+            <View style={styles.headerTitleCol}>
+              <Text
+                style={[styles.headerTitle, { color: colors.textPrimary }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
+              >
+                <Text style={{ color: modeTheme.accent }}>{modeTheme.modeWord}</Text> {COPY.analytics.screen.scopeTitle}
+              </Text>
+            </View>
+
+            {activeTab !== 'habits' && (
+              <TouchableOpacity
+                onPress={() => {
+                  if (selectedCategoryDialId) setSelectedCategoryDialId(null);
+                  setIsTimeframeModalOpen(true);
+                }}
+                activeOpacity={0.8}
+                style={[styles.timeframeButton, { backgroundColor: modeTheme.pillBg, borderColor: modeTheme.border }]}
+                accessibilityRole="button"
+                accessibilityLabel={COPY.analytics.screen.timeframeA11y(modeTheme.modeWord, period.label)}
+              >
+                <View style={[styles.modeDot, { backgroundColor: modeTheme.accent }]} />
+                <Text style={[styles.timeframeButtonText, { color: colors.textPrimary }]}>{period.label}</Text>
+                <View style={styles.timeframeChevronWrapper}>
+                  <ChevronDown size={12} color={modeTheme.accent} strokeWidth={2.4} />
+                </View>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {/* 4 In-Page Domain Segmented Tabs */}
+          <View style={styles.tabBarContainer}>
+            <SegmentedTabs
+              tabs={getOptions('analytics_domain_tab').map((o) => ({
+                key: o.value,
+                label: o.label,
+                icon:
+                  o.value === 'spending'
+                    ? PieChart
+                    : o.value === 'income'
+                    ? TrendingUp
+                    : o.value === 'trends'
+                    ? Activity
+                    : Calendar,
+              }))}
+              activeTab={activeTab}
+              onTabChange={(tab) => {
+                if (selectedCategoryDialId) setSelectedCategoryDialId(null);
+                setActiveTab(tab as DomainTab);
+              }}
+              showIcons={false}
+              size="md"
+              accentColor={modeTheme.tabFill}
+              containerBorderColor={modeTheme.headerBorder}
+            />
+          </View>
         </View>
 
         {/* Body Analytics Widgets Scroll Area */}
@@ -723,23 +772,7 @@ export default function AnalyticsScreen() {
           {/* TAB 1: SPENDING DOMAIN */}
           {activeTab === 'spending' && (
             <>
-              {/* 1. Daily Safe-to-Spend Hero Pace Gauge */}
-              <Pressable
-                disabled={!selectedCategoryDialId}
-                onPress={() => setSelectedCategoryDialId(null)}
-              >
-                <SpendingPaceCard
-                  monthlyBudget={totalBudget}
-                  monthToDateSpending={totalExpense}
-                  remainingDays={remainingDays}
-                  totalDaysInPeriod={totalDaysInPeriod}
-                  timeframeLabel={period.label}
-                  hideBalances={hideBalances}
-                  onConfigureBudget={() => router.push('/(tabs)/profile')}
-                />
-              </Pressable>
-
-              {/* 2. Category Breakdown Donut Dial & MoM Deltas */}
+              {/* 1. Category Breakdown Donut Dial & MoM Deltas */}
               <CategoryDonutDial
                 categorySpending={categorySpending}
                 totalExpense={totalExpense}
@@ -751,10 +784,7 @@ export default function AnalyticsScreen() {
                 onSelectCategory={setSelectedCategoryDialId}
                 onSelectTransaction={(tx) => setInspectingTx(tx)}
                 onEditTransaction={(tx) => setEditingTx(tx)}
-                onDeleteTransaction={async (id) => {
-                  await repo.deleteTransaction(id);
-                  await loadData();
-                }}
+                onDeleteTransaction={requestDeleteTransaction}
               />
 
               {/* 3. Top Spending Destinations Ranking */}
@@ -763,7 +793,7 @@ export default function AnalyticsScreen() {
                 onPress={() => setSelectedCategoryDialId(null)}
               >
                 <TopMerchantsCard
-                  title="Top Spending Destinations"
+                  title={COPY.analytics.screen.topSpendingTitle}
                   isIncome={false}
                   merchants={topMerchants}
                   hideBalances={hideBalances}
@@ -790,10 +820,7 @@ export default function AnalyticsScreen() {
                   hideBalances={hideBalances}
                   onSelectTransaction={(tx) => setInspectingTx(tx)}
                   onEditTransaction={(tx) => setEditingTx(tx)}
-                  onDeleteTransaction={async (id) => {
-                    await repo.deleteTransaction(id);
-                    await loadData();
-                  }}
+                  onDeleteTransaction={requestDeleteTransaction}
                 />
               </Pressable>
             </>
@@ -826,7 +853,7 @@ export default function AnalyticsScreen() {
 
               {/* 3. Top Income Sources */}
               <TopMerchantsCard
-                title="Top Income Sources"
+                title={COPY.analytics.screen.topIncomeTitle}
                 isIncome={true}
                 merchants={topIncomeSources}
                 hideBalances={hideBalances}
@@ -847,26 +874,23 @@ export default function AnalyticsScreen() {
                 data={cashFlowData}
                 hideBalances={hideBalances}
                 timeframeLabel={
-                  timeframe === 'WEEK'
-                    ? 'Daily Cash Flow'
-                    : timeframe === 'MONTH'
-                      ? 'Weekly Cash Flow'
-                      : 'Monthly Cash Flow'
+                  timeframe === 'MONTH'
+                    ? COPY.analytics.screen.weeklyCashFlowTitle
+                    : COPY.analytics.screen.monthlyCashFlowTitle
                 }
                 subtitle={
-                  timeframe === 'WEEK'
-                    ? 'Inflow & Outflow by Day'
-                    : timeframe === 'MONTH'
-                      ? 'Inflow & Outflow by Week'
-                      : timeframe === 'QUARTER'
-                        ? 'Inflow & Outflow across 3 months'
-                        : 'Inflow & Outflow by Month'
+                  timeframe === 'MONTH'
+                    ? COPY.analytics.screen.cashFlowSubtitleWeek
+                    : timeframe === 'QUARTER'
+                      ? COPY.analytics.screen.cashFlowSubtitleQuarter
+                      : COPY.analytics.screen.cashFlowSubtitleYear
                 }
               />
 
               {/* 2. Spending Velocity Spline Curve */}
               <SpendingVelocityCard
                 transactions={periodTransactions}
+                categories={categories}
                 totalExpense={totalExpense}
                 totalBudget={totalBudget}
                 periodStart={period.start}
@@ -922,7 +946,12 @@ export default function AnalyticsScreen() {
         onClose={() => setIsDateDrawerOpen(false)}
         dateStr={selectedCalendarDate}
         transactions={transactions}
-        onSelectTransaction={(tx) => setInspectingTx(tx)}
+        categories={categories}
+        onSelectTransaction={(tx) => {
+          setIsDateDrawerOpen(false);
+          setDetailReturnSource('DATE');
+          setInspectingTx(tx);
+        }}
       />
 
       {/* Top Merchants / Sources Drawer */}
@@ -935,7 +964,12 @@ export default function AnalyticsScreen() {
         merchantName={selectedMerchantName}
         isIncome={selectedMerchantIsIncome}
         transactions={periodTransactions}
-        onSelectTransaction={(tx) => setInspectingTx(tx)}
+        categories={categories}
+        onSelectTransaction={(tx) => {
+          setIsMerchantDrawerOpen(false);
+          setDetailReturnSource('MERCHANT');
+          setInspectingTx(tx);
+        }}
       />
 
       {/* Transaction Detail Drawer */}
@@ -943,28 +977,54 @@ export default function AnalyticsScreen() {
         visible={!!inspectingTx}
         transaction={inspectingTx}
         categories={categories}
-        onClose={() => setInspectingTx(null)}
-        onTransactionUpdated={loadData}
+        showBack={detailReturnSource !== null}
+        onBack={() => {
+          const src = detailReturnSource;
+          setInspectingTx(null);
+          setDetailReturnSource(null);
+          if (src === 'DATE') setIsDateDrawerOpen(true);
+          if (src === 'MERCHANT') setIsMerchantDrawerOpen(true);
+        }}
+        onClose={() => {
+          setDetailReturnSource(null);
+          setInspectingTx(null);
+        }}
+        onTransactionUpdated={() => {
+          void loadData(true);
+        }}
         onEdit={(tx) => {
+          setEditReturnTx(tx);
           setEditingTx(tx);
           setInspectingTx(null);
         }}
-        onDelete={async (id) => {
-          await repo.deleteTransaction(id);
-          await loadData();
-          setInspectingTx(null);
-        }}
+        onDelete={requestDeleteTransaction}
       />
 
       {/* Edit Transaction Drawer */}
       <EditTransactionDrawer
         visible={!!editingTx}
         transaction={editingTx}
-        onClose={() => setEditingTx(null)}
-        onSave={async (updated) => {
-          await repo.updateTransaction(updated.id, updated);
-          await loadData();
+        showBack={!!editReturnTx}
+        onBack={() => {
+          const ret = editReturnTx;
           setEditingTx(null);
+          setEditReturnTx(null);
+          if (ret) setInspectingTx(ret);
+        }}
+        onClose={() => {
+          setEditReturnTx(null);
+          setEditingTx(null);
+        }}
+        onSave={async (updated) => {
+          try {
+            await repo.updateTransaction(updated.id, updated);
+            await loadData();
+            setEditReturnTx(null);
+            setEditingTx(null);
+          } catch (err) {
+            toast.fromError(err, COPY.analytics.screen.toasts.updateFailed);
+            throw err;
+          }
         }}
       />
 
@@ -980,7 +1040,7 @@ export default function AnalyticsScreen() {
             style={StyleSheet.absoluteFill}
             onPress={() => setIsTimeframeModalOpen(false)}
             accessibilityRole="button"
-            accessibilityLabel="Dismiss timeframe options"
+            accessibilityLabel={COPY.analytics.screen.dismissTimeframeA11y}
           />
 
           <View style={[styles.timeframeSheetContainer, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
@@ -989,77 +1049,81 @@ export default function AnalyticsScreen() {
 
             {/* Header */}
             <View style={[styles.modalHeaderRow, { borderBottomColor: colors.borderDivider || colors.border }]}>
-              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Select Timeframe</Text>
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>{COPY.analytics.screen.selectTimeframeTitle}</Text>
             </View>
 
-            {/* Presets List */}
+            {/* Presets List from backend ref_dropdown_options */}
             <View style={styles.presetList}>
-              {[
-                { key: 'WEEK', label: 'This Week', desc: 'Current calendar week (Mon – Sun)' },
-                { key: 'MONTH', label: 'This Month', desc: 'Current calendar month' },
-                { key: 'LAST_MONTH', label: 'Last Month', desc: 'Previous month performance' },
-                { key: 'QUARTER', label: 'This Quarter', desc: 'Current calendar quarter' },
-                { key: 'YEAR', label: 'This Year', desc: 'Full annual financial cycle' },
-              ].map((preset) => {
-                const now = new Date();
-                const isThisMonth =
-                  timeframe === 'MONTH' &&
-                  referenceDate.getMonth() === now.getMonth() &&
-                  referenceDate.getFullYear() === now.getFullYear();
-                const isLastMonth = timeframe === 'MONTH' && !isThisMonth;
-                const isSelected =
-                  (preset.key === 'WEEK' && timeframe === 'WEEK') ||
-                  (preset.key === 'MONTH' && isThisMonth) ||
-                  (preset.key === 'LAST_MONTH' && isLastMonth) ||
-                  (preset.key === 'QUARTER' && timeframe === 'QUARTER') ||
-                  (preset.key === 'YEAR' && timeframe === 'YEAR');
+              {getOptions('analytics_timeframe_option')
+                .filter((opt) => opt.value !== 'WEEK')
+                .map((opt) => {
+                  const tf: AnalyticsTimeframe =
+                    opt.value === 'LAST_MONTH' ? 'MONTH' : (opt.value as AnalyticsTimeframe);
+                  const preset = {
+                    key: opt.value,
+                    tf,
+                    label: opt.label,
+                    desc: opt.description || '',
+                  };
+                  const now = new Date();
+                  const isThisMonth =
+                    timeframe === 'MONTH' &&
+                    referenceDate.getMonth() === now.getMonth() &&
+                    referenceDate.getFullYear() === now.getFullYear();
+                  const isLastMonth = timeframe === 'MONTH' && !isThisMonth;
+                  const isSelected =
+                    (preset.key === 'MONTH' && isThisMonth) ||
+                    (preset.key === 'LAST_MONTH' && isLastMonth) ||
+                    (preset.key === 'QUARTER' && timeframe === 'QUARTER') ||
+                    (preset.key === 'YEAR' && timeframe === 'YEAR');
+                  const presetTheme = TIMEFRAME_MODE_THEMES[preset.tf][isDark ? 'dark' : 'light'];
 
-                return (
-                  <Pressable
-                    key={preset.key}
-                    onPress={() => {
-                      Haptics.selectionAsync().catch(() => { });
-                      if (preset.key === 'WEEK') {
-                        setTimeframe('WEEK');
-                        setReferenceDate(now);
-                      } else if (preset.key === 'MONTH') {
-                        setTimeframe('MONTH');
-                        setReferenceDate(now);
-                      } else if (preset.key === 'LAST_MONTH') {
-                        setTimeframe('MONTH');
-                        setReferenceDate(new Date(now.getFullYear(), now.getMonth() - 1, 1));
-                      } else if (preset.key === 'QUARTER') {
-                        setTimeframe('QUARTER');
-                        setReferenceDate(now);
-                      } else if (preset.key === 'YEAR') {
-                        setTimeframe('YEAR');
-                        setReferenceDate(now);
-                      }
-                      setIsTimeframeModalOpen(false);
-                    }}
+                  return (
+                    <Pressable
+                      key={preset.key}
+                      onPress={() => {
+                        Haptics.selectionAsync().catch(() => { });
+                        if (preset.key === 'MONTH') {
+                          setTimeframe('MONTH');
+                          setReferenceDate(now);
+                        } else if (preset.key === 'LAST_MONTH') {
+                          setTimeframe('MONTH');
+                          setReferenceDate(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+                        } else if (preset.key === 'QUARTER') {
+                          setTimeframe('QUARTER');
+                          setReferenceDate(now);
+                        } else if (preset.key === 'YEAR') {
+                          setTimeframe('YEAR');
+                          setReferenceDate(now);
+                        }
+                        setIsTimeframeModalOpen(false);
+                      }}
                     style={[
                       styles.presetItem,
                       { backgroundColor: colors.bgApp, borderColor: colors.border },
                       isSelected && {
-                        backgroundColor: colors.primaryBg,
-                        borderColor: colors.primaryBorder,
+                        backgroundColor: presetTheme.pillBg,
+                        borderColor: presetTheme.border,
                       },
                     ]}
                   >
                     <View style={styles.presetTextCol}>
-                      <Text
-                        style={[
-                          styles.presetText,
-                          {
-                            color: isSelected
-                              ? (isDark ? '#ffffff' : colors.primary)
-                              : colors.textPrimary,
-                            fontFamily: isSelected ? 'Inter-Bold' : 'Inter-SemiBold',
-                          },
-                        ]}
-                      >
-                        {preset.label}
-                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <View style={[styles.modeDot, { backgroundColor: presetTheme.accent, marginRight: 0 }]} />
+                        <Text
+                          style={[
+                            styles.presetText,
+                            {
+                              color: isSelected
+                                ? (isDark ? '#ffffff' : presetTheme.accent)
+                                : colors.textPrimary,
+                              fontFamily: isSelected ? 'Inter-Bold' : 'Inter-SemiBold',
+                            },
+                          ]}
+                        >
+                          {preset.label}
+                        </Text>
+                      </View>
                       <Text style={[styles.presetDesc, { color: colors.textSecondary }]}>{preset.desc}</Text>
                     </View>
 
@@ -1067,10 +1131,10 @@ export default function AnalyticsScreen() {
                     <View
                       style={[
                         styles.radioIndicator,
-                        { borderColor: isSelected ? colors.primary : (isDark ? '#475569' : colors.border) },
+                        { borderColor: isSelected ? presetTheme.accent : (isDark ? '#475569' : colors.border) },
                       ]}
                     >
-                      {isSelected && <View style={[styles.radioDot, { backgroundColor: colors.primary }]} />}
+                      {isSelected && <View style={[styles.radioDot, { backgroundColor: presetTheme.accent }]} />}
                     </View>
                   </Pressable>
                 );
@@ -1079,6 +1143,19 @@ export default function AnalyticsScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Centered Delete Confirmation Modal */}
+      <ConfirmDeleteModal
+        visible={!!deletingTransaction}
+        title={COPY.analytics.screen.deleteModal.title}
+        description={COPY.analytics.screen.deleteModal.description(deletingTransaction?.merchantName || '')}
+        confirmLabel={COPY.analytics.screen.deleteModal.confirmLabel}
+        isLoading={isDeletingTx}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          if (!isDeletingTx) setDeletingTransaction(null);
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -1094,6 +1171,14 @@ const styles = StyleSheet.create({
     maxWidth: 500,
     alignSelf: 'center',
     backgroundColor: 'transparent',
+  },
+  topModeZone: {
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  topHorizonStripe: {
+    height: 2.5,
+    width: '100%',
   },
   headerBar: {
     minHeight: 64,
@@ -1111,15 +1196,9 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     color: '#ffffff',
-    fontSize: 22,
+    fontSize: 26,
     fontFamily: 'Inter-Bold',
-    letterSpacing: -0.4,
-  },
-  headerSubtitle: {
-    color: '#64748b',
-    fontSize: 12,
-    fontFamily: 'Inter-Regular',
-    marginTop: 2,
+    letterSpacing: -0.5,
   },
   timeframeButton: {
     flexDirection: 'row',
@@ -1138,6 +1217,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: 'Inter-SemiBold',
     fontWeight: '600',
+  },
+  modeDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    marginRight: 7,
   },
   timeframeChevronWrapper: {
     marginLeft: 5,

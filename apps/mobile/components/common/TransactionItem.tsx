@@ -19,7 +19,6 @@ import {
   IconComponent,
 } from '../icons';
 import { Transaction, Category } from '@/domain/models/types';
-import { getCategoryById } from '@/domain/engine/categories';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import {
   getEffectiveExpenseAmount,
@@ -28,6 +27,7 @@ import {
 } from '@/domain/engine/splitUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
 import { useTheme } from '../../context/ThemeContext';
+import { COPY } from '@/constants/copy';
 
 const CATEGORY_ICON_MAP: Record<string, IconComponent> = {
   UtensilsCrossed: Coffee,
@@ -42,20 +42,10 @@ const CATEGORY_ICON_MAP: Record<string, IconComponent> = {
   ArrowLeftRight: ArrowLeftRight,
 };
 
-const CATEGORY_COLOR_MAP: Record<string, { bg: string; text: string; border: string }> = {
-  cat_dining: { bg: 'rgba(245, 158, 11, 0.15)', text: '#f59e0b', border: 'rgba(245, 158, 11, 0.3)' },
-  cat_groceries: { bg: 'rgba(16, 185, 129, 0.15)', text: '#10b981', border: 'rgba(16, 185, 129, 0.3)' },
-  cat_fuel: { bg: 'rgba(56, 189, 248, 0.15)', text: '#38bdf8', border: 'rgba(56, 189, 248, 0.3)' },
-  cat_bills: { bg: 'rgba(168, 85, 247, 0.15)', text: '#a855f7', border: 'rgba(168, 85, 247, 0.3)' },
-  cat_entertainment: { bg: 'rgba(236, 72, 153, 0.15)', text: '#ec4899', border: 'rgba(236, 72, 153, 0.3)' },
-  cat_shopping: { bg: 'rgba(249, 115, 22, 0.15)', text: '#f97316', border: 'rgba(249, 115, 22, 0.3)' },
-  cat_salary: { bg: 'rgba(16, 185, 129, 0.15)', text: '#10b981', border: 'rgba(16, 185, 129, 0.3)' },
-  cat_transfer: { bg: 'rgba(99, 102, 241, 0.15)', text: '#818cf8', border: 'rgba(99, 102, 241, 0.3)' },
-};
-
 export interface TransactionItemProps {
   transaction: Transaction;
   category?: Category;
+  categories?: Category[];
   hideBalances?: boolean;
   variant?: 'activity' | 'home' | 'compact';
   showCategory?: boolean;
@@ -114,17 +104,14 @@ export function getAvatarColor(name: string): string {
 
 export function formatGPayDate(dateStr: string): string {
   const d = new Date(dateStr);
-  const day = d.getDate();
-  const months = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December',
-  ];
-  return `${day} ${months[d.getMonth()]}`;
+  const months = COPY.common.dates.monthsShort;
+  return `${d.getDate()} ${months[d.getMonth()]}`;
 }
 
 export const TransactionItem: React.FC<TransactionItemProps> = ({
   transaction: tx,
   category: propCategory,
+  categories = [],
   hideBalances = false,
   variant = 'activity',
   showCategory = true,
@@ -137,19 +124,20 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
 }) => {
   const { colors } = useTheme();
   const [isAccordionOpen, setIsAccordionOpen] = useState(false);
-  const category = propCategory || getCategoryById(tx.categoryId);
+  const category = propCategory || categories.find((c) => c.id === tx.categoryId);
   const isIncome = tx.type === 'INCOME';
   const isGPay = variant === 'activity';
   const itemBg = containerBg || (isGPay ? colors.bgApp : colors.bgCard);
-  const avatarLetter = (tx.merchantName.trim().charAt(0) || '₹').toUpperCase();
+  const avatarLetter = (tx.merchantName.trim().charAt(0) || '?').toUpperCase();
   const gpayAvatarBg = getAvatarColor(tx.merchantName);
   const gpayDateStr = formatGPayDate(tx.date);
 
   const IconComp = (category?.iconName && CATEGORY_ICON_MAP[category.iconName]) || CircleDollarSign;
-  const colorScheme = (category?.id && CATEGORY_COLOR_MAP[category.id]) || {
-    bg: 'rgba(139, 92, 246, 0.15)',
-    text: '#a78bfa',
-    border: 'rgba(139, 92, 246, 0.25)',
+  const catColor = category?.colorHex || '#a78bfa';
+  const colorScheme = {
+    bg: `${catColor}26`,
+    text: catColor,
+    border: `${catColor}4D`,
   };
 
   const timestampStr = formatTimestamp(tx.date, showTimeOrDate, variant);
@@ -163,17 +151,26 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
   const allPeerSettled = hasPeerSplit && peerSplits.every((s) => s.status === 'SETTLED');
   const isYouOweAny = hasPeerSplit && peerSplits.some((s) => s.direction === 'YOU_OWE');
   const peerSplitBadgeText = tx.isSettlement
-    ? 'Settlement ✓'
+    ? COPY.common.transactionCard.settlementBadge
     : hasPeerSplit
     ? peerSplits.length > 1
       ? allPeerSettled
-        ? `Split (${peerSplits.length}) · Settled ✓`
-        : `Split (${peerSplits.length}) · Owed ${formatCurrency(remainingOwed, tx.currency, 'auto')}`
+        ? COPY.common.transactionCard.splitManySettled(peerSplits.length)
+        : COPY.common.transactionCard.splitManyOwed(
+            peerSplits.length,
+            formatCurrency(remainingOwed, tx.currency, 'auto')
+          )
       : allPeerSettled
-      ? `Split (${peerSplits[0].contactName}) · Settled ✓`
+      ? COPY.common.transactionCard.splitOneSettled(peerSplits[0].contactName)
       : isYouOweAny
-      ? `${peerSplits[0].contactName} paid · You owe ${formatCurrency(remainingOwed, tx.currency, 'auto')}`
-      : `Split · ${peerSplits[0].contactName} owes ${formatCurrency(remainingOwed, tx.currency, 'auto')}`
+      ? COPY.common.transactionCard.splitOneYouOwe(
+          peerSplits[0].contactName,
+          formatCurrency(remainingOwed, tx.currency, 'auto')
+        )
+      : COPY.common.transactionCard.splitOneOwesYou(
+          peerSplits[0].contactName,
+          formatCurrency(remainingOwed, tx.currency, 'auto')
+        )
     : null;
 
   // Swipe animation state
@@ -227,12 +224,12 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
             <View style={styles.swipeActionCircleBlue}>
               <Pencil size={15} color="#60a5fa" />
             </View>
-            <Text style={styles.swipeEditText}>Edit</Text>
+            <Text style={styles.swipeEditText}>{COPY.common.actions.edit}</Text>
           </View>
 
           {/* Delete Reveal (Right) */}
           <View style={styles.swipeDeleteBackground}>
-            <Text style={styles.swipeDeleteText}>Delete</Text>
+            <Text style={styles.swipeDeleteText}>{COPY.common.actions.delete}</Text>
             <View style={styles.swipeActionCircleRed}>
               <Trash2 size={15} color="#fb7185" />
             </View>
@@ -253,7 +250,7 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
         <Pressable
           onPress={handlePress}
           accessibilityRole="button"
-          accessibilityLabel={`Transaction ${tx.merchantName}`}
+          accessibilityLabel={COPY.common.transactionCard.transactionA11y(tx.merchantName)}
           style={isGPay ? styles.gpayCardInner : styles.cardInner}
           className="active:opacity-80"
         >
@@ -299,7 +296,7 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
                   ]}
                 >
                   {hideBalances
-                    ? '••••••'
+                    ? COPY.common.privacy.maskedAmount
                     : isIncome
                     ? `+ ₹${(displayPaise / 100).toLocaleString('en-IN', {
                         minimumFractionDigits: displayPaise % 100 !== 0 ? 2 : 0,
@@ -312,10 +309,12 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
                 </Text>
                 {!hideBalances && hasPeerSplit && displayPaise !== tx.amount ? (
                   <Text style={{ color: colors.textMuted, fontSize: 10, fontFamily: 'JetBrainsMono-Regular', marginTop: 1 }}>
-                    of ₹{(tx.amount / 100).toLocaleString('en-IN', {
-                      minimumFractionDigits: tx.amount % 100 !== 0 ? 2 : 0,
-                      maximumFractionDigits: 2,
-                    })}
+                    {COPY.common.transactionCard.ofAmount(
+                      `₹${(tx.amount / 100).toLocaleString('en-IN', {
+                        minimumFractionDigits: tx.amount % 100 !== 0 ? 2 : 0,
+                        maximumFractionDigits: 2,
+                      })}`
+                    )}
                   </Text>
                 ) : null}
               </View>
@@ -341,7 +340,7 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
                 <View style={styles.metaSubRow}>
                   {showCategory && (
                     <Text style={[styles.categoryName, { color: colors.textSecondary }]} numberOfLines={1}>
-                      {category?.name || 'General'}
+                      {category?.name || COPY.common.transactionCard.generalCategory}
                     </Text>
                   )}
 
@@ -362,7 +361,9 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
                           tx.source === 'AUTO_SMS' ? styles.smsText : styles.manualText,
                         ]}
                       >
-                        {tx.source === 'AUTO_SMS' ? 'SMS' : 'MANUAL'}
+                        {tx.source === 'AUTO_SMS'
+                          ? COPY.common.transactionCard.sourceSms
+                          : COPY.common.transactionCard.sourceManual}
                       </Text>
                     </View>
                   )}
@@ -402,12 +403,20 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
                         }}
                       >
                         {tx.isSettlement
-                          ? 'Settlement ✓'
+                          ? COPY.common.transactionCard.settlementBadge
                           : allPeerSettled
-                          ? `${peerSplits.length > 1 ? `${peerSplits.length} people` : peerSplits[0].contactName} · Settled ✓`
+                          ? COPY.common.transactionCard.pillSettled(
+                              peerSplits.length > 1
+                                ? COPY.common.transactionCard.peopleCount(peerSplits.length)
+                                : peerSplits[0].contactName
+                            )
                           : isYouOweAny
-                          ? `You owe ${peerSplits[0].contactName}`
-                          : `Split · ${peerSplits.length > 1 ? `${peerSplits.length} people` : peerSplits[0].contactName}`}
+                          ? COPY.common.transactionCard.pillYouOwe(peerSplits[0].contactName)
+                          : COPY.common.transactionCard.pillSplit(
+                              peerSplits.length > 1
+                                ? COPY.common.transactionCard.peopleCount(peerSplits.length)
+                                : peerSplits[0].contactName
+                            )}
                       </Text>
                     </View>
                   )}
@@ -423,7 +432,9 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
                       style={styles.splitPill}
                     >
                       <Split size={10} color="#c084fc" />
-                      <Text style={styles.splitPillText}>Split ({tx.splits.length})</Text>
+                      <Text style={styles.splitPillText}>
+                        {COPY.common.transactionCard.splitToggleCount(tx.splits.length)}
+                      </Text>
                       <ChevronDown
                         size={10}
                         color="#c084fc"
@@ -443,12 +454,12 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
                   ]}
                 >
                   {hideBalances
-                    ? '••••••'
+                    ? COPY.common.privacy.maskedAmount
                     : `${isIncome ? '+' : '-'}${formatCurrency(displayPaise)}`}
                 </Text>
                 {!hideBalances && hasPeerSplit && displayPaise !== tx.amount ? (
                   <Text style={[styles.timestampText, { color: colors.textMuted }]}>
-                    {`of ${formatCurrency(tx.amount)}`}
+                    {COPY.common.transactionCard.ofAmount(formatCurrency(tx.amount))}
                   </Text>
                 ) : (
                   <Text style={[styles.timestampText, { color: colors.textMuted }]}>{timestampStr}</Text>
@@ -461,11 +472,11 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
           {isAccordionOpen && tx.isSplit && tx.splits && tx.splits.length > 0 && (
             <View style={styles.splitSection}>
               <View style={styles.splitHeaderRow}>
-                <Text style={styles.splitHeaderLabel}>Category Breakdown</Text>
-                <Text style={styles.splitHeaderLabel}>Allocated</Text>
+                <Text style={styles.splitHeaderLabel}>{COPY.common.transactionCard.categoryBreakdownHeader}</Text>
+                <Text style={styles.splitHeaderLabel}>{COPY.common.transactionCard.allocatedHeader}</Text>
               </View>
               {tx.splits.map((s, idx) => {
-                const cat = getCategoryById(s.categoryId);
+                const cat = categories.find((c) => c.id === s.categoryId);
                 const CatIcon = (cat?.iconName && CATEGORY_ICON_MAP[cat.iconName]) || CircleDollarSign;
                 return (
                   <View key={`${s.categoryId}-${idx}`} style={styles.splitItemRow}>
@@ -481,10 +492,10 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
                       >
                         <CatIcon size={11} color={colorScheme.text} />
                       </View>
-                      <Text style={styles.splitCatName}>{cat?.name || 'Category'}</Text>
+                      <Text style={styles.splitCatName}>{cat?.name || COPY.common.transactionCard.categoryFallback}</Text>
                     </View>
                     <Text style={styles.splitAmountText}>
-                      {hideBalances ? '••••' : formatCurrency(s.amount)}
+                      {hideBalances ? COPY.common.privacy.maskedShort : formatCurrency(s.amount)}
                     </Text>
                   </View>
                 );

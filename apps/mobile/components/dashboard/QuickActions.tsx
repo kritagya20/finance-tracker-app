@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { PlusCircle, ArrowDownLeft, ArrowUpRight, Scan } from '../icons';
+import { useReferenceData } from '../../context/ReferenceDataContext';
 
 interface QuickActionsProps {
   onAddExpense?: () => void;
@@ -16,56 +17,31 @@ export const QuickActions: React.FC<QuickActionsProps> = ({
   onTransfer,
   onScanReceipt,
 }) => {
-  const actions = [
-    {
-      id: 'expense',
-      label: 'Add Expense',
-      icon: PlusCircle,
-      iconColor: '#fb7185', // rose-400
-      bgColor: 'bg-rose-500/15',
-      borderColor: 'border-rose-500/30',
+  const { getOptions } = useReferenceData();
+  const options = getOptions('quick_action');
+
+  const styleByAction: Record<string, { icon: any; iconColor: string; bgColor: string; borderColor: string; handler?: () => void }> = {
+    expense: { icon: PlusCircle, iconColor: '#fb7185', bgColor: 'bg-rose-500/15', borderColor: 'border-rose-500/30', handler: onAddExpense },
+    income: { icon: ArrowDownLeft, iconColor: '#34d399', bgColor: 'bg-emerald-500/15', borderColor: 'border-emerald-500/30', handler: onAddIncome },
+    transfer: { icon: ArrowUpRight, iconColor: '#a78bfa', bgColor: 'bg-violet-500/15', borderColor: 'border-violet-500/30', handler: onTransfer },
+    scan: { icon: Scan, iconColor: '#38bdf8', bgColor: 'bg-sky-500/15', borderColor: 'border-sky-500/30', handler: onScanReceipt },
+  };
+
+  const actions = options.map((opt) => {
+    const cfg = styleByAction[opt.value] || styleByAction.expense;
+    return {
+      id: opt.value,
+      label: opt.label,
+      icon: cfg.icon,
+      iconColor: cfg.iconColor,
+      bgColor: cfg.bgColor,
+      borderColor: cfg.borderColor,
       onPress: () => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-        onAddExpense?.();
+        cfg.handler?.();
       },
-    },
-    {
-      id: 'income',
-      label: 'Add Income',
-      icon: ArrowDownLeft,
-      iconColor: '#34d399', // emerald-400
-      bgColor: 'bg-emerald-500/15',
-      borderColor: 'border-emerald-500/30',
-      onPress: () => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-        onAddIncome?.();
-      },
-    },
-    {
-      id: 'transfer',
-      label: 'Transfer',
-      icon: ArrowUpRight,
-      iconColor: '#a78bfa', // violet-400
-      bgColor: 'bg-violet-500/15',
-      borderColor: 'border-violet-500/30',
-      onPress: () => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-        onTransfer?.();
-      },
-    },
-    {
-      id: 'scan',
-      label: 'Scan Receipt',
-      icon: Scan,
-      iconColor: '#38bdf8', // sky-400
-      bgColor: 'bg-sky-500/15',
-      borderColor: 'border-sky-500/30',
-      onPress: () => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-        onScanReceipt?.();
-      },
-    },
-  ];
+    };
+  });
 
   return (
     <View style={styles.container}>

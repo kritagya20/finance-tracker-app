@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,17 +8,15 @@ import {
   Pressable,
   TouchableOpacity,
   ScrollView,
+  ActivityIndicator,
+  RefreshControl,
   Platform,
   StyleSheet,
-  Alert,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import * as FileSystem from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
 import { useFocusEffect } from 'expo-router';
 import {
   Search,
-  Download,
   X,
   ChevronDown,
   Receipt,
@@ -27,17 +25,33 @@ import {
   ShieldCheck,
   Info,
   Users,
+  Repeat,
 } from '../../components/icons';
-import { Transaction, Category, Account, SplitContact } from '@/domain/models/types';
+import {
+  Transaction,
+  Category,
+  Account,
+  SplitContact,
+  RecurringSeriesDetail,
+  RecurringSeriesRollup,
+  RecurringSeriesWithStats,
+} from '@/domain/models/types';
 import { formatCurrency } from '@/domain/engine/moneyUtils';
 import {
-  computeContactLedgers,
   getEffectiveExpenseAmount,
   getEffectiveIncomeAmount,
 } from '@/domain/engine/splitUtils';
+import {
+  datePresetToIsoRange,
+  mergeTransactionPages,
+} from '@/domain/engine/feedUtils';
+import { buildGroupedFeedSections } from '@/domain/engine/recurringUtils';
 import { formatDateDDMMYYYY } from '@/domain/engine/dateUtils';
-import { getCategoryById } from '@/domain/engine/categories';
+import { useReferenceData } from '../../context/ReferenceDataContext';
 import { TransactionItem } from '../../components/common/TransactionItem';
+import { RecurringRollupCard } from '../../components/recurring/RecurringRollupCard';
+import { RecurringSeriesDrawer } from '../../components/recurring/RecurringSeriesDrawer';
+import { RecurringRuleDrawer } from '../../components/recurring/RecurringRuleDrawer';
 import { SplitsLedgerDrawer } from '../../components/splits/SplitsLedgerDrawer';
 import {
   GPayDateFilterSheet,
@@ -56,33 +70,43 @@ import { EditTransactionDrawer } from '../../components/activity/EditTransaction
 import { AddTransactionDrawer } from '../../components/activity/AddTransactionDrawer';
 import { ConfirmDeleteModal } from '../../components/common/ConfirmDeleteModal';
 import { EmptyState } from '../../components/common/EmptyState';
-import { SqliteFinanceRepository } from '../../services/SqliteFinanceRepository';
+import { FinanceService } from '@/services/FinanceService';
+import {
+  MonthlyTransactionTotal,
+  TransactionFeedFilter,
+} from '@/services/contracts/IFinanceRepository';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrivacy } from '../../context/PrivacyContext';
+import { useToast } from '../../context/ToastContext';
+import { isAbortError } from '../../context/toastUtils';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { STANDARD_SEARCH_DEBOUNCE_MS } from '@/lib/debounce';
+import { useGuardedMutation } from '@/hooks/useGuardedMutation';
+import { COPY } from '@/constants/copy';
 
-const MONTH_NAMES = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
-
-interface MonthSection {
-  year: number;
-  monthName: string;
-  key: string;
-  data: Transaction[];
-  totalExpense: number;
-  totalIncome: number;
-  isSurplus: boolean;
-  displayAmount: number;
-}
+const ACTIVITY_PAGE_SIZE = 25;
 
 export default function ActivityScreen() {
   const { colors, isDark } = useTheme();
   const { hideBalances } = usePrivacy();
+  const toast = useToast();
+  const { getOptions } = useReferenceData();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [monthlyTotals, setMonthlyTotals] = useState<MonthlyTransactionTotal[]>([]);
+  const [seriesRollups, setSeriesRollups] = useState<RecurringSeriesRollup[]>([]);
+  const [groupRecurring, setGroupRecurring] = useState(true);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [isFeedUpdating, setIsFeedUpdating] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [splitContacts, setSplitContacts] = useState<SplitContact[]>([]);
+  const [openSplitsBalance, setOpenSplitsBalance] = useState(0);
+  const [splitsTransactions, setSplitsTransactions] = useState<Transaction[] | null>(null);
 
   // Modals & Drawers
   const [inspectingTransaction, setInspectingTransaction] = useState<Transaction | null>(null);
@@ -91,9 +115,23 @@ export default function ActivityScreen() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isSplitsOpen, setIsSplitsOpen] = useState(false);
   const [splitsContactId, setSplitsContactId] = useState<string | null>(null);
+  const [detailReturnContactId, setDetailReturnContactId] = useState<string | null>(null);
+  const [editReturnTx, setEditReturnTx] = useState<Transaction | null>(null);
+  const [isSeriesDrawerOpen, setIsSeriesDrawerOpen] = useState(false);
+  const [seriesDrawerLoading, setSeriesDrawerLoading] = useState(false);
+  const [activeSeriesDetail, setActiveSeriesDetail] = useState<RecurringSeriesDetail | null>(null);
+  const [detailReturnSeriesId, setDetailReturnSeriesId] = useState<string | null>(null);
+  const [isRuleDrawerOpen, setIsRuleDrawerOpen] = useState(false);
+  const [editingRuleSeries, setEditingRuleSeries] = useState<RecurringSeriesWithStats | null>(null);
 
-  // GPay Filters State aligned with finance ledger dataset
+  // GPay Filters State pushed down to server cursor query
   const [searchQuery, setSearchQuery] = useState('');
+  const normalizedSearchQuery = searchQuery.trim();
+  const {
+    debouncedValue: debouncedQuery,
+    isPending: isSearchPending,
+    flush: flushSearchQuery,
+  } = useDebouncedValue(normalizedSearchQuery, STANDARD_SEARCH_DEBOUNCE_MS);
   const [accountFilter, setAccountFilter] = useState<string>('ALL'); // 'ALL' or accountId
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL'); // 'ALL' or categoryId
   const [dateFilter, setDateFilter] = useState<DateFilterOption>('ALL');
@@ -109,39 +147,155 @@ export default function ActivityScreen() {
   const [isPaymentTypeSheetOpen, setIsPaymentTypeSheetOpen] = useState(false);
   const [isSourceSheetOpen, setIsSourceSheetOpen] = useState(false);
 
-  const repo = useMemo(() => new SqliteFinanceRepository(), []);
+  const repo = useMemo(() => FinanceService.getRepo(), []);
+  const feedRequestSeqRef = useRef(0);
+  const feedAbortRef = useRef<AbortController | null>(null);
+  const isFetchingMoreRef = useRef(false);
+  const hasHydratedGroupPrefRef = useRef(false);
 
-  const loadData = useCallback(async () => {
-    try {
-      const [txs, cats, accs, contacts] = await Promise.all([
-        repo.getTransactions(),
-        repo.getCategories(),
-        repo.getAccounts(),
-        repo.getSplitContacts(),
-      ]);
-      if (txs) setTransactions(txs);
-      if (cats) setCategories(cats);
-      if (accs) setAccounts(accs);
-      if (contacts) setSplitContacts(contacts);
-    } catch {
-      // fallback
+  const buildFeedFilter = useCallback(
+    (cursor?: string | null, includeTotals = false): TransactionFeedFilter => {
+      const range = datePresetToIsoRange(dateFilter);
+      let mappedType: TransactionFeedFilter['type'];
+      let investmentOnly = false;
+      if (paymentTypeFilter === 'MONEY_SENT') mappedType = 'EXPENSE';
+      else if (paymentTypeFilter === 'MONEY_RECEIVED') mappedType = 'INCOME';
+      else if (paymentTypeFilter === 'SELF_TRANSFER') mappedType = 'TRANSFER';
+      else if (paymentTypeFilter === 'INVESTMENT') investmentOnly = true;
+
+      return {
+        limit: ACTIVITY_PAGE_SIZE,
+        cursor: cursor ?? undefined,
+        includeTotals,
+        tzOffsetMinutes: -new Date().getTimezoneOffset(),
+        query: debouncedQuery || undefined,
+        accountId: accountFilter !== 'ALL' ? accountFilter : undefined,
+        categoryId: categoryFilter !== 'ALL' ? categoryFilter : undefined,
+        source: sourceFilter !== 'ALL' ? sourceFilter : undefined,
+        type: mappedType,
+        investmentOnly,
+        groupRecurring,
+        startDate: range.startDate,
+        endDate: range.endDate,
+        amountBuckets: amountBuckets.length > 0 ? amountBuckets : undefined,
+      };
+    },
+    [
+      debouncedQuery,
+      accountFilter,
+      categoryFilter,
+      dateFilter,
+      amountBuckets,
+      paymentTypeFilter,
+      sourceFilter,
+      groupRecurring,
+    ]
+  );
+
+  const loadMetaData = useCallback(async (forceRefresh = false) => {
+    const [sumRes, catRes, accRes, contactRes, profRes] = await Promise.allSettled([
+      repo.getSummary({ forceRefresh }),
+      repo.getCategories({ forceRefresh }),
+      repo.getAccounts({ forceRefresh }),
+      repo.getSplitContacts({ forceRefresh }),
+      !hasHydratedGroupPrefRef.current ? repo.getProfile({ forceRefresh }) : Promise.resolve(null),
+    ]);
+    if (sumRes.status === 'fulfilled' && sumRes.value) {
+      const owed = sumRes.value.totalOwedToYou ?? 0;
+      const owe = sumRes.value.totalYouOwe ?? 0;
+      setOpenSplitsBalance(owed - owe);
+    }
+    if (catRes.status === 'fulfilled' && catRes.value) setCategories(catRes.value);
+    if (accRes.status === 'fulfilled' && accRes.value) setAccounts(accRes.value);
+    if (contactRes.status === 'fulfilled' && contactRes.value) setSplitContacts(contactRes.value);
+    if (profRes.status === 'fulfilled' && profRes.value && !hasHydratedGroupPrefRef.current) {
+      hasHydratedGroupPrefRef.current = true;
+      if (profRes.value.activityGroupRecurring !== undefined) {
+        setGroupRecurring(Boolean(profRes.value.activityGroupRecurring));
+      }
     }
   }, [repo]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  const fetchFirstFeedPage = useCallback(async (forceRefresh = false) => {
+    feedAbortRef.current?.abort();
+    const controller = new AbortController();
+    feedAbortRef.current = controller;
+
+    const seq = ++feedRequestSeqRef.current;
+    isFetchingMoreRef.current = false;
+    setIsLoadingMore(false);
+    setIsFeedUpdating(true);
+    try {
+      const page = await repo.getTransactionsPage(buildFeedFilter(null, true), {
+        forceRefresh,
+        signal: controller.signal,
+      });
+      if (seq !== feedRequestSeqRef.current) return;
+      setTransactions(mergeTransactionPages([], page.transactions));
+      setMonthlyTotals(page.monthlyTotals);
+      setSeriesRollups(page.seriesRollups || []);
+      setNextCursor(page.nextCursor);
+      setHasMore(page.hasMore);
+    } catch (err) {
+      if (!isAbortError(err)) {
+        // ignore transient feed error here; keep prior list
+      }
+    } finally {
+      if (seq === feedRequestSeqRef.current) {
+        setIsInitialLoading(false);
+        setIsRefreshing(false);
+        setIsFeedUpdating(false);
+      }
+    }
+  }, [repo, buildFeedFilter]);
+
+  const loadNextFeedPage = useCallback(async () => {
+    if (!hasMore || !nextCursor || isFetchingMoreRef.current) return;
+    isFetchingMoreRef.current = true;
+    setIsLoadingMore(true);
+    const seq = feedRequestSeqRef.current;
+    try {
+      const page = await repo.getTransactionsPage(buildFeedFilter(nextCursor, false));
+      if (seq !== feedRequestSeqRef.current) return;
+      setTransactions((prev) => mergeTransactionPages(prev, page.transactions));
+      setNextCursor(page.nextCursor);
+      setHasMore(page.hasMore);
+    } finally {
+      isFetchingMoreRef.current = false;
+      setIsLoadingMore(false);
+    }
+  }, [hasMore, nextCursor, repo, buildFeedFilter]);
+
+  const loadSplitsDataset = useCallback(async () => {
+    try {
+      const all = await repo.getTransactions({ limit: 500 });
+      setSplitsTransactions(all);
+    } catch {
+      // Fallback to already-loaded pages
+    }
+  }, [repo]);
+
+  const loadData = useCallback(async (forceRefresh = false) => {
+    await Promise.all([loadMetaData(forceRefresh), fetchFirstFeedPage(forceRefresh)]);
+    if (isSplitsOpen) {
+      await loadSplitsDataset();
+    }
+  }, [loadMetaData, fetchFirstFeedPage, isSplitsOpen, loadSplitsDataset]);
 
   useFocusEffect(
     useCallback(() => {
-      loadData();
+      loadData(false);
+      return () => {
+        feedAbortRef.current?.abort();
+      };
     }, [loadData])
   );
 
-  const openSplitsBalance = useMemo(() => {
-    const ledgers = computeContactLedgers(transactions, splitContacts);
-    return ledgers.reduce((sum, l) => sum + l.netBalance, 0);
-  }, [transactions, splitContacts]);
+  useEffect(() => {
+    if (isSplitsOpen && splitsTransactions === null) {
+      loadSplitsDataset();
+    }
+  }, [isSplitsOpen, splitsTransactions, loadSplitsDataset]);
 
   // Check if any filter is active
   const hasActiveFilters =
@@ -156,6 +310,7 @@ export default function ActivityScreen() {
   const handleResetFilters = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
     setSearchQuery('');
+    flushSearchQuery('');
     setAccountFilter('ALL');
     setCategoryFilter('ALL');
     setDateFilter('ALL');
@@ -164,185 +319,47 @@ export default function ActivityScreen() {
     setSourceFilter('ALL');
   };
 
-  // Filtered transactions matching all active GPay filters
-  const filtered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const now = new Date();
+  const filtered = transactions;
 
-    return transactions.filter((tx) => {
-      // 1. Search Query
-      if (q) {
-        const matchMerchant = tx.merchantName.toLowerCase().includes(q);
-        const matchNotes = tx.notes ? tx.notes.toLowerCase().includes(q) : false;
-        const cat = categories.find((c) => c.id === tx.categoryId);
-        const matchCategory = cat ? cat.name.toLowerCase().includes(q) : false;
-        if (!matchMerchant && !matchNotes && !matchCategory) return false;
+  // Group paginated transactions + monthly recurring series rollups cleanly into Month & Year sections
+  const monthlySections = useMemo(
+    () =>
+      buildGroupedFeedSections(
+        transactions,
+        monthlyTotals,
+        groupRecurring ? seriesRollups : [],
+        paymentTypeFilter
+      ),
+    [transactions, monthlyTotals, seriesRollups, groupRecurring, paymentTypeFilter]
+  );
+
+  const openSeriesDetailDrawer = useCallback(
+    async (seriesId: string) => {
+      setIsSeriesDrawerOpen(true);
+      setSeriesDrawerLoading(true);
+      try {
+        const detail = await repo.getRecurringSeriesDetail(seriesId);
+        setActiveSeriesDetail(detail);
+      } catch {
+        toast.fromError(null, COPY.activity.screen.toasts.seriesLoadFailed);
+        setIsSeriesDrawerOpen(false);
+      } finally {
+        setSeriesDrawerLoading(false);
       }
+    },
+    [repo, toast]
+  );
 
-      // 2. Bank Account Filter
-      if (accountFilter !== 'ALL' && tx.accountId !== accountFilter) {
-        return false;
-      }
-
-      // 3. Category Filter
-      if (categoryFilter !== 'ALL' && tx.categoryId !== categoryFilter) {
-        return false;
-      }
-
-      // 4. Source Filter (AUTO_SMS vs MANUAL)
-      if (sourceFilter !== 'ALL' && tx.source !== sourceFilter) {
-        return false;
-      }
-
-      // 5. Date Filter
-      const txDate = new Date(tx.date);
-      if (dateFilter === 'LAST_30_DAYS') {
-        const limit = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-        limit.setHours(0, 0, 0, 0);
-        if (txDate < limit) return false;
-      } else if (dateFilter === 'LAST_3_MONTHS') {
-        const limit = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
-        limit.setHours(0, 0, 0, 0);
-        if (txDate < limit) return false;
-      } else if (dateFilter === 'LAST_6_MONTHS') {
-        const limit = new Date(now.getTime() - 180 * 24 * 60 * 60 * 1000);
-        limit.setHours(0, 0, 0, 0);
-        if (txDate < limit) return false;
-      } else if (dateFilter === 'THIS_MONTH') {
-        const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
-        const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
-        if (txDate < start || txDate > end) return false;
-      } else if (dateFilter === 'THIS_YEAR') {
-        const start = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0);
-        const end = new Date(now.getFullYear(), 11, 31, 23, 59, 59, 999);
-        if (txDate < start || txDate > end) return false;
-      }
-
-      // 6. Amount Multi-Select Filter (satisfies ANY selected bucket)
-      if (amountBuckets.length > 0) {
-        const inRupees = tx.amount / 100;
-        const matchesAny = amountBuckets.some((bucket) => {
-          switch (bucket) {
-            case 'UP_TO_200':
-              return inRupees <= 200;
-            case '200_TO_500':
-              return inRupees > 200 && inRupees <= 500;
-            case '500_TO_2000':
-              return inRupees > 500 && inRupees <= 2000;
-            case '2000_TO_5000':
-              return inRupees > 2000 && inRupees <= 5000;
-            case 'ABOVE_5000':
-              return inRupees > 5000;
-            default:
-              return false;
-          }
-        });
-        if (!matchesAny) return false;
-      }
-
-      // 7. Payment Type Filter (Money sent, Money received, Investment, Self transfer)
-      if (paymentTypeFilter === 'MONEY_SENT') {
-        if (tx.type !== 'EXPENSE') return false;
-      } else if (paymentTypeFilter === 'MONEY_RECEIVED') {
-        if (tx.type !== 'INCOME') return false;
-      } else if (paymentTypeFilter === 'INVESTMENT') {
-        const isInvestment =
-          tx.categoryId === 'cat_investment' ||
-          tx.merchantName.toLowerCase().includes('invest') ||
-          tx.merchantName.toLowerCase().includes('sip') ||
-          tx.merchantName.toLowerCase().includes('zerodha') ||
-          tx.merchantName.toLowerCase().includes('groww') ||
-          (tx.notes || '').toLowerCase().includes('mutual fund') ||
-          (tx.notes || '').toLowerCase().includes('stock');
-        if (!isInvestment) return false;
-      } else if (paymentTypeFilter === 'SELF_TRANSFER') {
-        if (tx.type !== 'TRANSFER') return false;
-      }
-
-      return true;
-    });
-  }, [
-    transactions,
-    categories,
-    searchQuery,
-    accountFilter,
-    categoryFilter,
-    sourceFilter,
-    dateFilter,
-    amountBuckets,
-    paymentTypeFilter,
-  ]);
-
-  // Group transactions into Month & Year Sections (GPay Pattern)
-  const monthlySections: MonthSection[] = useMemo(() => {
-    // Sort transactions descending by date
-    const sorted = [...filtered].sort(
-      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-    );
-
-    const groupMap = new Map<string, { year: number; month: number; data: Transaction[] }>();
-
-    sorted.forEach((tx) => {
-      const d = new Date(tx.date);
-      const year = d.getFullYear();
-      const month = d.getMonth();
-      const key = `${year}-${month}`;
-
-      if (!groupMap.has(key)) {
-        groupMap.set(key, { year, month, data: [] });
-      }
-      groupMap.get(key)!.data.push(tx);
-    });
-
-    const sections: MonthSection[] = [];
-
-    groupMap.forEach(({ year, month, data }, key) => {
-      let totalExpense = 0;
-      let totalIncome = 0;
-
-      data.forEach((tx) => {
-        if (tx.type === 'EXPENSE') {
-          totalExpense += getEffectiveExpenseAmount(tx);
-        } else if (tx.type === 'INCOME') {
-          totalIncome += getEffectiveIncomeAmount(tx);
-        }
-      });
-
-      let isSurplus = false;
-      let displayAmount = 0;
-
-      if (paymentTypeFilter === 'MONEY_RECEIVED') {
-        isSurplus = true;
-        displayAmount = totalIncome;
-      } else if (paymentTypeFilter === 'MONEY_SENT') {
-        isSurplus = false;
-        displayAmount = totalExpense;
-      } else {
-        // Default GPay: If total income > total expense, show surplus in green (+ ₹X)
-        // If total expense >= total income, show total deducted in crisp white (₹X)
-        if (totalIncome > totalExpense) {
-          isSurplus = true;
-          displayAmount = totalIncome - totalExpense;
-        } else {
-          isSurplus = false;
-          displayAmount = totalExpense;
-        }
-      }
-
-      sections.push({
-        year,
-        monthName: MONTH_NAMES[month],
-        key,
-        data,
-        totalExpense,
-        totalIncome,
-        isSurplus,
-        displayAmount,
-      });
-    });
-
-    return sections;
-  }, [filtered, paymentTypeFilter]);
+  const handleToggleGroupRecurring = async () => {
+    Haptics.selectionAsync().catch(() => {});
+    const next = !groupRecurring;
+    setGroupRecurring(next);
+    try {
+      await repo.updateProfile({ activityGroupRecurring: next });
+    } catch {
+      // keep responsive local toggle
+    }
+  };
 
   // Selected Chip Label Helpers
   const selectedAccount = useMemo(() => {
@@ -351,170 +368,206 @@ export default function ActivityScreen() {
   }, [accountFilter, accounts]);
 
   const accountChipLabel = useMemo(() => {
-    if (!selectedAccount) return 'Account';
+    if (!selectedAccount) return COPY.activity.screen.chips.accountDefault;
     const mask = selectedAccount.maskNumber ? ` ••${selectedAccount.maskNumber}` : '';
     return `${selectedAccount.institutionName || selectedAccount.name}${mask}`;
   }, [selectedAccount]);
 
   const categoryChipLabel = useMemo(() => {
-    if (categoryFilter === 'ALL') return 'Category';
+    if (categoryFilter === 'ALL') return COPY.activity.screen.chips.categoryDefault;
     const cat = categories.find((c) => c.id === categoryFilter);
-    return cat ? cat.name : 'Category';
+    return cat ? cat.name : COPY.activity.screen.chips.categoryDefault;
   }, [categoryFilter, categories]);
 
   const dateChipLabel = useMemo(() => {
-    if (dateFilter === 'LAST_30_DAYS') return 'Last 30 days';
-    if (dateFilter === 'LAST_3_MONTHS') return 'Last 3 months';
-    if (dateFilter === 'LAST_6_MONTHS') return 'Last 6 months';
-    if (dateFilter === 'THIS_MONTH') return 'This Month';
-    if (dateFilter === 'THIS_YEAR') return 'This Year';
-    return 'Date';
-  }, [dateFilter]);
+    if (dateFilter === 'ALL') return COPY.activity.screen.chips.dateDefault;
+    const opt = getOptions('date_filter_preset').find((o) => o.value === dateFilter);
+    return opt?.label || COPY.activity.screen.chips.dateDefault;
+  }, [dateFilter, getOptions]);
 
   const amountChipLabel = useMemo(() => {
-    if (amountBuckets.length === 0) return 'Amount';
+    if (amountBuckets.length === 0) return COPY.activity.screen.chips.amountDefault;
     if (amountBuckets.length === 1) {
-      if (amountBuckets[0] === 'UP_TO_200') return 'Up to ₹200';
-      if (amountBuckets[0] === '200_TO_500') return '₹200 - ₹500';
-      if (amountBuckets[0] === '500_TO_2000') return '₹500 - ₹2,000';
-      if (amountBuckets[0] === '2000_TO_5000') return '₹2,000 - ₹5,000';
-      if (amountBuckets[0] === 'ABOVE_5000') return 'Above ₹5,000';
+      const opt = getOptions('amount_filter_bucket').find((o) => o.value === amountBuckets[0]);
+      if (opt) return opt.label;
     }
-    return `Amount (${amountBuckets.length})`;
-  }, [amountBuckets]);
+    return COPY.activity.screen.chips.amountCount(amountBuckets.length);
+  }, [amountBuckets, getOptions]);
 
   const paymentTypeChipLabel = useMemo(() => {
-    if (paymentTypeFilter === 'MONEY_SENT') return 'Money sent';
-    if (paymentTypeFilter === 'MONEY_RECEIVED') return 'Money received';
-    if (paymentTypeFilter === 'INVESTMENT') return 'Investment';
-    if (paymentTypeFilter === 'SELF_TRANSFER') return 'Self transfer';
-    return 'Payment type';
-  }, [paymentTypeFilter]);
+    if (paymentTypeFilter === 'ALL') return COPY.activity.screen.chips.paymentTypeDefault;
+    const opt = getOptions('payment_type_filter').find((o) => o.value === paymentTypeFilter);
+    return opt?.label || COPY.activity.screen.chips.paymentTypeDefault;
+  }, [paymentTypeFilter, getOptions]);
 
   const sourceChipLabel = useMemo(() => {
-    if (sourceFilter === 'AUTO_SMS') return 'SMS Auto';
-    if (sourceFilter === 'MANUAL') return 'Manual';
-    return 'Source';
-  }, [sourceFilter]);
+    if (sourceFilter === 'ALL') return COPY.activity.screen.chips.sourceDefault;
+    const opt = getOptions('transaction_source_filter').find((o) => o.value === sourceFilter);
+    return String(opt?.metadata?.shortLabel || opt?.label || COPY.activity.screen.chips.sourceDefault);
+  }, [sourceFilter, getOptions]);
 
   const totalFilteredExpense = useMemo(() => {
+    if (monthlyTotals.length > 0) {
+      return monthlyTotals.reduce((sum, m) => sum + m.totalExpense, 0);
+    }
     return filtered
       .filter((t) => t.type === 'EXPENSE')
       .reduce((sum, t) => sum + getEffectiveExpenseAmount(t), 0);
-  }, [filtered]);
+  }, [monthlyTotals, filtered]);
 
   const totalFilteredIncome = useMemo(() => {
+    if (monthlyTotals.length > 0) {
+      return monthlyTotals.reduce((sum, m) => sum + m.totalIncome, 0);
+    }
     return filtered
       .filter((t) => t.type === 'INCOME')
       .reduce((sum, t) => sum + getEffectiveIncomeAmount(t), 0);
-  }, [filtered]);
+  }, [monthlyTotals, filtered]);
+
+  const totalMatchingCount = useMemo(() => {
+    if (monthlyTotals.length > 0) {
+      return monthlyTotals.reduce((sum, m) => sum + m.transactionCount, 0);
+    }
+    return filtered.length;
+  }, [monthlyTotals, filtered.length]);
 
   const isIncomeFilteredView = paymentTypeFilter === 'MONEY_RECEIVED';
   const displayFilteredTotal = isIncomeFilteredView ? totalFilteredIncome : totalFilteredExpense;
 
-  const handleExportCSV = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-    const headers = ['Date', 'Merchant', 'Category', 'Type', 'Paid Amount (INR)', 'Your Share (INR)', 'Split Status', 'Source', 'Notes'];
-    const rows = filtered.map((tx) => {
-      const shareAmt =
-        tx.type === 'EXPENSE' ? getEffectiveExpenseAmount(tx) : tx.isSettlement ? 0 : tx.amount;
-      const splitStatus = tx.isSettlement
-        ? 'SETTLEMENT'
-        : tx.peerSplit
-        ? `${tx.peerSplit.contactName} (${tx.peerSplit.status})`
-        : '';
-      return [
-        formatDateDDMMYYYY(tx.date),
-        `"${tx.merchantName.replace(/"/g, '""')}"`,
-        `"${categories.find((c) => c.id === tx.categoryId)?.name || getCategoryById(tx.categoryId).name}"`,
-        tx.type,
-        (tx.amount / 100).toFixed(2),
-        (shareAmt / 100).toFixed(2),
-        `"${splitStatus}"`,
-        tx.source,
-        `"${(tx.notes || '').replace(/"/g, '""')}"`,
-      ];
-    });
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-
-    if (Platform.OS === 'web') {
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `activity_${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-    } else {
-      try {
-        const fileUri = `${FileSystem.documentDirectory}activity_${Date.now()}.csv`;
-        await FileSystem.writeAsStringAsync(fileUri, csvContent);
-        if (await Sharing.isAvailableAsync()) {
-          await Sharing.shareAsync(fileUri);
-        } else {
-          Alert.alert('CSV Saved', `Saved to ${fileUri}`);
-        }
-      } catch (err) {
-        Alert.alert('Export Error', String(err));
-      }
-    }
-  };
-
-  const handleDeleteConfirm = async () => {
+  const { execute: runConfirmDelete, isSubmitting: isDeletingTx } = useGuardedMutation(async () => {
     if (!deletingTransaction) return;
     try {
       await repo.deleteTransaction(deletingTransaction.id);
       await loadData();
-    } catch {
-      setTransactions((prev) => prev.filter((t) => t.id !== deletingTransaction.id));
+      if (inspectingTransaction?.id === deletingTransaction.id) {
+        setInspectingTransaction(null);
+      }
+      setDeletingTransaction(null);
+      toast.success(COPY.activity.screen.toasts.deletedSuccess, COPY.activity.screen.toasts.deletedScope);
+    } catch (err) {
+      setDeletingTransaction(null);
+      toast.fromError(err, COPY.activity.screen.toasts.deleteFailed);
     }
-    setDeletingTransaction(null);
-    if (inspectingTransaction?.id === deletingTransaction.id) {
-      setInspectingTransaction(null);
-    }
+  });
+
+  const handleDeleteConfirm = () => {
+    void runConfirmDelete();
   };
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bgApp }]}>
       <View style={[styles.appContainer, { backgroundColor: colors.bgApp }]}>
-        {/* Top Search Bar (GPay Styled Pill) */}
+        {/* Top Search Bar + Splits & Grouped Action Icons */}
         <View style={styles.searchContainer}>
           <View style={[styles.searchBar, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
             <Search size={18} color={colors.textSecondary} />
             <TextInput
               style={[styles.searchInput, { color: colors.textPrimary }]}
-              placeholder="Search transactions, notes, categories"
+              placeholder={COPY.activity.screen.searchPlaceholder}
               placeholderTextColor={colors.textMuted}
               value={searchQuery}
               onChangeText={setSearchQuery}
+              autoComplete="off"
+              returnKeyType="search"
+              onSubmitEditing={() => flushSearchQuery(searchQuery.trim())}
               clearButtonMode="while-editing"
+              className="outline-none"
             />
+            {isSearchPending || (isFeedUpdating && normalizedSearchQuery.length > 0) ? (
+              <ActivityIndicator
+                size="small"
+                color={colors.primaryLight || colors.primary}
+                accessibilityLabel={COPY.activity.screen.searchingA11y}
+              />
+            ) : null}
             {searchQuery.trim().length > 0 ? (
               <Pressable
-                onPress={() => setSearchQuery('')}
+                onPress={() => {
+                  setSearchQuery('');
+                  flushSearchQuery('');
+                }}
                 style={{ backgroundColor: colors.bgCardSubtle }}
                 className="size-7 rounded-full items-center justify-center active:scale-90"
                 hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel={COPY.activity.screen.clearSearchA11y}
               >
                 <X size={14} color={colors.textSecondary} />
               </Pressable>
-            ) : (
-              <Pressable
-                onPress={handleExportCSV}
-                style={{ backgroundColor: colors.bgCardSubtle }}
-                className="size-8 rounded-full items-center justify-center active:scale-95"
-                hitSlop={6}
-                accessibilityLabel="Export CSV"
-              >
-                <Download size={16} color={colors.textSecondary} />
-              </Pressable>
-            )}
+            ) : null}
           </View>
+
+          <Pressable
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              setSplitsContactId(null);
+              setIsSplitsOpen(true);
+            }}
+            style={[
+              styles.headerIconBtn,
+              openSplitsBalance !== 0
+                ? { backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }
+                : { backgroundColor: colors.bgCard, borderColor: colors.border },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={COPY.activity.screen.splitsBtnA11y}
+          >
+            <Users
+              size={15}
+              color={openSplitsBalance !== 0 ? colors.primaryLight : colors.textSecondary}
+            />
+            <Text
+              numberOfLines={1}
+              style={{
+                color: openSplitsBalance !== 0 ? colors.primaryLight : colors.textSecondary,
+                fontFamily: 'Inter-SemiBold',
+                fontSize: 10,
+                lineHeight: 12,
+              }}
+            >
+              {COPY.activity.screen.splitsBtn}
+            </Text>
+            {openSplitsBalance !== 0 ? (
+              <View
+                style={{
+                  backgroundColor: openSplitsBalance > 0 ? colors.income : colors.expense,
+                  borderColor: colors.bgApp,
+                }}
+                className="size-2 rounded-full border absolute top-1.5 right-1.5"
+              />
+            ) : null}
+          </Pressable>
+
+          <Pressable
+            onPress={handleToggleGroupRecurring}
+            style={[
+              styles.headerIconBtn,
+              groupRecurring
+                ? { backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }
+                : { backgroundColor: colors.bgCard, borderColor: colors.border },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={groupRecurring ? COPY.activity.screen.groupedA11y : COPY.activity.screen.allA11y}
+          >
+            <Repeat
+              size={15}
+              color={groupRecurring ? colors.primaryLight : colors.textSecondary}
+            />
+            <Text
+              numberOfLines={1}
+              style={{
+                color: groupRecurring ? colors.primaryLight : colors.textSecondary,
+                fontFamily: 'Inter-SemiBold',
+                fontSize: 10,
+                lineHeight: 12,
+              }}
+            >
+              {groupRecurring ? COPY.activity.screen.groupedLabel : COPY.activity.screen.allLabel}
+            </Text>
+          </Pressable>
         </View>
 
-        {/* Filter Chips Horizontal Row (Native Mobile Standard) */}
+        {/* Filter Chips Horizontal Row (Pure Query Filters) */}
         <View style={[styles.chipsSection, { borderColor: colors.borderDivider }]}>
           <ScrollView
             horizontal
@@ -522,45 +575,6 @@ export default function ActivityScreen() {
             style={styles.chipsScrollView}
             contentContainerStyle={styles.filterChipsRow}
           >
-            {/* 0. Quick Splits & Settle Up Chip */}
-            <TouchableOpacity
-              onPress={() => {
-                Haptics.selectionAsync().catch(() => { });
-                setSplitsContactId(null);
-                setIsSplitsOpen(true);
-              }}
-              activeOpacity={0.8}
-              style={[
-                styles.chipButton,
-                openSplitsBalance !== 0
-                  ? { backgroundColor: colors.primaryBg, borderColor: colors.primaryBorder }
-                  : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Open Shared Splits and Settlements"
-            >
-              <Users
-                size={13}
-                color={openSplitsBalance !== 0 ? colors.primaryLight : colors.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.chipText,
-                  {
-                    color: openSplitsBalance !== 0 ? colors.primaryLight : colors.textPrimary,
-                    marginLeft: 5,
-                  },
-                ]}
-                numberOfLines={1}
-              >
-                {openSplitsBalance > 0
-                  ? `Splits · +${hideBalances ? '••' : formatCurrency(openSplitsBalance, 'INR', 'auto')}`
-                  : openSplitsBalance < 0
-                  ? `Splits · −${hideBalances ? '••' : formatCurrency(Math.abs(openSplitsBalance), 'INR', 'auto')}`
-                  : 'Splits'}
-              </Text>
-            </TouchableOpacity>
-
             {/* 1. Account Chip */}
             <TouchableOpacity
               onPress={() => {
@@ -573,7 +587,10 @@ export default function ActivityScreen() {
                 accountFilter !== 'ALL' ? styles.activeChip : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
               ]}
               accessibilityRole="button"
-              accessibilityLabel={`Filter by account: currently ${accountChipLabel}`}
+              accessibilityLabel={COPY.activity.screen.chips.filterByA11y(
+                COPY.activity.screen.chips.dimensions.account,
+                accountChipLabel
+              )}
             >
               <Text
                 style={[
@@ -605,7 +622,10 @@ export default function ActivityScreen() {
                 categoryFilter !== 'ALL' ? styles.activeChip : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
               ]}
               accessibilityRole="button"
-              accessibilityLabel={`Filter by category: currently ${categoryChipLabel}`}
+              accessibilityLabel={COPY.activity.screen.chips.filterByA11y(
+                COPY.activity.screen.chips.dimensions.category,
+                categoryChipLabel
+              )}
             >
               <Text
                 style={[
@@ -637,7 +657,10 @@ export default function ActivityScreen() {
                 paymentTypeFilter !== 'ALL' ? styles.activeChip : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
               ]}
               accessibilityRole="button"
-              accessibilityLabel={`Filter by payment type: currently ${paymentTypeChipLabel}`}
+              accessibilityLabel={COPY.activity.screen.chips.filterByA11y(
+                COPY.activity.screen.chips.dimensions.paymentType,
+                paymentTypeChipLabel
+              )}
             >
               <Text
                 style={[
@@ -669,7 +692,10 @@ export default function ActivityScreen() {
                 amountBuckets.length > 0 ? styles.activeChip : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
               ]}
               accessibilityRole="button"
-              accessibilityLabel={`Filter by amount: currently ${amountChipLabel}`}
+              accessibilityLabel={COPY.activity.screen.chips.filterByA11y(
+                COPY.activity.screen.chips.dimensions.amount,
+                amountChipLabel
+              )}
             >
               <Text
                 style={[
@@ -701,7 +727,10 @@ export default function ActivityScreen() {
                 dateFilter !== 'ALL' ? styles.activeChip : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
               ]}
               accessibilityRole="button"
-              accessibilityLabel={`Filter by date: currently ${dateChipLabel}`}
+              accessibilityLabel={COPY.activity.screen.chips.filterByA11y(
+                COPY.activity.screen.chips.dimensions.date,
+                dateChipLabel
+              )}
             >
               <Text
                 style={[
@@ -733,7 +762,10 @@ export default function ActivityScreen() {
                 sourceFilter !== 'ALL' ? styles.activeChip : [styles.inactiveChip, { backgroundColor: colors.bgCard, borderColor: colors.border }],
               ]}
               accessibilityRole="button"
-              accessibilityLabel={`Filter by source: currently ${sourceChipLabel}`}
+              accessibilityLabel={COPY.activity.screen.chips.filterByA11y(
+                COPY.activity.screen.chips.dimensions.source,
+                sourceChipLabel
+              )}
             >
               <Text
                 style={[
@@ -760,21 +792,38 @@ export default function ActivityScreen() {
                 activeOpacity={0.8}
                 style={styles.resetFilterChip}
                 accessibilityRole="button"
-                accessibilityLabel="Reset all filters"
+                accessibilityLabel={COPY.activity.screen.resetFiltersA11y}
               >
                 <RotateCcw size={13} color="#fb7185" />
-                <Text style={styles.resetFilterText}>Reset</Text>
+                <Text style={styles.resetFilterText}>{COPY.common.actions.reset}</Text>
               </TouchableOpacity>
             )}
           </ScrollView>
         </View>
 
-        {/* Grouped SectionList by Calendar Month & Year (GPay Architecture) */}
+        {/* Grouped SectionList by Calendar Month & Year (Cursor Infinite Scroll) */}
         <SectionList
           sections={monthlySections}
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.listContent}
+          initialNumToRender={16}
+          maxToRenderPerBatch={15}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS !== 'web'}
+          onEndReached={loadNextFeedPage}
+          onEndReachedThreshold={0.4}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={() => {
+                setIsRefreshing(true);
+                loadData(true);
+              }}
+              tintColor="#8b5cf6"
+              colors={['#8b5cf6']}
+            />
+          }
           renderSectionHeader={({ section }) => (
             <View style={[styles.sectionHeader, { backgroundColor: colors.bgApp }]}>
               {/* Left Column: Year (Small) above Month Name (Big) */}
@@ -792,80 +841,103 @@ export default function ActivityScreen() {
                   ]}
                 >
                   {hideBalances
-                    ? '••••••'
+                    ? COPY.common.privacy.maskedAmount
                     : section.isSurplus
-                      ? `+ ₹${(section.displayAmount / 100).toLocaleString('en-IN', {
-                        minimumFractionDigits: section.displayAmount % 100 !== 0 ? 2 : 0,
-                        maximumFractionDigits: 2,
-                      })}`
-                      : `₹${(section.displayAmount / 100).toLocaleString('en-IN', {
-                        minimumFractionDigits: section.displayAmount % 100 !== 0 ? 2 : 0,
-                        maximumFractionDigits: 2,
-                      })}`}
+                      ? `+ ${formatCurrency(section.displayAmount, undefined, 'auto')}`
+                      : formatCurrency(section.displayAmount, undefined, 'auto')}
                 </Text>
               </View>
             </View>
           )}
-          renderItem={({ item }) => (
-            <TransactionItem
-              transaction={item}
-              category={categories.find((c) => c.id === item.categoryId)}
-              variant="activity"
-              hideBalances={hideBalances}
-              onClick={(tx) => setInspectingTransaction(tx)}
-              onEdit={(tx) => setEditingTransaction(tx)}
-              onDelete={(id) => {
-                const target = transactions.find((t) => t.id === id);
-                if (target) setDeletingTransaction(target);
-              }}
-            />
-          )}
+          renderItem={({ item }) =>
+            item.kind === 'rollup' ? (
+              <RecurringRollupCard
+                rollup={item.rollup}
+                category={categories.find((c) => c.id === item.rollup.categoryId)}
+                hideBalances={hideBalances}
+                onPress={(ru) => openSeriesDetailDrawer(ru.seriesId)}
+              />
+            ) : (
+              <TransactionItem
+                transaction={item.transaction}
+                category={categories.find((c) => c.id === item.transaction.categoryId)}
+                variant="activity"
+                hideBalances={hideBalances}
+                onClick={(tx) => setInspectingTransaction(tx)}
+                onEdit={(tx) => setEditingTransaction(tx)}
+                onDelete={(id) => {
+                  const target = transactions.find((t) => t.id === id);
+                  if (target) setDeletingTransaction(target);
+                }}
+              />
+            )
+          }
           ListEmptyComponent={
-            <EmptyState
-              icon={Receipt}
-              title={hasActiveFilters ? 'No matching transactions' : 'No transactions recorded'}
-              description={
-                hasActiveFilters
-                  ? 'No transactions match your search query or active filters.'
-                  : "You haven't recorded any transactions yet."
-              }
-              actionLabel={hasActiveFilters ? 'Reset Filters' : '+ Add Transaction'}
-              onAction={hasActiveFilters ? handleResetFilters : () => setIsAddOpen(true)}
-            />
+            isInitialLoading ? (
+              <View className="py-12 items-center justify-center gap-y-2">
+                <ActivityIndicator size="small" color={colors.primaryLight || colors.primary} />
+                <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
+                  {COPY.activity.screen.loadingInitial}
+                </Text>
+              </View>
+            ) : (
+              <EmptyState
+                icon={Receipt}
+                title={hasActiveFilters ? COPY.activity.screen.emptyFiltered.title : COPY.activity.screen.emptyAll.title}
+                description={
+                  hasActiveFilters
+                    ? COPY.activity.screen.emptyFiltered.description
+                    : COPY.activity.screen.emptyAll.description
+                }
+                actionLabel={hasActiveFilters ? COPY.common.actions.resetFilters : COPY.activity.screen.emptyAll.cta}
+                onAction={hasActiveFilters ? handleResetFilters : () => setIsAddOpen(true)}
+              />
+            )
           }
           ListFooterComponent={
             filtered.length > 0 ? (
               <View style={styles.footerContainer}>
-                {/* 1. Calm Non-Focusable Metadata Line */}
-                <View style={styles.footerMetadataRow}>
-                  <Text style={[styles.footerMetadataText, { color: colors.textSecondary }]}>
-                    Showing{' '}
-                    <Text style={[styles.footerMetadataBold, { color: colors.textPrimary }]}>
-                      {filtered.length} {filtered.length === 1 ? 'transaction' : 'transactions'}
+                {isLoadingMore ? (
+                  <View className="flex-row items-center justify-center gap-x-2 py-2">
+                    <ActivityIndicator size="small" color={colors.primaryLight || colors.primary} />
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-sans">
+                      {COPY.activity.screen.loadingMore}
                     </Text>
-                    <Text style={styles.footerMetadataDot}> • </Text>
-                    {isIncomeFilteredView ? 'Total received: ' : 'Total spent: '}
-                    <Text style={[styles.footerMetadataAmount, { color: colors.textPrimary }]}>
-                      {hideBalances ? '••••••' : formatCurrency(displayFilteredTotal, undefined, true)}
+                  </View>
+                ) : (
+                  <View style={styles.footerMetadataRow}>
+                    <Text style={[styles.footerMetadataText, { color: colors.textSecondary }]}>
+                      {COPY.activity.screen.footer.showingPrefix}
+                      <Text style={[styles.footerMetadataBold, { color: colors.textPrimary }]}>
+                        {hasMore
+                          ? COPY.activity.screen.footer.countOf(filtered.length, totalMatchingCount)
+                          : `${filtered.length}`}{' '}
+                        {COPY.activity.screen.footer.transactionUnit(totalMatchingCount)}
+                      </Text>
+                      <Text style={styles.footerMetadataDot}> • </Text>
+                      {isIncomeFilteredView
+                        ? COPY.activity.screen.footer.totalReceivedPrefix
+                        : COPY.activity.screen.footer.totalSpentPrefix}
+                      <Text style={[styles.footerMetadataAmount, { color: colors.textPrimary }]}>
+                        {hideBalances ? COPY.common.privacy.maskedAmount : formatCurrency(displayFilteredTotal, undefined, true)}
+                      </Text>
                     </Text>
-                  </Text>
-                </View>
+                  </View>
+                )}
 
 
                 {/* 3. Tap to inspect detail hint */}
                 <View style={styles.tapDetailHintRow}>
                   <Info size={13} color="#64748b" />
                   <Text style={styles.tapDetailHintText}>
-                    Tap any entry to view full details & timeline audit trail
+                    {COPY.activity.screen.footer.tapDetailHint}
                   </Text>
                 </View>
 
                 {/* 4. Zero-Knowledge Ledger Assurance Badge */}
                 <View style={styles.ledgerSecurityBadge}>
                   <Text style={styles.ledgerSecurityText}>
-                    • Swipe left to delete
-                    •  Swipe right to edit
-
+                    {COPY.activity.screen.footer.swipeHint}
                   </Text>
                 </View>
               </View>
@@ -925,21 +997,101 @@ export default function ActivityScreen() {
         transaction={inspectingTransaction}
         categories={categories}
         accounts={accounts}
-        onClose={() => setInspectingTransaction(null)}
+        showBack={detailReturnContactId !== null || detailReturnSeriesId !== null}
+        onBack={() => {
+          const cid = detailReturnContactId;
+          const sid = detailReturnSeriesId;
+          setInspectingTransaction(null);
+          setDetailReturnContactId(null);
+          setDetailReturnSeriesId(null);
+          if (sid) {
+            openSeriesDetailDrawer(sid);
+          } else {
+            setSplitsContactId(cid);
+            setIsSplitsOpen(true);
+          }
+        }}
+        onClose={() => {
+          setDetailReturnContactId(null);
+          setDetailReturnSeriesId(null);
+          setInspectingTransaction(null);
+        }}
         onEdit={(tx) => {
+          setEditReturnTx(tx);
           setEditingTransaction(tx);
           setInspectingTransaction(null);
         }}
         onDelete={(id) => {
-          const target = transactions.find((t) => t.id === id);
+          const target = transactions.find((t) => t.id === id) || inspectingTransaction;
           if (target) {
             setDeletingTransaction(target);
           }
         }}
-        onTransactionUpdated={loadData}
-        onOpenSplitsLedger={(cid) => {
-          setSplitsContactId(cid);
-          setIsSplitsOpen(true);
+        onTransactionUpdated={() => {
+          void loadData(true);
+        }}
+      />
+
+      {/* Recurring Series Cumulative Drawer & Rule Editor */}
+      <RecurringSeriesDrawer
+        visible={isSeriesDrawerOpen}
+        detail={activeSeriesDetail}
+        loading={seriesDrawerLoading}
+        categories={categories}
+        accounts={accounts}
+        hideBalances={hideBalances}
+        onClose={() => {
+          setIsSeriesDrawerOpen(false);
+          setActiveSeriesDetail(null);
+        }}
+        onBackfill={async (seriesId) => {
+          const res = await repo.backfillRecurringSeries(seriesId);
+          setActiveSeriesDetail(res.detail);
+          toast.success(
+            COPY.recurring.screen.toasts.linkedEntries(res.linkedCount),
+            COPY.recurring.screen.scopeTitle
+          );
+          await loadData();
+        }}
+        onDeleteSeries={async (seriesId) => {
+          await repo.deleteRecurringSeries(seriesId, true);
+          setActiveSeriesDetail(null);
+          await loadData();
+        }}
+        onEditRule={(s) => {
+          setIsSeriesDrawerOpen(false);
+          setEditingRuleSeries(s);
+          setIsRuleDrawerOpen(true);
+        }}
+        onSelectTransaction={(tx) => {
+          setDetailReturnSeriesId(activeSeriesDetail?.series.id || null);
+          setIsSeriesDrawerOpen(false);
+          setInspectingTransaction(tx);
+        }}
+      />
+
+      <RecurringRuleDrawer
+        visible={isRuleDrawerOpen}
+        editingSeries={editingRuleSeries}
+        categories={categories}
+        accounts={accounts}
+        onClose={() => {
+          setIsRuleDrawerOpen(false);
+          setEditingRuleSeries(null);
+        }}
+        onSave={async (payload, id, opts) => {
+          if (id) {
+            const updated = await repo.updateRecurringSeries(id, payload as any);
+            setActiveSeriesDetail(updated);
+          } else {
+            await repo.createRecurringSeries(payload as any, opts);
+          }
+          await loadData();
+        }}
+        onDelete={async (id) => {
+          await repo.deleteRecurringSeries(id, true);
+          setActiveSeriesDetail(null);
+          await loadData();
         }}
       />
 
@@ -947,25 +1099,27 @@ export default function ActivityScreen() {
       <SplitsLedgerDrawer
         visible={isSplitsOpen}
         onClose={() => setIsSplitsOpen(false)}
-        transactions={transactions}
+        transactions={splitsTransactions ?? transactions}
         contacts={splitContacts}
         accounts={accounts}
         initialContactId={splitsContactId}
-        onSettle={async (payload) => {
-          await repo.settleContactBalance(payload);
+        onSettle={async (payload, opts) => {
+          await repo.settleContactBalance(payload, opts);
+          await loadSplitsDataset();
           await loadData();
         }}
-        onAddContact={async (name) => {
-          const created = await repo.addSplitContact({ name });
-          await loadData();
+        onAddContact={async (name, opts) => {
+          const created = await repo.addSplitContact({ name }, opts);
+          await loadMetaData();
           return created;
         }}
         onRenameContact={async (id, name) => {
           await repo.updateSplitContact(id, { name });
-          await loadData();
+          await loadMetaData();
         }}
-        onSelectTransaction={(tx) => {
+        onSelectTransaction={(tx, contactId) => {
           setIsSplitsOpen(false);
+          setDetailReturnContactId(contactId ?? '');
           setInspectingTransaction(tx);
         }}
       />
@@ -974,15 +1128,27 @@ export default function ActivityScreen() {
       <EditTransactionDrawer
         visible={!!editingTransaction}
         transaction={editingTransaction}
-        onClose={() => setEditingTransaction(null)}
+        showBack={!!editReturnTx}
+        onBack={() => {
+          const ret = editReturnTx;
+          setEditingTransaction(null);
+          setEditReturnTx(null);
+          if (ret) setInspectingTransaction(ret);
+        }}
+        onClose={() => {
+          setEditReturnTx(null);
+          setEditingTransaction(null);
+        }}
         onSave={async (updated) => {
           try {
             await repo.updateTransaction(updated.id, updated);
             await loadData();
-          } catch {
-            setTransactions((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+            setEditReturnTx(null);
+            setEditingTransaction(null);
+          } catch (err) {
+            toast.fromError(err, COPY.activity.screen.toasts.updateFailed);
+            throw err;
           }
-          setEditingTransaction(null);
         }}
       />
 
@@ -990,24 +1156,28 @@ export default function ActivityScreen() {
       <AddTransactionDrawer
         visible={isAddOpen}
         onClose={() => setIsAddOpen(false)}
-        onAdd={async (newTx) => {
+        onAdd={async (newTx, opts) => {
           try {
-            await repo.addTransaction(newTx as any);
+            await repo.addTransaction(newTx as any, opts);
             await loadData();
-          } catch {
-            // fallback
+            setIsAddOpen(false);
+          } catch (err) {
+            toast.fromError(err, COPY.activity.screen.toasts.addFailed);
+            throw err;
           }
-          setIsAddOpen(false);
         }}
       />
 
       {/* Confirm Delete Modal */}
       <ConfirmDeleteModal
         visible={!!deletingTransaction}
-        title="Delete Transaction"
-        description={`Are you sure you want to delete "${deletingTransaction?.merchantName}"? This action cannot be undone.`}
+        title={COPY.activity.screen.deleteModal.title}
+        description={COPY.activity.screen.deleteModal.description(deletingTransaction?.merchantName)}
+        isLoading={isDeletingTx}
         onConfirm={handleDeleteConfirm}
-        onCancel={() => setDeletingTransaction(null)}
+        onCancel={() => {
+          if (!isDeletingTx) setDeletingTransaction(null);
+        }}
       />
     </SafeAreaView>
   );
@@ -1024,11 +1194,26 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   searchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: 6,
+    gap: 8,
+  },
+  headerIconBtn: {
+    height: 48,
+    minWidth: 56,
+    paddingHorizontal: 8,
+    borderRadius: 16,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    flexShrink: 0,
   },
   searchBar: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#0f172a',

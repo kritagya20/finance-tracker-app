@@ -4,6 +4,7 @@ import Svg, { Rect, G, Line, Text as SvgText } from 'react-native-svg';
 import { BarChart3 } from '../icons';
 import { IntegerMoney } from '@/domain/models/types';
 import { formatAdaptiveCardCurrency } from '@/domain/engine/moneyUtils';
+import { COPY } from '@/constants/copy';
 import { useTheme } from '../../context/ThemeContext';
 
 export interface MonthlyCashFlowPoint {
@@ -30,11 +31,8 @@ const getPeriodTitle = (item: MonthlyCashFlowPoint): string => {
     const [sD, sM, sY] = start.split('-');
     const [eD, eM, eY] = end.split('-');
     if (sM && eM && sY) {
-      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      const fullMonthNames = [
-        'January', 'February', 'March', 'April', 'May', 'June',
-        'July', 'August', 'September', 'October', 'November', 'December',
-      ];
+      const monthNames = COPY.common.dates.monthsShort;
+      const fullMonthNames = COPY.common.dates.monthsFull;
       const sMIdx = parseInt(sM, 10) - 1;
       const eMIdx = parseInt(eM, 10) - 1;
 
@@ -57,7 +55,7 @@ const getPeriodTitle = (item: MonthlyCashFlowPoint): string => {
     // Single date (e.g. 29-11-2026)
     const [d, m, y] = item.fullLabel.split('-');
     if (m && y) {
-      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const monthNames = COPY.common.dates.monthsShort;
       const mIdx = parseInt(m, 10) - 1;
       const mName = monthNames[mIdx] || m;
       const prefix = item.label ? `${item.label} • ` : '';
@@ -71,8 +69,8 @@ const getPeriodTitle = (item: MonthlyCashFlowPoint): string => {
 export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
   data,
   hideBalances = false,
-  timeframeLabel = 'Monthly Cash Flow',
-  subtitle = 'Inflow & Outflow Analysis',
+  timeframeLabel = COPY.analytics.cashFlow.defaultTitle,
+  subtitle = COPY.analytics.cashFlow.defaultSubtitle,
 }) => {
   const { colors, isDark } = useTheme();
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
@@ -141,11 +139,11 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
         <View style={styles.legendRow}>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: '#10b981' }]} />
-            <Text style={[styles.legendText, { color: colors.textSecondary }]}>Inflow</Text>
+            <Text style={[styles.legendText, { color: colors.textSecondary }]}>{COPY.analytics.cashFlow.inflowLegend}</Text>
           </View>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: '#f43f5e' }]} />
-            <Text style={[styles.legendText, { color: colors.textSecondary }]}>Outflow</Text>
+            <Text style={[styles.legendText, { color: colors.textSecondary }]}>{COPY.analytics.cashFlow.outflowLegend}</Text>
           </View>
         </View>
       </View>
@@ -325,7 +323,11 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
                 },
               ]}
             >
-              {activeNet > 0 ? '+ Surplus' : activeNet < 0 ? '- Deficit' : 'Balanced'}
+              {activeNet > 0
+                ? COPY.analytics.cashFlow.surplusBadge
+                : activeNet < 0
+                ? COPY.analytics.cashFlow.deficitBadge
+                : COPY.analytics.cashFlow.balancedBadge}
             </Text>
           </View>
         </View>
@@ -336,7 +338,7 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
           <View style={styles.metricCol}>
             <View style={styles.metricLabelRow}>
               <View style={[styles.legendMiniDot, { backgroundColor: '#10b981' }]} />
-              <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>INFLOW</Text>
+              <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>{COPY.analytics.cashFlow.inflowCol}</Text>
             </View>
             <Text
               style={[styles.metricValue, { color: colors.income }]}
@@ -352,7 +354,7 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
           <View style={styles.metricCol}>
             <View style={styles.metricLabelRow}>
               <View style={[styles.legendMiniDot, { backgroundColor: '#f43f5e' }]} />
-              <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>OUTFLOW</Text>
+              <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>{COPY.analytics.cashFlow.outflowCol}</Text>
             </View>
             <Text
               style={[styles.metricValue, { color: colors.expense }]}
@@ -369,7 +371,7 @@ export const CashFlowBarChart: React.FC<CashFlowBarChartProps> = ({
           {/* Column 3: Net Flow */}
           <View style={styles.metricCol}>
             <View style={styles.metricLabelRow}>
-              <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>NET FLOW</Text>
+              <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>{COPY.analytics.cashFlow.netFlowCol}</Text>
             </View>
             <Text
               style={[
